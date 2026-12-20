@@ -632,17 +632,26 @@ server is used.
 that's going (it shows how many are in it). A call holds four people at most;
 the server turns away a fifth until someone leaves.
 
-The call sits at the top of the chat, never over the film. People with their
-camera on show as small video tiles; someone with their camera off shows as
-just a name chip, with nothing where their video would be. Tap a person's
-speaker button or chip to mute them on your device only.
+Everyone in the call shows as a round bubble floating over the film, in the
+normal view, in landscape and in fullscreen. The bubbles start in a row at
+the film's top right; drag one anywhere on the screen. Over the film they
+dim so the film shows through, and brighten under the pointer or while you
+drag. Someone with their camera off shows as their initial, and a small red
+badge means their mic is off. Sang remembers where you put each bubble and
+how big it is, on this device. In the mini player the call goes on but the
+bubbles wait until you're back.
 
-Under the tiles are your own **Mic on / Mic off** and **Camera on / Camera
-off** buttons and **Leave**. The words say how things are now, and a crossed-out
-button on white means off. While you're in a call or on voice, a mic button
-(and a camera button in a call) also sits in the player's control bar, so you
-can mute yourself in fullscreen with the chat put away; `Shift M` does the
-same. Muting yourself always works, whatever else is going on.
+Tap a bubble for its card. On your own: your mic and camera, smaller and
+bigger, and leave the call. On anyone else's: mute them or hide their video
+for you only, smaller and bigger, and leave. A crossed-out button on white
+means off. While you're in a call or on voice, a mic button (and a camera
+button in a call) also sits in the player's control bar; `Shift M` does the
+same. Muting yourself always works, whatever else is going on. Out of a call
+that's going, a small camera chip over the film's top right joins it, so you
+can join from fullscreen too.
+
+Reactions rise in lanes on the film's right and skip any lane a bubble sits
+in, so they never run across a face.
 
 Cameras are kept small (about 320x240 at 15 frames a second). A device with
 no camera joins with its mic. Joining a call leaves voice chat, and the other

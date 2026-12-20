@@ -832,11 +832,34 @@ function react(emoji) {
   send({ type: 'react', emoji });
 }
 
+// Reactions rise in tidy lanes from low on the film's right (the chat toasts
+// are on the left), less than half way up, and fade out. A lane with a call
+// bubble in its path is skipped, so a reaction never runs across a face, and
+// a burst takes the lane that has rested longest, so they don't pile up.
+const LANES = [0.88, 0.79, 0.70, 0.61, 0.52, 0.43, 0.34, 0.25, 0.16];
+const RISE = 0.42;                  // of the film's height
+const laneUsed = LANES.map(() => 0);
+function reactionLane() {
+  const pr = player.getBoundingClientRect();
+  const start = pr.bottom - pr.height * 0.14;
+  const top = start - pr.height * RISE - 56;
+  const faces = [...document.querySelectorAll('#call-layer .bubble')].map((b) => b.getBoundingClientRect());
+  const clear = LANES.map((f, i) => i).filter((i) => {
+    const x = pr.left + pr.width * LANES[i];
+    return !faces.some((r) => r.right > x - 30 && r.left < x + 30 && r.bottom > top && r.top < start + 40);
+  });
+  const pool = clear.length ? clear : LANES.map((f, i) => i);
+  const i = pool.reduce((best, j) => (laneUsed[j] < laneUsed[best] ? j : best), pool[0]);
+  laneUsed[i] = performance.now();
+  return LANES[i];
+}
+
 function floatEmoji(emoji, from) {
   const el = document.createElement('div');
   el.className = 'float';
-  el.style.left = 8 + Math.random() * 74 + '%';
-  el.style.setProperty('--drift', (Math.random() * 60 - 30).toFixed(0) + 'px');
+  el.style.left = (reactionLane() * 100).toFixed(1) + '%';
+  el.style.setProperty('--drift', (Math.random() * 16 - 8).toFixed(0) + 'px');
+  el.style.setProperty('--rise', -Math.round(player.clientHeight * RISE) + 'px');
   el.innerHTML = '<span class="e"></span><span class="who"></span>';
   el.querySelector('.e').textContent = emoji;
   el.querySelector('.who').textContent = from;
@@ -1511,51 +1534,201 @@ window.addEventListener('blur', () => voice.talk(false));
 document.addEventListener('pointerdown', () => voice.resume(), { capture: true });
 
 // -------------------------------------------------------------- video call
-// Up to four people see and hear each other. The call lives in the chat
-// column (under the film on a phone), never over the film: a row of faces
-// for the people whose camera is on, a small initial for everyone else, and
-// your own buttons, which say plainly whether your mic and camera are on.
-// Fullscreen, your mic and camera buttons are in the player's control bar.
-// Anyone else can be muted or hidden just for you.
+// Up to four people see and hear each other in round bubbles that float over
+// the film, in the normal view and in fullscreen alike. They start in the
+// film's top right; each can be dragged anywhere on the screen, and dims
+// while it sits over the film. Tapping one opens its card, which says whether
+// that person's mic and camera are on and has the buttons (mute or hide them
+// on this device, or your own mic and camera; make the bubble bigger or
+// smaller; leave the call). Where each bubble sits and how big it is are
+// remembered on this device.
+//
+// The Call button under the film starts, joins or leaves the call; while
+// you're out of a call that's going, a small "Join" chip shows over the film
+// too, so it can be joined in fullscreen.
 const call = createCall({ send, onChange: renderCall });
 if (localStorage.getItem('wp-debug')) window.wpCall = call;
-const tiles = new Map();            // id -> { el, video, name, btn, stream, mute }
+const callBox = $('#call-bubbles');
+const callLayer = $('#call-layer');
+const bubbles = new Map();          // id -> bubble (see bubble())
+const SIZES = [0.7, 1, 1.35, 1.75];
 let callNoteTimer = 0;
+let bubbleMenu = null;              // the bubble whose card is open
 
-function tile(x) {
-  let t = tiles.get(x.id);
-  if (t) return t;
+const bubbleKey = (x) => (x.me ? 'me' : 'u:' + x.name);
+function bubbleSaved(key) {
+  try { return JSON.parse(localStorage.getItem('wp-bubble:' + key)) || {}; } catch { return {}; }
+}
+function saveBubble(b) {
+  localStorage.setItem('wp-bubble:' + b.key, JSON.stringify({ x: b.x, y: b.y, s: b.size }));
+}
+
+function bubble(x) {
+  let b = bubbles.get(x.id);
+  if (b) return b;
   const el = document.createElement('div');
-  el.className = 'tile';
+  el.className = 'bubble';
   const v = document.createElement('video');
   v.autoplay = true;
   v.playsInline = true;
   v.muted = Boolean(x.me);                     // never hear yourself
-  const name = document.createElement('span');
-  name.className = 'tile-name';
-  el.append(v, name);
-  t = { id: x.id, el, video: v, name, stream: null, mute: false };
-  if (!x.me) {
-    t.btn = document.createElement('button');
-    t.btn.type = 'button';
-    t.btn.className = 'tile-btn';
-    t.btn.onclick = (e) => { e.stopPropagation(); t.mute = !t.mute; renderCall(); };
-    el.append(t.btn);
-  }
-  tiles.set(x.id, t);
-  $('#call-tiles').append(el);                 // added once: moving a video in the page pauses it
-  return t;
-}
-
-function callButton(iconName, label, title, run, cls = '') {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'chip-btn ' + cls;
-  b.title = title;
-  b.append(icon(document.createElement('span'), iconName), label);
-  b.onclick = run;
+  const av = avatar('?', 'bubble-av');
+  const mic = icon(document.createElement('span'), 'micOff');
+  mic.className = 'bubble-mic';
+  el.append(av, v, mic);
+  const saved = bubbleSaved(bubbleKey(x));
+  b = { id: x.id, key: bubbleKey(x), el, video: v, av, stream: null, x: saved.x, y: saved.y,
+    size: SIZES.includes(saved.s) ? saved.s : 1, mute: false, hide: false, info: x };
+  bubbles.set(x.id, b);
+  dragBubble(b);
+  callLayer.append(el);                        // added once: moving a video in the page pauses it
   return b;
 }
+
+const baseBubble = () => Math.min(104, Math.max(54, 0.14 * Math.min(innerWidth, innerHeight)));
+
+// Put each bubble where it was left (kept as a share of the screen, so a
+// turn of the phone keeps it on screen), or by default in a row along the
+// top right of the film, yours last.
+function placeBubbles() {
+  const pr = player.getBoundingClientRect();
+  const list = [...bubbles.values()].sort((a, b) => a.order - b.order);
+  list.forEach((b, i) => {
+    const d = baseBubble() * b.size;
+    let cx, cy;
+    if (b.x === undefined) {
+      const fromRight = list.slice(i + 1).reduce((w, o) => w + baseBubble() * o.size + 8, 0);
+      cx = pr.right - 10 - fromRight - d / 2;
+      cy = pr.top + 10 + d / 2;
+    } else {
+      cx = b.x * innerWidth;
+      cy = b.y * innerHeight;
+    }
+    cx = Math.min(innerWidth - d / 2 - 4, Math.max(d / 2 + 4, cx));
+    cy = Math.min(innerHeight - d / 2 - 4, Math.max(d / 2 + 4, cy));
+    Object.assign(b.el.style, { width: d + 'px', height: d + 'px', left: cx - d / 2 + 'px', top: cy - d / 2 + 'px' });
+    b.el.classList.toggle('over', cx > pr.left && cx < pr.right && cy > pr.top && cy < pr.bottom);
+  });
+  if (bubbleMenu) placeMenu();
+}
+window.addEventListener('resize', placeBubbles);
+document.addEventListener('fullscreenchange', () => requestAnimationFrame(placeBubbles));
+new ResizeObserver(() => { if (bubbles.size) placeBubbles(); }).observe(player);
+// The film moves when the page scrolls (a phone held upright scrolls the chat, not the page, but a laptop window can).
+window.addEventListener('scroll', () => { if (bubbles.size) placeBubbles(); }, { passive: true, capture: true });
+
+function dragBubble(b) {
+  let drag = null;
+  b.el.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    const r = b.el.getBoundingClientRect();
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - (r.top + r.height / 2), moved: false };
+    try { b.el.setPointerCapture(e.pointerId); } catch {}
+  });
+  b.el.addEventListener('pointermove', (e) => {
+    e.stopPropagation();                       // dragging a face doesn't wake the controls
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 8) return;
+    drag.moved = true;
+    b.el.classList.add('dragging');
+    b.x = (e.clientX - drag.dx) / innerWidth;
+    b.y = (e.clientY - drag.dy) / innerHeight;
+    placeBubbles();
+  });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { moved } = drag;
+    drag = null;
+    b.el.classList.remove('dragging');
+    if (moved) saveBubble(b);
+    else if (e.type === 'pointerup') openBubbleMenu(bubbleMenu === b ? null : b);
+  };
+  b.el.addEventListener('pointerup', end);
+  b.el.addEventListener('pointercancel', end);
+  for (const ev of ['click', 'dblclick']) b.el.addEventListener(ev, (e) => e.stopPropagation());
+}
+
+// The card for one bubble.
+function openBubbleMenu(b) {
+  bubbleMenu = b;
+  for (const o of bubbles.values()) o.el.classList.toggle('open', o === b);
+  const menu = $('#bubble-menu');
+  menu.hidden = !b;
+  if (!b) return;
+  const st = call.status();
+  const x = b.info;
+  const mic = x.me ? st.mic : x.media?.mic !== false;
+  const cam = x.me ? st.cam : Boolean(x.media?.cam);
+  // Icon-only buttons. Each icon shows how things are now (a crossed-out mic
+  // means muted); what pressing it does is in its tooltip and label.
+  const btn = (iconName, label, run, { off = false, cls = '', disabled = false } = {}) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'bm-btn' + (off ? ' off' : '') + (cls ? ' ' + cls : '');
+    el.title = label;
+    el.setAttribute('aria-label', label);
+    el.disabled = disabled;
+    icon(el, iconName);
+    el.onclick = (e) => { e.stopPropagation(); run(); };
+    return el;
+  };
+  const head = document.createElement('div');
+  head.className = 'bm-head';
+  head.textContent = x.me ? 'You' : x.name;
+  const step = (d) => {
+    const i = Math.max(0, Math.min(SIZES.length - 1, SIZES.indexOf(b.size) + d));
+    b.size = SIZES[i];
+    saveBubble(b);
+    placeBubbles();
+    openBubbleMenu(b);
+  };
+  const again = () => { renderCall(); openBubbleMenu(b); };
+  const who = x.me ? 'Your' : `${x.name}’s`;
+  let micBtn, camBtn;
+  if (x.me) {
+    micBtn = btn(mic ? 'mic' : 'micOff', mic ? 'Your mic is on: mute it (Shift M)' : 'Your mic is muted: unmute it (Shift M)',
+      () => { call.toggleMic(); again(); }, { off: !mic });
+    camBtn = btn(cam ? 'videocam' : 'videocamOff', !st.hasCam ? 'No camera found' : cam ? 'Your camera is on: turn it off' : 'Your camera is off: turn it on',
+      () => { call.toggleCam(); again(); }, { off: !cam, disabled: !st.hasCam });
+  } else {
+    // What you hear and see of them: their own mute shows as a crossed mic too.
+    const heard = mic && !b.mute;
+    micBtn = btn(heard ? 'vol' : 'mute',
+      b.mute ? `${x.name} is muted for you: unmute` : !mic ? `${x.name} muted their mic (tap to mute for you too)` : `You hear ${x.name}: mute them for you`,
+      () => { b.mute = !b.mute; again(); }, { off: !heard });
+    if (!mic && !b.mute) icon(micBtn, 'micOff');
+    const seen = cam && !b.hide;
+    camBtn = btn(seen ? 'videocam' : 'videocamOff',
+      b.hide ? `${who} video is hidden for you: show it` : !cam ? `${x.name} turned their camera off (tap to hide for you too)` : `You see ${x.name}: hide their video for you`,
+      () => { b.hide = !b.hide; again(); }, { off: !seen });
+  }
+  micBtn.setAttribute('aria-pressed', String(x.me ? !mic : b.mute));
+  camBtn.setAttribute('aria-pressed', String(x.me ? !cam : b.hide));
+  const row = document.createElement('div');
+  row.className = 'bm-btns';
+  row.append(micBtn, camBtn,
+    btn('zoomOut', `Make ${x.me ? 'your' : who} bubble smaller`, () => step(-1), { disabled: b.size === SIZES[0] }),
+    btn('zoomIn', `Make ${x.me ? 'your' : who} bubble bigger`, () => step(1), { disabled: b.size === SIZES.at(-1) }),
+    btn('callEnd', 'Leave the call', () => { openBubbleMenu(null); call.leave(); }, { cls: 'end' }));
+  menu.replaceChildren(head, row);
+  placeMenu();
+}
+function placeMenu() {
+  const menu = $('#bubble-menu');
+  const r = bubbleMenu.el.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  let left = r.left + r.width / 2 - w / 2;
+  let top = r.bottom + 8;
+  if (top + h > innerHeight - 6) top = r.top - h - 8;
+  left = Math.max(6, Math.min(innerWidth - w - 6, left));
+  top = Math.max(6, Math.min(innerHeight - h - 6, top));
+  Object.assign(menu.style, { left: left + 'px', top: top + 'px' });
+}
+document.addEventListener('pointerdown', (e) => {
+  if (bubbleMenu && !e.target.closest('#bubble-menu, .bubble')) openBubbleMenu(null);
+}, { capture: true });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bubbleMenu) openBubbleMenu(null); });
+for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'click', 'dblclick']) $('#bubble-menu').addEventListener(ev, (e) => e.stopPropagation());
 
 function renderCall(st = call.status()) {
   const users = state?.users || roomState?.users || [];
@@ -1563,7 +1736,6 @@ function renderCall(st = call.status()) {
   const inCall = users.filter((u) => u.call && u.id !== myId);
   const count = inCall.length + (st.joined ? 1 : 0);
   const full = !st.joined && inCall.length >= max;
-  const speaking = voice.status().speaking;
 
   // The Call button under the film.
   const btn = $('#call-btn');
@@ -1579,70 +1751,45 @@ function renderCall(st = call.status()) {
     : full ? `The call is full (${max} people at most)`
     : count ? `Join the video call (${count} of ${max} in it)` : `Start a video call (up to ${max} people)`;
 
-  // Everyone in the call, you last.
+  // The bubbles: everyone in the call, you last.
   const shown = st.joined ? [...inCall.map((u) => ({ id: u.id, name: u.name, media: u.call, stream: st.remote.get(u.id)?.stream, state: st.remote.get(u.id)?.state })),
     { id: myId, name: myName(), media: { cam: st.cam, mic: st.mic }, stream: st.local, me: true }] : [];
-  for (const [id, t] of tiles) {
-    if (!shown.some((x) => x.id === id)) { t.video.srcObject = null; t.el.remove(); tiles.delete(id); }
+  for (const [id, b] of bubbles) {
+    if (!shown.some((x) => x.id === id)) {
+      if (bubbleMenu === b) openBubbleMenu(null);
+      b.video.srcObject = null; b.el.remove(); bubbles.delete(id);
+    }
   }
-  const faces = [];
   for (const x of shown) {
-    const t = tile(x);
-    if (t.stream !== x.stream) {
-      t.stream = x.stream;
-      t.video.srcObject = x.stream || null;
-      if (x.stream) t.video.play().catch(() => { if (!x.me) callNote('Tap anywhere to hear the call'); });
+    const b = bubble(x);
+    b.info = x;
+    b.order = shown.indexOf(x);
+    if (b.stream !== x.stream) {
+      b.stream = x.stream;
+      b.video.srcObject = x.stream || null;
+      if (x.stream) b.video.play().catch(() => { if (!x.me) callNote('Tap anywhere to hear the call'); });
     }
-    if (!x.me) t.video.muted = t.mute;
-    const micOn = x.media?.mic !== false;
-    const camOn = Boolean(x.media?.cam && x.stream?.getVideoTracks().some((tr) => tr.readyState === 'live'));
-    // Camera off: no tile at all (its video stays, out of sight, for the sound).
-    t.el.classList.toggle('audio-only', !camOn);
-    t.el.classList.toggle('me', Boolean(x.me));
-    t.el.classList.toggle('connecting', !x.me && x.state !== 'connected');
-    t.el.classList.toggle('speaking', speaking.has(x.id));
-    t.name.replaceChildren(...(micOn ? [] : [icon(document.createElement('span'), 'micOff')]), x.me ? 'You' : x.name);
-    if (t.btn) {
-      icon(t.btn, t.mute ? 'mute' : 'vol');
-      t.btn.classList.toggle('on', t.mute);
-      t.btn.title = t.mute ? `${x.name} is muted for you: unmute` : `Mute ${x.name} for you`;
-      t.btn.setAttribute('aria-label', t.btn.title);
-    }
-    if (t.stream && t.video.paused) t.video.play().catch(() => {});
-    if (!camOn) {
-      const f = document.createElement(x.me ? 'span' : 'button');
-      f.className = 'face' + (speaking.has(x.id) ? ' speaking' : '') + (t.mute ? ' hushed' : '');
-      f.append(avatar(x.name), x.me ? 'You' : x.name);
-      if (!micOn) f.append(icon(document.createElement('span'), 'micOff'));
-      if (!x.me) {
-        f.type = 'button';
-        f.title = t.mute ? `${x.name} is muted for you: unmute` : `Mute ${x.name} for you`;
-        f.onclick = () => { t.mute = !t.mute; renderCall(); };
-      }
-      faces.push(f);
-    }
+    if (!x.me) b.video.muted = b.mute;
+    paintAvatar(b.av, x.name);
+    const camOn = !b.hide && Boolean(x.media?.cam && x.stream?.getVideoTracks().some((t) => t.readyState === 'live'));
+    b.el.classList.toggle('cam-off', !camOn);
+    b.el.classList.toggle('me', Boolean(x.me));
+    b.el.classList.toggle('connecting', !x.me && x.state !== 'connected');
+    b.el.classList.toggle('mic-off', x.media?.mic === false || b.mute);
+    b.el.title = x.me ? 'You' : x.name;
+    if (b.stream && b.video.paused) b.video.play().catch(() => {});
   }
-  $('#call-faces').replaceChildren(...faces);
-  $('#call-strip').classList.toggle('many', shown.filter((x) => x.media?.cam).length > 2);
+  placeBubbles();
+  if (bubbleMenu) openBubbleMenu(bubbleMenu);
 
-  // Your buttons, or a way in.
-  const ctl = $('#call-ctl');
-  if (st.joined) {
-    ctl.replaceChildren(
-      callButton(st.mic ? 'mic' : 'micOff', st.mic ? 'Mic on' : 'Mic off', st.mic ? 'Your mic is on: mute it (Shift M)' : 'Your mic is off: turn it on (Shift M)', () => call.toggleMic(), st.mic ? '' : 'off'),
-      callButton(st.cam ? 'videocam' : 'videocamOff', !st.hasCam ? 'No camera' : st.cam ? 'Camera on' : 'Camera off', !st.hasCam ? 'No camera found' : st.cam ? 'Your camera is on: turn it off' : 'Your camera is off: turn it on', () => call.toggleCam(), st.cam ? '' : 'off'),
-      callButton('callEnd', 'Leave', 'Leave the call', () => call.leave(), 'end'),
-    );
-    ctl.lastChild.previousSibling.disabled = !st.hasCam;
-  } else if (count && !full) {
-    const bar = document.createElement('div');
-    bar.className = 'call-join-bar';
-    bar.append(`${count} in the video call`, callButton('videocam', st.joining ? 'Joining…' : 'Join', 'Join the video call', joinCall));
-    ctl.replaceChildren(bar);
-  } else ctl.replaceChildren();
-  $('#call-strip').hidden = !st.joined && (!count || full) && $('#call-note').hidden;
+  const join = $('#call-join');
+  join.hidden = st.joined || !count || full;
+  icon(join, 'videocam');
+  join.title = `Join the video call (${count} of ${max} in it)`;
+  join.setAttribute('aria-label', join.title);
 
   if (st.error) callNote(st.error);
+  callBox.hidden = join.hidden && $('#call-note').hidden;
   renderMicButtons();
 }
 
@@ -1650,7 +1797,7 @@ function callNote(text) {
   const n = $('#call-note');
   n.textContent = text;
   n.hidden = !text;
-  if (text) $('#call-strip').hidden = false;
+  callBox.hidden = !text && $('#call-join').hidden;
   clearTimeout(callNoteTimer);
   if (text) callNoteTimer = setTimeout(() => { n.hidden = true; call.clearError(); renderCall(); }, 6000);
 }
@@ -1659,14 +1806,16 @@ async function joinCall() {
   callNote('');
   if (voice.status().joined) voice.leave();    // the call carries your voice
   await call.join();
-  if (call.status().joined && !localStorage.getItem('wp-call-tip')) {
-    localStorage.setItem('wp-call-tip', '1');
-    addMessage({ system: true, text: 'You’re in the call. Faces show beside the chat, never over the film. Headphones keep the film’s sound out of your mic.' }, false);
+  if (call.status().joined && !localStorage.getItem('wp-call-tip2')) {
+    localStorage.setItem('wp-call-tip2', '1');
+    addMessage({ system: true, text: 'You’re in the call. Tap a face for its buttons; drag it anywhere. Headphones keep the film’s sound out of your mic.' }, false);
   }
 }
 $('#call-btn').onclick = () => (call.status().joined ? call.leave() : joinCall());
+$('#call-join').onclick = joinCall;
+for (const ev of ['pointerdown', 'pointerup', 'click', 'dblclick']) callBox.addEventListener(ev, (e) => e.stopPropagation());
 document.addEventListener('pointerdown', () => {
-  for (const t of tiles.values()) if (t.video.paused && t.stream) t.video.play().catch(() => {});
+  for (const b of bubbles.values()) if (b.video.paused && b.stream) b.video.play().catch(() => {});
 }, { capture: true });
 window.addEventListener('pagehide', () => call.leave());
 

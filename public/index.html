@@ -104,8 +104,10 @@
         </div>
       </div>
       <div id="react-pop" class="react-pop" role="menu" aria-label="Reactions" hidden></div>
+      <div id="call-bubbles" class="call-bubbles" hidden><button type="button" id="call-join" class="call-join" hidden></button><div id="call-note" class="call-note" role="status" hidden></div></div>
       <button type="button" id="mini-hit" class="mini-hit" aria-label="Back to the full player"></button>
     </section>
+    <div id="call-layer" class="call-layer"><div id="bubble-menu" class="bubble-menu" hidden></div></div>
     <div id="mini-row" class="mini-row">
       <div class="mini-text"><b id="mini-title"></b><small id="mini-room"></small></div>
       <button type="button" id="mini-play" class="icon-btn" aria-label="Play"></button>
@@ -143,12 +145,6 @@
         <span id="chat-people" class="chat-people"></span>
         <span class="spacer"></span>
         <button type="button" id="chat-close" class="ctl small" title="Hide the chat" aria-label="Hide the chat"></button>
-      </div>
-      <div id="call-strip" class="call-strip" hidden>
-        <div id="call-tiles" class="call-tiles"></div>
-        <div id="call-faces" class="call-faces"></div>
-        <div id="call-ctl" class="call-ctl"></div>
-        <div id="call-note" class="call-note" role="status" hidden></div>
       </div>
       <div id="voice-bar" class="voice-bar" hidden>
         <span id="voice-people" class="voice-people"></span>

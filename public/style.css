@@ -624,7 +624,7 @@ video.cc-huge::cue { font-size: 175%; }
 /* Floating reactions: see-through, so the film shows through them. */
 .reactions { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
 .float {
-  position: absolute; bottom: 14%;
+  position: absolute; bottom: 14%; translate: -50% 0;
   display: flex; flex-direction: column; align-items: center;
   opacity: .7; animation: rise 3s ease-out forwards;
 }
@@ -634,7 +634,7 @@ video.cc-huge::cue { font-size: 175%; }
   0%   { transform: translate(0, 0) scale(.6); opacity: 0; }
   12%  { transform: translate(0, -20px) scale(1.05); opacity: .72; }
   75%  { opacity: .62; }
-  100% { transform: translate(var(--drift), -45vh) scale(1); opacity: 0; }
+  100% { transform: translate(var(--drift), var(--rise, -45vh)) scale(1); opacity: 0; }
 }
 .no-reactions .reactions { display: none; }
 @keyframes react-still { 0% { opacity: 0; } 12% { opacity: .75; } 75% { opacity: .65; } 100% { opacity: 0; } }
@@ -782,47 +782,87 @@ video.cc-huge::cue { font-size: 175%; }
 .talk.muted { background: #c62828; color: #fff; }
 
 /* ------------------------------------------------------------ video call */
-/* The call lives in the chat column, never over the film: a row of faces
-   (only people whose camera is on), everyone else as a small initial, and
-   your own buttons — mic, camera, leave — each saying plainly whether it's on. */
-.call-strip { flex: none; border-bottom: 1px solid var(--line); padding: 8px 8px 8px 12px; }
-.call-tiles { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-.call-tiles::-webkit-scrollbar { display: none; }
-.call-tiles:empty { display: none; }
-.tile {
-  position: relative; flex: none; width: 132px; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden;
-  background: #222; color: #fff;
+/* The faces are round bubbles floating over the film, in the normal view
+   and in fullscreen (the layer is inside the stage, which is what goes
+   fullscreen); app.js places each one. Over the film they dim, and come
+   back to full strength under the pointer, while dragged or while their
+   card is open. The Join chip and notes sit in the film's top right; they
+   move down while the controls show, so they don't cover the top buttons. */
+.call-bubbles {
+  position: absolute; top: 10px; right: 10px; z-index: 6;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  max-width: calc(100% - 20px);
+  transition: translate .2s ease-out;
 }
-.call-strip.many .tile { width: 108px; }
-.tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-.tile.me video { transform: scaleX(-1); }
-.tile.speaking { box-shadow: inset 0 0 0 2px var(--ok); }
-.tile.connecting video { filter: grayscale(.6) brightness(.7); }
-.tile-name { position: absolute; left: 6px; bottom: 4px; right: 30px; font-size: 11px; font-weight: 500; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 3px; }
-.tile-name svg { width: 13px; height: 13px; flex: none; color: #ff6b6b; }
-.tile-btn {
-  position: absolute; right: 3px; bottom: 3px; width: 26px; height: 26px; padding: 4px; border: 0; border-radius: 50%;
-  background: rgba(0,0,0,.55); color: #fff; opacity: 0; transition: opacity .15s;
+.call-bubbles[hidden] { display: none; }
+.stage:not(.idle) .call-bubbles { translate: 0 46px; }
+.call-layer { position: fixed; inset: 0; z-index: 32; pointer-events: none; }   /* under the menu's scrim */
+.bubble {
+  position: absolute; pointer-events: auto; touch-action: none; cursor: grab;
+  border-radius: 50%; overflow: hidden; background: #222; container-type: size;
+  box-shadow: 0 2px 10px rgba(0,0,0,.5), 0 0 0 2px rgba(255,255,255,.18);
+  transition: opacity .2s ease-out, width .15s ease-out, height .15s ease-out;
 }
-.tile-btn svg { width: 18px; height: 18px; }
-.tile:hover .tile-btn, .tile-btn:focus-visible, .tile-btn.on { opacity: 1; }
-@media (pointer: coarse) { .tile-btn { opacity: 1; } }
-.tile-btn.on { background: #c62828; }
-.call-faces { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-.call-faces:empty { display: none; }
-.face { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px 0 2px; border: 0; border-radius: 14px; background: var(--chip); color: var(--text); font-size: 12px; }
-.face .avatar { width: 24px; height: 24px; font-size: 11px; }
-.face svg { width: 14px; height: 14px; color: var(--bad); }
-.face.speaking .avatar { box-shadow: 0 0 0 2px var(--ok); }
-.face.hushed { text-decoration: line-through; color: var(--muted); }
-.call-ctl { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-.call-ctl .chip-btn { height: 34px; padding: 0 12px; font-size: 13px; }
-.call-ctl .chip-btn.off { background: #c62828; color: #fff; }
-.call-ctl .chip-btn.end { margin-left: auto; background: #d93025; color: #fff; }
-.call-ctl .chip-btn svg { width: 20px; height: 20px; }
-.call-note { margin-top: 6px; font-size: 12px; color: var(--warn); }
-.call-join-bar { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-.call-join-bar .chip-btn { margin-left: auto; height: 32px; background: var(--ok); color: #fff; }
+.bubble.over { opacity: .55; }
+.bubble.dragging, .bubble.open, .bubble:hover { opacity: 1; }
+.bubble.dragging { cursor: grabbing; transition: opacity .2s ease-out; box-shadow: 0 6px 22px rgba(0,0,0,.6), 0 0 0 2px rgba(255,255,255,.4); }
+.bubble.open { box-shadow: 0 2px 10px rgba(0,0,0,.5), 0 0 0 2.5px var(--accent); }
+.bubble video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.bubble.me video { transform: scaleX(-1); }
+.bubble.cam-off video { opacity: 0; }               /* still plays its sound */
+.bubble .bubble-av {
+  position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%;
+  font-size: 42cqmin; display: grid; place-items: center; pointer-events: none;
+}
+.bubble:not(.cam-off) .bubble-av { visibility: hidden; }
+.bubble.connecting { filter: grayscale(.6) brightness(.8); }
+/* A muted mic: a small red badge at the bottom of the face. */
+.bubble-mic {
+  position: absolute; left: 50%; bottom: 6%; translate: -50% 0; width: 26cqmin; height: 26cqmin;
+  min-width: 16px; min-height: 16px; padding: 3px; border-radius: 50%; background: #c62828; color: #fff;
+  display: none; pointer-events: none;
+}
+.bubble-mic svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+.bubble.mic-off .bubble-mic { display: block; }
+/* The mini player: the call goes on (its sound too); the faces wait. */
+body.mini .call-layer, body.mini .call-bubbles { visibility: hidden; }
+body.mini .call-layer * { pointer-events: none !important; }
+
+/* A bubble's card: what's on, and its buttons. */
+.bubble-menu {
+  position: fixed; pointer-events: auto; padding: 8px;
+  border-radius: 16px; background: rgba(24,24,24,.94); color: #fff;
+  box-shadow: 0 8px 28px rgba(0,0,0,.55); backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,.08);
+}
+.bubble-menu[hidden] { display: none; }
+.bm-head { padding: 0 4px 8px; font-weight: 600; font-size: 14px; text-align: center;
+  max-width: 236px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm-btns { display: flex; gap: 6px; }
+.bm-btn {
+  width: 40px; height: 40px; padding: 9px; flex: none; border: 0; border-radius: 50%; cursor: pointer;
+  background: rgba(255,255,255,.12); color: #fff;
+}
+.bm-btn svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+.bm-btn:hover { background: rgba(255,255,255,.2); }
+.bm-btn.off { background: #fff; color: #c62828; }        /* off: a crossed-out icon on white */
+.bm-btn.off:hover { background: #eee; }
+.bm-btn.end { background: #d93025; }
+.bm-btn.end:hover { background: #e8483d; }
+.bm-btn:disabled { opacity: .35; cursor: default; }
+.bm-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.call-join {
+  width: 38px; height: 38px; padding: 9px; border: 0; border-radius: 50%; cursor: pointer;
+  background: rgba(20,20,20,.78); color: var(--accent); backdrop-filter: blur(8px);
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+.call-join svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+.call-join[hidden] { display: none; }
+.call-note {
+  max-width: 260px; padding: 7px 11px; border-radius: 10px; font-size: 13px;
+  background: rgba(20,20,20,.85); color: #fff;
+}
+.call-note[hidden] { display: none; }
 
 /* --------------------------------------------------------- sending a video */
 .upload { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
@@ -993,9 +1033,6 @@ dialog .actions .pill { min-height: 40px; }
   .controls { background: rgba(0,0,0,.6); }
 }
 
-/* A call tile whose camera is off: out of sight, but its video still plays the sound. */
-.tile.audio-only { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
-.call-tiles { position: relative; }
 .stage:fullscreen .cinema-btn { display: none; }
 @media (max-width: 599px) { .cinema-btn { display: none; } }
 

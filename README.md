@@ -639,6 +639,43 @@ waits until it's tapped.
 On iPhone, fullscreen uses the system video player, so reactions and the chat
 overlay aren't visible there; everything else works.
 
+## Host it on Cloudflare (optional)
+
+`worker/` runs Sang as a website on Cloudflare: a Worker serves the same
+page, each room is a Durable Object running the same room engine
+([`room.js`](room.js)), and accounts live in D1. Films come from links only
+(Google Drive, YouTube or a direct video link): every browser loads the film
+straight from its source, so no video passes through Cloudflare. Rooms keep
+going with your PC off.
+
+- **Accounts:** a username and password (PBKDF2), a 30-day session cookie, no
+  email. The first account is the admin and needs the setup code
+  (`SANG_SETUP_CODE`). After that, sign-ups are closed unless `SANG_SIGNUPS`
+  is `open`.
+- **Guests:** anyone with a room's link joins with just a name. Room ids end
+  in random letters and only signed-in people see the list, so the link is
+  the invite.
+- **Switches:** `SANG_SWITCHES` (JSON, e.g. `{"videoCalls":false}`), the same
+  ones as on the PC. Uploads are always off.
+
+To run your own:
+
+```sh
+npx wrangler login
+npx wrangler d1 create sang                  # put its id in .env as SANG_D1_ID
+echo 'SANG_WORKER_DOMAIN=sang.example.com' >> .env   # a domain on your Cloudflare account
+npm run worker:deploy                        # builds, migrates D1, deploys
+npx wrangler secret put SANG_SETUP_CODE -c worker/wrangler.jsonc
+npx wrangler secret put SANG_DRIVE_KEY -c worker/wrangler.jsonc   # optional, for Drive links
+```
+
+`npm run worker:build` writes `worker/wrangler.jsonc` from
+[`worker/wrangler.example.jsonc`](worker/wrangler.example.jsonc) and your
+`.env`, so the domain and Cloudflare ids stay out of the repository. For Drive
+links, add `https://<your domain>/*` to the API key's website restrictions.
+`npm run worker:dev` runs it locally (put `SANG_SETUP_CODE=…` in
+`worker/.dev.vars`).
+
 ## Tests
 
 ```sh

@@ -822,6 +822,7 @@ async function loadMovies() {
     const res = await fetch('/api/movies', { signal: AbortSignal.timeout(8000) });
     const data = await res.json();
     movies = data.movies;
+    document.body.classList.toggle('hosted', data.hosted === true);   // the Cloudflare Sang: links only
     libraryDir = data.dir;
     libraryFolders = data.folders || [];
     // Just added the folder being looked at: back to the library.

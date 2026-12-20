@@ -731,3 +731,6 @@ body.home { display: block; }
 .browse-path { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); word-break: break-all; }
 .browse-note { margin: 0; padding: 4px 16px 10px; font-size: 13px; color: var(--muted); }
 .no-uploads #menu-device { display: none; }
+
+/* The hosted Sang: rooms have no passwords (the link is the invite). */
+.hosted #room-password, .hosted #room-signout, .hosted #new-pass, .hosted #new-pass + p, .hosted label[for="new-pass"] { display: none; }

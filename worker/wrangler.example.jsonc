@@ -1,0 +1,25 @@
+// Copy to wrangler.jsonc (git-ignored), or let `npm run worker:config` write
+// it from Sang's .env (SANG_WORKER_DOMAIN, SANG_D1_ID). Secrets are set with
+// `wrangler secret put SANG_DRIVE_KEY` and `wrangler secret put SANG_SETUP_CODE`.
+{
+  "name": "sang",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": ".assets",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "d1_databases": [{ "binding": "DB", "database_name": "sang", "database_id": "<your D1 database id>", "migrations_dir": "migrations" }],
+  "routes": [{ "pattern": "sang.example.com", "custom_domain": true }],
+  "vars": {
+    "SANG_PUBLIC_URL": "https://sang.example.com",
+    "SANG_SIGNUPS": "closed",
+    "SANG_SWITCHES": "{}"
+  },
+  "observability": { "enabled": true }
+}

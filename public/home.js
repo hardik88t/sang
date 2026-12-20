@@ -157,3 +157,16 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { lo
 window.addEventListener('pageshow', (e) => { if (e.persisted) load(); });   // back from a room
 
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+// The hosted Sang (on Cloudflare) has accounts: say who's signed in, and let
+// them sign out. Rooms there have no passwords (the link is the invite).
+fetch('/api/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((me) => {
+  if (!me?.hosted) return;
+  document.body.classList.add('hosted');
+  const out = $('#sign-out');
+  if (me.user) {
+    out.hidden = false;
+    out.title = `Signed in as ${me.user.name}`;
+    out.onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.reload(); };
+  }
+}).catch(() => {});

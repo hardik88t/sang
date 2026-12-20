@@ -10,7 +10,10 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "worker:build": "node worker/build.mjs",
+    "worker:dev": "node worker/build.mjs && npx --yes wrangler dev -c worker/wrangler.jsonc",
+    "worker:deploy": "node worker/build.mjs && npx --yes wrangler d1 migrations apply sang --remote -c worker/wrangler.jsonc && npx --yes wrangler deploy -c worker/wrangler.jsonc"
   },
   "dependencies": {
     "hls.js": "^1.7.5",

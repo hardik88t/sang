@@ -19,3 +19,4 @@ worker/.wrangler/
 .claude/settings.local.json
 
 *.log
+worker/.dev.vars

@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+# sang: run Sang on this PC and look after it. The Omarchy plugin uses the
+# same commands, so a switch means the same thing in both places.
+#
+# Layers, each on top of the one before:
+#   server   Sang runs on this PC (a systemd user service, `sang.service`)
+#   tailnet  `tailscale serve` gives it an https address on your tailnet
+#   funnel   Tailscale Funnel opens that address to the whole internet
+# Turning a layer off turns off the ones above it.
+#
+#   sang status                      one line of JSON (layers, address, people, password)
+#   sang status --full               …plus rooms, who's in each, switches and folders
+#   sang on | off | restart          the server (off also closes tailnet and Funnel)
+#   sang tailnet on|off              the tailnet address
+#   sang funnel on|off               the public address (needs Sang's password)
+#   sang password [--prompt|--clear] set Sang's password (from stdin or asked), or remove it
+#   sang settings [key=value …]      show or change switches: videoCalls voiceChat chat uploads
+#                                    guests trustTailnet maxPeople callMax
+#   sang folder add <path>|pick|remove <id>   library folders besides MOVIES_DIR
+#   sang kick <room> <person id> [minutes]
+#   sang open [ROOM] | link [ROOM] | copy [ROOM]
+#   sang mpv [--room R] [file]       watch in mpv here, in step with everyone
+#   sang convert                     the conversion queue
+#   sang logs                        the server's log (journalctl)
+#   sang setup                       write the systemd user service (once, or after moving Sang)
+#
+# Setup (port, folders, keys) is Sang's .env next to server.js (see .env.schema).
+set -u
+
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+DIR=$(dirname "$(dirname "$SELF")")
+NODE=${SANG_NODE:-$(command -v node || ls -d "$HOME"/.local/share/mise/installs/node/*/bin/node 2>/dev/null | tail -1)}
+UNIT=sang.service
+UNIT_FILE=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT
+
+die() { echo "sang: $*" >&2; exit 1; }
+[ -x "$NODE" ] || die "node not found (set SANG_NODE)"
+ctl() { (cd "$DIR" && "$NODE" ctl.js "$@"); }
+CONF=$(ctl config) || die "couldn't read Sang's setup (.env); check it with: npx varlock load"
+conf() { jq -r ".$1" <<<"$CONF"; }
+PORT=$(conf port)
+HTTPS_PORT=$(conf httpsPort)
+
+server_up() { curl -fs -o /dev/null -m 2 "http://127.0.0.1:$PORT/icons/icon.svg"; }
+ts_running() { [ "$(tailscale status --json --peers=false 2>/dev/null | jq -r .BackendState)" = Running ]; }
+served() { tailscale serve status --json 2>/dev/null | jq -e --arg p ":$HTTPS_PORT" '.Web // {} | keys | any(endswith($p))' >/dev/null; }
+funneled() { tailscale serve status --json 2>/dev/null | jq -e --arg p ":$HTTPS_PORT" '.AllowFunnel // {} | to_entries | any((.key | endswith($p)) and .value == true)' >/dev/null; }
+url() {
+  local host; host=$(tailscale status --json --peers=false 2>/dev/null | jq -r '.Self.DNSName // ""' | sed 's/\.$//')
+  [ -n "$host" ] && echo "https://$host:$HTTPS_PORT"
+}
+notify() { notify-send --app-name=Sang "$@" 2>/dev/null || true; }
+
+status() {
+  local s=false t=false ts=false f=false admin='{}'
+  if server_up; then s=true; admin=$(ctl status 2>/dev/null || echo '{}'); fi
+  if ts_running; then ts=true; served && t=true; funneled && f=true; fi
+  local full=${1:-}
+  jq -cn --argjson server $s --argjson tailnet $t --argjson tailscale $ts --argjson funnel $f \
+    --arg url "$(url)" --arg local "http://localhost:$PORT" --argjson a "$admin" --arg full "$full" '
+    {server: $server, tailscale: $tailscale, tailnet: $tailnet, funnel: $funnel, url: $url, local: $local,
+     people: ($a.people // 0), password: ($a.password // false)}
+    + (if $full == "--full" then {settings: $a.settings, folders: $a.folders, rooms: $a.rooms} else {} end)'
+}
+
+setup() {
+  mkdir -p "$(dirname "$UNIT_FILE")"
+  cat >"$UNIT_FILE" <<EOF
+[Unit]
+Description=Sang, watch films together
+After=network-online.target
+
+[Service]
+WorkingDirectory=$DIR
+ExecStart=$NODE $DIR/server.js
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+EOF
+  systemctl --user daemon-reload
+}
+
+on() {
+  [ -f "$UNIT_FILE" ] || setup
+  systemctl --user start "$UNIT" || die "the server didn't start; see: sang logs"
+  for _ in $(seq 40); do server_up && return 0; sleep 0.25; done
+  die "the server didn't answer; see: sang logs"
+}
+
+off() {
+  tailnet off
+  systemctl --user stop "$UNIT" 2>/dev/null || true
+}
+
+# Restart only the server: the tailnet address and Funnel stay as they are.
+restart() {
+  [ -f "$UNIT_FILE" ] || setup
+  systemctl --user restart "$UNIT"
+  for _ in $(seq 40); do server_up && return 0; sleep 0.25; done
+  die "the server didn't come back; see: sang logs"
+}
+
+tailnet() {
+  case "${1:-}" in
+    on)
+      ts_running || die "Tailscale is off"
+      server_up || on
+      served || tailscale serve --bg --https="$HTTPS_PORT" "http://127.0.0.1:$PORT" >/dev/null ;;
+    off)
+      ts_running || return 0
+      funnel off
+      served && tailscale serve --https="$HTTPS_PORT" off >/dev/null 2>&1
+      return 0 ;;
+    *) die "usage: sang tailnet on|off" ;;
+  esac
+}
+
+funnel() {
+  case "${1:-}" in
+    on)
+      [ "$(ctl status 2>/dev/null | jq -r .password)" = true ] || die "set Sang's password first (sang password --prompt)"
+      tailnet on
+      tailscale funnel --bg --https="$HTTPS_PORT" "http://127.0.0.1:$PORT" >/dev/null || die "Funnel didn't start"
+      notify --urgency=critical -- "Sang is public" "Anyone with the link can reach it (they need the password): $(url)" ;;
+    off)
+      ts_running || return 0
+      funneled || return 0
+      # Ending Funnel drops the port's handler too; put the tailnet one back.
+      tailscale funnel --https="$HTTPS_PORT" off >/dev/null 2>&1 || true
+      funneled && die "Funnel is still on"
+      server_up && { served || tailscale serve --bg --https="$HTTPS_PORT" "http://127.0.0.1:$PORT" >/dev/null; }
+      notify -- "Sang is tailnet only again" "Funnel is off" ;;
+    *) die "usage: sang funnel on|off" ;;
+  esac
+}
+
+password() {
+  server_up || die "Sang is off"
+  case "${1:-}" in
+    --clear)
+      funnel off
+      ctl site-password --clear ;;
+    --prompt)
+      # Asked in a terminal (the plugin opens one): typed twice, never echoed.
+      echo "Sang's password: every device but this PC types it once."
+      echo "4 characters or more."
+      read -rsp "New password: " a; echo
+      read -rsp "Again: " b; echo
+      if [ "$a" != "$b" ]; then echo "They don't match; nothing changed."; sleep 3; exit 1; fi
+      if [ ${#a} -lt 4 ]; then echo "Too short; nothing changed."; sleep 3; exit 1; fi
+      if printf '%s' "$a" | ctl site-password >/dev/null; then echo "Done."; notify -- "Sang password set" "Every device but this PC needs it"
+      else echo "That didn't work."; fi
+      sleep 2 ;;
+    "") ctl site-password ;;       # from stdin
+    *) die "usage: sang password [--prompt|--clear]" ;;
+  esac
+}
+
+folder() {
+  server_up || die "Sang is off"
+  case "${1:-}" in
+    add) [ -n "${2:-}" ] || die "usage: sang folder add <path>"; ctl folder add "$(realpath -- "$2")" ;;
+    pick)
+      command -v omarchy-file-select >/dev/null || die "no folder chooser here; use: sang folder add <path>"
+      local d; d=$(omarchy-file-select --directory --title "Add a folder to Sang") || exit 0
+      [ -n "$d" ] && ctl folder add "$d" ;;
+    remove) [ -n "${2:-}" ] || die "usage: sang folder remove <id>"; ctl folder remove "$2" ;;
+    *) die "usage: sang folder add <path> | pick | remove <id>" ;;
+  esac
+}
+
+valid_room() { [ -z "${1:-}" ] || [[ "$1" =~ ^[a-z0-9-]+$ ]] || die "no room called $1"; }
+# The link to send: the tailnet address when it's on, else this PC's.
+room_link() {
+  valid_room "${1:-}"
+  local u; u=$( (ts_running && served) && url)
+  echo "${u:-http://localhost:$PORT}${1:+/r/$1}"
+}
+
+mpv_sync() {
+  local file="" room="${WATCH_PARTY_ROOM:-}"
+  if [ "${1:-}" = --room ]; then room=${2:-}; shift 2; fi
+  [ $# -gt 0 ] && file=$(realpath -- "$1")
+  server_up || on
+  cd "$DIR" && exec "$NODE" mpv-sync.js --url "http://127.0.0.1:$PORT" ${room:+--room "$room"} ${file:+"$file"}
+}
+
+case "${1:-status}" in
+  status) status "${2:-}" ;;
+  on) on ;;
+  off) off ;;
+  restart) restart ;;
+  tailnet) tailnet "${2:-}" ;;
+  funnel) funnel "${2:-}" ;;
+  password) password "${2:-}" ;;
+  settings) shift; server_up || die "Sang is off"; ctl settings "$@" ;;
+  folder) shift; folder "$@" ;;
+  kick) shift; server_up || die "Sang is off"; ctl kick "$@" ;;
+  rooms) server_up || die "Sang is off"; ctl rooms ;;
+  convert) server_up || die "Sang is off"; ctl convert ;;
+  open) valid_room "${2:-}"; server_up || on; xdg-open "http://localhost:$PORT${2:+/r/$2}" >/dev/null 2>&1 & ;;
+  link) room_link "${2:-}" ;;
+  copy) l=$(room_link "${2:-}") && wl-copy -- "$l" && notify -- "Sang link copied" "$l" ;;
+  mpv) shift; mpv_sync "$@" ;;
+  logs) exec journalctl --user -u "$UNIT" -n 200 -f ;;
+  setup) setup; echo "Wrote $UNIT_FILE" ;;
+  -h|--help|help) sed -n '2,/^set -u/p' "$SELF" | sed '$d; s/^# \{0,1\}//' ;;
+  *) die "unknown command $1 (sang help)" ;;
+esac

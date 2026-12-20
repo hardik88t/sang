@@ -14,7 +14,9 @@ import { parseLink, addLink, getLink, linkInfo, serveLink, LinkError } from './l
 import { createConverter } from './convert.js';
 import { parseYouTube, createYouTube, YouTubeError } from './youtube.js';
 import { parseDrive, createDrive, DriveError } from './drive.js';
-import { createGate, fromInternet, LOGIN_PAGE } from './gate.js';
+import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
+import { createSettings } from './settings.js';
+import { createRoomEngine, makeRoom, people, inCall, running, position, cleanName, SPEEDS, TIMING } from './room.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -47,7 +49,6 @@ const MIME = {
   '.opus': 'audio/ogg',
 };
 const AUDIO_EXT = new Set(['.m4a', '.aac', '.mp3', '.opus']);
-const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 // "WEBVTT English" names the track in its first line.
 function vttLabel(file) {
@@ -200,10 +201,12 @@ function readJson(req, limit = 4096) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  // Sang's own password, for visitors from the internet (Funnel): see gate.js.
+  // Sang's one password (gate.js), and the admin API for this PC (admin.js).
   if (url.pathname === '/api/site/login') return siteLogin(req, res);
   if (url.pathname === '/api/site') return siteAdmin(req, res);
-  if (!gate.allows(req)) return askSitePassword(req, res, url);
+  if (url.pathname.startsWith('/api/admin/')) return adminApi(req, res, url);
+  const why = gate.refusal(req);
+  if (why) return askSitePassword(req, res, url, why);
   if (url.pathname.startsWith('/api/rooms')) return roomsApi(req, res, url);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
@@ -257,13 +260,14 @@ const server = http.createServer(async (req, res) => {
 
 // A visitor from the internet without Sang's password: pages get the sign-in
 // page, everything else a plain refusal. The icon is free, for that page.
-function askSitePassword(req, res, url) {
+function askSitePassword(req, res, url, why) {
   if (url.pathname === '/icons/icon.svg' && req.method === 'GET') return sendFile(req, res, path.join(PUBLIC_DIR, 'icons', 'icon.svg'), 'no-cache');
+  const ask = gate.asksPassword(req);
   if (req.method === 'GET' && (url.pathname === '/' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname) || /text\/html/.test(req.headers.accept || ''))) {
-    res.writeHead(401, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
-    return res.end(LOGIN_PAGE);
+    res.writeHead(ask ? 401 : 403, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
+    return res.end(ask ? LOGIN_PAGE : CLOSED_PAGE(why));
   }
-  return sendJson(res, 401, { error: 'Sang needs its password' });
+  return sendJson(res, ask ? 401 : 403, { error: why });
 }
 
 async function siteLogin(req, res) {
@@ -317,16 +321,10 @@ const STATE_DIR = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir()
 // in a folder per library folder, so they can be deleted in one go; SANG_DIR is
 // listed too, as "@sang/…", though a copy shows through its original.
 const SANG_DIR = path.resolve(expandHome(process.env.SANG_DIR || path.join(HERE, 'converted')));
-const FOLDERS_FILE = path.join(STATE_DIR, 'folders.json');
-let folders = [];                     // [{ id, dir }] added from the Library
-try {
-  folders = JSON.parse(fs.readFileSync(FOLDERS_FILE, 'utf8'))
-    .filter((f) => f && /^[a-z0-9-]{1,40}$/.test(f.id) && f.id !== 'sang' && typeof f.dir === 'string' && path.isAbsolute(f.dir));
-} catch { folders = []; }
-const saveFolders = () => {
-  fs.mkdirSync(STATE_DIR, { recursive: true });
-  fs.writeFileSync(FOLDERS_FILE, JSON.stringify(folders));
-};
+// The day-to-day switches and the library folders (settings.js): set at the
+// PC, never from a page.
+const settings = createSettings({ migrateFolders: path.join(STATE_DIR, 'folders.json') });
+const folders = () => settings.get().folders;
 const tilde = (p) => {
   const home = os.homedir();
   return p === home || p.startsWith(home + path.sep) ? '~' + p.slice(home.length) : p;
@@ -334,7 +332,7 @@ const tilde = (p) => {
 // Every folder films come from, the movies folder first. `copies` is the
 // folder in SANG_DIR its converted copies go to.
 function roots() {
-  const all = [{ id: '', dir: MOVIES_DIR }, ...folders];
+  const all = [{ id: '', dir: MOVIES_DIR }, ...folders()];
   const seen = new Map();
   for (const r of all) { const b = path.basename(r.dir) || 'Films'; seen.set(b, (seen.get(b) || 0) + 1); }
   return [
@@ -374,6 +372,8 @@ function copyFor(full) {
 // SANG_DIR), or is the whole disk or the home folder.
 function folderProblem(dir) {
   if (!dir || dir === path.parse(dir).root || dir === os.homedir()) return 'Pick a folder inside your home folder or a disk, not all of it';
+  // System folders never hold films, and serving them helps nobody.
+  if (/^\/(etc|proc|sys|dev|usr|boot|bin|sbin|lib|lib64|var|root|srv|opt)(\/|$)/.test(dir)) return 'That’s a system folder; pick one with films in it';
   let st;
   try { st = fs.statSync(dir); } catch { return 'That folder isn’t there'; }
   if (!st.isDirectory()) return 'That isn’t a folder';
@@ -393,24 +393,12 @@ const driveKey = (key) => (/^drive:[\w-]{20,}$/.test(key || '') ? key.slice(6) :
 // Played from somewhere other than the movies folder, but worth resuming.
 const remoteTitle = (key) => (ytKey(key) ? youtube.title(ytKey(key)) : driveKey(key) ? drive.title(driveKey(key)) : null);
 const SECRET = loadSecret(STATE_DIR);
-const gate = createGate({ stateDir: STATE_DIR, secret: SECRET });
+const gate = createGate({ stateDir: STATE_DIR, secret: SECRET, settings: () => settings.get() });
 const limiter = createLimiter();
 setInterval(() => limiter.sweep(), 10 * 60_000).unref();
 
 const rooms = new Map();            // id -> room
-const CHAT_KEEP = 200;
 let nextId = 1;
-
-function makeRoom({ id, name, pass = null, version = 1, created = Date.now() }) {
-  return {
-    id, name, pass, version, created,
-    movie: null, playing: false, pos: 0, at: Date.now(), hold: null, rate: 1,
-    boost: null,                    // someone holding the video for 2×: { id, name, prev }
-    clients: new Map(),             // ws -> { id, name, loading, voice, call, seen }
-    dropped: new Map(),             // name -> when we last heard from someone whose connection broke
-    chat: [],                       // recent chat, replayed to newcomers
-  };
-}
 
 function saveRooms() {
   const list = [...rooms.values()].map(({ id, name, pass, version, created }) => ({ id, name, pass, version, created }));
@@ -439,24 +427,8 @@ function newRoomId(name) {
   return id;
 }
 
-const people = (room) => [...room.clients.values()].filter((c) => c.name);
-// A video call holds at most this many people: each sends its camera to every
-// other one, so the load on a phone grows with every person added.
-const CALL_MAX = 4;
-const inCall = (room) => people(room).filter((c) => c.call);
-// Someone whose connection breaks doesn't hold the room up: it keeps playing
-// for everyone else (and on their own device from its saved copy). Only if
-// they're still gone DROP_PAUSE_MS after we last heard from them does the
-// room pause, and anyone can press play again to carry on without them.
-// A connection counts as broken once it has been silent for DEAD_MS (the
-// server pings every PING_MS and each page also sends a ping of its own).
 const PING_MS = Number(process.env.SANG_PING_MS) || 5_000;
-const DEAD_MS = 15_000;
-const QUIET_MS = 7_000;
-const DROP_PAUSE_MS = Number(process.env.SANG_DROP_PAUSE_MS) || 30_000;
-const waitingFor = (room) => (room.movie ? people(room).filter((c) => c.loading && !c.quiet).map((c) => c.name) : []);
-const running = (room) => Boolean(room.movie && room.playing && !room.hold && waitingFor(room).length === 0);
-const position = (room) => room.pos + (running(room) ? ((Date.now() - room.at) / 1000) * room.rate : 0);
+const timing = { ...TIMING, dropPauseMs: Number(process.env.SANG_DROP_PAUSE_MS) || TIMING.dropPauseMs };
 
 // May this request see the room? Open rooms: yes. Others need the cookie.
 const hasAccess = (req, room) => !room.pass || verifyRoom(SECRET, room.id, room.version, parseCookies(req.headers.cookie)[cookieName(room.id)]);
@@ -483,16 +455,6 @@ function remember(room) {
   const entry = { movie: room.movie, pos: Math.floor(position(room)), at: Date.now() };
   recent = [entry, ...recent.filter((r) => r.movie !== room.movie)].slice(0, 12);
   saveRecent();
-}
-
-// Freeze the clock at the current position, apply a change, restart the clock.
-function update(room, change) {
-  room.pos = position(room);
-  room.at = Date.now();
-  if (room.pos > 0) remember(room);   // keep the old movie's place before switching
-  change();
-  room.at = Date.now();
-  broadcastState(room);
 }
 
 // What the players should load for the current pick.
@@ -529,42 +491,33 @@ function mediaFor(key) {
 
 const roomInfo = (room) => ({ id: room.id, name: room.name, locked: Boolean(room.pass) });
 
-function stateMessage(room) {
-  return {
-    type: 'state',
-    room: roomInfo(room),
-    movie: room.movie,
-    media: mediaFor(room.movie),
-    playing: room.playing,
-    running: running(room),
-    pos: position(room),
-    hold: room.hold,
-    rate: room.rate,
-    boost: room.boost ? { id: room.boost.id, name: room.boost.name } : null,
-    waiting: waitingFor(room),
-    users: people(room).map((c) => ({ id: c.id, name: c.name, voice: c.voice, call: c.call })),
-    callMax: CALL_MAX,
-  };
-}
-
 function send(ws, msg) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
 }
 
-function broadcast(room, msg) {
-  const data = JSON.stringify(msg);
-  for (const ws of room.clients.keys()) if (ws.readyState === ws.OPEN) ws.send(data);
-}
+// The room logic shared with the hosted Worker (room.js).
+const titleOf = (movie) => {
+  const link = movie.startsWith('link:') ? getLink(movie.slice(5)) : null;
+  const yt = ytKey(movie), gd = driveKey(movie);
+  return link ? link.title : yt ? `${youtube.title(yt)} (YouTube)` : gd ? `${drive.title(gd)} (Google Drive)` : path.basename(movie, path.extname(movie));
+};
+const engine = createRoomEngine({
+  send,
+  close: (ws, code, why) => ws.close(code, why),
+  settings: () => settings.get(),
+  media: mediaFor,
+  title: titleOf,
+  canSelect: (movie) => {
+    if (movie.startsWith('link:')) return Boolean(getLink(movie.slice(5)));
+    if (ytKey(movie)) return true;
+    if (driveKey(movie)) return drive.known(driveKey(movie));
+    const file = resolveKey(movie);
+    return Boolean(file && fs.existsSync(file));
+  },
+  remember,
+});
+const { update, system, broadcast, broadcastState } = engine;
 const broadcastAll = (msg) => { for (const room of rooms.values()) broadcast(room, msg); };
-const broadcastState = (room) => broadcast(room, stateMessage(room));
-
-function postChat(room, entry) {
-  room.chat.push(entry);
-  if (room.chat.length > CHAT_KEEP) room.chat.shift();
-  broadcast(room, { type: 'chat', ...entry });
-}
-
-const system = (room, text) => postChat(room, { system: true, text, ts: Date.now() });
 
 // Converting files the browser can't play. The library is shared, so progress
 // goes to every room.
@@ -647,6 +600,7 @@ async function roomsApi(req, res, url) {
   }
   if (action === 'upload') {
     if (req.method !== 'PUT') return sendJson(res, 405, { error: 'Not allowed' });
+    if (!settings.get().uploads) return sendJson(res, 403, { error: 'Sending films from phones is off in this Sang' });
     if (!hasAccess(req, room)) return sendJson(res, 403, { error: 'Sign in to the room first' });
     return receiveUpload(req, res, room, url);
   }
@@ -723,6 +677,90 @@ async function roomsApi(req, res, url) {
   return notFound(res);
 }
 
+// ------------------------------------------------------------- admin API
+// For the person at the PC: the Omarchy plugin and `bin/sang` sign requests
+// with a token only something that can read the state folder's `secret` can
+// make (X-Sang-Admin, see auth.js). Nothing here plays or pauses: that
+// belongs to the room.
+//   GET  /api/admin/status     rooms, people in each, switches, folders
+//   POST /api/admin/settings   { videoCalls: false, maxPeople: 6, … }
+//   POST /api/admin/folders    { add: "/abs/path" } | { remove: "<id>" }
+//   POST /api/admin/kick       { room, id, minutes? }  (default 10 minutes)
+const kicked = {
+  until: new Map(),                     // "<room>|<address>" -> when they may come back
+  block(room, address, minutes) { this.until.set(`${room.id}|${address}`, Date.now() + minutes * 60_000); },
+  blocks(req, room) {
+    const key = `${room.id}|${clientAddress(req)}`;
+    const t = this.until.get(key);
+    if (t && t < Date.now()) this.until.delete(key);
+    return Boolean(t && t >= Date.now());
+  },
+};
+
+function adminStatus() {
+  return {
+    password: gate.locked,
+    settings: settings.get(),
+    settingsFile: settings.file,
+    folders: roots().map((r) => ({ id: r.id, name: r.name, dir: r.dir, kind: r.id === '' ? 'main' : r.id === 'sang' ? 'converted' : 'added' })),
+    people: [...rooms.values()].reduce((n, r) => n + people(r).length, 0),
+    rooms: [...rooms.values()].map((room) => ({
+      ...roomInfo(room),
+      watching: room.movie ? (mediaFor(room.movie)?.title ?? null) : null,
+      playing: running(room),
+      people: people(room).map((c) => ({ id: c.id, name: c.name, from: c.kind, call: Boolean(c.call), voice: c.voice })),
+    })),
+  };
+}
+
+async function adminApi(req, res, url) {
+  if (!isAdmin(SECRET, req.headers['x-sang-admin'])) return sendJson(res, 403, { error: 'Not allowed' });
+  const what = url.pathname.slice('/api/admin/'.length);
+  if (what === 'status' && req.method === 'GET') return sendJson(res, 200, adminStatus());
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'Not allowed' });
+  const body = await readJson(req);
+  if (body === null) return sendJson(res, 400, { error: 'Expected JSON' });
+
+  if (what === 'settings') {
+    try { settings.patch(body); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+    for (const room of rooms.values()) engine.applySettings(room);
+    return sendJson(res, 200, adminStatus());
+  }
+  if (what === 'folders') {
+    const list = folders();
+    if (typeof body.add === 'string') {
+      if (!path.isAbsolute(expandHome(body.add))) return sendJson(res, 400, { error: 'Give the folder’s full path' });
+      const dir = path.resolve(expandHome(body.add));
+      const problem = folderProblem(dir);
+      if (problem) return sendJson(res, 400, { error: problem });
+      const base = (path.basename(dir).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24)) || 'folder';
+      let id = base, n = 2;
+      while (id === 'sang' || list.some((f) => f.id === id)) id = `${base}-${n++}`;
+      settings.setFolders([...list, { id, dir }]);
+    } else if (typeof body.remove === 'string') {
+      if (!list.some((f) => f.id === body.remove)) return sendJson(res, 404, { error: 'That folder isn’t in the library' });
+      settings.setFolders(list.filter((f) => f.id !== body.remove));
+    } else {
+      return sendJson(res, 400, { error: 'Say which folder to add or remove' });
+    }
+    broadcastAll({ type: 'library' });
+    return sendJson(res, 200, adminStatus());
+  }
+  if (what === 'kick') {
+    const room = rooms.get(String(body.room ?? ''));
+    const entry = room && [...room.clients].find(([, c]) => c.id === Number(body.id) && c.name);
+    if (!entry) return sendJson(res, 404, { error: 'They’re not in that room any more' });
+    const [ws, c] = entry;
+    const minutes = Math.min(Math.max(Number(body.minutes) || 10, 1), 24 * 60);
+    kicked.block(room, c.address, minutes);
+    send(ws, { type: 'kicked', text: 'You were removed from this room.' });
+    ws.close(4003, 'You were removed from this room');
+    system(room, `${c.name} was removed from the room`);
+    return sendJson(res, 200, adminStatus());
+  }
+  return notFound(res);
+}
+
 // ------------------------------------------------------------ from a phone
 // A phone sends a video of its own (PUT, the file as the body). It lands in
 // "<movies>/From phones/" and starts for everyone in the room when it's in.
@@ -779,40 +817,15 @@ async function receiveUpload(req, res, room, url) {
   }
   uploading.delete(file);
   const movie = keyOf(file);
-  for (const c of room.clients.values()) c.loading = false;
-  update(room, () => Object.assign(room, { movie, playing: false, pos: 0, hold: null }));
-  remember(room);
+  engine.start(room, movie);
   system(room, `${by} played ${title} from their phone`);
   return sendJson(res, 201, { ok: true, movie, title });
 }
 
-function endBoost(room, me) {
-  if (!room.boost || room.boost.id !== me.id) return;
-  const prev = room.boost.prev;
-  update(room, () => { room.rate = prev; room.boost = null; });
-}
-
 // ------------------------------------------------------------ the socket
-const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 24);
-const toSeconds = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
-
 async function handle(room, ws, me, msg) {
-  if (msg.type === 'ping') return send(ws, { type: 'pong' });
-  if (msg.type === 'hello') {
-    const name = cleanName(msg.name) || `Guest ${me.id}`;
-    room.dropped.delete(name);                // back in time: nothing to pause for
-    const rename = me.name && me.name !== name;
-    const old = me.name;
-    me.name = name;
-    if (!old) {
-      send(ws, { type: 'welcome', id: me.id, chat: room.chat });
-      system(room, `${name} joined`);
-    } else if (rename) {
-      system(room, `${old} is now ${name}`);
-    }
-    return broadcastState(room);
-  }
-  if (!me.name) return;                     // say hello first
+  if (engine.handle(room, ws, me, msg)) return;   // sync, chat, calls: room.js
+  if (!me.name) return;
 
   switch (msg.type) {
     case 'link': {
@@ -824,9 +837,7 @@ async function handle(room, ws, me, msg) {
           if (!(err instanceof DriveError)) console.error(err);
           return send(ws, { type: 'link-status', ok: false, text: err instanceof DriveError ? err.message : 'Couldn’t open that Drive link.' });
         }
-        for (const c of room.clients.values()) c.loading = false;
-        update(room, () => Object.assign(room, { movie: `drive:${gd.id}`, playing: true, pos: 0, hold: null }));
-        remember(room);
+        engine.start(room, `drive:${gd.id}`, { playing: true });
         const warn = drive.playable(gd.id) ? '' : ' It may not play in browsers (convert it to MP4 first).';
         send(ws, { type: 'link-status', ok: true, text: `Playing "${drive.title(gd.id)}" from Google Drive for everyone.${warn}` });
         return system(room, `${me.name} started ${drive.title(gd.id)} (Google Drive)`);
@@ -838,9 +849,7 @@ async function handle(room, ws, me, msg) {
         try { title = await youtube.check(yt.id); } catch (err) {
           return send(ws, { type: 'link-status', ok: false, text: err instanceof YouTubeError ? err.message : 'Couldn’t open that YouTube link.' });
         }
-        for (const c of room.clients.values()) c.loading = false;
-        update(room, () => Object.assign(room, { movie: `yt:${yt.id}`, playing: false, pos: yt.start, hold: null }));
-        remember(room);
+        engine.start(room, `yt:${yt.id}`, { pos: yt.start });
         send(ws, { type: 'link-status', ok: true, text: `Playing "${title}" for everyone.` });
         return system(room, `${me.name} started ${title} (YouTube)`);
       }
@@ -849,8 +858,7 @@ async function handle(room, ws, me, msg) {
         parsed = parseLink(msg.url, msg.headers);
         send(ws, { type: 'link-status', ok: true, pending: true, text: 'Checking the link…' });
         const link = await addLink({ ...parsed, title: msg.title });
-        for (const c of room.clients.values()) c.loading = false;
-        update(room, () => Object.assign(room, { movie: `link:${link.id}`, playing: false, pos: 0, hold: null }));
+        engine.start(room, `link:${link.id}`);
         send(ws, { type: 'link-status', ok: true, text: `Playing "${link.title}" for everyone.` });
         return system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);
       } catch (err) {
@@ -858,42 +866,6 @@ async function handle(room, ws, me, msg) {
         if (!(err instanceof LinkError)) console.error(err);
         return send(ws, { type: 'link-status', ok: false, text });
       }
-    }
-    // Library folders: look through this PC's folders (no hidden ones) and add
-    // or remove one. Not for visitors from the internet.
-    case 'browse': {
-      if (me.internet) return send(ws, { type: 'error', text: 'Folders can only be added from a device on your tailnet.' });
-      const want = typeof msg.path === 'string' && path.isAbsolute(msg.path) ? path.resolve(msg.path) : os.homedir();
-      let entries;
-      try { entries = await fsp.readdir(want, { withFileTypes: true }); } catch {
-        return send(ws, { type: 'browse', path: want, error: 'Can’t open that folder', dirs: [], parent: path.dirname(want) === want ? null : path.dirname(want) });
-      }
-      const dirs = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name)
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, 500);
-      return send(ws, { type: 'browse', path: want, where: tilde(want), dirs, home: os.homedir(),
-        parent: path.dirname(want) === want ? null : path.dirname(want), problem: folderProblem(want) });
-    }
-    case 'add-folder': {
-      if (me.internet || typeof msg.path !== 'string' || !path.isAbsolute(msg.path)) return;
-      const dir = path.resolve(msg.path);
-      const problem = folderProblem(dir);
-      if (problem) return send(ws, { type: 'error', text: problem });
-      const base = (path.basename(dir).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24)) || 'folder';
-      let id = base, n = 2;
-      while (id === 'sang' || folders.some((f) => f.id === id)) id = `${base}-${n++}`;
-      folders.push({ id, dir });
-      saveFolders();
-      broadcastAll({ type: 'library' });
-      return system(room, `${me.name} added ${tilde(dir)} to the library`);
-    }
-    case 'remove-folder': {
-      if (me.internet) return;
-      const f = folders.find((x) => x.id === msg.id);
-      if (!f) return;
-      folders = folders.filter((x) => x !== f);
-      saveFolders();
-      broadcastAll({ type: 'library' });
-      return system(room, `${me.name} took ${tilde(f.dir)} out of the library (its files are untouched)`);
     }
     case 'convert':
     case 'cancel-convert': {
@@ -920,113 +892,6 @@ async function handle(room, ws, me, msg) {
       saveRecent();
       return broadcastAll({ type: 'recent', recent: shownRecent() });
     }
-    case 'select': {
-      const movie = typeof msg.movie === 'string' ? msg.movie : '';
-      const link = movie.startsWith('link:') ? getLink(movie.slice(5)) : null;
-      const yt = ytKey(movie);
-      const gd = driveKey(movie);
-      const file = !link && !yt && !gd && resolveKey(movie);
-      if (!link && !yt && !(gd && drive.known(gd)) && (!file || !fs.existsSync(file))) return send(ws, { type: 'error', text: 'That movie is not in the folder any more.' });
-      for (const c of room.clients.values()) c.loading = false;
-      // `play`: one click in the Library opens it and plays it; the room still
-      // waits for every player to have loaded enough.
-      update(room, () => Object.assign(room, { movie, playing: msg.play === true, pos: toSeconds(msg.pos) ?? 0, hold: null }));
-      remember(room);
-      return system(room, `${me.name} picked ${link ? link.title : yt ? `${youtube.title(yt)} (YouTube)` : gd ? `${drive.title(gd)} (Google Drive)` : path.basename(movie, path.extname(movie))}`);
-    }
-    case 'play':
-      return update(room, () => {
-        if (toSeconds(msg.pos) !== null) room.pos = msg.pos;
-        room.playing = true;
-        room.hold = null;
-      });
-    case 'pause':
-      return update(room, () => {
-        if (toSeconds(msg.pos) !== null) room.pos = msg.pos;
-        room.playing = false;
-      });
-    case 'seek':
-      if (toSeconds(msg.pos) === null) return;
-      return update(room, () => { room.pos = msg.pos; });
-    case 'rate': {
-      const rate = Number(msg.rate);
-      if (!SPEEDS.includes(rate) || rate === room.rate) return;
-      update(room, () => { room.rate = rate; room.boost = null; });   // a chosen speed outlasts a hold
-      return system(room, `${me.name} set the speed to ${rate === 1 ? 'normal' : `${rate}×`}`);
-    }
-    // Press and hold the video: 2× for everyone until they let go (or leave).
-    case 'boost':
-      if (msg.on) {
-        if (room.boost || !room.movie) return;
-        update(room, () => { room.boost = { id: me.id, name: me.name, prev: room.rate }; room.rate = 2; });
-        return system(room, `${me.name} is holding for 2×`);
-      }
-      return endBoost(room, me);
-    case 'hold':
-      if (room.hold) return;
-      update(room, () => { room.hold = { id: me.id, name: me.name }; });
-      return system(room, `${me.name}: hold on!`);
-    case 'release':
-      if (!room.hold) return;
-      return update(room, () => { room.hold = null; room.playing = true; });
-    case 'loading': {
-      const loading = Boolean(msg.loading);
-      if (msg.movie !== room.movie) return;
-      if (me.loading === loading) return;
-      return update(room, () => { me.loading = loading; });
-    }
-    case 'force':                             // "play anyway"
-      return update(room, () => { for (const c of room.clients.values()) c.loading = false; });
-    // Voice chat. Each browser connects straight to the others (WebRTC); the
-    // server only says who has their mic on and passes the setup messages
-    // (offers, answers, network candidates) between two people in the room.
-    case 'voice': {
-      const on = Boolean(msg.on);
-      if (me.voice === on) return;
-      me.voice = on;
-      return broadcastState(room);
-    }
-    case 'rtc': {
-      const to = [...room.clients].find(([, c]) => c.id === msg.to && c.name);
-      if (!to || to[1] === me || !msg.data || typeof msg.data !== 'object') return;
-      return send(to[0], { type: 'rtc', from: me.id, data: msg.data });
-    }
-    // Video call: the same idea with cameras, for up to CALL_MAX people. The
-    // server keeps who is in it (and whose camera and mic are on), turns away
-    // anyone past the limit, and passes setup messages only between two
-    // people who are both in the call.
-    case 'call': {
-      if (!msg.on) {
-        if (!me.call) return;
-        me.call = null;
-        system(room, inCall(room).length ? `${me.name} left the call` : `${me.name} ended the call`);
-        return broadcastState(room);
-      }
-      const media = { cam: msg.cam !== false, mic: msg.mic !== false };
-      if (!me.call) {
-        const n = inCall(room).length;
-        if (n >= CALL_MAX) return send(ws, { type: 'call-full', max: CALL_MAX });
-        system(room, n ? `${me.name} joined the call` : `${me.name} started a video call`);
-      }
-      me.call = media;
-      return broadcastState(room);
-    }
-    case 'call-rtc': {
-      if (!me.call || !msg.data || typeof msg.data !== 'object') return;
-      const to = [...room.clients].find(([, c]) => c.id === msg.to && c.call);
-      if (!to || to[1] === me) return;
-      return send(to[0], { type: 'call-rtc', from: me.id, data: msg.data });
-    }
-    case 'react': {
-      const emoji = String(msg.emoji ?? '').slice(0, 16);
-      if (!emoji) return;
-      return broadcast(room, { type: 'react', emoji, from: me.name, fromId: me.id });
-    }
-    case 'chat': {
-      const text = String(msg.text ?? '').trim().slice(0, 1000);
-      if (!text) return;
-      return postChat(room, { from: me.name, fromId: me.id, text, ts: Date.now() });
-    }
   }
 }
 
@@ -1035,59 +900,33 @@ async function handle(room, ws, me, msg) {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
 
 wss.on('connection', (ws, req) => {
-  if (!gate.allows(req)) return ws.close(4403, 'Sang needs its password');
+  const why = gate.refusal(req);
+  if (why) return ws.close(4403, why);
   const id = new URL(req.url, 'http://x').searchParams.get('room') || '';
   // A page from before rooms existed asks for no room: give it the first one.
   const room = id ? rooms.get(id) : rooms.values().next().value;
   if (!room) return ws.close(4404, 'No such room');
   if (!hasAccess(req, room)) return ws.close(4401, 'This room needs its password');
+  if (kicked.blocks(req, room)) return ws.close(4003, 'You were removed from this room');
 
-  // internet: came in through Funnel, so may not look around this PC's folders.
-  const me = { id: nextId++, name: '', loading: false, voice: false, call: null, seen: Date.now(), internet: fromInternet(req) };
-  room.clients.set(ws, me);
-  const heard = () => {
-    me.seen = Date.now();
-    if (me.quiet) update(room, () => { me.quiet = false; });
-  };
-  ws.on('pong', heard);
+  const me = { id: nextId++, address: clientAddress(req), kind: visitorKind(req) };
+  ws.on('pong', () => engine.heard(room, me));
   ws.on('message', (data) => {
-    heard();
+    engine.heard(room, me);
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
     if (msg && typeof msg.type === 'string' && rooms.get(room.id) === room) handle(room, ws, me, msg);
   });
-  ws.on('close', (code) => {
-    // 1001: the page was closed or left on purpose. Anything else may be a
-    // dropped connection: give them DROP_PAUSE_MS to come back.
-    if (me.name && code !== 1001 && !people(room).some((c) => c !== me && c.name === me.name)) room.dropped.set(me.name, me.seen);
-    endBoost(room, me);
-    update(room, () => room.clients.delete(ws));
-    if (me.name) system(room, `${me.name} left` + (me.call ? (inCall(room).length ? ' (and the call)' : ', which ended the call') : ''));
-  });
-  send(ws, stateMessage(room));
+  ws.on('close', (code) => engine.disconnect(room, ws, code));
+  engine.connect(room, ws, me);
 });
 
 // Drop dead connections, and resend the clock now and then so players that
 // drift get pulled back in line.
 setInterval(() => {
-  const now = Date.now();
   for (const room of rooms.values()) {
-    for (const [ws, c] of room.clients) {
-      if (now - c.seen > DEAD_MS) ws.terminate();
-      // Silent a while (a ping or two missed): don't let them hold the room
-      // up as "loading" while we find out whether they're gone.
-      else if (!c.quiet && now - c.seen > QUIET_MS) update(room, () => { c.quiet = true; });
-      else ws.ping();
-    }
-    for (const [name, since] of room.dropped) {
-      if (people(room).some((c) => c.name === name)) { room.dropped.delete(name); continue; }
-      if (now - since < DROP_PAUSE_MS) continue;
-      room.dropped.delete(name);
-      if (room.movie && room.playing) {
-        update(room, () => { room.playing = false; });
-        system(room, `Paused: ${name} lost their connection. Press play to carry on without them.`);
-      }
-    }
+    for (const ws of engine.tick(room, Date.now(), timing)) ws.terminate();
+    for (const ws of room.clients.keys()) ws.ping();
   }
 }, PING_MS).unref();
 setInterval(() => {

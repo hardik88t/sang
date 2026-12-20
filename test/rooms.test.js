@@ -22,7 +22,7 @@ fs.writeFileSync(path.join(dir, 'B.mp4'), 'x');
 before(async () => {
   proc = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-sang-')), MOVIES_DIR: dir, XDG_STATE_HOME: stateHome },
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-sang-')), MOVIES_DIR: dir, XDG_STATE_HOME: stateHome, SANG_SETTINGS_FILE: path.join(stateHome, 'settings.json') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve) => proc.stdout.once('data', resolve));

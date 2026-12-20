@@ -40,7 +40,7 @@ before(async () => {
   mk(path.join(sang, path.basename(dir), 'Film.mp4'), ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac']);
   server = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: sang, MOVIES_DIR: dir, XDG_STATE_HOME: state },
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: sang, MOVIES_DIR: dir, XDG_STATE_HOME: state, SANG_SETTINGS_FILE: path.join(state, 'settings.json') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve) => server.stdout.once('data', resolve));
@@ -89,7 +89,7 @@ test('mpv joins the party: its play, pause and seek reach everyone, and theirs m
   const phone = await client('Phone');
   bridge = spawn(process.execPath, ['mpv-sync.js', '--url', base, '--name', 'PC', '--movies', dir, path.join(dir, 'Film.mkv'),
     '--', '--vo=null', '--ao=null', '--force-window=no'], {
-    cwd: root, env: { ...process.env, XDG_RUNTIME_DIR: run, XDG_STATE_HOME: state }, stdio: ['ignore', 'inherit', 'inherit'],
+    cwd: root, env: { ...process.env, XDG_RUNTIME_DIR: run, XDG_STATE_HOME: state, SANG_SETTINGS_FILE: path.join(state, 'settings.json') }, stdio: ['ignore', 'inherit', 'inherit'],
   });
   const mpv = await mpvControl(bridge.pid);
 

@@ -10,7 +10,7 @@
 // saved the player reads only from the device, with nothing to switch over.
 importScripts('/filmstore.js');
 const F = self.SangFilms;
-const CACHE = 'watch-party-v20';
+const CACHE = 'sang-v21';
 const SHELL = ['/', '/index.html', '/home.js', '/install.js', '/app.js', '/voice.js', '/call.js', '/yt.js', '/saver.js', '/saved.js', '/toast.js', '/filmstore.js', '/vendor/hls.min.js', '/style.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 const films = new BroadcastChannel('sang-films');
 
@@ -21,7 +21,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('watch-party-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('watch-party-') || k.startsWith('sang-v')) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

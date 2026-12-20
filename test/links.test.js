@@ -49,7 +49,7 @@ before(async () => {
   hostUrl = `http://127.0.0.1:${host.address().port}`;
   proc = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-sang-')), MOVIES_DIR: dir, XDG_STATE_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-state-')) },
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-sang-')), MOVIES_DIR: dir, XDG_STATE_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-state-')), SANG_SETTINGS_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wp-conf-')), 'settings.json') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve) => proc.stdout.once('data', resolve));
@@ -108,9 +108,10 @@ test('an mp4 link with a Referer plays for both, and seeking works through the p
   const a = await client('A');
   const b = await client('B');
   // Shared text as CloudStream might send it, with the header added in the box.
+  const seen = b.next((m) => m.type === 'state' && m.media?.title === 'Show S1E3');
   a.send({ type: 'link', url: `Episode 3\n${hostUrl}/ref/movie.mp4`, title: 'Show S1E3', headers: `Referer: ${REFERER}\nX-Evil: no` });
   assert.equal((await result(a)).ok, true);
-  const s = await b.next((m) => m.type === 'state' && m.media?.title === 'Show S1E3');
+  const s = await seen;
   assert.equal(s.media.kind, 'file');
   assert.match(s.movie, /^link:/);
 

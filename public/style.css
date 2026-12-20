@@ -730,3 +730,4 @@ body.home { display: block; }
 .browse-here { display: flex; align-items: center; gap: 12px; padding: 6px 16px 10px; }
 .browse-path { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); word-break: break-all; }
 .browse-note { margin: 0; padding: 4px 16px 10px; font-size: 13px; color: var(--muted); }
+.no-uploads #menu-device { display: none; }

@@ -1,16 +1,19 @@
-// A password for all of Sang, for visitors from the internet.
+// One password for all of Sang: the rooms list, the library, every room.
 //
-// With Tailscale Funnel on, Sang's https address is open to anyone with the
-// link. Setting a Sang password (from the bar widget) makes such visitors
-// type it once per device; the device then stays signed in for 30 days
+// Once a Sang password is set (from the Omarchy plugin or `bin/sang`),
+// everyone types it once per device, which then stays signed in for 30 days
 // (an HttpOnly cookie signed by the server). Changing or removing the
-// password signs every device out.
+// password signs every device out. This PC itself is never asked.
 //
-// Who counts as "from the internet": a request that came in through
-// Tailscale (it carries X-Forwarded-For) without a tailnet identity.
-// Tailscale adds Tailscale-User-Login for people on the tailnet, and drops
-// any copy a visitor sends, so Funnel visitors can't fake one. People on
-// the tailnet and this PC itself are never asked.
+// Who is asking (visitorKind):
+//   pc        straight to the server on this PC (no proxy in between)
+//   tailnet   through Tailscale from a tailnet device: Tailscale adds
+//             Tailscale-User-Login, and drops any copy a visitor sends
+//   internet  through Tailscale Funnel: X-Forwarded-For, but no login
+//   network   straight from another device on the home network
+// Settings: `trustTailnet` lets tailnet devices skip the password; `guests`
+// off keeps internet visitors out entirely. Without a password, Sang isn't
+// open to the internet at all.
 import fs from 'node:fs';
 import path from 'node:path';
 import { hashPassword, checkPassword, signRoom, verifyRoom, parseCookies, setCookie, COOKIE_DAYS } from './auth.js';
@@ -18,11 +21,13 @@ import { hashPassword, checkPassword, signRoom, verifyRoom, parseCookies, setCoo
 export const SITE_COOKIE = 'sang_site';
 const SCOPE = '*site*';      // signs like a room no room can be
 
-export function fromInternet(req) {
-  return Boolean(req.headers['x-forwarded-for']) && !req.headers['tailscale-user-login'];
+const loopback = (a) => a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
+export function visitorKind(req) {
+  if (req.headers['x-forwarded-for']) return req.headers['tailscale-user-login'] ? 'tailnet' : 'internet';
+  return loopback(req.socket?.remoteAddress) ? 'pc' : 'network';
 }
 
-export function createGate({ stateDir, secret }) {
+export function createGate({ stateDir, secret, settings = () => ({}) }) {
   const file = path.join(stateDir, 'site.json');
   let site = { pass: null, version: 1 };
   try {
@@ -39,11 +44,19 @@ export function createGate({ stateDir, secret }) {
 
   return {
     get locked() { return Boolean(site.pass); },
-    // May this request use Sang?
-    allows(req) {
-      if (!site.pass || !fromInternet(req)) return true;
-      return verifyRoom(secret, SCOPE, site.version, parseCookies(req.headers.cookie)[SITE_COOKIE]);
+    // Why this request may not use Sang, or null if it may.
+    refusal(req) {
+      const kind = visitorKind(req);
+      if (kind === 'pc') return null;
+      const s = settings();
+      if (kind === 'internet' && s.guests === false) return 'Sang isn’t open to visitors from the internet.';
+      if (kind === 'internet' && !site.pass) return 'Sang has no password yet, so it isn’t open to the internet.';
+      if (kind === 'tailnet' && s.trustTailnet) return null;
+      if (!site.pass) return null;
+      return verifyRoom(secret, SCOPE, site.version, parseCookies(req.headers.cookie)[SITE_COOKIE]) ? null : 'Sang needs its password';
     },
+    // Only the password stands between this request and Sang.
+    asksPassword(req) { return this.refusal(req) === 'Sang needs its password'; },
     // A new password (or null for none) signs every device out.
     async set(password) {
       site = { pass: password ? await hashPassword(password) : null, version: site.version + 1 };
@@ -99,3 +112,11 @@ document.getElementById('f').onsubmit = async (e) => {
 </body>
 </html>
 `;
+
+// What a visitor sees when Sang is closed to them (not a password question).
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const CLOSED_PAGE = (why) => `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Sang</title><link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0e0d12;color:#eee;font:16px system-ui,sans-serif;text-align:center}img{width:64px;height:64px}p{color:#aaa}</style>
+</head><body><main><img src="/icons/icon.svg" alt=""><h1>Sang</h1><p>${esc(why)}</p></main></body></html>`;

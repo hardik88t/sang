@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import { adminToken } from '../auth.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-conv-'));
@@ -48,7 +49,7 @@ before(async () => {
 async function startServer() {
   proc = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: sang, MOVIES_DIR: dir, XDG_STATE_HOME: state, WATCH_PARTY_ENCODER: 'libx264' },
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: sang, MOVIES_DIR: dir, XDG_STATE_HOME: state, SANG_SETTINGS_FILE: path.join(state, 'settings.json'), WATCH_PARTY_ENCODER: 'libx264' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve) => proc.stdout.once('data', resolve));
@@ -192,29 +193,44 @@ test('re-encoding never comes out bigger than the original', async () => {
   a.close();
 });
 
-test('folders: add one from the Library, its films list and convert into their own SANG_DIR folder', async () => {
+test('folders: only the PC adds them (admin API); a page can only pick among them', async () => {
   const extra = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-extra-'));
   makeMkv(path.join(extra, 'Other.mkv'), 3);
+  const secret = fs.readFileSync(path.join(state, 'watch-party', 'secret'));
+  const admin = { 'X-Sang-Admin': adminToken(secret), 'Content-Type': 'application/json' };
+  const folders = (body, headers = admin) => fetch(`${base}/api/admin/folders`, { method: 'POST', headers, body: JSON.stringify(body) });
   const a = await client();
+
+  // A page can't look around the PC or change the folders.
   a.send({ type: 'browse', path: path.dirname(extra) });
-  const b = await a.next((m) => m.type === 'browse');
-  assert.ok(b.dirs.includes(path.basename(extra)));
-  a.send({ type: 'add-folder', path: dir });                      // already in
-  assert.match((await a.next((m) => m.type === 'error')).text, /already in the library/);
   a.send({ type: 'add-folder', path: extra });
-  await a.next((m) => m.type === 'library');
-  const res = await (await fetch(`${base}/api/movies`)).json();
-  const f = res.folders.find((x) => x.where === extra);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(!a.msgs.some((m) => m.type === 'browse' || m.type === 'library'), 'browse and add-folder do nothing');
+  assert.equal((await folders({ add: extra }, { 'Content-Type': 'application/json' })).status, 403, 'not without the admin token');
+  // Nor reach a file outside the library folders by its path.
+  assert.equal((await fetch(`${base}/media/${encodeURIComponent('../' + path.basename(extra) + '/Other.mkv')}`)).status, 404);
+  assert.equal((await fetch(`${base}/media/@nope/Other.mkv`)).status, 404);
+
+  const already = await folders({ add: dir });
+  assert.equal(already.status, 400);
+  assert.match((await already.json()).error, /already in the library/);
+  let lib = a.next((m) => m.type === 'library');
+  const added = await folders({ add: extra });
+  assert.equal(added.status, 200);
+  await lib;
+  const f = (await added.json()).folders.find((x) => x.dir === extra);
   assert.ok(f, 'listed among the folders');
   const key = `@${f.id}/Other.mkv`;
-  assert.ok(res.movies.some((m) => m.path === key));
+  assert.ok((await list()).some((m) => m.path === key));
   a.send({ type: 'convert', path: key, keep: true });
   await a.next((m) => m.type === 'convert' && m.path === key && m.state === 'done');
   assert.ok(fs.existsSync(path.join(sang, path.basename(extra), 'Other.mp4')));
   assert.deepEqual(fs.readdirSync(extra), ['Other.mkv']);
-  a.send({ type: 'remove-folder', id: f.id });
-  await a.next((m) => m.type === 'library');
+  lib = a.next((m) => m.type === 'library');
+  assert.equal((await folders({ remove: f.id })).status, 200);
+  await lib;
   assert.ok(!(await list()).some((m) => m.path === key));
+  assert.equal((await fetch(`${base}/media/${encodeURIComponent(key)}`)).status, 404, 'gone with its folder');
   a.close();
   fs.rmSync(extra, { recursive: true, force: true });
 });

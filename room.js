@@ -1,0 +1,315 @@
+// A room: its clock, people, chat and calls, and the messages that change
+// them. Shared by the Node server (server.js) and the hosted Worker
+// (worker/), so it knows nothing about sockets, files or storage: whoever
+// runs it passes in how to send a message and what a film is.
+//
+// The room owns the playback clock. `pos` is the position (seconds) at
+// wall-clock time `at`; while the room is running, the current position is
+// pos + elapsed × rate. "Running" means someone pressed play, nobody asked
+// to hold on, and nobody is still loading.
+
+export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+export const CHAT_KEEP = 200;
+
+// Someone whose connection breaks doesn't hold the room up: it keeps playing
+// for everyone else (and on their device from its saved copy). Only if they
+// are still gone dropPauseMs after we last heard from them does the room
+// pause, and anyone can press play to carry on without them.
+export const TIMING = { deadMs: 15_000, quietMs: 7_000, dropPauseMs: 30_000 };
+
+export function makeRoom({ id, name, pass = null, version = 1, created = Date.now(), ...rest }) {
+  return {
+    id, name, pass, version, created, ...rest,
+    movie: null, playing: false, pos: 0, at: Date.now(), hold: null, rate: 1,
+    boost: null,                    // someone holding the video for 2×: { id, name, prev }
+    clients: new Map(),             // connection -> { id, name, loading, voice, call, seen, quiet }
+    dropped: new Map(),             // name -> when we last heard from someone whose connection broke
+    chat: [],                       // recent chat, replayed to newcomers
+  };
+}
+
+export const people = (room) => [...room.clients.values()].filter((c) => c.name);
+export const inCall = (room) => people(room).filter((c) => c.call);
+export const waitingFor = (room) => (room.movie ? people(room).filter((c) => c.loading && !c.quiet).map((c) => c.name) : []);
+export const running = (room) => Boolean(room.movie && room.playing && !room.hold && waitingFor(room).length === 0);
+export const position = (room, now = Date.now()) => room.pos + (running(room) ? ((now - room.at) / 1000) * room.rate : 0);
+export const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 24);
+const toSeconds = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
+
+// What the people in a room may use, from the owner's settings.
+export function features(s) {
+  return {
+    chat: s.chat !== false,
+    voice: s.voiceChat !== false,
+    calls: s.videoCalls !== false,
+    uploads: s.uploads !== false,
+    callMax: s.callMax || 4,
+    maxPeople: s.maxPeople || 8,
+  };
+}
+
+// hooks:
+//   send(conn, msg)        deliver one message to one connection
+//   close(conn, code, why) close a connection
+//   settings()             the current settings (see settings.js)
+//   media(movie)           what players should load for a pick, or null
+//   title(movie)           a pick's name for the chat
+//   canSelect(movie)       may this be picked (it exists)?
+//   remember(room)         keep the place in the current film (optional)
+//   changed(room)          after any change to the clock (optional; the Worker saves)
+export function createRoomEngine(hooks) {
+  const { send } = hooks;
+  const feat = () => features(hooks.settings());
+
+  const broadcast = (room, msg) => { for (const conn of room.clients.keys()) send(conn, msg); };
+
+  function stateMessage(room) {
+    const f = feat();
+    return {
+      type: 'state',
+      room: { id: room.id, name: room.name, locked: Boolean(room.pass) },
+      movie: room.movie,
+      media: hooks.media(room.movie),
+      playing: room.playing,
+      running: running(room),
+      pos: position(room),
+      hold: room.hold,
+      rate: room.rate,
+      boost: room.boost ? { id: room.boost.id, name: room.boost.name } : null,
+      waiting: waitingFor(room),
+      users: people(room).map((c) => ({ id: c.id, name: c.name, voice: c.voice, call: c.call })),
+      callMax: f.callMax,
+      features: f,
+    };
+  }
+  const broadcastState = (room) => broadcast(room, stateMessage(room));
+
+  // Freeze the clock at the current position, apply a change, restart the clock.
+  function update(room, change) {
+    room.pos = position(room);
+    room.at = Date.now();
+    if (room.pos > 0) hooks.remember?.(room);   // keep the old film's place before switching
+    change();
+    room.at = Date.now();
+    hooks.changed?.(room);
+    broadcastState(room);
+  }
+
+  function postChat(room, entry) {
+    room.chat.push(entry);
+    if (room.chat.length > CHAT_KEEP) room.chat.shift();
+    hooks.changed?.(room);
+    broadcast(room, { type: 'chat', ...entry });
+  }
+  const system = (room, text) => postChat(room, { system: true, text, ts: Date.now() });
+
+  // Start something new for everyone (a pick, a link, a file from a phone).
+  function start(room, movie, { playing = false, pos = 0 } = {}) {
+    for (const c of room.clients.values()) c.loading = false;
+    update(room, () => Object.assign(room, { movie, playing, pos, hold: null }));
+    hooks.remember?.(room);
+  }
+
+  function endBoost(room, me) {
+    if (!room.boost || room.boost.id !== me.id) return;
+    const prev = room.boost.prev;
+    update(room, () => { room.rate = prev; room.boost = null; });
+  }
+
+  // A connection arrives: it gets the state, and joins once it says hello.
+  function connect(room, conn, me) {
+    Object.assign(me, { name: me.name || '', loading: false, voice: false, call: null, seen: Date.now(), quiet: false });
+    room.clients.set(conn, me);
+    send(conn, stateMessage(room));
+  }
+
+  // code 1001: the page was closed on purpose. Anything else may be a
+  // dropped connection: they get dropPauseMs to come back.
+  function disconnect(room, conn, code) {
+    const me = room.clients.get(conn);
+    if (!me) return;
+    if (me.name && code !== 1001 && !people(room).some((c) => c !== me && c.name === me.name)) room.dropped.set(me.name, me.seen);
+    endBoost(room, me);
+    update(room, () => room.clients.delete(conn));
+    if (me.name) system(room, `${me.name} left` + (me.call ? (inCall(room).length ? ' (and the call)' : ', which ended the call') : ''));
+  }
+
+  // Heard from a connection: it isn't quiet any more.
+  function heard(room, me) {
+    me.seen = Date.now();
+    if (me.quiet) update(room, () => { me.quiet = false; });
+  }
+
+  // Every few seconds: connections silent too long are returned to be closed,
+  // quiet ones stop holding the room up, and someone gone past dropPauseMs
+  // pauses the room.
+  function tick(room, now = Date.now(), timing = TIMING) {
+    const dead = [];
+    for (const [conn, c] of room.clients) {
+      if (now - c.seen > timing.deadMs) dead.push(conn);
+      else if (!c.quiet && now - c.seen > timing.quietMs) update(room, () => { c.quiet = true; });
+    }
+    for (const [name, since] of room.dropped) {
+      if (people(room).some((c) => c.name === name)) { room.dropped.delete(name); continue; }
+      if (now - since < timing.dropPauseMs) continue;
+      room.dropped.delete(name);
+      if (room.movie && room.playing) {
+        update(room, () => { room.playing = false; });
+        system(room, `Paused: ${name} lost their connection. Press play to carry on without them.`);
+      }
+    }
+    return dead;
+  }
+
+  // Switches turned off while people use them: end what's going.
+  function applySettings(room) {
+    const f = feat();
+    for (const c of room.clients.values()) {
+      if (!f.calls && c.call) c.call = null;
+      if (!f.voice && c.voice) c.voice = false;
+    }
+    broadcastState(room);
+  }
+
+  // The messages every Sang understands. Returns false for one it doesn't
+  // (the server handles those: links, the library, conversions).
+  function handle(room, conn, me, msg) {
+    if (msg.type === 'ping') { send(conn, { type: 'pong' }); return true; }
+    if (msg.type === 'hello') {
+      const name = cleanName(msg.name) || `Guest ${me.id}`;
+      const f = feat();
+      if (!me.name && people(room).length >= f.maxPeople) {
+        send(conn, { type: 'error', text: `This room is full (${f.maxPeople} people at most).` });
+        hooks.close?.(conn, 4029, 'The room is full');
+        return true;
+      }
+      room.dropped.delete(name);                // back in time: nothing to pause for
+      const old = me.name;
+      me.name = name;
+      if (!old) {
+        send(conn, { type: 'welcome', id: me.id, chat: room.chat });
+        system(room, `${name} joined`);
+      } else if (old !== name) {
+        system(room, `${old} is now ${name}`);
+      }
+      broadcastState(room);
+      return true;
+    }
+    if (!me.name) return true;                // say hello first
+
+    const f = feat();
+    switch (msg.type) {
+      case 'select': {
+        const movie = typeof msg.movie === 'string' ? msg.movie : '';
+        if (!movie || !hooks.canSelect(movie)) { send(conn, { type: 'error', text: 'That movie is not in the folder any more.' }); return true; }
+        // `play`: one click opens it and plays it; the room still waits for
+        // every player to have loaded enough.
+        start(room, movie, { playing: msg.play === true, pos: toSeconds(msg.pos) ?? 0 });
+        system(room, `${me.name} picked ${hooks.title(movie)}`);
+        return true;
+      }
+      case 'play':
+        update(room, () => {
+          if (toSeconds(msg.pos) !== null) room.pos = msg.pos;
+          room.playing = true;
+          room.hold = null;
+        });
+        return true;
+      case 'pause':
+        update(room, () => {
+          if (toSeconds(msg.pos) !== null) room.pos = msg.pos;
+          room.playing = false;
+        });
+        return true;
+      case 'seek':
+        if (toSeconds(msg.pos) !== null) update(room, () => { room.pos = msg.pos; });
+        return true;
+      case 'rate': {
+        const rate = Number(msg.rate);
+        if (!SPEEDS.includes(rate) || rate === room.rate) return true;
+        update(room, () => { room.rate = rate; room.boost = null; });   // a chosen speed outlasts a hold
+        system(room, `${me.name} set the speed to ${rate === 1 ? 'normal' : `${rate}×`}`);
+        return true;
+      }
+      // Press and hold the video: 2× for everyone until they let go (or leave).
+      case 'boost':
+        if (!msg.on) { endBoost(room, me); return true; }
+        if (room.boost || !room.movie) return true;
+        update(room, () => { room.boost = { id: me.id, name: me.name, prev: room.rate }; room.rate = 2; });
+        system(room, `${me.name} is holding for 2×`);
+        return true;
+      case 'hold':
+        if (room.hold) return true;
+        update(room, () => { room.hold = { id: me.id, name: me.name }; });
+        system(room, `${me.name}: hold on!`);
+        return true;
+      case 'release':
+        if (room.hold) update(room, () => { room.hold = null; room.playing = true; });
+        return true;
+      case 'loading': {
+        const loading = Boolean(msg.loading);
+        if (msg.movie === room.movie && me.loading !== loading) update(room, () => { me.loading = loading; });
+        return true;
+      }
+      case 'force':                             // "play anyway"
+        update(room, () => { for (const c of room.clients.values()) c.loading = false; });
+        return true;
+      // Voice chat. Each browser connects straight to the others (WebRTC);
+      // the server only says who has their mic on and passes the setup
+      // messages between two people in the room.
+      case 'voice': {
+        const on = Boolean(msg.on) && f.voice;
+        if (msg.on && !f.voice) send(conn, { type: 'error', text: 'Voice chat is off in this Sang.' });
+        if (me.voice !== on) { me.voice = on; broadcastState(room); }
+        return true;
+      }
+      case 'rtc': {
+        if (!f.voice) return true;
+        const to = [...room.clients].find(([, c]) => c.id === msg.to && c.name);
+        if (to && to[1] !== me && msg.data && typeof msg.data === 'object') send(to[0], { type: 'rtc', from: me.id, data: msg.data });
+        return true;
+      }
+      // Video call: the same with cameras, for up to callMax people. Setup
+      // messages pass only between two people who are both in the call.
+      case 'call': {
+        if (!msg.on) {
+          if (!me.call) return true;
+          me.call = null;
+          system(room, inCall(room).length ? `${me.name} left the call` : `${me.name} ended the call`);
+          broadcastState(room);
+          return true;
+        }
+        if (!f.calls) { send(conn, { type: 'error', text: 'Video calls are off in this Sang.' }); return true; }
+        const media = { cam: msg.cam !== false, mic: msg.mic !== false };
+        if (!me.call) {
+          const n = inCall(room).length;
+          if (n >= f.callMax) { send(conn, { type: 'call-full', max: f.callMax }); return true; }
+          system(room, n ? `${me.name} joined the call` : `${me.name} started a video call`);
+        }
+        me.call = media;
+        broadcastState(room);
+        return true;
+      }
+      case 'call-rtc': {
+        if (!f.calls || !me.call || !msg.data || typeof msg.data !== 'object') return true;
+        const to = [...room.clients].find(([, c]) => c.id === msg.to && c.call);
+        if (to && to[1] !== me) send(to[0], { type: 'call-rtc', from: me.id, data: msg.data });
+        return true;
+      }
+      case 'react': {
+        const emoji = String(msg.emoji ?? '').slice(0, 16);
+        if (emoji) broadcast(room, { type: 'react', emoji, from: me.name, fromId: me.id });
+        return true;
+      }
+      case 'chat': {
+        if (!f.chat) { send(conn, { type: 'error', text: 'Chat is off in this Sang.' }); return true; }
+        const text = String(msg.text ?? '').trim().slice(0, 1000);
+        if (text) postChat(room, { from: me.name, fromId: me.id, text, ts: Date.now() });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return { stateMessage, broadcast, broadcastState, update, postChat, system, start, endBoost, connect, disconnect, heard, tick, applySettings, handle, features: feat };
+}

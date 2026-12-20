@@ -1,12 +1,21 @@
 node_modules/
 
-# Local settings and secrets: copy .env.example to .env
+# Your own values: .env.schema is the committed schema (see Varlock)
 .env
 .env.*
-!.env.example
+!.env.schema
+!.env.*.schema
 
 # Films and converted copies when the defaults (inside this folder) are used
 media/
 converted/
+
+# Hosted Sang (worker/): generated config and build output
+worker/wrangler.jsonc
+worker/.assets/
+worker/.wrangler/
+
+# Local agent settings
+.claude/settings.local.json
 
 *.log

@@ -46,7 +46,6 @@ let hls = null;                // hls.js instance for .m3u8 streams
 let pendingLink = null;        // a link waiting for the connection to open
 let libraryDir = '';
 let libraryFolders = [];      // [{ id, name, where }]: the movies folder (id ''), added ones, the converted copies ('sang')
-let libBrowse = null;         // picking a folder to add: { path, where, dirs, parent, problem, note }
 
 // ------------------------------------------------------------------ helpers
 
@@ -217,6 +216,12 @@ function connect() {
     voice.setRoom(null, []);
     call.setRoom(null, []);
     if (e.code === 4404) return location.replace('/?gone=' + encodeURIComponent(ROOM));
+    // Removed by the host, or the room is full: say so and stay out.
+    if (e.code === 4003 || e.code === 4029) {
+      clearTimeout(offlineTimer);
+      setConn('off');
+      return addMessage({ system: true, text: e.code === 4003 ? 'You were removed from this room.' : 'This room is full. Try again later.' }, false);
+    }
     if (e.code === 4401) {
       // We changed the password ourselves: our new cookie is already set.
       if (expectKick) { expectKick = false; return connect(); }
@@ -242,10 +247,7 @@ function connect() {
     else if (msg.type === 'call-rtc') call.signal(msg);
     else if (msg.type === 'call-full') call.full(msg.max);
     else if (msg.type === 'react') floatEmoji(msg.emoji, msg.from);
-    else if (msg.type === 'error') {
-      if (libBrowse && $('#library-dialog').open) { libBrowse.note = msg.text; renderLibrary(); }
-      else addMessage({ system: true, text: msg.text }, false);
-    } else if (msg.type === 'browse') { if (libBrowse) { libBrowse = { ...msg, note: '' }; renderLibrary(); } }
+    else if (msg.type === 'error') addMessage({ system: true, text: msg.text }, false);
     else if (msg.type === 'link-status') linkStatus(msg);
     else if (msg.type === 'convert') convertUpdate(msg);
     else if (msg.type === 'library') loadMovies();
@@ -255,8 +257,21 @@ function connect() {
 
 // ------------------------------------------------------------------ syncing
 
+// What the owner of this Sang has switched off goes from the page (the server
+// refuses it anyway).
+let features = { chat: true, voice: true, calls: true, uploads: true };
+function applyFeatures(f) {
+  if (!f) return;
+  features = f;
+  $('#call-btn').hidden = !f.calls;
+  $('#voice-btn').hidden = !f.voice;
+  $('#chat-form').hidden = !f.chat;
+  document.body.classList.toggle('no-uploads', !f.uploads);
+}
+
 function applyState(s) {
   if (s.room) { roomInfo = s.room; renderRoom(); }
+  applyFeatures(s.features);
   if (solo) {
     // Back online after the connection dropped: rejoin the room straight
     // away, wherever it is (sync() nudges the speed for a small gap and jumps
@@ -810,7 +825,6 @@ async function loadMovies() {
     libraryDir = data.dir;
     libraryFolders = data.folders || [];
     // Just added the folder being looked at: back to the library.
-    if (libBrowse?.where && libraryFolders.some((f) => f.where === libBrowse.where)) libBrowse = null;
     recent = data.recent || [];
   } catch { movies = []; }
   renderLibrary();
@@ -2179,52 +2193,15 @@ function folderLabel(name) {
   return f ? (f.id === 'sang' ? 'Converted copies' : f.name) : name;
 }
 
-// Picking a folder on the PC to add to the library: its folders, Up, and Add.
-function renderBrowse(list) {
-  const b = libBrowse;
-  $('#library-crumbs').hidden = true;
-  const nodes = [];
-  const head = el('div', 'lib-section');
-  head.append(el('span', '', 'Add a folder'), el('span', 'spacer'), button('Cancel', 'btn ghost', () => { libBrowse = null; renderLibrary(); }));
-  nodes.push(head);
-  if (!b.path) { nodes.push(el('p', 'lib-empty', 'Opening…')); return list.replaceChildren(...nodes); }
-  const here = el('div', 'browse-here');
-  here.append(el('span', 'browse-path', b.where || b.path));
-  const add = button('Add this folder', 'btn', () => send({ type: 'add-folder', path: b.path }));
-  add.disabled = Boolean(b.problem);
-  here.append(add);
-  nodes.push(here);
-  if (b.note || b.problem) nodes.push(el('p', 'browse-note', b.note || b.problem));
-  const go = (p) => { libBrowse = { ...b, path: p, dirs: null }; send({ type: 'browse', path: p }); $('#library-list').scrollTop = 0; };
-  if (b.parent) nodes.push(folderRow('⬆', 'Up', b.parent, () => go(b.parent)));
-  if (b.home && b.path !== b.home) nodes.push(folderRow('🏠', 'Home folder', '~', () => go(b.home)));
-  if (b.error) nodes.push(el('p', 'lib-empty', b.error));
-  for (const d of b.dirs || []) nodes.push(folderRow('📁', d, '', () => go(b.path.replace(/\/+$/, '') + '/' + d)));
-  if (b.dirs && !b.dirs.length && !b.error) nodes.push(el('p', 'lib-empty', 'No folders in here.'));
-  list.replaceChildren(...nodes);
-}
-
 // The folders films come from, at the bottom of the library's top level.
 function foldersSection(nodes) {
-  nodes.push(section('Library folders', button('Add a folder', 'btn ghost', () => {
-    libBrowse = { note: '' };
-    send({ type: 'browse' });
-    renderLibrary();
-  })));
+  nodes.push(section('Library folders'));
+  nodes.push(el('p', 'browse-note', 'Folders are chosen on the PC that runs Sang (its Omarchy plugin, or bin/sang folder add).'));
   for (const f of libraryFolders) {
     if (f.id === 'sang') continue;
     const row = el('div', 'lib-row folder-src');
     row.append(el('div', 'lib-name', f.id ? f.name : `${f.name} (main)`));
-    const act = el('div', 'lib-act');
-    if (f.id) {
-      const rm = button('Remove', 'btn ghost', () => {
-        if (rm.dataset.sure !== '1') { rm.dataset.sure = '1'; rm.textContent = 'Remove?'; return; }
-        send({ type: 'remove-folder', id: f.id });
-      });
-      rm.title = 'Take it out of the library (nothing is deleted)';
-      act.append(rm);
-    }
-    row.append(act, el('div', 'lib-meta', f.where));
+    row.append(el('div', 'lib-meta', f.where));
     nodes.push(row);
   }
   const sang = libraryFolders.find((f) => f.id === 'sang');
@@ -2235,7 +2212,6 @@ function renderLibrary() {
   if (!$('#library-dialog').open) return;
   const list = $('#library-list');
   const keep = list.scrollTop;
-  if (libBrowse) return renderBrowse(list);
   const items = libraryItems();
   const nodes = [];
   renderCrumbs();
@@ -2314,7 +2290,6 @@ function libraryBadge() {
 
 function openLibrary() {
   libQuery = '';
-  libBrowse = null;
   $('#library-search').value = '';
   $('#library-dialog').showModal();
   renderLibrary();

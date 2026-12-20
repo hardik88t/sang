@@ -26,7 +26,7 @@ fs.writeFileSync(path.join(dir, 'Twin.Tamil.m4a'), 'x');
 before(async () => {
   proc = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-sang-')), MOVIES_DIR: dir, SANG_PING_MS: '100', SANG_DROP_PAUSE_MS: '700', XDG_STATE_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-state-')) },
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-sang-')), MOVIES_DIR: dir, SANG_PING_MS: '100', SANG_DROP_PAUSE_MS: '700', XDG_STATE_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-state-')), SANG_SETTINGS_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wp-conf-')), 'settings.json') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve) => proc.stdout.once('data', resolve));

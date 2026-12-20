@@ -308,8 +308,21 @@ the link**, then on the home page **Libraries → New library → Drive folder**
 and paste its link (`drive.google.com/drive/folders/…`). Films in its
 folders count too (three levels deep), and shows are grouped by season the
 same way as on the PC. Sang lists the folder with the same API key, keeps the
-list, and looks again every half hour or when you press **Refresh**. Only
-files a browser can play (MP4, WebM, MOV) play; put an MP4 copy next to an MKV.
+list, and looks again every half hour or when you press **Refresh**.
+
+**MKVs (and other files that aren't MP4 or WebM) on Drive** play too, with no
+help from the PC, which may be off. Each device reads the start of the file
+from Drive and asks its own browser whether it plays it as it is (Chrome
+plays an MKV with H.264 and AAC, for example). If not, the device downloads
+the file from Drive and makes an MP4 of it itself, with
+[mediabunny](https://mediabunny.dev) (MPL-2.0): the video is copied, never
+encoded again, and sound the browser can't play (AC-3, E-AC-3, DTS) becomes
+AAC or Opus. The video shows how far along it is ("Downloading… 40%", then
+"Making an MP4… 70%"), and the room waits, telling the others who it's
+waiting for and how far along they are. The MP4 stays on the device (the last
+three films), so playing it again is instant. Video a device can't play at
+all (HEVC on most computers) still won't play there; its banner says so,
+and the room goes on without it.
 
 ## Play a YouTube video together
 
@@ -776,7 +789,7 @@ npm test
 
 Covers the movie list, range requests and ETags, path safety, the password
 and who it asks, the switches and kick, libraries (Drive folders against a stand-in API, hiding, a room's
-libraries), one-click play, Drive links, the hosted Worker against SQLite, the play / pause /
+libraries), the remuxer's files and who's getting a film ready, one-click play, Drive links, the hosted Worker against SQLite, the play / pause /
 seek / hold / waiting / chat / reaction messages between two clients, and
 video links: Referer handling, expired links, HLS playlist rewriting, the
 proxy's host limits and the Android share target.

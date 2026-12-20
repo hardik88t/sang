@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { parseLink, addLink, getLink, linkInfo, serveLink, LinkError } from './links.js';
 import { createConverter } from './convert.js';
+import { VENDOR, vendorFile } from './vendor.js';
 import { parseYouTube, createYouTube, YouTubeError } from './youtube.js';
 import { parseDrive, parseDriveFolder, createDrive, DriveError } from './drive.js';
 import { DRIVE_PLAYABLE, driveThumb } from './sources.js';
@@ -27,7 +28,6 @@ const HOST = process.env.HOST || '0.0.0.0';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOVIES_DIR = path.resolve(expandHome(process.env.MOVIES_DIR || path.join(HERE, 'media')));
 const PUBLIC_DIR = path.join(HERE, 'public');
-const HLS_JS = path.join(HERE, 'node_modules', 'hls.js', 'dist', 'hls.min.js');
 
 const VIDEO_EXT = new Set(['.mp4', '.m4v', '.webm', '.mov', '.mkv', '.ogv']);
 const MIME = {
@@ -251,7 +251,13 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname.startsWith('/link/')) return serveLink(req, res, url);
 
-  if (url.pathname === '/vendor/hls.min.js') return sendFile(req, res, HLS_JS, 'public, max-age=86400');
+  if (url.pathname.startsWith('/vendor/')) {
+    const name = url.pathname.slice(8);
+    if (!Object.hasOwn(VENDOR, name)) return notFound(res);
+    const body = vendorFile(name);
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'public, max-age=86400' });
+    return res.end(req.method === 'HEAD' ? undefined : body);
+  }
 
   // Android's share sheet lands here (see share_target in the manifest). The
   // home page asks which room to play it in.
@@ -1137,7 +1143,7 @@ async function handle(room, ws, me, msg) {
           return send(ws, { type: 'link-status', ok: false, text: err instanceof DriveError ? err.message : 'Couldn’t open that Drive link.' });
         }
         engine.start(room, `drive:${gd.id}`, { playing: true });
-        const warn = drive.playable(gd.id) ? '' : ' It may not play in browsers (convert it to MP4 first).';
+        const warn = drive.playable(gd.id) ? '' : ' Devices that can’t play it as it is make an MP4 of it first.';
         send(ws, { type: 'link-status', ok: true, text: `Playing "${drive.title(gd.id)}" from Google Drive for everyone.${warn}` });
         return system(room, `${me.name} started ${drive.title(gd.id)} (Google Drive)`);
       }

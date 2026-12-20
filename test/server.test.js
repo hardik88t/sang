@@ -180,6 +180,11 @@ test('play, pause, seek, hold and waiting stay in sync', async () => {
   assert.equal(s.playing, true, 'still meant to play');
   assert.deepEqual(s.waiting, ['Partner']);
 
+  // Making their own MP4 of the film: the others see how far along.
+  b.send({ type: 'loading', movie: 'Movie One.mp4', loading: true, prep: 40.4 });
+  s = await a.next(isState((m) => m.preparing?.length));
+  assert.deepEqual(s.preparing, [{ name: 'Partner', pct: 40 }]);
+
   b.send({ type: 'loading', movie: 'Movie One.mp4', loading: false });
   await a.next(isState((m) => m.running));
 

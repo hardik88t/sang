@@ -148,6 +148,9 @@ export function driveMedia(id, file, key) {
     size: file?.size || 0,
     version: file?.version || `drive:${id}`,
     type: /^video\//.test(file?.type || '') ? file.type : 'video/mp4',
+    // Not an MP4 or WebM (an MKV, say): each device checks whether it plays
+    // it as it is, and otherwise makes an MP4 of it first (public/prepare.js).
+    prepare: Boolean(file?.name) && !DRIVE_PLAYABLE.test(file.name),
     subtitleTracks: [],
     audioTracks: [],
   };

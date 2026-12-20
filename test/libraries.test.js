@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { parseDriveFolder, listDriveFolder } from '../sources.js';
+import { parseDriveFolder, listDriveFolder, driveMedia } from '../sources.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
@@ -226,4 +226,25 @@ test('a room plays from the libraries it uses, and only those', async () => {
   await post(`/api/libraries/${lib.id}/delete`, {});
   assert.equal((await get(`/api/rooms/${room.id}`)).libraries, null);
   c.close();
+});
+
+test('a Drive MKV is marked for each device to get ready; an MP4 is not', () => {
+  assert.equal(driveMedia('a'.repeat(25), { name: 'Film.mkv', size: 9, type: 'video/x-matroska' }, 'k').prepare, true);
+  assert.equal(driveMedia('a'.repeat(25), { name: 'Film.mp4', size: 9, type: 'video/mp4' }, 'k').prepare, false);
+  assert.equal(driveMedia('a'.repeat(25), null, 'k').prepare, false, 'unknown: just try it');
+});
+
+test('the remuxer is served for the page, its add-ons pointed at it', async () => {
+  const main = await fetch(`${base}/vendor/mediabunny/mediabunny.mjs`);
+  assert.equal(main.status, 200);
+  assert.match(main.headers.get('content-type'), /javascript/);
+  await main.arrayBuffer();
+  for (const name of ['ac3', 'dts', 'aac-encoder']) {
+    const text = await (await fetch(`${base}/vendor/mediabunny/${name}.mjs`)).text();
+    assert.ok(text.includes('from"./mediabunny.mjs"'), name);
+    assert.ok(!/from\s*["']mediabunny["']/.test(text), name);
+  }
+  assert.equal((await fetch(`${base}/vendor/../server.js`)).status, 404);
+  assert.equal((await fetch(`${base}/vendor/nothing.mjs`)).status, 404);
+  assert.equal((await fetch(`${base}/vendor/hls.min.js`)).status, 200);
 });

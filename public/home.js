@@ -158,7 +158,7 @@ function items(lib = null, { withHidden = false } = {}) {
     if (!shown.length && !withHidden) continue;
     const w = shown[0] || ins[0];
     const info = parseItem({ ...m, path: w.rel });
-    const it = { ...info, m, dir: folderOf(w.rel), hidden: !shown.length, libs: ins.map((x) => x.lib), playPath: m.playable ? m.path : m.convertedTo || null };
+    const it = { ...info, m, dir: folderOf(w.rel), hidden: !shown.length, libs: ins.map((x) => x.lib), playPath: m.playable || m.drive ? m.path : m.convertedTo || null };
     const key = info.show ? `${it.dir}|${info.show.toLowerCase()}|${info.season}|${info.episode}` : `file|${m.path}`;
     const had = byKey.get(key);
     const score = (x) => (x.playPath ? 2 : 0) + (x.m.job ? 1 : 0);
@@ -176,7 +176,7 @@ function filmSub(it) {
   const job = it.m.job;
   if (job && job.state === 'running') return `Converting · ${Math.floor(job.pct || 0)}%`;
   if (job && job.state === 'queued') return 'Waiting to convert';
-  if (!it.playPath) return el('span', 'warn', it.m.drive ? 'Doesn’t play in browsers' : 'Needs converting first');
+  if (!it.playPath) return el('span', 'warn', 'Needs converting first');
   if (libs.length < 2 || show.startsWith('lib:')) return '';
   return it.libs.map((l) => libs.find((x) => x.id === l)?.name).filter(Boolean).join(' · ');
 }

@@ -77,6 +77,8 @@ export function createRoomEngine(hooks) {
       rate: room.rate,
       boost: room.boost ? { id: room.boost.id, name: room.boost.name } : null,
       waiting: waitingFor(room),
+      // Who is still making their own MP4 of the film (a Drive MKV), and how far along.
+      preparing: people(room).filter((c) => c.loading && c.prep !== null && c.prep !== undefined && !c.quiet).map((c) => ({ name: c.name, pct: c.prep })),
       users: people(room).map((c) => ({ id: c.id, name: c.name, voice: c.voice, call: c.call })),
       callMax: f.callMax,
       features: f,
@@ -105,7 +107,7 @@ export function createRoomEngine(hooks) {
 
   // Start something new for everyone (a pick, a link, a file from a phone).
   function start(room, movie, { playing = false, pos = 0 } = {}) {
-    for (const c of room.clients.values()) c.loading = false;
+    for (const c of room.clients.values()) { c.loading = false; c.prep = null; }
     update(room, () => Object.assign(room, { movie, playing, pos, hold: null }));
     hooks.remember?.(room);
   }
@@ -248,7 +250,8 @@ export function createRoomEngine(hooks) {
         return true;
       case 'loading': {
         const loading = Boolean(msg.loading);
-        if (msg.movie === room.movie && me.loading !== loading) update(room, () => { me.loading = loading; });
+        const prep = loading && Number.isFinite(msg.prep) ? Math.max(0, Math.min(100, Math.round(msg.prep))) : null;
+        if (msg.movie === room.movie && (me.loading !== loading || (me.prep ?? null) !== prep)) update(room, () => { me.loading = loading; me.prep = prep; });
         return true;
       }
       case 'force':                             // "play anyway"

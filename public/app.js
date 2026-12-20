@@ -43,6 +43,9 @@ let stateAt = 0;               // performance.now() when it arrived
 let movies = [];
 let currentMovie = null;       // movie path loaded into <video>
 let reportedLoading = null;    // last loading flag sent to the server
+let reportedPrep = null;       // and how far along this device's own MP4 is
+let preparing = null;          // a Drive MKV being got ready here: { key, media, step, pct, error, ctl }
+let preparedUrl = null;        // the object URL of a film prepared on this device
 let needsTap = false;          // the browser refused to autoplay
 let seeking = false;           // user is dragging the seek bar
 let unread = 0;
@@ -405,6 +408,8 @@ function saverHint() {
 videoEl.addEventListener('seeked', saverHint);
 
 function loadMovie(key, media) {
+  if (preparing && preparing.key !== key) { preparing.ctl.abort(); preparing = null; }
+  if (preparedUrl) { URL.revokeObjectURL(preparedUrl); preparedUrl = null; }
   currentMovie = key;
   saveWhenLoaded = null;
   saver.stop();
@@ -445,6 +450,15 @@ function loadMovie(key, media) {
   // What playing it from the device later takes, with no server to ask.
   const info = solo?.info || { movie: key, room: ROOM, media: { ...media } };
 
+  // A Drive MKV: this device plays it as it is if it can, else makes an MP4 first.
+  if (media.kind === 'drive' && media.prepare) {
+    video.removeAttribute('src');
+    video.load();
+    getReady(key, media);
+    document.title = `${media.title} · Sang`;
+    return;
+  }
+
   // HLS (.m3u8): Safari and newer Android Chrome play it natively; elsewhere hls.js does.
   const native = video.canPlayType('application/vnd.apple.mpegurl');
   if (media.kind === 'hls' && !native && window.Hls?.isSupported()) {
@@ -479,6 +493,61 @@ function loadMovie(key, media) {
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: media.title, artist: 'Sang' });
   }
+}
+
+// Gets a Drive film this browser can't take as it is ready on this device:
+// see prepare.js. The room waits meanwhile, and shows how far along it is.
+async function getReady(key, media) {
+  const ctl = new AbortController();
+  preparing = { key, media, step: 'check', pct: 0, error: null, ctl };
+  renderPrep();
+  const alive = () => !ctl.signal.aborted && currentMovie === key;
+  let P;
+  try {
+    P = await import('/prepare.js');
+    const store = `${key}:${media.version || ''}`;
+    let file = await P.prepared(store);
+    let lostSound = false;
+    if (!file) {
+      const plan = await P.check(media.src);
+      if (!alive()) return;
+      if (plan.asIs) {
+        preparing = null;
+        renderPrep();
+        return loadMovie(key, { ...media, prepare: false });
+      }
+      let shown = 0;
+      ({ file, lostSound } = await P.prepare({ key: store, src: media.src, size: media.size, title: media.title, plan }, (step, f) => {
+        if (!alive()) return;
+        const moved = preparing.step !== step;
+        Object.assign(preparing, { step, pct: Math.min(99, Math.floor(f * 100)) });
+        if (moved || Date.now() - shown > 700) { shown = Date.now(); renderPrep(); }
+      }, ctl.signal));
+    }
+    if (!alive()) return;
+    preparing = null;
+    preparedUrl = URL.createObjectURL(file);
+    video.src = preparedUrl;
+    renderPrep();
+    if (lostSound) addMessage({ system: true, text: 'This device couldn’t make the film’s sound playable, so here it plays without sound.' }, false);
+  } catch (err) {
+    if (!alive()) return;
+    const text = P && err instanceof P.PrepareError ? err.message : `Couldn’t get it ready on this device (${err?.message || err}).`;
+    preparing = { ...preparing, error: text };
+    renderPrep();
+  }
+}
+function prepText(p) {
+  if (p.error) return `Couldn’t play ${p.media.title} here: ${p.error}`;
+  if (p.step === 'check') return `Checking whether this device plays ${p.media.title}…`;
+  if (p.step === 'download') return `Downloading ${p.media.title} to this device: ${p.pct}%`;
+  return `Making an MP4 of it on this device: ${p.pct}%`;
+}
+// How far along, all told, for the others waiting (the download is most of it).
+const prepPct = (p) => (p.step === 'check' ? 0 : p.step === 'download' ? Math.round(p.pct * 0.8) : 80 + Math.round(p.pct * 0.2));
+function renderPrep() {
+  reportLoading();
+  renderBanner();
 }
 
 function linkBroke() {
@@ -530,10 +599,14 @@ function setNeedsTap(v) {
 function reportLoading() {
   if (!currentMovie) return;
   const atEnd = video.ended || (Number.isFinite(video.duration) && video.currentTime >= video.duration - 0.5);
-  const loading = !atEnd && (needsTap || video.readyState < 3 || video.seeking);
-  if (loading === reportedLoading) return;
+  const mine = preparing?.key === currentMovie ? preparing : null;
+  // A device that couldn't get the film ready doesn't hold the room up.
+  const loading = mine ? !mine.error : !atEnd && (needsTap || video.readyState < 3 || video.seeking);
+  const prep = mine && !mine.error ? prepPct(mine) : null;
+  if (loading === reportedLoading && prep === reportedPrep) return;
   reportedLoading = loading;
-  send({ type: 'loading', movie: currentMovie, loading });
+  reportedPrep = prep;
+  send({ type: 'loading', movie: currentMovie, loading, ...(prep !== null ? { prep } : {}) });
 }
 
 ['loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough', 'waiting',
@@ -651,12 +724,22 @@ let bannerTimer = null;
 let bannerKey = null;           // what the note on screen is about
 let bannerDismissed = null;     // the one put away
 function bannerFor(s) {
+  if (preparing && preparing.key === currentMovie) {
+    const p = preparing;
+    return p.error
+      ? { key: `prep-error:${p.key}`, icon: '⚠', text: prepText(p), act: 'Try again', run: () => getReady(p.key, p.media) }
+      : { key: `prep:${p.key}`, icon: '⇣', text: prepText(p) };
+  }
   if (s?.hold) {
     return { key: `hold:${s.hold.id}`, icon: '✋', text: s.hold.id === myId ? 'You asked to hold on' : `${s.hold.name} says hold on`, act: 'Resume', run: () => send({ type: 'release' }) };
   }
   if (s?.playing && s.waiting?.length) {
     const others = s.waiting.filter((n) => n !== myName());
-    return { key: `wait:${others.join(',')}`, icon: '⏳', text: others.length ? `Waiting for ${others.join(', ')}…` : 'Loading…', act: 'Play anyway', run: () => send({ type: 'force' }), delay: 700 };
+    const prep = (s.preparing || []).filter((p) => p.name !== myName());
+    const text = prep.length && prep.length === others.length
+      ? `Waiting for ${prep.map((p) => `${p.name} (${p.pct}%)`).join(', ')}, who ${prep.length === 1 ? 'is' : 'are'} getting the film ready…`
+      : others.length ? `Waiting for ${others.join(', ')}…` : 'Loading…';
+    return { key: `wait:${others.join(',')}`, icon: '⏳', text, act: 'Play anyway', run: () => send({ type: 'force' }), delay: prep.length ? 0 : 700 };
   }
   if (solo && connected) {
     const r = roomState;
@@ -680,8 +763,9 @@ function renderBanner() {
   $('#banner-icon').textContent = b.icon;
   $('#banner-text').textContent = b.text;
   const btn = $('#banner-btn');
-  btn.textContent = b.act;
-  btn.onclick = (e) => { e.stopPropagation(); b.run(); };
+  btn.hidden = !b.act;
+  btn.textContent = b.act || '';
+  btn.onclick = (e) => { e.stopPropagation(); b.run?.(); };
   if (b.delay) bannerTimer = setTimeout(() => { banner.hidden = false; }, b.delay);
   else banner.hidden = false;
 }
@@ -1919,7 +2003,8 @@ function libraryItems() {
       // A file the server isn't sure of (HEVC in an MP4, say) may still play in
       // this browser: then it can be played as it is, and converting is optional.
       const here = !m.drive && !m.playable && !m.convertedTo && playsHere(m);
-      const it = { ...info, m, view, dir: folderOf(view), here, playPath: m.playable ? m.path : m.convertedTo || (here ? m.path : null) };
+      // A Drive film always plays: each device makes an MP4 of it if it must.
+      const it = { ...info, m, view, dir: folderOf(view), here, playPath: m.playable || m.drive ? m.path : m.convertedTo || (here ? m.path : null) };
       const key = info.show ? `${it.dir}|${info.show.toLowerCase()}|${info.season}|${info.episode}` : `file|${view}`;
     const had = byKey.get(key);
     // Same episode twice (a loose copy and one in a folder): keep the one that plays, or that's converting.
@@ -1970,6 +2055,7 @@ function itemRow(it, { label, resume } = {}) {
     const nowPlaying = it.playPath === currentMovie;
     act.append(button(nowPlaying ? 'Playing' : resume ? '▶ Resume' : '▶ Play', 'btn', () => playItem(it.playPath, resume)));
     if (resume) meta.append(el('span', 'resume', `at ${fmt(resume)}`), ' ');
+    if (m.drive && !m.playable) meta.append(el('span', 'warn soft', 'Not an MP4: a device that can’t play it as it is makes an MP4 of it first'), ' ');
     if (it.here) {
       // Plays on this device, maybe not on everyone's: converting is there if needed.
       meta.append(el('span', 'warn soft', `${reasonText(m)}: plays here, some devices may need a converted copy`), ' ');
@@ -1987,8 +2073,6 @@ function itemRow(it, { label, resume } = {}) {
     meta.append(bits.join(' · '));
     row.append(name, act, meta, bar);
     return row;
-  } else if (m.drive) {
-    meta.append(el('span', 'warn', 'Browsers can’t play this file from Drive: put an MP4 copy in the Drive folder'), ' ');
   } else {
     const failed = job?.state === 'failed';
     meta.append(el('span', 'warn', failed ? `Conversion failed: ${job.error}` : `Needs converting: ${reasonText(m)}`), ' ');

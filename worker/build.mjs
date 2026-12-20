@@ -1,19 +1,21 @@
 // Gets the hosted Sang ready for wrangler: copies Sang's page (public/, plus
-// hls.js) into worker/.assets, and writes worker/wrangler.jsonc from
+// the libraries in vendor.js) into worker/.assets, and writes worker/wrangler.jsonc from
 // wrangler.example.jsonc and Sang's .env (SANG_WORKER_DOMAIN, SANG_D1_ID),
 // so the domain and Cloudflare ids never sit in the repository.
 import '../env.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
+import { VENDOR, vendorFile } from '../vendor.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const assets = path.join(HERE, '.assets');
 fs.rmSync(assets, { recursive: true, force: true });
 fs.cpSync(path.join(HERE, '..', 'public'), assets, { recursive: true });
-fs.mkdirSync(path.join(assets, 'vendor'), { recursive: true });
-fs.copyFileSync(createRequire(import.meta.url).resolve('hls.js/dist/hls.min.js'), path.join(assets, 'vendor', 'hls.min.js'));
+for (const name of Object.keys(VENDOR)) {
+  fs.mkdirSync(path.dirname(path.join(assets, 'vendor', name)), { recursive: true });
+  fs.writeFileSync(path.join(assets, 'vendor', name), vendorFile(name));
+}
 
 const domain = process.env.SANG_WORKER_DOMAIN;
 const d1 = process.env.SANG_D1_ID;

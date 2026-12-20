@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Sang</title>
+  <script src="/theme.js"></script>
   <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__sangInstall = e; dispatchEvent(new Event('sang-install')); });</script>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
@@ -14,26 +15,77 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body class="home">
-  <header class="home-bar">
-    <img class="home-mark" src="/icons/icon.svg" alt="" width="28" height="28">
-    <h1>Sang</h1>
-    <span class="spacer"></span>
-    <button id="install" class="pill" hidden>Install</button>
-    <button id="new-room" class="pill accent">New room</button>
-    <button id="sign-out" class="pill" hidden>Sign out</button>
+  <header class="topbar">
+    <div class="tb-start">
+      <button type="button" class="guide-btn icon-btn" aria-label="Menu" aria-expanded="false" aria-controls="guide"></button>
+      <a class="logo" href="/" aria-label="Sang home"><img src="/icons/icon.svg" alt="" width="28" height="28"><span>Sang</span></a>
+    </div>
+    <form id="search-form" class="search" role="search">
+      <button type="button" id="search-back" class="icon-btn search-back" aria-label="Close search" data-icon="arrowBack"></button>
+      <input id="search" type="search" placeholder="Search films and rooms" autocomplete="off" aria-label="Search films and rooms">
+      <button class="search-go" aria-label="Search" title="Search (/)" data-icon="search"></button>
+    </form>
+    <div class="tb-end">
+      <button type="button" id="search-open" class="icon-btn search-open" aria-label="Search" data-icon="search"></button>
+      <button type="button" id="install" class="icon-btn" title="Install Sang as an app" aria-label="Install Sang" data-icon="install" hidden></button>
+      <button type="button" id="new-room" class="chip-btn create-btn" title="Make a new room"><span data-icon="add"></span><span class="label">Create</span></button>
+      <button type="button" id="account" class="icon-btn" title="Settings" aria-label="Settings" data-icon="settings"></button>
+    </div>
   </header>
 
-  <main class="home-main">
-    <div id="home-note" class="home-note toast" role="status" hidden><span class="toast-text"></span></div>
-    <ul id="rooms" class="rooms" aria-label="Rooms"></ul>
-    <div id="rooms-empty" class="rooms-empty" hidden>
-      <p>No rooms yet.</p>
-      <button id="new-room-2" class="pill accent">Make the first one</button>
+  <nav id="guide" class="guide" aria-label="Menu">
+    <div class="guide-head">
+      <button type="button" class="guide-btn icon-btn" aria-label="Close the menu"></button>
+      <a class="logo" href="/"><img src="/icons/icon.svg" alt="" width="28" height="28"><span>Sang</span></a>
     </div>
-    <section id="home-saved" class="home-saved" hidden>
-      <h2 id="home-saved-title">Saved on this device</h2>
+    <a class="g-item on" href="#" data-show="all"><span data-icon="home"></span><span>Home</span></a>
+    <a class="g-item" href="#sec-rooms" data-show="rooms"><span data-icon="groups"></span><span>Rooms</span></a>
+    <a class="g-item" href="#sec-continue" data-show="continue"><span data-icon="history"></span><span>Continue</span></a>
+    <a class="g-item" href="#sec-films" data-show="films"><span data-icon="movie"></span><span>Films</span></a>
+    <a class="g-item" href="#sec-shows" data-show="shows"><span data-icon="tv"></span><span>Shows</span></a>
+    <a class="g-item" href="#home-saved" data-show="saved"><span data-icon="install"></span><span>Saved</span></a>
+    <div id="g-folders" class="g-more"></div>
+    <hr>
+    <button type="button" class="g-item g-more" id="g-settings"><span data-icon="settings"></span><span>Settings</span></button>
+    <button type="button" class="g-item g-more" id="g-signout" hidden><span data-icon="logout"></span><span>Sign out</span></button>
+    <p class="g-foot">Sang: watch together. Press <kbd>/</kbd> to search.</p>
+  </nav>
+  <div id="scrim" class="scrim"></div>
+
+  <main class="browse" id="browse">
+    <div id="chips" class="chips" role="tablist" aria-label="Show"></div>
+    <div id="home-note" class="home-note toast" role="status" hidden><span class="toast-text"></span></div>
+
+    <section id="sec-rooms" class="shelf" data-kind="rooms">
+      <div class="shelf-head"><h2>Rooms</h2><small id="rooms-live"></small><span class="spacer"></span><button type="button" id="new-room-2" class="chip-btn"><span data-icon="add"></span><span>New room</span></button></div>
+      <div id="rooms" class="grid" aria-label="Rooms"></div>
+      <div id="rooms-empty" class="empty-state" hidden>
+        <p>No rooms yet. A room is a link: everyone in it watches the same moment.</p>
+        <button type="button" id="new-room-3" class="chip-btn filled">Make the first one</button>
+      </div>
+    </section>
+
+    <section id="sec-continue" class="shelf" data-kind="continue" hidden>
+      <div class="shelf-head"><h2>Continue watching</h2></div>
+      <div id="continue" class="grid"></div>
+    </section>
+
+    <section id="sec-films" class="shelf" data-kind="films" hidden>
+      <div class="shelf-head"><h2 id="films-title">Films</h2><small id="films-count"></small></div>
+      <div id="films" class="grid"></div>
+    </section>
+
+    <section id="sec-shows" class="shelf" data-kind="shows" hidden>
+      <div class="shelf-head"><h2>Shows</h2><small id="shows-count"></small></div>
+      <div id="shows" class="grid"></div>
+    </section>
+
+    <section id="home-saved" class="shelf home-saved" data-kind="saved" hidden>
+      <div class="shelf-head"><h2 id="home-saved-title">Saved on this device</h2></div>
       <div id="home-saved-list" class="lib-list"></div>
     </section>
+
+    <div id="no-results" class="empty-state" hidden><p>Nothing matches “<span id="no-results-q"></span>”.</p></div>
   </main>
 
   <dialog id="new-dialog">
@@ -49,6 +101,20 @@
         <button class="pill accent" id="new-go">Make the room</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="pick-dialog" class="sheet">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-title">Watch it in which room?</div>
+    <p class="sheet-note" style="padding-left:20px" id="pick-what"></p>
+    <div id="pick-list"></div>
+  </dialog>
+
+  <dialog id="prefs-dialog" class="sheet">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-title">Settings</div>
+    <p class="sheet-note" style="padding-left:20px">Just for you, on this device.</p>
+    <div id="prefs-body"></div>
   </dialog>
 
   <script src="/home.js" type="module"></script>

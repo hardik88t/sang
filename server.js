@@ -9,6 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
+import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { parseLink, addLink, getLink, linkInfo, serveLink, LinkError } from './links.js';
 import { createConverter } from './convert.js';
@@ -35,6 +37,7 @@ const MIME = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.vtt': 'text/vtt; charset=utf-8',
   '.mp4': 'video/mp4',
@@ -219,6 +222,8 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { jobs: converter.list() });
   }
 
+  // The hosted Sang has accounts; this one doesn't (the home page asks).
+  if (url.pathname === '/api/me') return sendJson(res, 200, { hosted: false });
   if (url.pathname === '/api/movies') {
     return sendJson(res, 200, {
       dir: tilde(MOVIES_DIR),
@@ -239,6 +244,17 @@ const server = http.createServer(async (req, res) => {
     for (const k of ['title', 'text', 'url']) if (url.searchParams.get(k)) q.set(k, url.searchParams.get(k));
     res.writeHead(303, { Location: '/?' + new URLSearchParams({ share: q.toString() }) });
     return res.end();
+  }
+
+  // A film's picture for its card: one frame, made once and kept.
+  if (url.pathname.startsWith('/thumb/')) {
+    let key;
+    try { key = decodeURIComponent(url.pathname.slice('/thumb/'.length)); } catch { return notFound(res); }
+    const file = resolveKey(key);
+    if (!file || !VIDEO_EXT.has(path.extname(file).toLowerCase())) return notFound(res);
+    const jpg = await thumbnail(file);
+    if (!jpg) return notFound(res);
+    return sendFile(req, res, jpg, 'private, max-age=86400');
   }
 
   if (url.pathname.startsWith('/media/')) {
@@ -383,6 +399,40 @@ function folderProblem(dir) {
   }
   return null;
 }
+// Thumbnails: a frame a tenth of the way in (at most five minutes), 480 px
+// wide, in the state folder, named after the file and its size and date so a
+// replaced file gets a new one. Two ffmpegs at a time, at most.
+const THUMB_DIR = path.join(STATE_DIR, 'thumbs');
+const thumbsMaking = new Map();
+let thumbsRunning = 0;
+const thumbQueue = [];
+function thumbnail(file) {
+  let st;
+  try { st = fs.statSync(file); } catch { return Promise.resolve(null); }
+  const name = crypto.createHash('sha1').update(`${file}:${st.size}:${st.mtimeMs}`).digest('hex') + '.jpg';
+  const out = path.join(THUMB_DIR, name);
+  if (fs.existsSync(out)) return Promise.resolve(out);
+  if (thumbsMaking.has(out)) return thumbsMaking.get(out);
+  const job = new Promise((resolve) => {
+    const go = async () => {
+      thumbsRunning++;
+      const info = await converter.probeFile(file).catch(() => null);
+      const at = Math.min(300, Math.max(1, (info?.duration || 10) * 0.1));
+      fs.mkdirSync(THUMB_DIR, { recursive: true });
+      execFile('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), '-i', file, '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '5', out + '.tmp.jpg'], { timeout: 20_000 }, (err) => {
+        thumbsRunning--;
+        if (!err) { try { fs.renameSync(out + '.tmp.jpg', out); } catch { /* raced: fine */ } }
+        thumbsMaking.delete(out);
+        resolve(err ? null : out);
+        thumbQueue.shift()?.();
+      });
+    };
+    if (thumbsRunning < 2) go(); else thumbQueue.push(go);
+  });
+  thumbsMaking.set(out, job);
+  return job;
+}
+
 const ROOMS_FILE = path.join(STATE_DIR, 'rooms.json');
 const youtube = createYouTube(STATE_DIR);
 const ytKey = (key) => (/^yt:[\w-]{11}$/.test(key || '') ? key.slice(3) : null);
@@ -455,6 +505,15 @@ function remember(room) {
   const entry = { movie: room.movie, pos: Math.floor(position(room)), at: Date.now() };
   recent = [entry, ...recent.filter((r) => r.movie !== room.movie)].slice(0, 12);
   saveRecent();
+}
+
+// A picture for a room's card: the film's own frame, or YouTube's.
+function thumbUrl(key) {
+  if (!key) return null;
+  if (ytKey(key)) return `https://i.ytimg.com/vi/${ytKey(key)}/mqdefault.jpg`;
+  if (key.includes(':')) return null;
+  const file = resolveKey(key);
+  return file && VIDEO_EXT.has(path.extname(file).toLowerCase()) ? `/thumb/${encodeURIComponent(key)}` : null;
 }
 
 // What the players should load for the current pick.
@@ -569,6 +628,7 @@ async function roomsApi(req, res, url) {
             people: people(room).length,
             names: open ? people(room).map((c) => c.name) : [],
             watching: media ? media.title : null,
+            thumb: open ? thumbUrl(room.movie) : null,
             playing: open && running(room),
             position: open && room.movie ? Math.floor(position(room)) : null,
             rate: room.rate,

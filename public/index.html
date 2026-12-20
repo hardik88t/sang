@@ -7,19 +7,55 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Sang</title>
+  <script src="/theme.js"></script>
   <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__sangInstall = e; dispatchEvent(new Event('sang-install')); });</script>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="watch">
+  <header class="topbar">
+    <div class="tb-start">
+      <button type="button" class="guide-btn icon-btn" aria-label="Menu" aria-expanded="false" aria-controls="guide"></button>
+      <a class="logo" href="/" aria-label="Sang home"><img src="/icons/icon.svg" alt="" width="28" height="28"><span>Sang</span></a>
+    </div>
+    <form id="search-form" class="search" role="search">
+      <button type="button" id="search-back" class="icon-btn search-back" aria-label="Close search" data-icon="arrowBack"></button>
+      <input id="search" type="search" placeholder="Search the library" autocomplete="off" aria-label="Search the library">
+      <button class="search-go" aria-label="Search" title="Search (/)" data-icon="search"></button>
+    </form>
+    <div class="tb-end">
+      <button type="button" id="search-open" class="icon-btn search-open" aria-label="Search" data-icon="search"></button>
+      <button type="button" id="top-library" class="chip-btn create-btn" title="Pick something to watch"><span data-icon="library"></span><span class="label">Library</span></button>
+      <button type="button" id="menu-open" class="avatar-btn" title="Room, people and settings" aria-label="Room, people and settings"><span id="me-avatar" class="avatar"></span></button>
+    </div>
+  </header>
+
+  <nav id="guide" class="guide" aria-label="Menu">
+    <div class="guide-head">
+      <button type="button" class="guide-btn icon-btn" aria-label="Close the menu"></button>
+      <a class="logo" href="/"><img src="/icons/icon.svg" alt="" width="28" height="28"><span>Sang</span></a>
+    </div>
+    <a class="g-item" href="/"><span data-icon="home"></span><span>Home</span></a>
+    <button type="button" class="g-item" id="g-library"><span data-icon="library"></span><span>Library</span></button>
+    <button type="button" class="g-item" id="g-saved"><span data-icon="install"></span><span>Saved films</span></button>
+    <button type="button" class="g-item" id="g-link"><span data-icon="link"></span><span>Play a link</span></button>
+    <hr>
+    <div class="g-label">Rooms</div>
+    <div id="g-rooms"></div>
+    <hr>
+    <button type="button" class="g-item" id="g-settings"><span data-icon="settings"></span><span>Settings</span></button>
+    <button type="button" class="g-item" id="g-keys"><span data-icon="keyboard"></span><span>Keyboard shortcuts</span></button>
+  </nav>
+  <div id="scrim" class="scrim"></div>
+
   <main id="stage" class="stage chat-on">
     <section id="player" class="player">
       <video id="video" playsinline preload="auto"></video>
       <div id="empty" class="empty">
         <p>Nothing playing yet</p>
-        <button id="empty-library" class="pill">Open the library</button>
+        <button type="button" id="empty-library" class="chip-btn"><span data-icon="library"></span><span>Open the library</span></button>
       </div>
       <div id="reactions" class="reactions" aria-hidden="true"></div>
       <div id="ripple" class="ripple" aria-hidden="true"><span class="arrows"></span><span class="amount"></span></div>
@@ -31,10 +67,7 @@
         <span id="banner-text" class="toast-text"></span>
         <button type="button" id="banner-btn" class="toast-act"></button>
       </div>
-      <div id="call-bubbles" class="call-bubbles" hidden>
-        <button type="button" id="call-join" class="call-join" hidden></button>
-        <div id="call-note" class="call-note" role="status" hidden></div>
-      </div>
+      <div id="chat-toasts" class="chat-toasts" aria-live="polite"></div>
       <button id="tap" class="tap" hidden>Tap to join playback</button>
 
       <div id="mini-progress" class="mini-progress" aria-hidden="true"><i></i></div>
@@ -44,41 +77,70 @@
         <div class="ctl-top">
           <span id="ctl-title" class="ctl-title"></span>
           <span id="saved" class="saved-chip" hidden></span>
-          <button id="settings" class="ctl" title="Settings: speed, captions, audio, lock" aria-label="Settings"></button>
         </div>
         <div class="ctl-mid">
-          <button id="back" class="ctl skip" title="Back 10 s (←)" aria-label="Back 10 seconds"></button>
-          <button id="play" class="ctl play" title="Play / pause (space)" aria-label="Play"></button>
-          <button id="fwd" class="ctl skip" title="Forward 10 s (→)" aria-label="Forward 10 seconds"></button>
+          <button id="back" class="ctl skip" title="Back 10 s (j)" aria-label="Back 10 seconds"></button>
+          <button id="play" class="ctl play" title="Play (k)" aria-label="Play"></button>
+          <button id="fwd" class="ctl skip" title="Forward 10 s (l)" aria-label="Forward 10 seconds"></button>
         </div>
-        <div class="ctl-bottom">
-          <button id="mute" class="ctl" title="Mute (m)" aria-label="Mute"></button>
-          <input id="volume" class="volume desk" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
-          <span id="time" class="time">0:00 / 0:00</span>
-          <span class="spacer"></span>
-          <button id="chat-toggle" class="ctl chat-btn" title="Chat on or off" aria-label="Chat on or off"><span id="chat-toggle-icon"></span><span id="unread" class="dot" hidden></span></button>
-          <button id="rotate" class="ctl" title="Rotate" aria-label="Rotate" hidden></button>
-          <button id="pip" class="ctl" title="Picture in picture (p)" aria-label="Picture in picture"></button>
-          <button id="fs" class="ctl" title="Fullscreen (f)" aria-label="Fullscreen"></button>
+        <div id="ctl-bar" class="ctl-bar">
+          <input id="seek" class="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek">
+          <div class="ctl-row">
+            <button id="play-bar" class="ctl" title="Play (k)" aria-label="Play"></button>
+            <span class="vol-group"><button id="mute" class="ctl" title="Mute (m)" aria-label="Mute"></button><input id="volume" class="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></span>
+            <span id="time" class="time">0:00 / 0:00</span>
+            <span class="spacer"></span>
+            <button id="ctl-mic" class="ctl" hidden></button>
+            <button id="ctl-cam" class="ctl" hidden></button>
+            <button id="react-btn" class="ctl" title="React (r)" aria-label="React" aria-expanded="false"></button>
+            <button id="chat-toggle" class="ctl chat-btn" title="Chat (c with shift)" aria-label="Chat on or off"><span id="chat-toggle-icon"></span><span id="unread" class="dot" hidden></span></button>
+            <button id="settings" class="ctl" title="Settings" aria-label="Settings"></button>
+            <button id="cinema-btn" class="ctl cinema-btn" title="Cinema mode (t)" aria-label="Cinema mode"></button>
+            <button id="rotate" class="ctl" title="Rotate" aria-label="Rotate" hidden></button>
+            <button id="pip" class="ctl" title="Picture in picture (i)" aria-label="Picture in picture"></button>
+            <button id="fs" class="ctl" title="Fullscreen (f)" aria-label="Fullscreen"></button>
+          </div>
         </div>
-        <input id="seek" class="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek">
+      </div>
+      <div id="react-pop" class="react-pop" role="menu" aria-label="Reactions" hidden></div>
+    </section>
+
+    <section id="info" class="info">
+      <h1 id="watch-title" class="watch-title">Nothing playing</h1>
+      <div class="info-row">
+        <div class="owner">
+          <span id="room-badge" class="room-badge" aria-hidden="true"></span>
+          <span class="owner-text"><b id="info-room"></b><small id="info-people"></small></span>
+        </div>
+        <div class="actions" role="toolbar" aria-label="Room">
+          <button type="button" id="act-share" class="chip-btn"><span data-icon="share"></span><span>Share</span></button>
+          <button type="button" id="call-btn" class="chip-btn"><span id="call-btn-icon"></span><span id="call-btn-label">Call</span><span id="call-count" class="call-count" hidden></span></button>
+          <button type="button" id="voice-btn" class="chip-btn"><span id="voice-btn-icon"></span><span id="voice-btn-label">Voice</span></button>
+          <button type="button" id="act-library" class="chip-btn"><span data-icon="library"></span><span>Library</span></button>
+          <button type="button" id="act-link" class="chip-btn"><span data-icon="link"></span><span>Play a link</span></button>
+          <button type="button" id="convert-chip" class="chip-btn" title="Converting: open the library" hidden></button>
+          <button type="button" id="act-more" class="chip-btn icon-only" title="More" aria-label="More: people, saved films, room settings"><span data-icon="moreH"></span></button>
+        </div>
+      </div>
+      <div id="desc" class="desc">
+        <p class="desc-line"><b id="desc-what"></b> <span id="desc-where" class="desc-where"></span></p>
+        <div id="desc-people" class="desc-people"></div>
+        <p class="desc-hint">Everyone here sees the same moment. Press <kbd>?</kbd> for keyboard shortcuts.</p>
       </div>
     </section>
 
-    <div id="call-layer" class="call-layer">
-      <div id="bubble-menu" class="bubble-menu" hidden></div>
-    </div>
     <aside id="chat" class="chat">
       <div class="chat-head">
-        <span>Live chat<span id="chat-count" class="chat-count" title="People in the room"></span></span>
+        <span class="chat-title">Live chat<span id="chat-count" class="chat-count" title="People in the room"></span></span>
         <span id="chat-people" class="chat-people"></span>
         <span class="spacer"></span>
-        <button id="call-btn" class="ctl small call-btn" title="Video call" aria-label="Video call"><span id="call-btn-icon"></span><span id="call-count" class="call-count" hidden></span></button>
-        <button id="voice-btn" class="ctl small voice-btn" title="Voice chat (hold V to talk)" aria-label="Voice chat"></button>
-        <button id="convert-chip" class="convert-chip" title="Converting: open the library" hidden></button>
-        <button id="menu-open" class="avatar-btn" title="Library, links and people" aria-label="Menu: library, links and people">
-          <span id="me-avatar" class="avatar"></span>
-        </button>
+        <button type="button" id="chat-close" class="ctl small" title="Hide the chat" aria-label="Hide the chat"></button>
+      </div>
+      <div id="call-strip" class="call-strip" hidden>
+        <div id="call-tiles" class="call-tiles"></div>
+        <div id="call-faces" class="call-faces"></div>
+        <div id="call-ctl" class="call-ctl"></div>
+        <div id="call-note" class="call-note" role="status" hidden></div>
       </div>
       <div id="voice-bar" class="voice-bar" hidden>
         <span id="voice-people" class="voice-people"></span>
@@ -205,6 +267,33 @@
         <button id="link-go" class="pill accent">Play for everyone</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="keys-dialog" class="sheet">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-title">Keyboard shortcuts</div>
+    <div class="keys">
+      <kbd>k</kbd><span>Play or pause (space too)</span>
+      <kbd>j</kbd><span>Back 10 seconds</span>
+      <kbd>l</kbd><span>Forward 10 seconds</span>
+      <kbd>← →</kbd><span>Back or forward 5 seconds</span>
+      <kbd>↑ ↓</kbd><span>Volume up or down</span>
+      <kbd>0–9</kbd><span>Jump to 0%–90% of the film</span>
+      <kbd>Home End</kbd><span>The start or the end</span>
+      <kbd>&lt; &gt;</kbd><span>Slower or faster (for everyone)</span>
+      <kbd>m</kbd><span>Mute this device</span>
+      <kbd>f</kbd><span>Fullscreen</span>
+      <kbd>t</kbd><span>Cinema mode</span>
+      <kbd>i</kbd><span>Picture in picture</span>
+      <kbd>c</kbd><span>Captions on or off</span>
+      <kbd>Shift C</kbd><span>Chat on or off</span>
+      <kbd>r</kbd><span>Reactions</span>
+      <kbd>Shift 1–8</kbd><span>Send a reaction</span>
+      <kbd>v</kbd><span>Hold to talk (voice chat)</span>
+      <kbd>Shift M</kbd><span>Your mic on or off (voice or call)</span>
+      <kbd>/</kbd><span>Search the library</span>
+      <kbd>?</kbd><span>This list</span>
+    </div>
   </dialog>
 
   <script src="/vendor/hls.min.js"></script>

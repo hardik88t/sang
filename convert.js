@@ -329,5 +329,5 @@ export function createConverter({ keyOf, resolve, targetFor, onUpdate, stateFile
     return order.map(([rel, j]) => ({ path: rel, ...publicJob(j) }));
   }
 
-  return { describe, start, cancel, list };
+  return { describe, start, cancel, list, probeFile: probe };
 }

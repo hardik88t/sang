@@ -338,3 +338,15 @@ test('video call: at most four people, and setup messages only between people in
   await a.next(isState((m) => !inCall(m, 'CE') && m.users.some((u) => u.name === 'CE')));
   for (const x of [a, b, c, e]) x.close();
 });
+
+test('thumbnails: only for videos in the library, and a broken file is a 404, not a crash', async () => {
+  for (const key of ['notes.txt', '../etc/passwd', 'nothing.mp4', 'Movie One.mp4']) {
+    const res = await fetch(`${base}/thumb/${encodeURIComponent(key)}`);
+    assert.equal(res.status, 404, key);
+  }
+  assert.equal((await fetch(`${base}/api/movies`)).status, 200);   // still up
+});
+
+test('/api/me says this Sang has no accounts', async () => {
+  assert.deepEqual(await (await fetch(`${base}/api/me`)).json(), { hosted: false });
+});

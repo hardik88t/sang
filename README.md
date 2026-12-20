@@ -5,16 +5,25 @@ Watch a movie from your own movies folder together, in sync, in the browser.
 One small Node server streams the files and keeps everyone's player on the
 same second; the other person just opens a link over your Tailscale tailnet.
 
+![The home page: rooms, continue watching and films as cards](docs/home.png)
+
+![A room on a laptop: the film, its room below, live chat beside it](docs/watch.png)
+
+<img src="docs/phone.png" alt="The same room on a phone, held upright" width="270">
+
+The pictures are of [`docs/demo.js`](docs/demo.js), which makes ten small
+test films and two rooms so you can try Sang without your own movies.
+
 - **Synced play, pause and seek.** Whoever presses a button, both players follow.
   Small drift is corrected by gently speeding up or slowing down; big drift by a jump.
 - **Rooms.** The home page lists rooms; each plays its own film with its own
   chat. A room can have a password, typed once per device. See below.
 - **Waits for loading.** If one side is still buffering, the other waits, and the
   banner says who it's waiting for. "Play anyway" skips the wait.
-- **Emoji reactions** float up over the video on both screens (keys `1` to `8`).
+- **Emoji reactions** float up over the video on everyone's screen, half see-through so the film shows through (`Shift 1` to `Shift 8`, or the smiley in the controls). Each person can turn them off.
 - **Chat** over WebSockets, with history for whoever joins late. Its heading
   shows how many people are in the room.
-- **Fullscreen** keeps reactions and a small chat overlay on screen.
+- **Fullscreen** keeps reactions, and new chat messages pop up for a few seconds while the chat is put away.
 - **Picture in picture.** Its play/pause buttons, media keys and headsets stay in sync too.
 - **Subtitles:** put `Movie.vtt` next to `Movie.mp4` and Captions appears in the settings sheet (`c` turns them on and off).
 - **Installable** as an app (PWA) when opened over HTTPS with `tailscale serve`.
@@ -24,7 +33,7 @@ same second; the other person just opens a link over your Tailscale tailnet.
   it streams and fetches the rest in the background; once it's all there it plays
   from the device, so a slow or dropping connection stops mattering. See below.
 - **Google Drive links** play the original file straight from Google, not from this PC.
-- **Library with Convert:** 📂 Library lists everything in the movies folder,
+- **Library with Convert:** **Library** lists everything in the movies folder,
   and in any other folder the owner adds on the PC. Files a browser can't play
   (MKV, HEVC, AC3…) get a **Convert** button that makes an MP4 in `SANG_DIR`,
   apart from the originals, with live progress. It keeps the original's
@@ -369,7 +378,7 @@ without touching its files.
 
 ## Convert MKV (or anything else) to browser-friendly MP4
 
-The easy way: open **📂 Library**, and press **Convert** next to the file.
+The easy way: open **Library** (at the top of a room, or under the film), and press **Convert** next to the file.
 Both of you see the progress, and the film then plays from the converted copy.
 The original is never changed or deleted. One file converts at a time; others
 wait their turn, and Cancel removes the half-made file.
@@ -522,68 +531,104 @@ are subtitles (a `WEBVTT English` first line names `Film.vtt`), and
 `Film.<name>.m4a` is another language to listen in, played in step with the
 video. Converting an MKV writes all of these from its own tracks.
 
+## Look and your settings
+
+The home page is a grid of cards: rooms first (a LIVE badge says who's in
+one), then Continue watching (with how far you got), films and shows (one
+card per show, opening the next episode). The chips along the top and the
+side menu narrow it to one kind or one library folder; the search box finds
+films and rooms as you type. On a phone the side menu is a drawer and the
+search opens over the bar.
+
+A room looks like a video page: the film on top, its title, room and the
+people watching below it, and the live chat beside it on a wide screen (under
+it on a phone held upright). **Cinema** (`t`) makes the film the full width
+and dims the rest while it plays.
+
+The controls show when you move the mouse or tap the film and fade after
+three seconds; they stay while the film is paused, while you're using one of
+them, or while a menu is open.
+
+**Your settings** (the gear at the top, or *Your settings* in the player's
+gear) are kept on each device:
+
+- **Theme:** System (follows the device), Light or Dark. The player itself
+  is always dark.
+- **Chat pop-ups:** new messages show over the film while the chat is put away.
+- **Reactions:** show the emoji others send, or not.
+- **Cinema mode** on or off.
+- **Lower the film while people talk** (off unless you turn it on).
+
+Sang follows the device's *reduce motion* and *more contrast* settings.
+
 ## Voice chat
 
-The mic in the chat header turns your voice on (the browser asks for the
+**Voice** under the film turns your voice on (the browser asks for the
 microphone once). Pick per person, from the chip in the voice bar:
 
 - **Push to talk**: hold *Hold to talk* (or `v` on a keyboard).
 - **Open mic**: your mic is on until you tap *Mute*.
 
 You hear the others whether or not your own mic is on. A green ring shows
-who is talking, and the film dips to a quarter of its volume while someone
-else talks. Headphones keep the film's sound out of your mic.
+who is talking. If you turn on *Lower the film while people talk*, the film
+dips to a quarter of its volume while someone else talks. Headphones keep the
+film's sound out of your mic.
 
 Audio goes straight between your devices over WebRTC; the server only passes
 along the setup messages. Both ends are on the tailnet, so no STUN or TURN
 server is used.
 
-
 ## Video call
 
-The camera button in the chat header starts a video call in the room, or
-joins the one that's going (it shows how many are in it, like 2/4, and lights
-up white while you're in it). A call holds four people at most; the server
-turns away a fifth until someone leaves. While a call is going and you're not
-in it, a round camera button also shows over the film, so you can join in
-fullscreen with the chat put away.
+**Call** under the film starts a video call in the room, or joins the one
+that's going (it shows how many are in it). A call holds four people at most;
+the server turns away a fifth until someone leaves.
 
-Faces show as round bubbles, at first in the top right of the film, yours
-last (mirrored). Drag any of them anywhere on the screen; one that sits over
-the film dims so the picture shows through. During the film they're plain
-faces (someone with their camera off shows as their initial). Tap one for its
-card: their name over a row of round icon buttons, with no words on them.
-Each icon shows how things are now, not what pressing it does: a mic (or, for
-someone else, a speaker) means you hear them, a crossed-out one on white means
-muted; a camera means video shows, a crossed-out one on white means it's off.
-On your own bubble they're your mic and camera; on someone else's they mute
-them or hide their video on your device only. Then smaller, bigger, and the
-red hang-up button that leaves the call. Hovering or a screen reader gives
-each button's meaning, such as "Your mic is muted: unmute it". Where each
-bubble sits and its size are remembered on the device.
+The call sits at the top of the chat, never over the film. People with their
+camera on show as small video tiles; someone with their camera off shows as
+just a name chip, with nothing where their video would be. Tap a person's
+speaker button or chip to mute them on your device only.
 
-Cameras are kept small (about 320x240 at 15 frames a second) since they're
-only bubbles. A device with no camera joins with its mic. Joining a call
-leaves voice chat, and the other way round, since the call already carries
-your voice.
+Under the tiles are your own **Mic on / Mic off** and **Camera on / Camera
+off** buttons and **Leave**. The words say how things are now, and a crossed-out
+button on white means off. While you're in a call or on voice, a mic button
+(and a camera button in a call) also sits in the player's control bar, so you
+can mute yourself in fullscreen with the chat put away; `Shift M` does the
+same. Muting yourself always works, whatever else is going on.
+
+Cameras are kept small (about 320x240 at 15 frames a second). A device with
+no camera joins with its mic. Joining a call leaves voice chat, and the other
+way round, since the call already carries your voice.
 
 Like voice chat, pictures and sound go straight between the browsers (WebRTC);
 Sang's server only passes the setup messages between people in the call. The
-film keeps its sync as usual. Headphones keep the film's sound out of your mic.
+film keeps its sync as usual.
 
 ## Keyboard
 
-| Key                | Does                          |
-| ------------------ | ----------------------------- |
-| `Space` / `k`      | Play / pause (for both)       |
-| `←` / `→`, `j` / `l` | Back / forward 10 s         |
-| `<` / `>`          | Slower / faster (for both)    |
-| `v` (hold)         | Talk, in push to talk         |
-| `f`                | Fullscreen                    |
-| `p`                | Picture in picture            |
-| `c`                | Captions on / off             |
-| `m`                | Mute (just you)               |
-| `1` to `8`         | Send a reaction               |
+The same keys as YouTube, where it has one:
+
+| Key                    | Does                                   |
+| ---------------------- | -------------------------------------- |
+| `Space` / `k`          | Play / pause (for everyone)            |
+| `j` / `l`              | Back / forward 10 s                    |
+| `←` / `→`              | Back / forward 5 s                     |
+| `↑` / `↓`              | Volume up / down (just you)            |
+| `0` to `9`             | Jump to 0% to 90% of the film          |
+| `Home` / `End`         | Jump to the start / end                |
+| `<` / `>`              | Slower / faster (for everyone)         |
+| `m`                    | Mute the film (just you)               |
+| `f`                    | Fullscreen                             |
+| `t`                    | Cinema mode                            |
+| `i` / `p`              | Picture in picture                     |
+| `c`                    | Captions on / off                      |
+| `Shift C`              | Show or put away the chat              |
+| `r`                    | Reactions                              |
+| `Shift 1` to `Shift 8` | Send a reaction                        |
+| `v` (hold)             | Talk, in push to talk                  |
+| `Shift M`              | Your mic on / off (voice or call)      |
+| `/`                    | Search                                 |
+| `?`                    | This list                              |
 
 Volume, mute, captions and audio track are yours alone; play, seek and speed
 are shared.

@@ -116,6 +116,7 @@ export class Room {
         people: people(room).length,
         names: people(room).map((c) => c.name),
         watching: media ? media.title : null,
+        thumb: /^yt:[\w-]{11}$/.test(room.movie || '') ? `https://i.ytimg.com/vi/${room.movie.slice(3)}/mqdefault.jpg` : null,
         playing: running(room),
         position: room.movie ? Math.floor(position(room)) : null,
         rate: room.rate,

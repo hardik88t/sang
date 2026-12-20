@@ -10,8 +10,8 @@
 // saved the player reads only from the device, with nothing to switch over.
 importScripts('/filmstore.js');
 const F = self.SangFilms;
-const CACHE = 'sang-v22';
-const SHELL = ['/', '/index.html', '/home.js', '/install.js', '/app.js', '/voice.js', '/call.js', '/yt.js', '/saver.js', '/saved.js', '/toast.js', '/filmstore.js', '/vendor/hls.min.js', '/style.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
+const CACHE = 'sang-v23';
+const SHELL = ['/', '/index.html', '/home.js', '/install.js', '/app.js', '/voice.js', '/call.js', '/yt.js', '/saver.js', '/saved.js', '/toast.js', '/filmstore.js', '/theme.js', '/prefs.js', '/names.js', '/icons.js', '/shell.js', '/vendor/hls.min.js', '/style.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 const films = new BroadcastChannel('sang-films');
 
 self.addEventListener('install', (e) => {
@@ -45,7 +45,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return;
   // Subtitles: a saved film keeps its own (saver.js), for when the server can't be reached.
   if (url.pathname.startsWith('/media/') && e.request.destination === 'track') return e.respondWith(serverOr(e.request, () => caches.match(e.request)));
-  if (/^\/(media|link|api)\//.test(url.pathname) || url.pathname === '/ws' || url.pathname === '/share') return;
+  if (/^\/(media|link|api|thumb)\//.test(url.pathname) || url.pathname === '/ws' || url.pathname === '/share') return;
   // Network first, so a restarted server with new code is picked up at once.
   // Offline, a room page falls back to the room shell (it's the same for
   // every room), whatever its ?query.

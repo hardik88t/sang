@@ -50,6 +50,9 @@ let hls = null;                // hls.js instance for .m3u8 streams
 let pendingLink = null;        // a link waiting for the connection to open
 let libraryDir = '';
 let libraryFolders = [];      // [{ id, name, where }]: the movies folder (id ''), added ones, the converted copies ('sang')
+let libraries = [];           // every library: [{ id, name }]
+let roomLibraries = null;     // the ones this room uses (null: all)
+let canManage = false;        // may choose this room's libraries
 
 // ------------------------------------------------------------------ helpers
 
@@ -559,6 +562,7 @@ video.addEventListener('play', () => {
 
 function render() {
   const s = state;
+  renderMini();
   for (const id of ['#play', '#play-bar']) {
     icon(id, s?.playing ? 'pause' : 'play');
     $(id).setAttribute('aria-label', s?.playing ? 'Pause' : 'Play');
@@ -787,9 +791,12 @@ function addMessage(m, live) {
 
 async function loadMovies() {
   try {
-    const res = await fetch('/api/movies', { signal: AbortSignal.timeout(8000) });
+    const res = await fetch(`/api/movies?room=${encodeURIComponent(ROOM)}`, { signal: AbortSignal.timeout(8000) });
     const data = await res.json();
-    movies = data.movies;
+    movies = data.movies || [];
+    libraries = data.libraries || [];
+    roomLibraries = data.roomLibraries ?? null;
+    canManage = data.canManage === true;
     document.body.classList.toggle('hosted', data.hosted === true);   // the Cloudflare Sang: links only
     libraryDir = data.dir;
     libraryFolders = data.folders || [];
@@ -950,7 +957,9 @@ $('#controls').addEventListener('click', (e) => {
 player.addEventListener('pointerdown', (e) => {
   pointerKind = e.pointerType;
   if (locked) { if (!e.target.closest('#unlock')) showUnlock(); return; }
-  if (e.pointerType === 'mouse' || onControl(e)) return;
+  // The big buttons in the middle take taps; a drag that starts on one is still a swipe.
+  const onBig = Boolean(e.target.closest('.ctl-mid'));
+  if (e.pointerType === 'mouse' || (onControl(e) && !onBig)) return;
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (gesture?.kind === 'hold') { touches.delete(e.pointerId); return; }   // a second finger doesn't end a hold
   if (touches.size === 2) {
@@ -958,8 +967,8 @@ player.addEventListener('pointerdown', (e) => {
     const [a, b] = [...touches.values()];
     gesture = { kind: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) };
   } else if (touches.size === 1) {
-    const g = gesture = { kind: 'maybe', x0: e.clientX, y0: e.clientY, t0: performance.now(), time0: video.currentTime };
-    g.holdTimer = setTimeout(() => {
+    const g = gesture = { kind: 'maybe', x0: e.clientX, y0: e.clientY, t0: performance.now(), time0: video.currentTime, onBig };
+    if (!onBig) g.holdTimer = setTimeout(() => {
       if (gesture === g && g.kind === 'maybe' && touches.size === 1 && startBoost()) g.kind = 'hold';
     }, HOLD_MS);
   }
@@ -977,6 +986,10 @@ player.addEventListener('pointermove', (e) => {
   const dx = e.clientX - gesture.x0, dy = e.clientY - gesture.y0;
   if (gesture.kind === 'maybe' && Math.hypot(dx, dy) > 16) {
     gesture.kind = Math.abs(dx) > Math.abs(dy) && state?.movie && Number.isFinite(video.duration) ? 'scrub' : 'swipe';
+  }
+  // Pulling down (not in fullscreen) drags the player towards the mini player.
+  if (gesture.kind === 'swipe' && dy > 0 && !document.fullscreenElement && !document.webkitFullscreenElement) {
+    player.style.transform = `translateY(${Math.min(dy, 240) * 0.5}px) scale(${1 - Math.min(dy, 240) / 1200})`;
   }
   if (gesture.kind === 'scrub') {
     // The width of the player covers three minutes (or the whole thing if shorter).
@@ -996,11 +1009,14 @@ function endTouch(e) {
   gesture = null;
   if (g.kind === 'hold') { endBoost(); ghostUntil = performance.now() + 400; return; }
   const dy = e.clientY - g.y0;
+  if (g.onBig) { if (g.kind === 'maybe') return; ghostUntil = performance.now() + 400; }   // a tap: the button has it
   if (g.kind === 'scrub') { pill(''); if (g.to !== undefined) seekTo(g.to); return; }
   if (g.kind === 'swipe') {
     const full = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    player.style.transform = '';
     if (dy < -50 && !full) toggleFullscreen();
     else if (dy > 50 && full) toggleFullscreen();
+    else if (dy > 80 && !full) minimize();             // down to the home page, still playing
     return;
   }
   if (e.type === 'pointerup' && performance.now() - g.t0 < 350) tap(e);
@@ -1891,18 +1907,25 @@ const reasonText = (m) => (m.reason ? m.reason.replace(/\bHEVC\b/, 'HEVC (H.265)
 function libraryItems() {
   const convertedCopies = new Set(movies.filter((m) => m.convertedTo).map((m) => m.convertedTo));
   const byKey = new Map();
+  // With more than one library, each is a folder at the top.
+  const libs = new Set(movies.flatMap((m) => (m.in || []).map((w) => w.lib)));
+  const named = (id) => libraries.find((l) => l.id === id)?.name || id;
   for (const m of movies) {
     if (convertedCopies.has(m.path)) continue;       // shown through its original
-    const info = parseItem(m);
-    // A file the server isn't sure of (HEVC in an MP4, say) may still play in
-    // this browser: then it can be played as it is, and converting is optional.
-    const here = !m.playable && !m.convertedTo && playsHere(m);
-    const it = { ...info, m, dir: folderOf(m.path), here, playPath: m.playable ? m.path : m.convertedTo || (here ? m.path : null) };
-    const key = info.show ? `${it.dir}|${info.show.toLowerCase()}|${info.season}|${info.episode}` : `file|${m.path}`;
+    for (const w of m.in || [{ lib: '', rel: m.path }]) {
+      if (w.hidden) continue;
+      const view = (libs.size > 1 ? `${named(w.lib)}/` : '') + w.rel;
+      const info = parseItem({ ...m, path: view });
+      // A file the server isn't sure of (HEVC in an MP4, say) may still play in
+      // this browser: then it can be played as it is, and converting is optional.
+      const here = !m.drive && !m.playable && !m.convertedTo && playsHere(m);
+      const it = { ...info, m, view, dir: folderOf(view), here, playPath: m.playable ? m.path : m.convertedTo || (here ? m.path : null) };
+      const key = info.show ? `${it.dir}|${info.show.toLowerCase()}|${info.season}|${info.episode}` : `file|${view}`;
     const had = byKey.get(key);
     // Same episode twice (a loose copy and one in a folder): keep the one that plays, or that's converting.
-    const score = (x) => (x.playPath ? 2 : 0) + (x.m.job ? 1 : 0);
-    if (!had || score(it) > score(had)) byKey.set(key, it);
+      const score = (x) => (x.playPath ? 2 : 0) + (x.m.job ? 1 : 0);
+      if (!had || score(it) > score(had)) byKey.set(key, it);
+    }
   }
   return [...byKey.values()];
 }
@@ -1925,10 +1948,11 @@ function el(tag, cls, text) {
 
 
 function playItem(path, pos) {
-  send({ type: 'select', movie: path, play: true, ...(pos ? { pos } : {}) });
+  // The hosted Sang opens a Drive film as a link (it checks it with Drive).
+  if (document.body.classList.contains('hosted') && path.startsWith('drive:')) send({ type: 'link', url: `https://drive.google.com/file/d/${path.slice(6)}/view` });
+  else send({ type: 'select', movie: path, play: true, ...(pos ? { pos } : {}) });
   $('#library-dialog').close();
 }
-
 // A row for one episode or movie: Play, Convert, or progress.
 function itemRow(it, { label, resume } = {}) {
   const m = it.m;
@@ -1963,6 +1987,8 @@ function itemRow(it, { label, resume } = {}) {
     meta.append(bits.join(' · '));
     row.append(name, act, meta, bar);
     return row;
+  } else if (m.drive) {
+    meta.append(el('span', 'warn', 'Browsers can’t play this file from Drive: put an MP4 copy in the Drive folder'), ' ');
   } else {
     const failed = job?.state === 'failed';
     meta.append(el('span', 'warn', failed ? `Conversion failed: ${job.error}` : `Needs converting: ${reasonText(m)}`), ' ');
@@ -1981,7 +2007,7 @@ function folderRow(icon, title, sub, onclick) {
   return b;
 }
 
-const needConvert = (items) => items.filter((i) => !i.playPath && !(i.m.job && ['queued', 'running'].includes(i.m.job.state)));
+const needConvert = (items) => items.filter((i) => !i.playPath && !i.m.drive && !(i.m.job && ['queued', 'running'].includes(i.m.job.state)));
 function countLine(items, noun) {
   const n = items.length, todo = needConvert(items).length;
   const busy = items.filter((i) => i.m.job && ['queued', 'running'].includes(i.m.job.state)).length;
@@ -2097,7 +2123,8 @@ function swipeAway(row, r) {
 
 function renderCrumbs() {
   const nav = $('#library-crumbs');
-  const parts = [[libraryDir || 'Movies', []], ...libPath.map((name, i) => [i === 0 ? folderLabel(name) : name, libPath.slice(0, i + 1)])];
+  const one = roomLibraries?.length === 1 ? libraries.find((l) => l.id === roomLibraries[0])?.name : null;
+  const parts = [[one || 'Library', []], ...libPath.map((name, i) => [i === 0 ? folderLabel(name) : name, libPath.slice(0, i + 1)])];
   nav.replaceChildren();
   nav.hidden = Boolean(libQuery);
   parts.forEach(([label, to], i) => {
@@ -2117,20 +2144,48 @@ function folderLabel(name) {
   return f ? (f.id === 'sang' ? 'Converted copies' : f.name) : name;
 }
 
-// The folders films come from, at the bottom of the library's top level.
+// Which libraries this room's films come from, at the bottom of the top level.
 function foldersSection(nodes) {
-  nodes.push(section('Library folders'));
-  nodes.push(el('p', 'browse-note', 'Folders are chosen on the PC that runs Sang (its Omarchy plugin, or bin/sang folder add).'));
-  for (const f of libraryFolders) {
-    if (f.id === 'sang') continue;
-    const row = el('div', 'lib-row folder-src');
-    row.append(el('div', 'lib-name', f.id ? f.name : `${f.name} (main)`));
-    row.append(el('div', 'lib-meta', f.where));
-    nodes.push(row);
-  }
+  nodes.push(section('Libraries in this room', canManage ? button('Choose', 'btn ghost', openRoomLibraries) : null));
+  const used = roomLibraries ? libraries.filter((l) => roomLibraries.includes(l.id)) : libraries;
+  nodes.push(el('p', 'browse-note', roomLibraries ? used.map((l) => l.name).join(', ') || 'None' : `All of them: ${used.map((l) => l.name).join(', ') || 'none yet'}`));
+  const manage = el('a', 'browse-note link', 'Make and change libraries on the home page');
+  manage.href = '/?show=libraries';
+  if (canManage) nodes.push(manage);
   const sang = libraryFolders.find((f) => f.id === 'sang');
-  if (sang) nodes.push(el('p', 'browse-note', `Converted copies are kept in ${sang.where}, apart from the originals: delete that folder to remove them all.`));
+  if (sang && !document.body.classList.contains('hosted')) nodes.push(el('p', 'browse-note', `Converted copies are kept in ${sang.where}, apart from the originals: delete that folder to remove them all.`));
 }
+
+// Tick the libraries this room uses; none ticked means all of them.
+function openRoomLibraries() {
+  const dlg = $('#libs-dialog');
+  const draw = () => {
+    const on = (id) => !roomLibraries || roomLibraries.includes(id);
+    $('#libs-list').replaceChildren(...libraries.map((l) => {
+      const b = el('button', 'sheet-row toggle');
+      b.type = 'button';
+      b.setAttribute('role', 'switch');
+      b.setAttribute('aria-checked', String(on(l.id)));
+      const t = el('span', 'grow');
+      t.append(el('b', '', l.name), el('small', '', `${l.sources} source${l.sources === 1 ? '' : 's'}`));
+      b.append(el('span', 'ico'), t);
+      b.onclick = async () => {
+        let next = libraries.filter((x) => (x.id === l.id ? !on(x.id) : on(x.id))).map((x) => x.id);
+        if (!next.length) return note('A room needs at least one library');
+        if (next.length === libraries.length) next = null;
+        const res = await fetch(`/api/rooms/${encodeURIComponent(ROOM)}/libraries`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ libraries: next }) }).catch(() => null);
+        if (!res?.ok) return note((await res?.json().catch(() => null))?.error || 'Couldn’t change the libraries');
+        roomLibraries = next;
+        draw();
+        loadMovies();
+      };
+      return b;
+    }));
+  };
+  draw();
+  dlg.showModal();
+}
+$('#libs-done').onclick = () => $('#libs-dialog').close();
 
 function renderLibrary() {
   if (!$('#library-dialog').open) return;
@@ -2141,11 +2196,11 @@ function renderLibrary() {
   renderCrumbs();
 
   if (!movies.length) {
-    nodes.push(el('p', 'lib-empty', `Nothing here yet. Put videos in ${libraryDir || 'the movies folder'} on the PC, then press ↻, or add another folder.`));
+    nodes.push(el('p', 'lib-empty', roomLibraries ? 'This room’s libraries are empty, or still being listed. Press ↻ in a moment, or choose other libraries.' : `Nothing here yet. Put videos in ${libraryDir || 'the movies folder'} on the PC, or make a library on the home page.`));
     foldersSection(nodes);
   } else if (libQuery) {
     const q = libQuery.toLowerCase();
-    const hits = items.filter((i) => `${i.show || ''} ${i.show ? epLabel(i) : ''} ${i.title} ${i.m.path}`.toLowerCase().includes(q));
+    const hits = items.filter((i) => `${i.show || ''} ${i.show ? epLabel(i) : ''} ${i.title} ${i.view}`.toLowerCase().includes(q));
     nodes.push(section(hits.length ? `${hits.length} found` : 'Nothing matches'));
     hits.forEach((i) => nodes.push(itemRow(i, { label: i.show ? `${i.show} ${epLabel(i)}` : '' })));
   } else {
@@ -2260,6 +2315,91 @@ $('#link-form').onsubmit = (e) => {
 // Opened from Android's share sheet: /share redirects to /?share=<title,text,url>.
 // From a film card on the home page: /r/<room>?play=<film>&t=<seconds> plays
 // it here for everyone (or opens the library at it, if it needs converting).
+// ------------------------------------------------------------ mini player
+// Swipe the film down (or press i, or Home) and the home page opens over the
+// room while the film keeps playing in a small player: in the corner on a
+// big screen, along the bottom on a phone. Tap it to come back; a film picked
+// on that home page plays here. The home page runs in a frame (?embed=1).
+let homeFrame = null;
+function minimize(where = '') {
+  if (!state?.movie) { location.href = '/' + (where ? `?show=${encodeURIComponent(where)}` : ''); return; }
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else if (document.webkitFullscreenElement) document.webkitExitFullscreen?.();
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  toggleReactPop(false);
+  const src = `/?embed=1&room=${encodeURIComponent(ROOM)}` + (where ? `&show=${encodeURIComponent(where)}` : '');
+  if (!homeFrame) {
+    homeFrame = document.createElement('iframe');
+    homeFrame.className = 'home-frame';
+    homeFrame.title = 'Sang home';
+    homeFrame.src = src;
+    document.body.append(homeFrame);
+  } else if (where) homeFrame.src = src;
+  if (document.body.classList.contains('mini')) return;
+  document.body.classList.add('mini');
+  history.pushState({ sangMini: true }, '');
+  renderMini();
+  homeFrame.focus();
+}
+function restore() {
+  if (!document.body.classList.contains('mini')) return;
+  document.body.classList.remove('mini');
+  if (history.state?.sangMini) history.back();
+  homeFrame?.blur();                     // keys come back to the player
+  window.focus();
+  wake();
+}
+// Back (or a phone's back gesture) brings the player back.
+window.addEventListener('popstate', () => { if (document.body.classList.contains('mini') && !history.state?.sangMini) { document.body.classList.remove('mini'); wake(); } });
+function renderMini() {
+  if (!document.body.classList.contains('mini')) return;
+  $('#mini-title').textContent = $('#watch-title').textContent;
+  $('#mini-room').textContent = roomInfo?.name || ROOM;
+  const playing = Boolean(state?.playing);
+  icon($('#mini-play'), playing ? 'pause' : 'play');
+  $('#mini-play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  $('#mini-play').title = playing ? 'Pause (for everyone)' : 'Play (for everyone)';
+}
+$('#mini-btn').onclick = (e) => { e.stopPropagation(); minimize(); };
+$('#mini-hit').onclick = restore;
+$('#mini-open').onclick = restore;
+$('#mini-play').onclick = () => { togglePlay(); };
+$('#mini-close').onclick = () => { location.href = '/'; };
+// The home page in the frame asks to play a film here.
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || e.source !== homeFrame?.contentWindow || e.data?.type !== 'sang-play' || typeof e.data.path !== 'string') return;
+  restore();
+  playFromHome(e.data.path, Number(e.data.t) || 0);
+});
+// Home, from the room's own bar or menu, keeps the film going.
+for (const a of document.querySelectorAll('.topbar .logo, .guide .logo, #guide a.g-item[href="/"]')) {
+  a.addEventListener('click', (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button || !state?.movie) return;
+    e.preventDefault();
+    $('#scrim').click();
+    minimize();
+  });
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href="/?show=libraries"]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || !state?.movie) return;
+  e.preventDefault();
+  minimize('libraries');
+});
+
+// A film picked on the home page (in the address, or from the mini player's home).
+function playFromHome(path, t = 0) {
+  if (state?.movie === path) return;                  // already on here
+  if (/^(yt|drive):/.test(path) || movies.some((m) => m.path === path && m.playable)) {
+    if (path.startsWith('drive:')) playItem(path, t);
+    else send({ type: 'select', movie: path, play: true, ...(t ? { pos: t } : {}) });
+    return;
+  }
+  const it = libraryItems().find((i) => i.m.path === path || i.playPath === path);
+  if (it?.playPath) send({ type: 'select', movie: it.playPath, play: true, ...(t ? { pos: t } : {}) });
+  else openLibrary(it ? (it.show ? `${it.show} ${epLabel(it)}` : it.title) : '');
+}
+
 function playParam() {
   const q = new URLSearchParams(location.search);
   const path = q.get('play');
@@ -2268,16 +2408,7 @@ function playParam() {
   const t = Number(q.get('t')) || 0;
   q.delete('t');
   history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : ''));
-  const go = () => {
-    if (state?.movie === path) return;                  // already on here
-    if (/^(yt|drive):/.test(path) || movies.some((m) => m.path === path && m.playable)) {
-      send({ type: 'select', movie: path, play: true, ...(t ? { pos: t } : {}) });
-      return;
-    }
-    const it = libraryItems().find((i) => i.m.path === path || i.playPath === path);
-    if (it?.playPath) send({ type: 'select', movie: it.playPath, play: true, ...(t ? { pos: t } : {}) });
-    else openLibrary(it ? (it.show ? `${it.show} ${epLabel(it)}` : it.title) : '');
-  };
+  const go = () => playFromHome(path, t);
   if (ws?.readyState === WebSocket.OPEN && myId !== null) go();
   else { const wait = setInterval(() => { if (ws?.readyState === WebSocket.OPEN && myId !== null) { clearInterval(wait); go(); } }, 200); setTimeout(() => clearInterval(wait), 15000); }
 }
@@ -2314,7 +2445,8 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'f') toggleFullscreen();
   else if (k === 't') setPref('cinema', !pref('cinema'));
   else if (k === 'c') toggleCaptions();
-  else if (k === 'i' || k === 'p') togglePip();
+  else if (k === 'i') (document.body.classList.contains('mini') ? restore() : minimize());
+  else if (k === 'p') togglePip();
   else if (k === 'm') $('#mute').click();
   else if (k === 'r') toggleReactPop();
   else if (k === 'v' && !e.repeat) voice.talk(true);
@@ -2451,7 +2583,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 
-icon('#play', 'play'); icon('#play-bar', 'play'); icon('#react-btn', 'smile'); icon('#chat-close', 'close'); icon('#fs', 'fs'); icon('#rotate', 'rotate'); icon('#pip', 'pip'); icon('#settings', 'settings'); icon('#unlock-icon', 'lock'); icon('#mute', 'vol');
+icon('#play', 'play'); icon('#play-bar', 'play'); icon('#mini-btn', 'expandMore'); icon('#mini-open', 'openFull'); icon('#mini-close', 'close'); icon('#mini-play', 'play'); icon('#react-btn', 'smile'); icon('#chat-close', 'close'); icon('#fs', 'fs'); icon('#rotate', 'rotate'); icon('#pip', 'pip'); icon('#settings', 'settings'); icon('#unlock-icon', 'lock'); icon('#mute', 'vol');
 skipIcon('#back', false); skipIcon('#fwd', true);
 icon('#send', 'send'); icon('#emoji-toggle', 'smile');
 icon('#library-close', 'close'); icon('#library-refresh', 'refresh');

@@ -54,7 +54,7 @@ export function features(s) {
 //   settings()             the current settings (see settings.js)
 //   media(movie)           what players should load for a pick, or null
 //   title(movie)           a pick's name for the chat
-//   canSelect(movie)       may this be picked (it exists)?
+//   canSelect(movie, room) may this room pick this (it exists, and is in the room's libraries)?
 //   remember(room)         keep the place in the current film (optional)
 //   changed(room)          after any change to the clock (optional; the Worker saves)
 export function createRoomEngine(hooks) {
@@ -201,7 +201,7 @@ export function createRoomEngine(hooks) {
     switch (msg.type) {
       case 'select': {
         const movie = typeof msg.movie === 'string' ? msg.movie : '';
-        if (!movie || !hooks.canSelect(movie)) { send(conn, { type: 'error', text: 'That movie is not in the folder any more.' }); return true; }
+        if (!movie || !hooks.canSelect(movie, room)) { send(conn, { type: 'error', text: 'That film isn’t there any more, or isn’t in this room’s libraries.' }); return true; }
         // `play`: one click opens it and plays it; the room still waits for
         // every player to have loaded enough.
         start(room, movie, { playing: msg.play === true, pos: toSeconds(msg.pos) ?? 0 });

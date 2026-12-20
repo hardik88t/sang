@@ -75,6 +75,7 @@
       <audio id="alt-audio" preload="auto" hidden></audio>
       <div id="controls" class="controls">
         <div class="ctl-top">
+          <button id="mini-btn" class="ctl mini-btn" title="Mini player: keep watching while you look around (i)" aria-label="Mini player"></button>
           <span id="ctl-title" class="ctl-title"></span>
           <span id="saved" class="saved-chip" hidden></span>
         </div>
@@ -97,13 +98,20 @@
             <button id="settings" class="ctl" title="Settings" aria-label="Settings"></button>
             <button id="cinema-btn" class="ctl cinema-btn" title="Cinema mode (t)" aria-label="Cinema mode"></button>
             <button id="rotate" class="ctl" title="Rotate" aria-label="Rotate" hidden></button>
-            <button id="pip" class="ctl" title="Picture in picture (i)" aria-label="Picture in picture"></button>
+            <button id="pip" class="ctl" title="Picture in picture (p)" aria-label="Picture in picture"></button>
             <button id="fs" class="ctl" title="Fullscreen (f)" aria-label="Fullscreen"></button>
           </div>
         </div>
       </div>
       <div id="react-pop" class="react-pop" role="menu" aria-label="Reactions" hidden></div>
+      <button type="button" id="mini-hit" class="mini-hit" aria-label="Back to the full player"></button>
     </section>
+    <div id="mini-row" class="mini-row">
+      <div class="mini-text"><b id="mini-title"></b><small id="mini-room"></small></div>
+      <button type="button" id="mini-play" class="icon-btn" aria-label="Play"></button>
+      <button type="button" id="mini-open" class="icon-btn" title="Back to the full player" aria-label="Back to the full player"></button>
+      <button type="button" id="mini-close" class="icon-btn" title="Leave the room" aria-label="Leave the room"></button>
+    </div>
 
     <section id="info" class="info">
       <h1 id="watch-title" class="watch-title">Nothing playing</h1>
@@ -269,6 +277,14 @@
     </form>
   </dialog>
 
+  <dialog id="libs-dialog" class="sheet">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-title">Libraries in this room</div>
+    <p class="sheet-note" style="padding-left:20px">Films here come from the libraries switched on.</p>
+    <div id="libs-list"></div>
+    <div class="actions sheet-actions"><a class="pill" href="/?show=libraries">Manage libraries</a><button type="button" class="pill accent" id="libs-done">Done</button></div>
+  </dialog>
+
   <dialog id="keys-dialog" class="sheet">
     <div class="grip" aria-hidden="true"></div>
     <div class="sheet-title">Keyboard shortcuts</div>
@@ -284,7 +300,8 @@
       <kbd>m</kbd><span>Mute this device</span>
       <kbd>f</kbd><span>Fullscreen</span>
       <kbd>t</kbd><span>Cinema mode</span>
-      <kbd>i</kbd><span>Picture in picture</span>
+      <kbd>i</kbd><span>Mini player: look around while it plays</span>
+      <kbd>p</kbd><span>Picture in picture</span>
       <kbd>c</kbd><span>Captions on or off</span>
       <kbd>Shift C</kbd><span>Chat on or off</span>
       <kbd>r</kbd><span>Reactions</span>

@@ -25,8 +25,12 @@ is **public and open source**: read "Privacy" before every commit.
   do what, is enforced in `server.js`/`room.js`/`gate.js`, not just hidden in
   the page. Add a test in `test/` for each rule.
 - **Folders are chosen on the PC.** No route or message may list, browse or
-  read a path that isn't inside a library folder. Media is served only for
-  video extensions; keep `..` and unknown folders at 404.
+  read a path that isn't inside a library folder. A new folder by path comes
+  only from the PC itself (loopback) or the admin API. Media is served only
+  for video extensions; keep `..` and unknown folders at 404.
+- **Libraries** group folders and Drive folders. Anyone but internet visitors
+  may manage them; a room plays only from its libraries (`canSelect`). Tests
+  point `SANG_DRIVE_API` at a stand-in, never the real Drive API.
 - **Setup goes in `.env.schema`** (with a description, type and default),
   never as a bare `process.env.X` nobody can discover. Day-to-day switches go
   in `settings.js`'s `SCHEMA`, and show up in `bin/sang`, the plugin and the

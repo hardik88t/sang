@@ -12,7 +12,8 @@ same second; the other person just opens a link over your Tailscale tailnet.
 <img src="docs/phone.png" alt="The same room on a phone, held upright" width="270">
 
 The pictures are of [`docs/demo.js`](docs/demo.js), which makes ten small
-test films and two rooms so you can try Sang without your own movies.
+test films, two libraries (Films and Shows) and two rooms so you can try Sang
+without your own movies.
 
 - **Synced play, pause and seek.** Whoever presses a button, both players follow.
   Small drift is corrected by gently speeding up or slowing down; big drift by a jump.
@@ -33,6 +34,11 @@ test films and two rooms so you can try Sang without your own movies.
   it streams and fetches the rest in the background; once it's all there it plays
   from the device, so a slow or dropping connection stops mattering. See below.
 - **Google Drive links** play the original file straight from Google, not from this PC.
+- **Libraries.** Make as many as you like on the home page, each from PC
+  folders and shared Google Drive folders; rename, edit, hide films, delete.
+  Each room chooses the libraries it plays from. See below.
+- **Mini player.** Swipe down on the video (or press `i`, or Home) and the film
+  shrinks to the corner and keeps playing while you browse the home page.
 - **Library with Convert:** **Library** lists everything in the movies folder,
   and in any other folder the owner adds on the PC. Files a browser can't play
   (MKV, HEVC, AC3…) get a **Convert** button that makes an MP4 in `SANG_DIR`,
@@ -297,6 +303,14 @@ when that isn't one of the allowed addresses.
 Drive may refuse a public file that has been downloaded a great deal in a day
 ("too many downloads"); Sang says so. Try later, or upload a fresh copy.
 
+**A whole Drive folder** can be a library: share the folder as **Anyone with
+the link**, then on the home page **Libraries → New library → Drive folder**
+and paste its link (`drive.google.com/drive/folders/…`). Films in its
+folders count too (three levels deep), and shows are grouped by season the
+same way as on the PC. Sang lists the folder with the same API key, keeps the
+list, and looks again every half hour or when you press **Refresh**. Only
+files a browser can play (MP4, WebM, MOV) play; put an MP4 copy next to an MKV.
+
 ## Play a YouTube video together
 
 Paste a YouTube link in **Play a link** (room menu), or share it to Sang from
@@ -359,9 +373,29 @@ host refused (HTTP 403), open **Headers** and add, for example,
 Sang says why when a link can't play (expired, refused, web page
 instead of video, DASH).
 
-## Library folders
+## Libraries
 
-The Library shows the movies folder (`MOVIES_DIR`), the converted copies
+A library is a named set of films from one or more places: folders on the PC
+and shared Google Drive folders. On the home page, **Libraries** shows them
+all:
+
+- **New library**: a name, then add a **Drive folder** link or a **PC folder**
+  (pick one of the folders already added, or, on the PC itself, type a path).
+- **Edit**: rename, add or take away a place, or **Delete** the library (the
+  films themselves are never touched).
+- **Hide films**: click films to hide them from this library; they wait in
+  **Hidden** until you show them again.
+- On first start, Sang makes one library per folder it already had ("Films"
+  for the movies folder).
+
+Each room chooses its libraries: in the room's Library, **Libraries in this
+room → Choose**. A room with none chosen uses all of them, and a film from
+another library can't be played in it. Anyone on the PC or the tailnet can
+manage libraries; visitors from the internet can only browse.
+
+### PC folders
+
+The Library can use the movies folder (`MOVIES_DIR`), the converted copies
 (`SANG_DIR`) and any other folder the owner adds **on the PC**:
 
 ```sh
@@ -369,8 +403,9 @@ sang folder add ~/Videos/Shorts      # or: sang folder pick (a folder chooser)
 sang folder remove shorts
 ```
 
-or **Add a folder** in the Omarchy plugin. A web page can't browse the PC or
-add a folder, and the server serves only video files inside these folders:
+or **Add a folder** in the Omarchy plugin, or a path typed in **New library**
+in a browser on the PC itself. A page opened from another device can't
+browse the PC or add a folder, and the server serves only video files inside these folders:
 anything else, a `..` in a path, or a folder that isn't listed gets a 404.
 Folders can't overlap, and the whole disk, the home folder and system
 folders can't be added. Removing a folder takes it out of the library
@@ -620,7 +655,8 @@ The same keys as YouTube, where it has one:
 | `m`                    | Mute the film (just you)               |
 | `f`                    | Fullscreen                             |
 | `t`                    | Cinema mode                            |
-| `i` / `p`              | Picture in picture                     |
+| `i`                    | Mini player (keeps playing while you browse) |
+| `p`                    | Picture in picture                     |
 | `c`                    | Captions on / off                      |
 | `Shift C`              | Show or put away the chat              |
 | `r`                    | Reactions                              |
@@ -645,6 +681,15 @@ Notes that pop up (the banner over the video, Undo in the library, the home
 page's note) all go away with their × or a swipe sideways or up. A dismissed
 banner stays away until something new happens; the soft ones (offline,
 rejoin) also fade with the controls.
+
+## Mini player
+
+Swipe down on the video, press `i`, or click Home or the Sang logo: the film
+shrinks to a small player in the corner (a strip along the bottom on a
+phone) and keeps playing, in sync, while you browse the home page. The home
+page there shows this room's libraries; pick a film and it plays in the
+room. Tap the mini player, its open button or Back to bring the room back;
+its × leaves the room.
 
 ## How the sync works
 
@@ -702,6 +747,8 @@ going with your PC off.
   the invite.
 - **Switches:** `SANG_SWITCHES` (JSON, e.g. `{"videoCalls":false}`), the same
   ones as on the PC. Uploads are always off.
+- **Libraries** are Drive folders only. Anyone signed in can make one; only
+  its maker or the admin can change it. A room's owner chooses its libraries.
 
 To run your own:
 
@@ -728,7 +775,8 @@ npm test
 ```
 
 Covers the movie list, range requests and ETags, path safety, the password
-and who it asks, the switches and kick, library folders, one-click play, Drive links, the play / pause /
+and who it asks, the switches and kick, libraries (Drive folders against a stand-in API, hiding, a room's
+libraries), one-click play, Drive links, the hosted Worker against SQLite, the play / pause /
 seek / hold / waiting / chat / reaction messages between two clients, and
 video links: Referer handling, expired links, HLS playlist rewriting, the
 proxy's host limits and the Android share target.

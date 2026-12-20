@@ -10,7 +10,7 @@
 // saved the player reads only from the device, with nothing to switch over.
 importScripts('/filmstore.js');
 const F = self.SangFilms;
-const CACHE = 'sang-v23';
+const CACHE = 'sang-v24';
 const SHELL = ['/', '/index.html', '/home.js', '/install.js', '/app.js', '/voice.js', '/call.js', '/yt.js', '/saver.js', '/saved.js', '/toast.js', '/filmstore.js', '/theme.js', '/prefs.js', '/names.js', '/icons.js', '/shell.js', '/vendor/hls.min.js', '/style.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 const films = new BroadcastChannel('sang-films');
 

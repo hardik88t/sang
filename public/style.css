@@ -984,3 +984,93 @@ dialog .actions .pill { min-height: 40px; }
   #rooms .thumb .ph { font-size: 40px; }
 }
 @media (orientation: portrait) and (max-width: 999px) { .stage:not(:fullscreen) #chat-close { display: none; } }
+
+/* Libraries */
+.sheet-actions { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 20px 4px; }
+.browse-note.link { display: block; color: var(--link); text-decoration: none; }
+.pill.danger { color: var(--bad); }
+.actions .spacer, .src-row .grow { flex: 1; }
+.shelf-note { margin: -8px 0 16px; color: var(--muted); font-size: 13px; }
+#libs-note { margin: 16px 0 0; }
+.chip.lib-chip { display: inline-flex; align-items: center; gap: 6px; }
+.chip.lib-chip svg { width: 18px; height: 18px; margin-left: -4px; }
+
+/* A library's own page: its name, where its films come from, what you can do. */
+.lib-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 4px 0 24px; }
+.lib-head-text { flex: 1 1 260px; min-width: 0; }
+.lib-head h1 { margin: 0 0 4px; font-size: 28px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.lib-head p { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.lib-head-act { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Choosing films to hide: each card shows what pressing it does. */
+.card.managing .thumb img { opacity: .75; }
+.hide-mark { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.7); color: #fff; }
+.hide-mark svg { width: 20px; height: 20px; }
+#sec-hidden .thumb img { opacity: .45; }
+
+/* The library editor. */
+.lib-dialog { width: min(480px, calc(100vw - 24px)); }
+.lib-dialog h2 { margin: 0 0 4px; font-size: 20px; }
+.src-list { display: flex; flex-direction: column; gap: 6px; }
+.src { display: flex; align-items: center; gap: 12px; padding: 8px 4px 8px 12px; border-radius: 10px; background: var(--chip); }
+.src .ico svg { width: 22px; height: 22px; }
+.src .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.src b, .src small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src small { color: var(--muted); font-size: 12px; }
+.src-add { display: flex; flex-direction: column; gap: 8px; }
+.src-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.src-pane { display: flex; flex-direction: column; gap: 6px; }
+.src-row { display: flex; gap: 8px; align-items: center; }
+.src-row input, .src-row select { flex: 1; min-width: 0; }
+dialog select { background: var(--input); color: var(--text); border: 1px solid var(--input-line); border-radius: 8px; padding: 9px 12px; font-size: 15px; }
+.check-list { display: flex; flex-direction: column; gap: 2px; }
+.check { display: flex; align-items: center; gap: 10px; padding: 6px 2px; font-weight: 400 !important; }
+.check input { width: 18px; height: 18px; accent-color: var(--link); }
+
+/* Inside a room's mini player: room for the player at the bottom. */
+.embed .browse { padding-bottom: 120px; }
+
+/* =============================================================== mini player */
+/* The home page opens over the room (in a frame) and the film keeps playing
+   small: a card in the corner on a big screen, a strip along the bottom on a
+   phone. Tap it to come back. */
+.mini-row, .mini-hit, .home-frame { display: none; }
+.ctl.mini-btn svg { width: 30px; height: 30px; }
+.home-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 50; background: var(--bg); }
+body.mini { overflow: hidden; }
+body.mini .home-frame { display: block; }
+body.mini .topbar, body.mini #guide, body.mini #scrim { visibility: hidden; }
+body.mini #stage {
+  position: fixed; z-index: 60; inset: auto 16px 16px auto; margin: 0; padding: 0;
+  width: min(400px, calc(100vw - 32px)); height: auto; max-height: none;
+  display: flex !important; flex-direction: column; gap: 0;
+  background: var(--raised); border-radius: 12px; overflow: hidden; box-shadow: 0 8px 32px rgba(0,0,0,.45);
+  animation: mini-in .2s ease-out;
+}
+@keyframes mini-in { from { opacity: 0; transform: translateY(24px) scale(.96); } }
+body.mini #info, body.mini #chat { display: none !important; }
+body.mini #player {
+  position: relative; flex: none; width: 100% !important; height: auto !important; max-height: none !important;
+  aspect-ratio: 16 / 9; border-radius: 0; margin: 0; transform: none !important;
+}
+body.mini #player > :is(#controls, #chat-toasts, #react-pop, #banner, #empty, #ripple, #pill, #flash, #unlock) { display: none !important; }
+body.mini #mini-progress { opacity: 1; display: block; }
+body.mini .mini-hit { display: block; position: absolute; inset: 0; z-index: 20; border: 0; background: transparent; cursor: pointer; }
+body.mini .mini-row { display: flex; align-items: center; gap: 2px; padding: 6px 6px 6px 12px; min-width: 0; }
+.mini-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mini-text b, .mini-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-text b { font-size: 14px; font-weight: 500; }
+.mini-text small { font-size: 12px; color: var(--muted); }
+#player { transition: transform .15s ease-out; }
+@media (max-width: 599px), (orientation: portrait) and (max-width: 899px) {
+  body.mini #stage {
+    inset: auto 0 0 0; width: 100%; border-radius: 0; flex-direction: row; align-items: stretch;
+    height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: 0 -1px 0 var(--line), 0 -6px 20px rgba(0,0,0,.3);
+  }
+  body.mini #player { width: 114px !important; height: 64px !important; aspect-ratio: auto; }
+  body.mini .mini-row { flex: 1; padding: 0 4px 0 12px; }
+  body.mini #mini-open { display: none; }
+  .embed .browse { padding-bottom: 80px; }
+}
+@media (prefers-reduced-motion: reduce) { body.mini #stage { animation: none; } #player { transition: none; } }

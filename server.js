@@ -15,9 +15,10 @@ import { WebSocketServer } from 'ws';
 import { parseLink, addLink, getLink, linkInfo, serveLink, LinkError } from './links.js';
 import { createConverter } from './convert.js';
 import { parseYouTube, createYouTube, YouTubeError } from './youtube.js';
-import { parseDrive, createDrive, DriveError } from './drive.js';
+import { parseDrive, parseDriveFolder, createDrive, DriveError } from './drive.js';
+import { DRIVE_PLAYABLE, driveThumb } from './sources.js';
 import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
-import { createSettings } from './settings.js';
+import { createSettings, LIBRARY_ID } from './settings.js';
 import { createRoomEngine, makeRoom, people, inCall, running, position, cleanName, SPEEDS, TIMING } from './room.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
 
@@ -211,6 +212,7 @@ const server = http.createServer(async (req, res) => {
   const why = gate.refusal(req);
   if (why) return askSitePassword(req, res, url, why);
   if (url.pathname.startsWith('/api/rooms')) return roomsApi(req, res, url);
+  if (url.pathname.startsWith('/api/libraries') && req.method === 'POST') return librariesApi(req, res, url);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     return res.end();
@@ -225,13 +227,27 @@ const server = http.createServer(async (req, res) => {
   // The hosted Sang has accounts; this one doesn't (the home page asks).
   if (url.pathname === '/api/me') return sendJson(res, 200, { hosted: false });
   if (url.pathname === '/api/movies') {
+    // A room's films come from the libraries it uses; the home page sees them all.
+    let only = null, room = null;
+    if (url.searchParams.get('room')) {
+      room = rooms.get(url.searchParams.get('room'));
+      if (!room) return sendJson(res, 404, { error: 'There’s no room by that name any more' });
+      if (!hasAccess(req, room)) return sendJson(res, 403, { error: 'Sign in to the room first' });
+      only = room.libraries;
+    }
+    if (url.searchParams.get('library')) only = [url.searchParams.get('library')];
+    const libs = libraries();
     return sendJson(res, 200, {
       dir: tilde(MOVIES_DIR),
       folders: roots().map((r) => ({ id: r.id, name: r.name, where: r.where })),
-      movies: await listMovies(),
+      libraries: libs.map((l) => ({ id: l.id, name: l.name, sources: l.sources.length })),
+      ...(room ? { roomLibraries: room.libraries } : {}),
+      canManage: canManage(req),
+      movies: await libraryMovies(only),
       recent: shownRecent(),
     });
   }
+  if (url.pathname === '/api/libraries') return sendJson(res, 200, librariesView(req));
 
   if (url.pathname.startsWith('/link/')) return serveLink(req, res, url);
 
@@ -399,6 +415,207 @@ function folderProblem(dir) {
   }
   return null;
 }
+// Adds a PC folder to the ones films may come from; returns its id, or
+// throws with what's wrong. Only from the PC itself (or its admin API).
+function addFolder(input, { reuse = false } = {}) {
+  if (typeof input !== 'string' || !path.isAbsolute(expandHome(input.trim()))) throw new Error('Give the folder’s full path');
+  const dir = path.resolve(expandHome(input.trim()));
+  const known = roots().find((r) => r.dir === dir && r.id !== 'sang');
+  if (known && reuse) return known.id;
+  const problem = folderProblem(dir);
+  if (problem) throw new Error(problem);
+  const list = folders();
+  const base = (path.basename(dir).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24)) || 'folder';
+  let id = base, n = 2;
+  while (id === 'sang' || list.some((f) => f.id === id)) id = `${base}-${n++}`;
+  settings.setFolders([...list, { id, dir }]);
+  return id;
+}
+
+// ------------------------------------------------------------ libraries
+// A library is a name over some sources: PC folders (above) and shared
+// Google Drive folders. Rooms pick the libraries they use. The first time,
+// each PC folder becomes a library of its own.
+function newLibraryId(name, list) {
+  const base = slug(String(name)) || 'library';
+  let id = base, n = 2;
+  while (list.some((l) => l.id === id)) id = `${base}-${n++}`;
+  return id;
+}
+function libraries() {
+  let list = settings.get().libraries;
+  if (!list) {
+    list = [];
+    for (const r of roots().filter((x) => x.id !== 'sang')) {
+      list.push({ id: newLibraryId(r.id ? r.name : 'films', list), name: r.id ? r.name : 'Films', sources: [{ folder: r.id }], hidden: [] });
+    }
+    list = settings.setLibraries(list);
+  }
+  return list;
+}
+// Who may make, change and delete libraries, and choose a room's: anyone
+// but visitors from the internet. A new PC folder needs the PC itself.
+const canManage = (req) => visitorKind(req) !== 'internet';
+
+// The PC folder a film's name belongs to ('' for the movies folder). A
+// converted copy in SANG_DIR belongs to its original's folder.
+function rootIdOf(key) {
+  const m = /^@([a-z0-9-]+)\/(.*)$/.exec(key);
+  if (!m) return '';
+  if (m[1] !== 'sang') return m[1];
+  const sub = m[2].split('/')[0];
+  const r = roots().find((x) => x.copies && path.basename(x.copies) === sub);
+  return r ? r.id : 'sang';
+}
+// A film's path inside its folder, without the folder's mark.
+function innerPath(key) {
+  const m = /^@([a-z0-9-]+)\/(.*)$/.exec(key);
+  if (!m) return key;
+  return m[1] === 'sang' ? m[2].split('/').slice(1).join('/') : m[2];
+}
+const sourceName = (src) => (src.drive ? drive.folder(src.drive)?.name || 'Drive folder' : roots().find((r) => r.id === src.folder)?.name || 'Missing folder');
+
+// Every film in the libraries asked for (all when null), each with `in`:
+// [{ lib, rel, hidden }], where it sits in each library.
+async function libraryMovies(only) {
+  const libs = libraries().filter((l) => !only || only.includes(l.id));
+  const out = [];
+  for (const m of await listMovies()) {
+    const root = rootIdOf(m.path);
+    const where = [];
+    for (const l of libs) {
+      const src = l.sources.find((x) => x.folder === root);
+      if (!src) continue;
+      where.push({ lib: l.id, rel: (l.sources.length > 1 ? sourceName(src) + '/' : '') + innerPath(m.path), hidden: l.hidden.includes(m.path) });
+    }
+    if (where.length) out.push({ ...m, in: where });
+  }
+  // Shared Drive folders: as last listed (a stale list is listed again in the background).
+  const byId = new Map();
+  for (const l of libs) {
+    for (const src of l.sources.filter((x) => x.drive)) {
+      const f = drive.folder(src.drive);
+      if (!f || Date.now() - f.at > 30 * 60_000) drive.listFolder(src.drive).then(() => broadcastAll({ type: 'library' })).catch(() => {});
+      for (const x of f?.files || []) {
+        const key = `drive:${x.id}`;
+        if (!byId.has(key)) {
+          const ext = path.extname(x.name);
+          byId.set(key, { path: key, name: path.basename(x.name, ext), drive: true, playable: DRIVE_PLAYABLE.test(x.name), duration: x.duration || 0, size: x.size, thumb: driveThumb(x.id), in: [] });
+        }
+        byId.get(key).in.push({ lib: l.id, rel: (l.sources.length > 1 ? f.name + '/' : '') + x.rel, hidden: l.hidden.includes(key) });
+      }
+    }
+  }
+  return [...out, ...byId.values()];
+}
+
+function librariesView(req) {
+  return {
+    canManage: canManage(req),
+    onPC: visitorKind(req) === 'pc',
+    driveKey: drive.hasKey(),
+    folders: roots().filter((r) => r.id !== 'sang').map((r) => ({ id: r.id, name: r.name, where: r.where })),
+    libraries: libraries().map((l) => ({
+      id: l.id,
+      name: l.name,
+      hidden: l.hidden,
+      sources: l.sources.map((src) => {
+        if (src.drive) {
+          const f = drive.folder(src.drive);
+          return { type: 'drive', id: src.drive, name: f?.name || 'Drive folder', count: f?.files.length ?? null, at: f?.at || null, url: `https://drive.google.com/drive/folders/${src.drive}` };
+        }
+        const r = roots().find((x) => x.id === src.folder);
+        return { type: 'folder', id: src.folder, name: r?.name || 'Missing folder', where: r?.where || '', missing: !r };
+      }),
+    })),
+  };
+}
+
+// Sources as a page sends them: { folder: id }, { path: "/abs" } (on the PC
+// only) or { drive: "<folder link or id>" }. Drive folders are listed first,
+// so a wrong link is said at once.
+async function readSources(req, list) {
+  if (!Array.isArray(list) || list.length > 20) throw new Error('A library holds up to 20 folders');
+  const out = [];
+  for (const s of list) {
+    if (typeof s?.folder === 'string') {
+      if (!roots().some((r) => r.id === s.folder && r.id !== 'sang')) throw new Error('That PC folder isn’t one Sang knows');
+      out.push({ folder: s.folder });
+    } else if (typeof s?.path === 'string') {
+      if (visitorKind(req) !== 'pc') throw new Error('A new PC folder is added on the PC itself (or with its Omarchy plugin)');
+      out.push({ folder: addFolder(s.path, { reuse: true }) });
+    } else if (typeof s?.drive === 'string') {
+      const id = parseDriveFolder(s.drive)?.id || (/^[\w-]{20,}$/.test(s.drive.trim()) ? s.drive.trim() : null);
+      if (!id) throw new Error('That isn’t a Google Drive folder link (it looks like drive.google.com/drive/folders/…)');
+      try { await drive.listFolder(id); } catch (err) { throw new Error(err instanceof DriveError ? err.message : 'Couldn’t open that Drive folder'); }
+      out.push({ drive: id });
+    } else {
+      throw new Error('Each source is a PC folder or a Drive folder');
+    }
+  }
+  return out;
+}
+
+//   POST /api/libraries                 { name, sources }      make one
+//   POST /api/libraries/<id>            { name?, sources?, hide?, show? }
+//   POST /api/libraries/<id>/refresh    list its Drive folders again
+//   POST /api/libraries/<id>/delete     (the films stay where they are)
+async function librariesApi(req, res, url) {
+  if (!canManage(req)) return sendJson(res, 403, { error: 'Libraries are managed from the PC’s own devices' });
+  const [, , id, action, extra] = url.pathname.split('/').filter(Boolean);
+  if (extra !== undefined) return notFound(res);
+  const body = await readJson(req, 16_384);
+  if (body === null) return sendJson(res, 400, { error: 'Expected JSON' });
+  const list = libraries();
+  const done = (status = 200) => { broadcastAll({ type: 'library' }); return sendJson(res, status, librariesView(req)); };
+
+  if (!id) {
+    const name = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) return sendJson(res, 400, { error: 'Give the library a name' });
+    if (list.length >= 50) return sendJson(res, 400, { error: 'That’s a lot of libraries: delete one first' });
+    let sources;
+    try { sources = await readSources(req, body.sources ?? []); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+    const lib = { id: newLibraryId(name, list), name, sources, hidden: [] };
+    settings.setLibraries([...libraries(), lib]);
+    return done(201);
+  }
+  const lib = list.find((l) => l.id === id);
+  if (!lib) return sendJson(res, 404, { error: 'There’s no library by that name any more' });
+
+  if (action === 'delete') {
+    settings.setLibraries(list.filter((l) => l.id !== id));
+    for (const room of rooms.values()) {
+      if (room.libraries?.includes(id)) { room.libraries = room.libraries.filter((l) => l !== id); if (!room.libraries.length) room.libraries = null; }
+    }
+    saveRooms();
+    return done();
+  }
+  if (action === 'refresh') {
+    const errors = [];
+    for (const src of lib.sources.filter((x) => x.drive)) {
+      try { await drive.listFolder(src.drive, { force: true }); } catch (err) { errors.push(err.message); }
+    }
+    if (errors.length) return sendJson(res, 502, { error: errors[0] });
+    return done();
+  }
+  if (action) return notFound(res);
+
+  const next = { ...lib };
+  if (body.name !== undefined) {
+    next.name = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!next.name) return sendJson(res, 400, { error: 'Give the library a name' });
+  }
+  if (body.sources !== undefined) {
+    try { next.sources = await readSources(req, body.sources); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  }
+  // hide and show: one film's name, or a list (a whole show).
+  const names = (v) => [].concat(v ?? []).filter((h) => typeof h === 'string').slice(0, 500);
+  if (body.hide !== undefined) next.hidden = [...new Set([...next.hidden, ...names(body.hide)])];
+  if (body.show !== undefined) next.hidden = next.hidden.filter((h) => !names(body.show).includes(h));
+  settings.setLibraries(libraries().map((l) => (l.id === id ? next : l)));
+  return done();
+}
+
 // Thumbnails: a frame a tenth of the way in (at most five minutes), 480 px
 // wide, in the state folder, named after the file and its size and date so a
 // replaced file gets a new one. Two ffmpegs at a time, at most.
@@ -451,7 +668,7 @@ const rooms = new Map();            // id -> room
 let nextId = 1;
 
 function saveRooms() {
-  const list = [...rooms.values()].map(({ id, name, pass, version, created }) => ({ id, name, pass, version, created }));
+  const list = [...rooms.values()].map(({ id, name, pass, version, created, libraries: libs }) => ({ id, name, pass, version, created, libraries: libs ?? null }));
   fs.mkdirSync(STATE_DIR, { recursive: true });
   const tmp = ROOMS_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(list, null, 1), { mode: 0o600 });
@@ -460,7 +677,9 @@ function saveRooms() {
 
 try {
   for (const r of JSON.parse(fs.readFileSync(ROOMS_FILE, 'utf8'))) {
-    if (r && /^[a-z0-9-]{1,40}$/.test(r.id) && typeof r.name === 'string') rooms.set(r.id, makeRoom(r));
+    if (r && /^[a-z0-9-]{1,40}$/.test(r.id) && typeof r.name === 'string') {
+      rooms.set(r.id, makeRoom({ ...r, libraries: Array.isArray(r.libraries) ? r.libraries.filter((l) => LIBRARY_ID.test(l)) : null }));
+    }
   }
 } catch { /* first run */ }
 // The first time, start with one open room so the old single-room setup carries on.
@@ -566,11 +785,13 @@ const engine = createRoomEngine({
   settings: () => settings.get(),
   media: mediaFor,
   title: titleOf,
-  canSelect: (movie) => {
+  canSelect: (movie, room) => {
     if (movie.startsWith('link:')) return Boolean(getLink(movie.slice(5)));
     if (ytKey(movie)) return true;
     if (driveKey(movie)) return drive.known(driveKey(movie));
     const file = resolveKey(movie);
+    // A room that uses some libraries plays only their films.
+    if (room?.libraries && !libraries().some((l) => room.libraries.includes(l.id) && l.sources.some((src) => src.folder === rootIdOf(movie)))) return false;
     return Boolean(file && fs.existsSync(file));
   },
   remember,
@@ -633,6 +854,7 @@ async function roomsApi(req, res, url) {
             position: open && room.movie ? Math.floor(position(room)) : null,
             rate: room.rate,
             created: room.created,
+            libraries: open ? room.libraries ?? null : null,
           };
         })
         .sort((a, b) => b.people - a.people || b.created - a.created);
@@ -645,7 +867,8 @@ async function roomsApi(req, res, url) {
     if (rooms.size >= 50) return sendJson(res, 400, { error: 'That’s a lot of rooms: delete one first' });
     const password = String(body?.password ?? '');
     if (password.length > 200) return sendJson(res, 400, { error: 'That password is too long' });
-    const room = makeRoom({ id: newRoomId(name), name, pass: password ? await hashPassword(password) : null });
+    const libs = Array.isArray(body?.libraries) ? body.libraries.filter((l) => libraries().some((x) => x.id === l)) : null;
+    const room = makeRoom({ id: newRoomId(name), name, pass: password ? await hashPassword(password) : null, libraries: libs?.length ? libs : null });
     rooms.set(room.id, room);
     saveRooms();
     return sendJson(res, 201, roomInfo(room), room.pass ? { 'Set-Cookie': accessCookie(req, room) } : {});
@@ -656,7 +879,8 @@ async function roomsApi(req, res, url) {
 
   if (!action) {
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'Not allowed' });
-    return sendJson(res, 200, { ...roomInfo(room), access: hasAccess(req, room) });
+    const open = hasAccess(req, room);
+    return sendJson(res, 200, { ...roomInfo(room), access: open, ...(open ? { libraries: room.libraries ?? null } : {}) });
   }
   if (action === 'upload') {
     if (req.method !== 'PUT') return sendJson(res, 405, { error: 'Not allowed' });
@@ -728,6 +952,18 @@ async function roomsApi(req, res, url) {
     return sendJson(res, 200, { ok: true, playing: room.playing, position: Math.floor(position(room)), rate: room.rate });
   }
 
+  // Which libraries the room's films come from: a list of ids, or null for all.
+  if (action === 'libraries') {
+    if (!canManage(req)) return sendJson(res, 403, { error: 'Only people on the PC’s own devices choose a room’s libraries' });
+    const want = body.libraries;
+    if (want !== null && !Array.isArray(want)) return sendJson(res, 400, { error: 'Say which libraries (a list), or null for all' });
+    const ids = want ? [...new Set(want)].filter((l) => libraries().some((x) => x.id === l)) : null;
+    room.libraries = ids?.length ? ids : null;
+    saveRooms();
+    broadcast(room, { type: 'library' });
+    return sendJson(res, 200, { ok: true, libraries: room.libraries });
+  }
+
   if (action === 'delete') {
     kick(room, 4404, 'The room was deleted');
     rooms.delete(room.id);
@@ -789,17 +1025,20 @@ async function adminApi(req, res, url) {
   if (what === 'folders') {
     const list = folders();
     if (typeof body.add === 'string') {
-      if (!path.isAbsolute(expandHome(body.add))) return sendJson(res, 400, { error: 'Give the folder’s full path' });
-      const dir = path.resolve(expandHome(body.add));
-      const problem = folderProblem(dir);
-      if (problem) return sendJson(res, 400, { error: problem });
-      const base = (path.basename(dir).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24)) || 'folder';
-      let id = base, n = 2;
-      while (id === 'sang' || list.some((f) => f.id === id)) id = `${base}-${n++}`;
-      settings.setFolders([...list, { id, dir }]);
+      // A folder added on the PC becomes a library of its own.
+      let id;
+      try { id = addFolder(body.add); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+      const libs = libraries();
+      settings.setLibraries([...libs, { id: newLibraryId(path.basename(roots().find((r) => r.id === id).dir), libs), name: roots().find((r) => r.id === id).name, sources: [{ folder: id }], hidden: [] }]);
     } else if (typeof body.remove === 'string') {
       if (!list.some((f) => f.id === body.remove)) return sendJson(res, 404, { error: 'That folder isn’t in the library' });
       settings.setFolders(list.filter((f) => f.id !== body.remove));
+      // Out of every library; a library that held only it goes too.
+      settings.setLibraries(libraries().flatMap((l) => {
+        if (!l.sources.some((x) => x.folder === body.remove)) return [l];
+        const sources = l.sources.filter((x) => x.folder !== body.remove);
+        return sources.length ? [{ ...l, sources }] : [];
+      }));
     } else {
       return sendJson(res, 400, { error: 'Say which folder to add or remove' });
     }

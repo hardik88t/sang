@@ -3,7 +3,7 @@
 // or a direct video link. Every browser loads the film straight from its
 // source; only small messages pass through here.
 import { createRoomEngine, makeRoom, people, running, position, TIMING } from '../../room.js';
-import { parseDrive, parseYouTube, lookUpDrive, driveMedia, lookUpYouTube, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
+import { parseDrive, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 
 const TICK_MS = 5_000;
@@ -116,11 +116,17 @@ export class Room {
         people: people(room).length,
         names: people(room).map((c) => c.name),
         watching: media ? media.title : null,
-        thumb: /^yt:[\w-]{11}$/.test(room.movie || '') ? `https://i.ytimg.com/vi/${room.movie.slice(3)}/mqdefault.jpg` : null,
+        thumb: /^yt:[\w-]{11}$/.test(room.movie || '') ? `https://i.ytimg.com/vi/${room.movie.slice(3)}/mqdefault.jpg`
+          : /^drive:[\w-]{20,}$/.test(room.movie || '') ? driveThumb(room.movie.slice(6)) : null,
         playing: running(room),
         position: room.movie ? Math.floor(position(room)) : null,
         rate: room.rate,
       });
+    }
+    // Its libraries changed: the pages in it list them again.
+    if (url.pathname === '/library') {
+      this.engine.broadcast(room, { type: 'library' });
+      return new Response('ok');
     }
     if (url.pathname === '/close') {
       for (const ws of room.clients.keys()) { try { ws.close(4404, 'This room was deleted'); } catch { /* gone */ } }

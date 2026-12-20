@@ -10,9 +10,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DriveError, DRIVE_PLAYABLE, lookUpDrive, driveMedia } from './sources.js';
+import { DriveError, DRIVE_PLAYABLE, DRIVE_API, lookUpDrive, listDriveFolder, driveMedia } from './sources.js';
 
-export { parseDrive, DriveError } from './sources.js';
+export { parseDrive, parseDriveFolder, DriveError } from './sources.js';
 
 export function createDrive(stateDir, { referer } = {}) {
   const keyFile = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'sang', 'drive-api-key');
@@ -30,16 +30,59 @@ export function createDrive(stateDir, { referer } = {}) {
     fs.mkdir(stateDir, { recursive: true }, () => fs.writeFile(file, JSON.stringify(files), () => {}));
   };
 
+  const api = () => process.env.SANG_DRIVE_API || DRIVE_API;
+
+  // Shared folders that libraries hold: what's in each, listed now and then
+  // (on demand, and when a list is over half an hour old).
+  const folderFile = path.join(stateDir, 'drive-folders.json');
+  let folders = {};
+  try { folders = JSON.parse(fs.readFileSync(folderFile, 'utf8')) || {}; } catch { folders = {}; }
+  const saveFolders = () => fs.mkdir(stateDir, { recursive: true }, () => fs.writeFile(folderFile, JSON.stringify(folders), () => {}));
+  const inFolders = new Map();          // file id -> its details, from every folder listed
+  const index = () => { inFolders.clear(); for (const f of Object.values(folders)) for (const x of f.files || []) inFolders.set(x.id, x); };
+  index();
+  const meta = (id) => files[id] || inFolders.get(id);
+  const listing = new Map();
+  const STALE_MS = 30 * 60_000;
+
+  // Lists a folder (or returns the list it has, if fresh). Throws a DriveError.
+  async function listFolder(id, { force = false } = {}) {
+    const had = folders[id];
+    if (!force && had && Date.now() - had.at < STALE_MS) return had;
+    if (listing.has(id)) return listing.get(id);
+    const job = (async () => {
+      const k = key();
+      if (!k) throw new DriveError(`Drive folders need an API key: put it in ${keyFile}.`);
+      let found;
+      try {
+        found = await listDriveFolder(id, k, referer(), { api: api() });
+      } catch (err) {
+        if (!(err instanceof DriveError) && had) return had;      // offline: keep the old list
+        if (err instanceof DriveError) throw err;
+        throw new DriveError('Couldn’t reach Google Drive from the PC. Check its internet connection.');
+      }
+      folders[id] = { ...found, at: Date.now() };
+      index();
+      saveFolders();
+      return folders[id];
+    })();
+    listing.set(id, job);
+    try { return await job; } finally { listing.delete(id); }
+  }
+  // What's known about a folder now, without asking Drive (null: never listed).
+  const folder = (id) => folders[id] || null;
+  const forgetFolder = (id) => { if (folders[id]) { delete folders[id]; index(); saveFolders(); } };
+
   // Returns the file's name, or throws a DriveError that says what to do.
   async function check(id) {
     const k = key();
     if (!k) throw new DriveError(`Drive links need an API key: put it in ${keyFile}.`);
     let found;
     try {
-      found = await lookUpDrive(id, k, referer());
+      found = await lookUpDrive(id, k, referer(), api());
     } catch (err) {
       if (err instanceof DriveError) throw err;
-      if (files[id]) return files[id].name;       // offline: let the players try
+      if (meta(id)) return meta(id).name;         // offline: let the players try
       throw new DriveError('Couldn’t reach Google Drive from the PC. Check its internet connection.');
     }
     files[id] = found;
@@ -47,9 +90,9 @@ export function createDrive(stateDir, { referer } = {}) {
     return found.name;
   }
 
-  const title = (id) => driveMedia(id, files[id], '').title;
-  const playable = (id) => !files[id] || DRIVE_PLAYABLE.test(files[id].name);
-  const info = (id) => driveMedia(id, files[id], key());
+  const title = (id) => driveMedia(id, meta(id), '').title;
+  const playable = (id) => !meta(id) || DRIVE_PLAYABLE.test(meta(id).name);
+  const info = (id) => driveMedia(id, meta(id), key());
 
-  return { check, info, title, playable, known: (id) => Boolean(files[id]) };
+  return { check, info, title, playable, known: (id) => Boolean(meta(id)), listFolder, folder, forgetFolder, hasKey: () => Boolean(key()) };
 }

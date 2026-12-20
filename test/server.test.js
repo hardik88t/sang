@@ -242,7 +242,7 @@ test('picking a file that is not there is refused', async () => {
   const a = await client('A');
   a.send({ type: 'select', movie: '../../etc/passwd' });
   const err = await a.next((m) => m.type === 'error');
-  assert.match(err.text, /not in the folder/);
+  assert.match(err.text, /isn’t there any more/);
   a.close();
 });
 

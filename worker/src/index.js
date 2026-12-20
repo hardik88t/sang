@@ -4,7 +4,8 @@
 // - Signed-in people see the rooms and make new ones.
 // - Anyone with a room's link can join it with just a name: the link is the
 //   invite (room ids end in random letters, and only signed-in people see the list).
-// - Films come from links only (Drive, YouTube, direct); nothing streams through here.
+// - Films come from links (Drive, YouTube, direct) and from libraries of shared
+//   Drive folders (./libraries.js); nothing streams through here.
 //
 // Bindings (see wrangler.example.jsonc): DB (D1), ROOMS (the Room class),
 // ASSETS (Sang's public/ folder). Settings: SANG_PUBLIC_URL, SANG_SWITCHES,
@@ -12,6 +13,7 @@
 import { Room } from './room.js';
 import { currentUser, startSession, hashPassword, checkPassword, sha256, cookies, sessionCookie, COOKIE, loginWait, loginFailed, loginOk } from './auth.js';
 import { LOGIN_PAGE } from './pages.js';
+import { librariesApi, libraryMovies, roomLibraries } from './libraries.js';
 
 export { Room };
 
@@ -97,11 +99,11 @@ async function rooms(env, req, user, id, action) {
   if (!id) {
     if (!user) return json(401, { error: 'Sign in to see the rooms' });
     if (req.method === 'GET') {
-      const { results } = await env.DB.prepare('SELECT id, name, created_at FROM rooms ORDER BY last_used_at DESC LIMIT 30').all();
+      const { results } = await env.DB.prepare('SELECT id, name, created_at, libraries FROM rooms ORDER BY last_used_at DESC LIMIT 30').all();
       const list = await Promise.all(results.map(async (r) => {
         let live = {};
         try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
-        return { id: r.id, name: r.name, locked: false, access: true, people: 0, names: [], watching: null, playing: false, position: null, rate: 1, ...live, created: r.created_at };
+        return { id: r.id, name: r.name, locked: false, access: true, people: 0, names: [], watching: null, playing: false, position: null, rate: 1, ...live, created: r.created_at, libraries: roomLibraries(r) };
       }));
       list.sort((a, b) => b.people - a.people);
       return json(200, { rooms: list });
@@ -114,14 +116,33 @@ async function rooms(env, req, user, id, action) {
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM rooms WHERE owner_id = ?').bind(user.id).first();
     if (n >= 30) return json(400, { error: 'That’s a lot of rooms: delete one first' });
     const rid = newRoomId(name);
-    await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at) VALUES (?, ?, ?, ?, ?)').bind(rid, name, user.id, Date.now(), Date.now()).run();
+    let libs = null;
+    if (Array.isArray(body?.libraries) && body.libraries.length) {
+      const { results: have } = await env.DB.prepare('SELECT id FROM libraries').all();
+      libs = body.libraries.filter((l) => have.some((h) => h.id === l));
+    }
+    await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null).run();
     return json(201, { id: rid, name, locked: false });
   }
 
   if (!ROOM_ID.test(id)) return json(404, { error: 'There’s no room by that name' });
-  const room = await env.DB.prepare('SELECT id, name, owner_id FROM rooms WHERE id = ?').bind(id).first();
+  const room = await env.DB.prepare('SELECT id, name, owner_id, libraries FROM rooms WHERE id = ?').bind(id).first();
   if (!room) return json(404, { error: 'There’s no room by that name any more' });
-  if (!action) return json(200, { id: room.id, name: room.name, locked: false, access: true });
+  if (!action) return json(200, { id: room.id, name: room.name, locked: false, access: true, libraries: roomLibraries(room) });
+  // Which libraries the room's films come from (null: all): whoever made the room, or the admin.
+  if (action === 'libraries') {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    if (!user || (user.id !== room.owner_id && user.role !== 'admin')) return json(403, { error: 'Only whoever made the room chooses its libraries' });
+    const body = await readJson(req);
+    const want = body?.libraries;
+    if (want !== null && !Array.isArray(want)) return json(400, { error: 'Say which libraries (a list), or null for all' });
+    const { results: have } = await env.DB.prepare('SELECT id FROM libraries').all();
+    const ids = want ? [...new Set(want)].filter((l) => have.some((h) => h.id === l)) : null;
+    await env.DB.prepare('UPDATE rooms SET libraries = ? WHERE id = ?').bind(ids?.length ? JSON.stringify(ids) : null, room.id).run();
+    await roomStub(env, room.id, room.name)('/library', { method: 'POST' }).catch(() => {});
+    return json(200, { ok: true, libraries: ids?.length ? ids : null });
+  }
   if (action === 'join' || action === 'leave') return json(200, { ok: true });
   if (action === 'password') return json(400, { error: 'Rooms here don’t have passwords: the link is the invite' });
   if (action === 'upload') return json(403, { error: 'Playing from a phone needs a PC running Sang' });
@@ -136,7 +157,7 @@ async function rooms(env, req, user, id, action) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname;
     const user = await currentUser(env, req);
@@ -150,8 +171,29 @@ export default {
       if (extra !== undefined) return json(404, { error: 'Not found' });
       return rooms(env, req, user, id, action);
     }
-    // No library here: films come from links.
-    if (p === '/api/movies') return json(200, { hosted: true, dir: '', folders: [], movies: [], recent: [] });
+    // Libraries of shared Drive folders: a room's (anyone with its link), or all (signed in).
+    if (p === '/api/movies') {
+      let only = null, room = null;
+      const rid = url.searchParams.get('room');
+      if (rid) {
+        room = ROOM_ID.test(rid) ? await env.DB.prepare('SELECT id, owner_id, libraries FROM rooms WHERE id = ?').bind(rid).first() : null;
+        if (!room) return json(404, { error: 'There’s no room by that name any more' });
+        only = roomLibraries(room);
+      } else if (!user) {
+        return json(200, { hosted: true, dir: '', folders: [], libraries: [], movies: [], recent: [] });
+      }
+      if (url.searchParams.get('library')) only = [url.searchParams.get('library')];
+      const found = await libraryMovies(env, ctx, only);
+      return json(200, {
+        hosted: true, dir: '', folders: [], recent: [], ...found,
+        ...(room ? { roomLibraries: only, canManage: Boolean(user && (user.id === room.owner_id || user.role === 'admin')) } : { canManage: Boolean(user) }),
+      });
+    }
+    if (p.startsWith('/api/libraries')) {
+      const [, , , id, action, extra] = p.split('/');
+      if (extra !== undefined) return json(404, { error: 'Not found' });
+      return librariesApi(env, req, user, id, action);
+    }
     if (p.startsWith('/api/')) return json(404, { error: 'Not on the hosted Sang' });
 
     if (p === '/ws') {

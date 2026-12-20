@@ -15,6 +15,19 @@ export function parseDrive(text) {
   return id && DRIVE_ID.test(id) ? { id } : null;
 }
 
+// drive.google.com/drive/folders/<id> (with u/0/, ?usp=…, resourcekey…), or
+// embeddedfolderview?id=<id>. Returns { id } or null.
+export function parseDriveFolder(text) {
+  const found = String(text ?? '').match(/https?:\/\/[^\s"'<>]+/i);
+  if (!found) return null;
+  let u;
+  try { u = new URL(found[0]); } catch { return null; }
+  if (!/^(drive|docs)\.google\.com$/.test(u.hostname)) return null;
+  const m = u.pathname.match(/\/folders\/([\w-]+)/);
+  const id = m ? m[1] : u.pathname.endsWith('/embeddedfolderview') ? u.searchParams.get('id') : null;
+  return id && DRIVE_ID.test(id) ? { id } : null;
+}
+
 const YT_ID = /^[\w-]{11}$/;
 
 // watch?v=, youtu.be/, shorts/, live/, embed/, music.youtube.com, with or
@@ -46,12 +59,71 @@ export class DriveError extends Error {}
 export class YouTubeError extends Error {}
 
 export const DRIVE_PLAYABLE = /\.(mp4|m4v|webm|mov)$/i;
+export const DRIVE_API = 'https://www.googleapis.com/drive/v3';
+const DRIVE_FOLDER = 'application/vnd.google-apps.folder';
+const DRIVE_VIDEO_NAME = /\.(mp4|m4v|webm|mov|mkv|avi|ogv)$/i;
+
+// What's in a Drive folder shared as "Anyone with the link": its videos, and
+// those in its folders (three deep), as { id, name, rel, size, type, version,
+// duration }. rel is the path inside the folder ("Show/Season 1/Ep 1.mp4").
+// Throws a DriveError that says what to do; a network failure is thrown as is.
+export async function listDriveFolder(id, key, referer, { api = DRIVE_API, maxFiles = 3000, depth = 3 } = {}) {
+  const get = async (url) => {
+    const res = await fetch(url, { headers: { Referer: referer }, signal: AbortSignal.timeout(15_000) });
+    const data = await res.json().catch(() => ({}));
+    const reason = data?.error?.errors?.[0]?.reason || '';
+    if (res.status === 404) throw new DriveError('Drive says that folder doesn’t exist or isn’t shared. In Drive, share it as “Anyone with the link”.');
+    if (res.status === 403 && (data?.error?.status === 'PERMISSION_DENIED' || /referer|blocked/i.test(JSON.stringify(data)))) {
+      throw new DriveError('The Drive API key refused: it may not allow this address yet (add it to the key’s websites in Google Cloud).');
+    }
+    if (!res.ok) throw new DriveError(`Drive refused (${res.status}${reason ? `, ${reason}` : ''}).`);
+    return data;
+  };
+  const k = encodeURIComponent(key);
+  const top = await get(`${api}/files/${id}?fields=name,mimeType&supportsAllDrives=true&key=${k}`);
+  if (top.mimeType !== DRIVE_FOLDER) throw new DriveError('That’s a file, not a folder: play it as a link instead.');
+  const files = [];
+  let truncated = false;
+  async function walk(folder, prefix, left) {
+    let token = '';
+    do {
+      const q = encodeURIComponent(`'${folder}' in parents and trashed = false`);
+      const fields = encodeURIComponent('nextPageToken,files(id,name,mimeType,size,md5Checksum,modifiedTime,videoMediaMetadata(durationMillis))');
+      const page = await get(`${api}/files?q=${q}&fields=${fields}&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&key=${k}${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`);
+      const subs = [];
+      for (const f of page.files || []) {
+        if (typeof f.id !== 'string' || !DRIVE_ID.test(f.id)) continue;
+        const name = String(f.name || '').replace(/[\u0000-\u001f/]/g, ' ').trim().slice(0, 200);
+        if (!name) continue;
+        if (f.mimeType === DRIVE_FOLDER) { subs.push([f.id, name]); continue; }
+        if (!/^video\//.test(f.mimeType || '') && !DRIVE_VIDEO_NAME.test(name)) continue;
+        if (files.length >= maxFiles) { truncated = true; return; }
+        files.push({
+          id: f.id,
+          name,
+          rel: prefix + name,
+          size: Number(f.size) || 0,
+          type: f.mimeType || '',
+          version: `drive:${f.md5Checksum || f.modifiedTime || ''}`,
+          duration: Number(f.videoMediaMetadata?.durationMillis) / 1000 || 0,
+        });
+      }
+      if (left > 0) for (const [sub, name] of subs) await walk(sub, `${prefix}${name}/`, left - 1);
+      token = page.nextPageToken || '';
+    } while (token && !truncated);
+  }
+  await walk(id, '', depth);
+  return { name: String(top.name || 'Drive folder').slice(0, 120), files, truncated };
+}
+
+// A Drive file's picture: Drive makes one for every video it can play.
+export const driveThumb = (id) => `https://drive.google.com/thumbnail?id=${id}&sz=w480`;
 
 // Ask Drive what a file is, the way a viewer's browser will (with a Referer
 // the key allows). Returns { name, size, type, version }, or throws a
 // DriveError that says what to do. A network failure is thrown as is.
-export async function lookUpDrive(id, key, referer) {
-  const url = `https://www.googleapis.com/drive/v3/files/${id}?fields=name,mimeType,size,md5Checksum,modifiedTime&supportsAllDrives=true&key=${encodeURIComponent(key)}`;
+export async function lookUpDrive(id, key, referer, api = DRIVE_API) {
+  const url = `${api}/files/${id}?fields=name,mimeType,size,md5Checksum,modifiedTime&supportsAllDrives=true&key=${encodeURIComponent(key)}`;
   const res = await fetch(url, { headers: { Referer: referer }, signal: AbortSignal.timeout(10_000) });
   const data = await res.json().catch(() => ({}));
   const reason = data?.error?.errors?.[0]?.reason || '';

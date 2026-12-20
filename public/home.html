@@ -44,6 +44,7 @@
     <a class="g-item" href="#sec-films" data-show="films"><span data-icon="movie"></span><span>Films</span></a>
     <a class="g-item" href="#sec-shows" data-show="shows"><span data-icon="tv"></span><span>Shows</span></a>
     <a class="g-item" href="#home-saved" data-show="saved"><span data-icon="install"></span><span>Saved</span></a>
+    <a class="g-item" href="#sec-libraries" data-show="libraries"><span data-icon="library"></span><span>Libraries</span></a>
     <div id="g-folders" class="g-more"></div>
     <hr>
     <button type="button" class="g-item g-more" id="g-settings"><span data-icon="settings"></span><span>Settings</span></button>
@@ -55,6 +56,15 @@
   <main class="browse" id="browse">
     <div id="chips" class="chips" role="tablist" aria-label="Show"></div>
     <div id="home-note" class="home-note toast" role="status" hidden><span class="toast-text"></span></div>
+
+    <section id="lib-head" class="lib-head" hidden>
+      <div class="lib-head-text"><h1 id="lib-title"></h1><p id="lib-where"></p></div>
+      <div class="lib-head-act">
+        <button type="button" id="lib-edit" class="chip-btn"><span data-icon="edit"></span><span>Edit</span></button>
+        <button type="button" id="lib-refresh" class="chip-btn" title="List its Drive folders again"><span data-icon="refresh"></span><span>Refresh</span></button>
+        <button type="button" id="lib-manage" class="chip-btn" aria-pressed="false" title="Choose films to hide in rooms"><span data-icon="hide"></span><span>Hide films</span></button>
+      </div>
+    </section>
 
     <section id="sec-rooms" class="shelf" data-kind="rooms">
       <div class="shelf-head"><h2>Rooms</h2><small id="rooms-live"></small><span class="spacer"></span><button type="button" id="new-room-2" class="chip-btn"><span data-icon="add"></span><span>New room</span></button></div>
@@ -80,6 +90,18 @@
       <div id="shows" class="grid"></div>
     </section>
 
+    <section id="sec-libraries" class="shelf" data-kind="libraries" hidden>
+      <div class="shelf-head"><h2>Libraries</h2><small id="libs-count"></small><span class="spacer"></span><button type="button" id="new-lib" class="chip-btn"><span data-icon="add"></span><span>New library</span></button></div>
+      <div id="libraries" class="grid" aria-label="Libraries"></div>
+      <p id="libs-note" class="shelf-note"></p>
+    </section>
+
+    <section id="sec-hidden" class="shelf" data-kind="hidden" hidden>
+      <div class="shelf-head"><h2>Hidden in this library</h2><small id="hidden-count"></small></div>
+      <p class="shelf-note">Rooms don’t show these. Press one to show it again.</p>
+      <div id="hidden" class="grid"></div>
+    </section>
+
     <section id="home-saved" class="shelf home-saved" data-kind="saved" hidden>
       <div class="shelf-head"><h2 id="home-saved-title">Saved on this device</h2></div>
       <div id="home-saved-list" class="lib-list"></div>
@@ -95,10 +117,46 @@
       <label for="new-pass">Password <span class="muted">(optional)</span></label>
       <input id="new-pass" type="password" maxlength="200" autocomplete="new-password" placeholder="Empty: anyone with the link can join">
       <p class="muted small">With a password, people type it once per device.</p>
+      <div id="new-libs-wrap" hidden>
+        <label>Films from</label>
+        <div id="new-libs" class="check-list"></div>
+      </div>
       <p id="new-status" class="status bad" hidden></p>
       <div class="actions">
         <button type="button" id="new-cancel" class="pill">Cancel</button>
         <button class="pill accent" id="new-go">Make the room</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="lib-dialog" class="lib-dialog">
+    <form id="lib-form">
+      <h2 id="lib-dialog-title">New library</h2>
+      <label for="lib-name">Name</label>
+      <input id="lib-name" maxlength="40" placeholder="Films" autocomplete="off" required>
+      <label>Films come from</label>
+      <div id="lib-sources" class="src-list"></div>
+      <div class="src-add">
+        <div class="src-tabs" role="tablist">
+          <button type="button" id="add-drive" class="chip-btn" role="tab" aria-selected="false"><span data-icon="cloud"></span><span>Drive folder</span></button>
+          <button type="button" id="add-pc" class="chip-btn" role="tab" aria-selected="false"><span data-icon="folder"></span><span>PC folder</span></button>
+        </div>
+        <div id="src-drive" class="src-pane" hidden>
+          <div class="src-row"><input id="drive-link" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…"><button type="button" id="drive-add" class="pill">Add</button></div>
+          <p class="muted small">In Drive, share the folder as “Anyone with the link”, then copy its link. Films in its folders count too.</p>
+        </div>
+        <div id="src-pc" class="src-pane" hidden>
+          <div class="src-row" id="pc-pick-row"><select id="pc-pick" aria-label="A folder Sang knows"></select><button type="button" id="pc-pick-add" class="pill">Add</button></div>
+          <div class="src-row" id="pc-path-row"><input id="pc-path" autocomplete="off" placeholder="/path/to/films" aria-label="A folder on this PC"><button type="button" id="pc-add" class="pill">Add</button></div>
+          <p class="muted small" id="pc-note"></p>
+        </div>
+      </div>
+      <p id="lib-status" class="status bad" hidden></p>
+      <div class="actions">
+        <button type="button" id="lib-delete" class="pill danger" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="lib-cancel" class="pill">Cancel</button>
+        <button class="pill accent" id="lib-save">Save</button>
       </div>
     </form>
   </dialog>

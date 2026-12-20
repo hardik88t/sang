@@ -7,7 +7,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+// node:sqlite stands in for D1; it came in Node 22, so older Nodes skip this.
+const sqlite = await import('node:sqlite').catch(() => null);
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const worker = (await import('../worker/src/index.js')).default;
@@ -38,8 +39,9 @@ const drive = http.createServer((req, res) => {
 let env, cookie = '', otherCookie = '';
 const rooms = [];
 before(async () => {
+  if (!sqlite) return;
   await new Promise((r) => drive.listen(0, '127.0.0.1', r));
-  const db = new DatabaseSync(':memory:');
+  const db = new sqlite.DatabaseSync(':memory:');
   for (const f of fs.readdirSync(path.join(root, 'worker', 'migrations')).sort()) db.exec(fs.readFileSync(path.join(root, 'worker', 'migrations', f), 'utf8'));
   env = {
     DB: d1(db),
@@ -54,7 +56,7 @@ before(async () => {
   cookie = await signup('admin', 'setup');
   otherCookie = await signup('friend');
 });
-after(() => drive.close());
+after(() => sqlite && drive.close());
 
 function call(p, body, as = cookie) {
   const init = body === undefined ? { headers: { cookie: as } } : { method: 'POST', headers: { cookie: as, 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
@@ -62,7 +64,7 @@ function call(p, body, as = cookie) {
 }
 const get = async (p, as) => (await call(p, undefined, as)).json();
 
-test('hosted libraries: Drive folders, each room its own', async () => {
+test('hosted libraries: Drive folders, each room its own', { skip: !sqlite && 'needs node:sqlite (Node 22+)' }, async () => {
   assert.equal((await call('/api/libraries', undefined, '')).status, 401, 'signed in only');
   let res = await call('/api/libraries', { name: 'Ours', sources: [{ path: '/films' }] });
   assert.equal(res.status, 400, 'no PC folders here');

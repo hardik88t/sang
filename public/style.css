@@ -326,14 +326,14 @@ svg { display: block; width: 24px; height: 24px; fill: currentColor; }
 .watch .chat { grid-area: chat; }
 
 /* narrow / upright (the default) */
-body.watch { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+body.watch { height: 100dvh; height: var(--app-h, 100dvh); min-height: 0; overflow: hidden; display: flex; flex-direction: column; }   /* --app-h: measured by app.js */
 .watch .stage {
   flex: 1; min-height: 0;
   display: grid; grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr);
   grid-template-areas: "player" "info" "chat";
 }
-.watch .player { aspect-ratio: 16 / 9; max-height: 50dvh; }
+.watch .player { aspect-ratio: 16 / 9; max-height: 50dvh; max-height: calc(var(--app-h, 100dvh) / 2); }
 @media (max-width: 599px) {
   .watch .topbar { display: none; }
   .watch .stage { padding-top: env(safe-area-inset-top); }
@@ -341,7 +341,7 @@ body.watch { height: 100dvh; overflow: hidden; display: flex; flex-direction: co
 
 /* wide */
 @media (min-width: 1000px) and (min-height: 560px) {
-  body.watch { height: auto; overflow: auto; display: block; }
+  body.watch { height: auto; min-height: 100dvh; overflow: auto; display: block; }
   .watch .stage {
     --chat-w: 402px;
     --pw: min(calc(100vw - var(--chat-w) - 72px), calc((100dvh - 56px - 160px) * 16 / 9), 1280px);

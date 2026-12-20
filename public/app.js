@@ -2058,6 +2058,28 @@ $('#chat-input').addEventListener('focus', () => {
 });
 window.visualViewport?.addEventListener('resize', () => { if (document.activeElement === $('#chat-input')) window.scrollTo(0, 0); });
 
+// The watch page's height is the height actually visible, measured, not
+// 100dvh: Chrome on Android (above all as an installed app) can keep a stale
+// viewport height after the keyboard closes, the app comes back from the
+// background or the system bars change, which left the chat box below the
+// bottom of the screen until fullscreen made it measure again. So measure on
+// every such change, a few times while the keyboard slides, and put back any
+// scroll the page picked up.
+function fitScreen() {
+  const vv = window.visualViewport;
+  const h = Math.round(vv ? Math.min(innerHeight, vv.height * vv.scale) : innerHeight);
+  if (h > 100) document.documentElement.style.setProperty('--app-h', h + 'px');
+  if (document.activeElement !== $('#chat-input') && (scrollY || document.documentElement.scrollTop)) window.scrollTo(0, 0);
+}
+function fitSoon() { fitScreen(); for (const ms of [100, 350, 800]) setTimeout(fitScreen, ms); }
+window.visualViewport?.addEventListener('resize', fitScreen);
+window.addEventListener('resize', fitScreen);
+for (const ev of ['orientationchange', 'pageshow', 'focus']) window.addEventListener(ev, fitSoon);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) fitSoon(); });
+document.addEventListener('fullscreenchange', fitSoon);
+$('#chat-input').addEventListener('blur', fitSoon);
+fitScreen();
+
 // Enter sends (the box is a textarea only to keep the autofill strip away).
 $('#chat-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#chat-form').requestSubmit(); }

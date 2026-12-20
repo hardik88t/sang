@@ -1,0 +1,732 @@
+/* A video app look: dark, flat, the picture first; controls appear when you
+   touch the video and fade away while it plays. */
+:root {
+  --bg: #0f0f0f;
+  --raised: #212121;
+  --chip: #272727;
+  --chip-hover: #3f3f3f;
+  --line: rgba(255,255,255,.1);
+  --text: #f1f1f1;
+  --muted: #aaa;
+  --accent: #ff7a59;
+  --ok: #2ba640;
+  --warn: #ffb020;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 Roboto, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+.spacer { flex: 1; }
+.muted { color: var(--muted); font-weight: 400; }
+.small { font-size: .8rem; margin: .3rem 0 0; }
+svg { display: block; width: 24px; height: 24px; fill: currentColor; }
+
+/* --------------------------------------------- you, in the chat header */
+.convert-chip {
+  height: 28px; padding: 0 10px; flex: none; border: 0; border-radius: 99px;
+  background: var(--chip); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.avatar-btn { background: none; border: 0; padding: 4px; border-radius: 50%; flex: none; }
+.avatar {
+  display: inline-grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 50%;
+  font-size: 14px; font-weight: 600; color: #fff;
+  background: var(--av, #555);
+  flex: none;
+  text-transform: uppercase;
+}
+.avatar.sm { width: 24px; height: 24px; font-size: 11px; }
+.avatar-btn .avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ring, transparent); }
+.avatar-btn.off .avatar { --ring: var(--accent); }
+.avatar-btn.connecting .avatar { --ring: var(--warn); }
+
+/* -------------------------------------------------------------- layout */
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "player" "chat";
+}
+.player { grid-area: player; }
+.chat { grid-area: chat; }
+
+/* The layout follows how the screen is held, in and out of fullscreen, and
+   changes on every rotation:
+   - upright (portrait): the video on top, the chat stacked under it;
+   - sideways (landscape, and computers): the chat is a column on the right.
+   The chat button hides the chat, except on an upright screen outside
+   fullscreen, where the chat is always there under the video. */
+@media (orientation: portrait) {
+  .stage:not(:fullscreen) .chat-btn { display: none; }
+  /* Fullscreen upright: the video fills the screen, or sits on top of the chat. */
+  .stage:fullscreen:not(.chat-on) { grid-template-rows: minmax(0, 1fr); grid-template-areas: "player"; }
+  .stage:fullscreen:not(.chat-on) .chat { display: none; }
+  .stage:fullscreen:not(.chat-on) .player { aspect-ratio: auto; height: 100%; }
+  .stage:fullscreen.chat-on .player { aspect-ratio: auto; height: min(calc(100vw * 9 / 16), 60dvh); }
+}
+@media (orientation: landscape) {
+  .stage {
+    grid-template-columns: minmax(0, 1fr) min(360px, 38vw);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "player chat";
+  }
+  .stage:not(.chat-on) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "player"; }
+  .stage:not(.chat-on) .chat { display: none; }
+  .stage .player { aspect-ratio: auto; }
+  /* Fullscreen sideways: a narrower, see-through chat column, which can
+     also be dragged off to float over the video. */
+  .stage:fullscreen { grid-template-columns: minmax(0, 1fr) min(320px, 34vw); }
+  .stage:fullscreen:not(.chat-on), .stage:fullscreen.chat-float { grid-template-columns: minmax(0, 1fr); grid-template-areas: "player"; }
+  .stage:fullscreen .chat { background: rgba(15,15,15,.82); }
+}
+/* A computer, or a big tablet on its side: some air around both. */
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 500px) {
+  .stage:not(:fullscreen) { gap: 0 12px; padding: 12px; }
+  .stage:not(:fullscreen) .player { border-radius: 12px; }
+  .stage:not(:fullscreen) .chat { border: 1px solid var(--line); border-radius: 12px; }
+}
+
+/* -------------------------------------------------------------- player */
+.player {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: #000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  max-height: 100%;
+  width: 100%;
+  user-select: none;
+}
+video { width: 100%; height: 100%; object-fit: contain; display: block; }
+video::cue { font-size: 1.05em; background: rgba(8,8,8,.75); }
+
+.empty { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--muted); }
+.empty p { margin: 0; }
+.stage.has-movie .empty { display: none; }
+
+/* ------------------------------------------------------------ controls */
+.controls {
+  position: absolute; inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr);   /* a long title can't widen the player */
+  background: rgba(0,0,0,.45);
+  transition: opacity .2s;
+  z-index: 3;
+}
+.stage.idle .controls { opacity: 0; pointer-events: none; }
+.stage.idle .player { cursor: none; }
+.stage:not(.has-movie) .controls { display: none; }
+
+.ctl {
+  display: grid; place-items: center;
+  background: none; border: 0; color: #fff;
+  width: 40px; height: 40px; padding: 0; border-radius: 50%;
+}
+.ctl:hover { background: rgba(255,255,255,.12); }
+.ctl.small { width: 36px; height: 36px; color: var(--text); }
+.ctl.off { opacity: .5; }
+.ctl-top { display: flex; align-items: center; gap: 2px; padding: 6px 6px 0 14px; }
+.ctl-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.saved-chip { flex: none; margin: 0 4px; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-variant-numeric: tabular-nums; background: rgba(0,0,0,.4); color: rgba(255,255,255,.85); white-space: nowrap; }
+.saved-chip.done { color: #8f8; }
+.ctl-mid { display: flex; align-items: center; justify-content: center; gap: 12%; }
+.ctl.play { width: 64px; height: 64px; background: rgba(0,0,0,.35); }
+.ctl.play svg { width: 40px; height: 40px; }
+.ctl.skip { width: 48px; height: 48px; background: rgba(0,0,0,.25); }
+.ctl.skip svg { width: 30px; height: 30px; }
+.ctl-bottom { display: flex; align-items: center; gap: 2px; padding: 0 6px 0 12px; }
+.time { font-size: 12px; font-variant-numeric: tabular-nums; color: #eee; margin: 0 6px; }
+.volume { width: 72px; accent-color: #fff; }
+
+/* The red progress line along the bottom edge. */
+.seek {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 14px; margin: 0; padding: 0 0 4px; background: none; cursor: pointer;
+  --fill: var(--accent);
+}
+.seek::-webkit-slider-runnable-track {
+  height: 3px;
+  background: linear-gradient(to right, var(--fill) var(--pct, 0%), rgba(255,255,255,.3) var(--pct, 0%));
+}
+.seek::-moz-range-track { height: 3px; background: rgba(255,255,255,.3); }
+.seek::-moz-range-progress { height: 3px; background: var(--fill); }
+.seek::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 13px; height: 13px; margin-top: -5px;
+  border-radius: 50%; background: var(--fill); border: 0;
+}
+.seek::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--fill); border: 0; }
+
+/* While the controls are hidden, a thin line still shows how far in you are. */
+.mini-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255,255,255,.2); z-index: 2; opacity: 0; transition: opacity .2s; }
+.mini-progress > i { display: block; height: 100%; width: var(--pct, 0%); background: var(--accent); }
+.stage.idle .mini-progress { opacity: 1; }
+.stage:fullscreen .mini-progress { display: none; }
+/* A phone held upright: the bar gets its own 4 px strip just under the
+   picture, so it never covers the video. The player is the 16:9 picture plus
+   that strip, as a plain height (never more than half the screen, so the
+   chat and its input always fit below). */
+@media (orientation: portrait) {
+  .stage:not(:fullscreen) .player {
+    aspect-ratio: auto; height: min(calc(100vw * 9 / 16 + 4px), 50dvh); max-height: none;
+    padding-bottom: 4px; overflow: visible;
+  }
+  .stage:not(:fullscreen) .player > video { max-height: 100%; }
+  .stage:not(:fullscreen) .mini-progress { height: 4px; opacity: 1; }
+  /* With the controls up the bar stays put: the controls' shade stops above
+     it, the slider's own track is invisible, and only its dot shows,
+     centred on the bar. */
+  .stage:not(:fullscreen) .controls { bottom: 4px; }
+  .stage:not(:fullscreen) .seek {
+    position: absolute; left: 0; right: 0; bottom: -11px; height: 18px; padding: 0;
+  }
+  .stage:not(:fullscreen) .seek::-webkit-slider-runnable-track { height: 4px; background: transparent; }
+  .stage:not(:fullscreen) .seek::-moz-range-track,
+  .stage:not(:fullscreen) .seek::-moz-range-progress { height: 4px; background: transparent; }
+  .stage:not(:fullscreen) .seek::-webkit-slider-thumb { margin-top: -4.5px; }
+  .stage:not(:fullscreen) .ctl-bottom { padding-bottom: 8px; }
+}
+
+/* Double-tap to skip: a lit half-circle on that side with the count. */
+.ripple {
+  position: absolute; top: 0; bottom: 0; width: 38%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  color: #fff; font-size: 13px; font-weight: 500; text-shadow: 0 1px 2px rgba(0,0,0,.5);
+  background: rgba(255,255,255,.14); opacity: 0; pointer-events: none; z-index: 4;
+}
+.ripple.left { left: 0; border-radius: 0 50% 50% 0 / 0 50% 50% 0; }
+.ripple.right { right: 0; border-radius: 50% 0 0 50% / 50% 0 0 50%; }
+.ripple.show { animation: ripple .75s ease-out; }
+.ripple .arrows { font-size: 12px; letter-spacing: -2px; }
+@keyframes ripple { 0% { opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* A play or pause sign popping in the middle. */
+.flash {
+  position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px;
+  display: grid; place-items: center; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff;
+  opacity: 0; pointer-events: none; z-index: 4;
+}
+.flash svg { width: 40px; height: 40px; }
+.flash.show { animation: flash .55s ease-out; }
+@keyframes flash { 0% { opacity: 1; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.35); } }
+
+/* Time while scrubbing, zoom notices. */
+.pill-float {
+  position: absolute; top: 14%; left: 50%; transform: translateX(-50%);
+  padding: 6px 14px; border-radius: 99px; background: rgba(0,0,0,.65); color: #fff;
+  font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: pre; z-index: 6; cursor: pointer;
+}
+.player { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* Holding the video for 2×. */
+.boost-badge {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 99px; background: rgba(0,0,0,.6); color: #fff;
+  font-size: 14px; font-weight: 600; z-index: 7; pointer-events: none;
+}
+.boost-badge[hidden] { display: none; }
+.boost-badge small { font-weight: 400; opacity: .8; }
+.stage.fill video { object-fit: cover; }
+
+/* ------------------------------------------------------ banner and tap */
+/* Notes that pop up (toast.js): a dark glass card, an icon, the words, one
+   action, and a × (or swipe it off). */
+.toast {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 6px 6px 12px; border-radius: 14px;
+  background: rgba(24,24,24,.86); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border: 1px solid rgba(255,255,255,.08); box-shadow: 0 6px 24px rgba(0,0,0,.45);
+  color: #f1f1f1; font-size: 13px; line-height: 1.35;
+  touch-action: none; user-select: none;
+}
+.toast[hidden] { display: none; }
+.toast-icon { flex: none; font-size: 15px; }
+.toast-text { flex: 1; min-width: 0; }
+.toast-act {
+  flex: none; border: 0; background: rgba(255,255,255,.1); color: var(--accent);
+  font: inherit; font-weight: 600; padding: 6px 12px; border-radius: 10px; cursor: pointer; white-space: nowrap;
+}
+.toast-act:hover { background: rgba(255,255,255,.16); }
+.toast-x {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: rgba(255,255,255,.6); cursor: pointer;
+}
+.toast-x:hover { background: rgba(255,255,255,.1); color: #fff; }
+.toast-x svg { width: 18px; height: 18px; fill: currentColor; }
+/* Over the video: across the top, out of the way. */
+.banner {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: min(520px, calc(100% - 20px));
+  z-index: 5; transition: opacity .2s;
+}
+.tap {
+  position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;
+  background: #fff; color: #0f0f0f; border: 0; border-radius: 99px;
+  padding: 10px 18px; font-weight: 600; z-index: 6;
+}
+
+/* ------------------------------------------------------------ reactions */
+.reactions { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.float {
+  position: absolute; bottom: 12%;
+  display: flex; flex-direction: column; align-items: center;
+  animation: rise 3s ease-out forwards;
+}
+.float .e { font-size: clamp(1.8rem, 5vw, 3rem); filter: drop-shadow(0 2px 6px rgba(0,0,0,.5)); }
+.float .who { font-size: 11px; color: #fff; text-shadow: 0 1px 3px #000; opacity: .85; }
+@keyframes rise {
+  0%   { transform: translate(0, 0) scale(.6); opacity: 0; }
+  12%  { transform: translate(0, -20px) scale(1.1); opacity: 1; }
+  80%  { opacity: 1; }
+  100% { transform: translate(var(--drift), -50vh) scale(1); opacity: 0; }
+}
+
+/* ---------------------------------------------------------------- pills */
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 14px; border: 0; border-radius: 99px;
+  background: var(--chip); color: var(--text);
+  font-size: 13px; font-weight: 500; white-space: nowrap;
+  position: relative;
+}
+.pill:hover { background: var(--chip-hover); }
+.pill.light { background: #f1f1f1; color: #0f0f0f; height: 30px; }
+.pill.accent { background: #f1f1f1; color: #0f0f0f; }
+.pill.active { background: #f1f1f1; color: #0f0f0f; }
+.pill .ico svg { width: 18px; height: 18px; }
+.chat-btn { position: relative; }
+.chat-btn #chat-toggle-icon svg { width: 22px; height: 22px; }
+.chat-btn { color: #fff; }
+.dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+/* ----------------------------------------------------------------- chat */
+.chat {
+  display: flex; flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+  overflow: hidden;
+}
+.chat-head { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); font-weight: 500; flex: none; }
+.chat-head > span:first-child { white-space: nowrap; }
+.chat-count { display: inline-block; min-width: 20px; margin-left: 7px; padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,.12); color: var(--muted); font-size: 12px; font-weight: 600; text-align: center; vertical-align: 1px; }
+.chat-count:empty { display: none; }
+.chat-people { font-size: 12px; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.messages {
+  flex: 1; margin: 0; padding: 8px 0; list-style: none; overflow-y: auto; overflow-wrap: anywhere;
+}
+.messages li { display: flex; gap: 10px; align-items: flex-start; padding: 4px 14px; font-size: 13px; line-height: 1.45; }
+.messages li .avatar { margin-top: 1px; }
+.messages li b { color: var(--muted); font-weight: 500; margin-right: 6px; }
+.messages li.mine b { color: #3ea6ff; }
+.messages li.sys { color: var(--muted); font-size: 12px; padding: 2px 14px 2px 48px; }
+.emojis { display: flex; justify-content: space-around; padding: 6px 8px; border-top: 1px solid var(--line); flex: none; }
+.emoji { background: none; border: 0; font-size: 24px; padding: 4px; border-radius: 10px; transition: transform .1s; }
+.emoji:active { transform: scale(1.3); }
+.chat-form { display: flex; align-items: center; gap: 6px; padding: 8px 6px 8px 14px; border-top: 1px solid var(--line); flex: none; }
+/* A one-line textarea, not an input: Chrome on Android puts its password,
+   payment and address strip above the keyboard for inputs, never for textareas. */
+.chat-form textarea {
+  flex: 1; min-width: 0; height: 36px; border: 0; border-radius: 18px;
+  background: var(--chip); color: var(--text); padding: 8px 14px; outline: none;
+  font: inherit; line-height: 20px; resize: none; overflow: hidden; white-space: nowrap;
+}
+#emoji-toggle.on { color: var(--warn); }
+
+/* ------------------------------ fullscreen (the layout itself is above) */
+.stage:fullscreen { padding: 0; gap: 0; background: #000; }
+.stage:fullscreen .player { border-radius: 0; }
+.stage:fullscreen .chat { border: 0; border-radius: 0; }
+.stage:fullscreen .chat-head { height: 40px; }
+.stage:fullscreen .chat-form textarea { background: rgba(255,255,255,.1); }
+
+/* --------------------------------------------- sheets (menu, library…) */
+dialog {
+  background: var(--raised); color: var(--text);
+  border: 0; border-radius: 12px; padding: 18px;
+  width: min(360px, 92vw);
+}
+dialog::backdrop { background: rgba(0,0,0,.55); }
+dialog form { display: flex; flex-direction: column; gap: 10px; }
+dialog input, dialog textarea {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px;
+}
+.sheet {
+  margin: auto auto 0; width: min(560px, 100vw); max-width: 100vw;
+  border-radius: 16px 16px 0 0; padding: 8px 0 calc(12px + env(safe-area-inset-bottom));
+  max-height: 85vh;
+}
+.sheet.tall { height: 85vh; }
+.sheet[open] { animation: up .18s ease-out; }
+@keyframes up { from { transform: translateY(24px); opacity: .6; } }
+@media (min-width: 900px) {
+  .sheet { margin: auto; border-radius: 12px; padding-bottom: 12px; }
+}
+.grip { width: 36px; height: 4px; border-radius: 2px; background: #555; margin: 4px auto 10px; }
+.sheet-row {
+  display: flex; align-items: center; gap: 16px; width: 100%;
+  background: none; border: 0; padding: 10px 20px; text-align: left;
+}
+.sheet-row:hover { background: rgba(255,255,255,.06); }
+.sheet-row b { display: block; font-weight: 500; font-size: 15px; }
+.sheet-row small { display: block; color: var(--muted); font-size: 12px; }
+.sheet-label { padding: 14px 20px 4px; font-size: 12px; color: var(--muted); }
+.people { list-style: none; margin: 0; padding: 0; }
+.people li { display: flex; align-items: center; gap: 14px; padding: 8px 20px; }
+.people li .who { flex: 1; min-width: 0; }
+.people li small { display: block; color: var(--muted); font-size: 12px; }
+.people li small.waiting { color: var(--warn); }
+.people li .pill { height: 30px; padding: 0 12px; }
+.conn { margin: 6px 20px 0; font-size: 12px; color: var(--muted); }
+.conn.off { color: var(--accent); }
+
+#link-dialog { padding: 14px 18px calc(18px + env(safe-area-inset-bottom)); }
+#link-dialog .inline { display: flex; gap: 8px; }
+#link-dialog .inline input { flex: 1; min-width: 0; }
+#link-dialog textarea { width: 100%; margin-top: 6px; font: 13px/1.4 ui-monospace, monospace; }
+#link-dialog summary { cursor: pointer; }
+#link-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.status { margin: 0; font-size: 13px; }
+.status.bad { color: #ff8f8f; }
+.status.good { color: var(--ok); }
+
+/* -------------------------------------------------------------- library */
+#library-dialog { padding-top: 0; display: none; flex-direction: column; }
+#library-dialog[open] { display: flex; }
+.lib-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 4px; }
+.lib-head input {
+  flex: 1; min-width: 0; height: 38px; border: 0; border-radius: 99px; background: var(--chip); padding: 0 16px; outline: none;
+}
+.lib-list { flex: 1; overflow-y: auto; padding: 0 0 8px; min-height: 8rem; }
+.lib-dir { margin: 0; padding: 6px 16px 0; font-size: 11px; color: var(--muted); }
+.lib-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 10px 16px; }
+.lib-row:hover { background: rgba(255,255,255,.04); }
+.lib-row.now { background: rgba(255,122,89,.08); }
+.lib-name { overflow-wrap: anywhere; font-size: 14px; }
+.lib-meta { grid-column: 1; font-size: 12px; color: var(--muted); }
+.lib-meta .warn { color: var(--warn); }
+.lib-meta .okay { color: var(--ok); }
+.lib-act { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 6px; align-items: center; }
+.lib-act .btn, .lib-section .btn {
+  height: 32px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--chip); color: var(--text); font-size: 13px; font-weight: 500;
+}
+.lib-act .btn:not(.ghost) { background: #f1f1f1; color: #0f0f0f; }
+.progress { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; }
+.progress > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .8s linear; }
+.lib-empty { padding: 20px 16px; color: var(--muted); }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 14px; font-size: 13px; color: var(--muted); }
+.crumbs:empty { display: none; }
+.crumbs button { background: none; border: 0; color: #3ea6ff; padding: 2px 4px; font: inherit; }
+.crumbs .here { color: var(--text); font-weight: 500; padding: 2px 4px; }
+.lib-section { display: flex; align-items: center; gap: 10px; padding: 16px 16px 6px; font-size: 16px; font-weight: 600; }
+.lib-section .spacer { flex: 1; }
+.lib-folder-row {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 0 14px; align-items: center;
+  width: 100%; padding: 10px 16px; background: none; border: 0; text-align: left; color: var(--text);
+}
+.lib-folder-row:hover { background: rgba(255,255,255,.04); }
+.lib-folder-row .ico {
+  grid-row: 1 / span 2; width: 64px; height: 40px; border-radius: 8px; background: var(--chip);
+  display: grid; place-items: center; font-size: 20px;
+}
+.lib-folder-row .sub { grid-column: 2; font-size: 12px; color: var(--muted); }
+.lib-folder-row .chev { grid-row: 1 / span 2; grid-column: 3; color: var(--muted); font-size: 18px; }
+.lib-name .ep { color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.resume { font-size: 12px; color: #3ea6ff; }
+
+/* -------------------------------------------------------------- phones */
+@media (max-width: 899px) {
+  .desk { display: none !important; }
+}
+
+/* ------------------------------------------------------------- settings */
+.sheet-row .grow { flex: 1; min-width: 0; }
+.sheet-row .val { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.sheet-row .ico { width: 24px; height: 24px; flex: none; display: grid; place-items: center; }
+.sheet-row .ico svg { width: 22px; height: 22px; fill: currentColor; }
+.sheet-row.choice .ico svg { fill: var(--accent); }
+.sheet-row.choice:not(.on) .ico svg { visibility: hidden; }
+.sheet-note { padding: 2px 20px 8px 60px; font-size: 12px; color: var(--muted); }
+.settings-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 20px 12px; }
+
+/* Caption sizes (the browser draws captions; ::cue takes a font size). */
+video.cc-small::cue { font-size: 70%; }
+video.cc-large::cue { font-size: 135%; }
+video.cc-huge::cue { font-size: 175%; }
+video::cue { background: rgba(0,0,0,.65); }
+
+/* Screen lock: the controls and gestures are off until you unlock. */
+.stage.locked #controls, .stage.locked #mini-progress { display: none; }
+.stage.locked:fullscreen .chat { pointer-events: none; opacity: .75; }
+.unlock {
+  position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); z-index: 6;
+  display: flex; align-items: center; gap: 8px;
+  height: 44px; padding: 0 18px; border-radius: 22px; border: 0;
+  background: rgba(0,0,0,.72); color: #fff; font-size: 14px; font-weight: 500;
+}
+.unlock svg { width: 20px; height: 20px; fill: currentColor; }
+
+/* ----------------------------------------------------------- voice chat */
+.voice-btn.on { color: var(--accent); }
+.voice-btn.live { color: #000; background: var(--accent); }
+.voice-bar {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  min-height: 44px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line);
+}
+.voice-people { display: flex; gap: 4px; flex: none; }
+.voice-people .avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ring, transparent); transition: box-shadow .12s; }
+.voice-people .avatar.speaking { --ring: var(--ok); }
+.voice-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.voice-note.error { color: var(--warn); white-space: normal; }
+.voice-mode {
+  height: 30px; padding: 0 10px; flex: none; border: 1px solid var(--line); border-radius: 15px;
+  background: none; font-size: 12px; color: var(--muted);
+}
+.talk {
+  height: 32px; padding: 0 16px; flex: none; border: 0; border-radius: 16px;
+  background: var(--chip); font-weight: 500;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
+}
+.talk.live { background: var(--accent); color: #000; }
+.stage:fullscreen .voice-bar { background: transparent; }
+
+/* ---------- fullscreen sideways: drag the chat by its header to float it */
+@media (orientation: landscape) {
+.stage:fullscreen .chat-head { cursor: grab; touch-action: none; user-select: none; }
+.stage:fullscreen .chat-head::before {
+  content: ""; width: 4px; height: 16px; margin-right: -2px; flex: none;
+  border-left: 2px dotted #777; border-right: 2px dotted #777;
+}
+.stage:fullscreen.chat-float.chat-on .chat {
+  position: absolute; z-index: 5;
+  width: min(320px, 60vw); height: min(440px, 72vh);
+  border-radius: 12px; overflow: hidden;
+  background: rgba(15,15,15,.74); backdrop-filter: blur(6px);
+  box-shadow: 0 8px 30px rgba(0,0,0,.5);
+}
+}
+.stage.dragging-chat .chat { opacity: .9; }
+.stage.dragging-chat .chat-head { cursor: grabbing; }
+.stage.dock-hint .chat { outline: 2px solid var(--accent); }
+
+/* ---------------------------------------------------------------- rooms */
+.room-head { display: flex; align-items: center; gap: 10px; padding: 2px 16px 8px 8px; }
+.room-head .grow { flex: 1; min-width: 0; }
+.room-head b { display: block; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-head small { display: block; font-size: 12px; color: var(--muted); }
+.room-head a.ctl { color: var(--text); display: grid; place-items: center; }
+.room-head .pill { display: inline-flex; align-items: center; gap: 6px; }
+.sheet-row.danger b { color: #ff8f8f; }
+dialog .actions a.pill { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+
+/* ------------------------------------------------------------ home page */
+html:has(body.home), body.home { overflow: auto; height: auto; min-height: 100%; }
+body.home { display: block; }
+.home-bar, .home-main { width: 100%; max-width: 1080px; margin: 0 auto; box-sizing: border-box; }
+.home-bar {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  background: var(--bg);
+}
+.home-bar h1 { margin: 0; font-size: 20px; font-weight: 600; }
+.home-bar .pill { min-height: 44px; padding: 0 18px; font-size: 15px; }
+.home-mark { width: 32px; height: 32px; border-radius: 8px; }
+.home-main { padding: 4px max(12px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.home-note { margin: 4px 4px 12px; font-size: 14px; background: var(--chip); box-shadow: none; }
+/* One column on a phone; two or three side by side when there's room. */
+.rooms {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 700px) { .rooms { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; } }
+.rooms li { min-width: 0; display: flex; }
+.room-card {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 14px;
+  min-height: 72px; padding: 12px 14px; border-radius: 14px; color: inherit; text-decoration: none;
+  background: var(--raised); box-sizing: border-box;
+  transition: background .15s, transform .1s;
+  -webkit-tap-highlight-color: transparent;
+}
+.room-card:hover, .room-card:focus-visible { background: var(--chip); }
+.room-card:active { transform: scale(.985); background: var(--chip); }
+.room-badge {
+  width: 44px; height: 44px; flex: none; border-radius: 12px;
+  display: grid; place-items: center; font-weight: 700; font-size: 18px; color: #fff;
+  background: var(--av);
+}
+.room-text { flex: 1; min-width: 0; }
+.room-text b { display: block; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-text small { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-live {
+  flex: none; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; box-sizing: border-box;
+  display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #000; background: var(--ok);
+}
+.room-lock { flex: none; }
+.room-lock svg { width: 18px; height: 18px; fill: var(--muted); display: block; }
+/* The new-room dialog: full width on a phone, buttons on the right and easy to hit. */
+#new-dialog { width: min(440px, calc(100vw - 24px)); box-sizing: border-box; max-height: calc(100dvh - 24px); overflow: auto; }
+#new-dialog .actions { justify-content: flex-end; flex-wrap: wrap; }
+#new-dialog .actions .pill, .rooms-empty .pill { min-height: 44px; padding: 0 18px; }
+#new-dialog input { font-size: 16px; }   /* 16px keeps phones from zooming in on focus */
+.rooms-empty { text-align: center; color: var(--muted); padding: 48px 0; }
+
+/* ------------------------------------------------------------ sending a video from this device */
+.upload {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); font-size: 13px;
+}
+.upload[hidden] { display: none; }
+.upload-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload progress { width: 72px; height: 6px; accent-color: var(--ok); }
+.upload .pill.small { padding: 4px 10px; font-size: 12px; }
+.boost-badge span svg { width: 18px; height: 18px; fill: currentColor; display: block; }
+.lib-meta .warn.soft { color: var(--muted); }
+
+/* Install: the header button, and the iPhone "Add to Home Screen" steps. */
+@media (max-width: 380px) { .home-bar .pill { padding: 0 14px; } .home-bar { gap: 8px; } }
+#install-hint { width: min(400px, calc(100vw - 24px)); box-sizing: border-box; }
+#install-hint ol { margin: 12px 0; padding-left: 22px; line-height: 1.5; }
+#install-hint .actions { display: flex; justify-content: flex-end; }
+#install-hint .pill { min-height: 44px; padding: 0 22px; }
+
+/* Recently played rows: swipe away on touch, × on hover with a mouse. */
+.lib-row.swipe { position: relative; touch-action: pan-y; transition: transform .16s ease-out, opacity .16s ease-out; }
+.lib-row.swipe.dragging { transition: none; }
+.lib-forget { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--chip); color: var(--text); font-size: 18px; line-height: 1; display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .lib-row.swipe:hover .lib-forget, .lib-forget:focus-visible { display: grid; place-items: center; }
+  .lib-row.swipe:hover .lib-act { margin-right: 30px; }
+}
+.lib-undo { margin: 8px 12px; font-size: 14px; }
+.lib-undo[hidden] { display: none; }
+#install-hint form { display: block; }
+#install-hint p, #install-hint ol { margin: 10px 0; }
+#install-hint .actions { margin-top: 14px; }
+
+/* YouTube: its player sits over the <video>, under Sang's controls, and lets taps through to them. */
+.yt-host { position: absolute; inset: 0; pointer-events: none; background: #000; }
+.yt-host[hidden] { display: none; }
+.yt-host iframe { width: 100%; height: 100%; border: 0; display: block; }
+.lib-row.yt { grid-template-columns: 96px minmax(0, 1fr) auto; }
+.lib-row.yt .yt-thumb { grid-row: 1 / span 2; width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: #222; }
+.lib-row.yt .lib-name, .lib-row.yt .lib-meta { grid-column: 2; }
+.lib-row.yt .lib-act { grid-column: 3; }
+.yt-host { background: #000 center / contain no-repeat; }
+.yt-host.cover iframe { opacity: 0; }
+
+/* Saved films (saved.js): on the home page and in a room's menu. */
+.saved-title { font-size: 16px; }
+.saved-note { margin: 0; padding: 0 16px 6px; font-size: 13px; color: var(--muted); }
+.saved-foot { margin: 0; padding: 14px 16px 4px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.lib-act .btn.danger { background: #c62828; color: #fff; border-color: transparent; }
+.stage.idle .banner.soft { opacity: 0; pointer-events: none; }
+.home-saved { margin-top: 28px; }
+.home-saved h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; color: var(--muted); }
+.home-saved .lib-list { padding: 0; min-height: 0; overflow: visible; }
+.home-saved .lib-row { padding: 10px 4px; border-radius: 10px; }
+
+/* ---------------------------------------------------------- video call */
+/* The Join chip and notes sit in the film's top right; they move down while
+   the controls show, so they don't cover the settings button. */
+.call-bubbles {
+  position: absolute; top: 10px; right: 10px; z-index: 6;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  max-width: calc(100% - 20px);
+  transition: translate .2s ease-out;
+}
+.call-bubbles[hidden] { display: none; }
+.stage:not(.idle) .call-bubbles { translate: 0 46px; }
+
+/* The faces float over the whole screen (inside the stage, so they stay in
+   fullscreen); each is placed by app.js. Over the film they dim. */
+.call-layer { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+.bubble {
+  position: absolute; pointer-events: auto; touch-action: none; cursor: grab;
+  border-radius: 50%; overflow: hidden; background: #222;
+  box-shadow: 0 2px 10px rgba(0,0,0,.5), 0 0 0 2px rgba(255,255,255,.18);
+  transition: opacity .2s ease-out, width .15s ease-out, height .15s ease-out;
+}
+.bubble.over { opacity: .55; }
+.bubble.dragging, .bubble.open, .bubble:hover { opacity: 1; }
+.bubble.dragging { cursor: grabbing; transition: opacity .2s ease-out; box-shadow: 0 6px 22px rgba(0,0,0,.6), 0 0 0 2px rgba(255,255,255,.4); }
+.bubble.open { box-shadow: 0 2px 10px rgba(0,0,0,.5), 0 0 0 2.5px var(--accent); }
+.bubble video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.bubble.me video { transform: scaleX(-1); }
+.bubble.cam-off video { opacity: 0; }               /* still plays its sound */
+.bubble .bubble-av {
+  position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%;
+  font-size: 42cqmin; display: grid; place-items: center; pointer-events: none;
+}
+.bubble { container-type: size; }
+.bubble:not(.cam-off) .bubble-av { visibility: hidden; }
+.bubble.connecting { filter: grayscale(.6) brightness(.8); }
+
+/* A bubble's card: what's on, and its buttons. */
+.bubble-menu {
+  position: fixed; pointer-events: auto; padding: 8px;
+  border-radius: 16px; background: rgba(24,24,24,.94); color: #fff;
+  box-shadow: 0 8px 28px rgba(0,0,0,.55); backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,.08);
+}
+.bubble-menu[hidden] { display: none; }
+.bm-head { padding: 0 4px 8px; font-weight: 600; font-size: 14px; text-align: center;
+  max-width: 236px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm-btns { display: flex; gap: 6px; }
+.bm-btn {
+  width: 40px; height: 40px; padding: 9px; flex: none; border: 0; border-radius: 50%; cursor: pointer;
+  background: rgba(255,255,255,.12); color: #fff;
+}
+.bm-btn svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+.bm-btn:hover { background: rgba(255,255,255,.2); }
+.bm-btn.off { background: #fff; color: #c62828; }        /* off: a crossed-out icon on white */
+.bm-btn.off:hover { background: #eee; }
+.bm-btn.end { background: #d93025; }
+.bm-btn.end:hover { background: #e8483d; }
+.bm-btn:disabled { opacity: .35; cursor: default; }
+.bm-btn:focus-visible { outline: 2px solid var(--accent, #f5a524); outline-offset: 2px; }
+.call-join {
+  width: 38px; height: 38px; padding: 9px; border: 0; border-radius: 50%; cursor: pointer;
+  background: rgba(20,20,20,.78); color: var(--accent, #f5a524); backdrop-filter: blur(8px);
+  box-shadow: 0 0 0 1.5px var(--accent, #f5a524);
+}
+.call-join svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+.call-join[hidden] { display: none; }
+.call-note {
+  max-width: 260px; padding: 7px 11px; border-radius: 10px; font-size: 13px;
+  background: rgba(20,20,20,.85); color: #fff;
+}
+.call-note[hidden] { display: none; }
+.call-btn { position: relative; }
+.call-btn.on { color: #111; background: #fff; }
+.call-btn.busy { color: var(--accent, #f5a524); }
+.call-btn:disabled { opacity: .45; }
+.call-count {
+  position: absolute; right: -4px; bottom: -2px; padding: 1px 4px; border-radius: 6px;
+  font-size: 9px; font-weight: 700; line-height: 1.2; background: #333; color: #fff;
+}
+.call-count[hidden] { display: none; }
+
+/* Library folders, and picking one to add. */
+.folder-src .lib-meta { word-break: break-all; }
+.browse-here { display: flex; align-items: center; gap: 12px; padding: 6px 16px 10px; }
+.browse-path { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 13px; color: var(--muted); word-break: break-all; }
+.browse-note { margin: 0; padding: 4px 16px 10px; font-size: 13px; color: var(--muted); }

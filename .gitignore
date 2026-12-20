@@ -1,0 +1,12 @@
+node_modules/
+
+# Local settings and secrets: copy .env.example to .env
+.env
+.env.*
+!.env.example
+
+# Films and converted copies when the defaults (inside this folder) are used
+media/
+converted/
+
+*.log

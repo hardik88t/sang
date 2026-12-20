@@ -1,0 +1,23 @@
+{
+  "name": "sang",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Watch films from your own folder together, in sync, in the browser",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "hls.js": "^1.7.5",
+    "ws": "^8.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hardik88t/sang.git"
+  }
+}

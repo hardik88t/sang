@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f0f0f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Sang</title>
+  <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__sangInstall = e; dispatchEvent(new Event('sang-install')); });</script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="home">
+  <header class="home-bar">
+    <img class="home-mark" src="/icons/icon.svg" alt="" width="28" height="28">
+    <h1>Sang</h1>
+    <span class="spacer"></span>
+    <button id="install" class="pill" hidden>Install</button>
+    <button id="new-room" class="pill accent">New room</button>
+  </header>
+
+  <main class="home-main">
+    <div id="home-note" class="home-note toast" role="status" hidden><span class="toast-text"></span></div>
+    <ul id="rooms" class="rooms" aria-label="Rooms"></ul>
+    <div id="rooms-empty" class="rooms-empty" hidden>
+      <p>No rooms yet.</p>
+      <button id="new-room-2" class="pill accent">Make the first one</button>
+    </div>
+    <section id="home-saved" class="home-saved" hidden>
+      <h2 id="home-saved-title">Saved on this device</h2>
+      <div id="home-saved-list" class="lib-list"></div>
+    </section>
+  </main>
+
+  <dialog id="new-dialog">
+    <form id="new-form">
+      <label for="new-name">Room name</label>
+      <input id="new-name" maxlength="40" placeholder="Movie night" autocomplete="off" required>
+      <label for="new-pass">Password <span class="muted">(optional)</span></label>
+      <input id="new-pass" type="password" maxlength="200" autocomplete="new-password" placeholder="Empty: anyone with the link can join">
+      <p class="muted small">With a password, people type it once per device.</p>
+      <p id="new-status" class="status bad" hidden></p>
+      <div class="actions">
+        <button type="button" id="new-cancel" class="pill">Cancel</button>
+        <button class="pill accent" id="new-go">Make the room</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/home.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#0f0f0f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Sang</title>
+  <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__sangInstall = e; dispatchEvent(new Event('sang-install')); });</script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main id="stage" class="stage chat-on">
+    <section id="player" class="player">
+      <video id="video" playsinline preload="auto"></video>
+      <div id="empty" class="empty">
+        <p>Nothing playing yet</p>
+        <button id="empty-library" class="pill">Open the library</button>
+      </div>
+      <div id="reactions" class="reactions" aria-hidden="true"></div>
+      <div id="ripple" class="ripple" aria-hidden="true"><span class="arrows"></span><span class="amount"></span></div>
+      <div id="flash" class="flash" aria-hidden="true"></div>
+      <div id="pill" class="pill-float" hidden></div>
+      <div id="boost" class="boost-badge" hidden></div>
+      <div id="banner" class="banner toast" role="status" hidden>
+        <span id="banner-icon" class="toast-icon" aria-hidden="true"></span>
+        <span id="banner-text" class="toast-text"></span>
+        <button type="button" id="banner-btn" class="toast-act"></button>
+      </div>
+      <div id="call-bubbles" class="call-bubbles" hidden>
+        <button type="button" id="call-join" class="call-join" hidden></button>
+        <div id="call-note" class="call-note" role="status" hidden></div>
+      </div>
+      <button id="tap" class="tap" hidden>Tap to join playback</button>
+
+      <div id="mini-progress" class="mini-progress" aria-hidden="true"><i></i></div>
+      <button id="unlock" class="unlock" hidden><span id="unlock-icon"></span>Tap to unlock</button>
+      <audio id="alt-audio" preload="auto" hidden></audio>
+      <div id="controls" class="controls">
+        <div class="ctl-top">
+          <span id="ctl-title" class="ctl-title"></span>
+          <span id="saved" class="saved-chip" hidden></span>
+          <button id="settings" class="ctl" title="Settings: speed, captions, audio, lock" aria-label="Settings"></button>
+        </div>
+        <div class="ctl-mid">
+          <button id="back" class="ctl skip" title="Back 10 s (←)" aria-label="Back 10 seconds"></button>
+          <button id="play" class="ctl play" title="Play / pause (space)" aria-label="Play"></button>
+          <button id="fwd" class="ctl skip" title="Forward 10 s (→)" aria-label="Forward 10 seconds"></button>
+        </div>
+        <div class="ctl-bottom">
+          <button id="mute" class="ctl" title="Mute (m)" aria-label="Mute"></button>
+          <input id="volume" class="volume desk" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+          <span id="time" class="time">0:00 / 0:00</span>
+          <span class="spacer"></span>
+          <button id="chat-toggle" class="ctl chat-btn" title="Chat on or off" aria-label="Chat on or off"><span id="chat-toggle-icon"></span><span id="unread" class="dot" hidden></span></button>
+          <button id="rotate" class="ctl" title="Rotate" aria-label="Rotate" hidden></button>
+          <button id="pip" class="ctl" title="Picture in picture (p)" aria-label="Picture in picture"></button>
+          <button id="fs" class="ctl" title="Fullscreen (f)" aria-label="Fullscreen"></button>
+        </div>
+        <input id="seek" class="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek">
+      </div>
+    </section>
+
+    <div id="call-layer" class="call-layer">
+      <div id="bubble-menu" class="bubble-menu" hidden></div>
+    </div>
+    <aside id="chat" class="chat">
+      <div class="chat-head">
+        <span>Live chat<span id="chat-count" class="chat-count" title="People in the room"></span></span>
+        <span id="chat-people" class="chat-people"></span>
+        <span class="spacer"></span>
+        <button id="call-btn" class="ctl small call-btn" title="Video call" aria-label="Video call"><span id="call-btn-icon"></span><span id="call-count" class="call-count" hidden></span></button>
+        <button id="voice-btn" class="ctl small voice-btn" title="Voice chat (hold V to talk)" aria-label="Voice chat"></button>
+        <button id="convert-chip" class="convert-chip" title="Converting: open the library" hidden></button>
+        <button id="menu-open" class="avatar-btn" title="Library, links and people" aria-label="Menu: library, links and people">
+          <span id="me-avatar" class="avatar"></span>
+        </button>
+      </div>
+      <div id="voice-bar" class="voice-bar" hidden>
+        <span id="voice-people" class="voice-people"></span>
+        <span id="voice-note" class="voice-note"></span>
+        <span class="spacer"></span>
+        <button id="voice-mode" class="voice-mode" hidden></button>
+        <button id="voice-talk" class="talk"></button>
+      </div>
+      <div id="upload" class="upload" hidden>
+        <span id="upload-text" class="upload-text"></span>
+        <progress id="upload-progress" max="1" value="0"></progress>
+        <button type="button" id="upload-cancel" class="pill small">Cancel</button>
+      </div>
+      <ol id="messages" class="messages"></ol>
+      <div id="emojis" class="emojis" hidden></div>
+      <form id="chat-form" class="chat-form" autocomplete="off">
+        <span id="me-avatar-2" class="avatar sm"></span>
+        <textarea id="chat-input" rows="1" maxlength="1000" placeholder="Chat…" aria-label="Chat message" autocomplete="off" enterkeyhint="enter"></textarea>
+        <button type="button" id="emoji-toggle" class="ctl small" title="Reactions" aria-label="Reactions"></button>
+        <button id="send" class="ctl small" title="Send" aria-label="Send"></button>
+      </form>
+    </aside>
+  </main>
+
+  <dialog id="settings-dialog" class="sheet">
+    <div class="grip"></div>
+    <div id="settings-body"></div>
+  </dialog>
+
+  <dialog id="menu" class="sheet">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="room-head">
+      <a href="/" id="menu-home" class="ctl small" title="All rooms" aria-label="All rooms"></a>
+      <span class="grow"><b id="room-name"></b><small id="room-sub"></small></span>
+      <button type="button" id="room-share" class="pill"><span id="room-share-icon" class="ico"></span>Share</button>
+    </div>
+    <button class="sheet-row" id="menu-library"><span id="menu-library-icon" class="ico"></span><span><b>Library</b><small id="menu-library-sub">Pick something to watch</small></span></button>
+    <button class="sheet-row" id="menu-saved"><span id="menu-saved-icon" class="ico"></span><span><b>Saved films</b><small id="menu-saved-sub">On this device, to watch even offline</small></span></button>
+    <button class="sheet-row" id="menu-link"><span id="menu-link-icon" class="ico"></span><span><b>Play a link</b><small>Google Drive, YouTube, or a video link (e.g. from CloudStream)</small></span></button>
+    <button class="sheet-row" id="menu-device"><span id="menu-device-icon" class="ico"></span><span><b id="menu-device-title">Play from this device</b><small>A video on it: it's sent to the PC and plays for everyone</small></span></button>
+    <input id="device-file" type="file" accept="video/*,.mkv,.mov,.mp4,.webm,.m4v" hidden>
+    <div class="sheet-label">Watching</div>
+    <ul id="people" class="people"></ul>
+    <div class="sheet-label">Room</div>
+    <button class="sheet-row" id="room-password"><span id="room-password-icon" class="ico"></span><span class="grow"><b id="room-password-title"></b><small id="room-password-sub"></small></span></button>
+    <button class="sheet-row" id="room-signout" hidden><span id="room-signout-icon" class="ico"></span><span class="grow"><b>Sign out of this room</b><small>This device asks for the password again next time</small></span></button>
+    <button class="sheet-row" id="menu-install" hidden><span id="menu-install-icon" class="ico"></span><span class="grow"><b>Install Sang</b><small>As an app on this device, with its own icon</small></span></button>
+    <button class="sheet-row" id="room-leave"><span id="room-leave-icon" class="ico"></span><span class="grow"><b>Leave room</b><small>Back to all rooms</small></span></button>
+    <button class="sheet-row danger" id="room-delete"><span id="room-delete-icon" class="ico"></span><span class="grow"><b>Delete this room</b><small>Everyone in it goes back to the room list</small></span></button>
+    <p id="conn" class="conn"></p>
+  </dialog>
+
+  <dialog id="name-dialog">
+    <form method="dialog" id="name-form">
+      <label for="name-input">What should we call you?</label>
+      <input id="name-input" maxlength="24" required autofocus>
+      <button class="pill accent">Join</button>
+    </form>
+  </dialog>
+
+  <dialog id="pass-dialog">
+    <form id="pass-form">
+      <label for="pass-input"><b id="pass-room"></b> has a password</label>
+      <input id="pass-input" type="password" autocomplete="current-password" maxlength="200" required>
+      <p class="muted small">This device stays signed in to the room for 30 days.</p>
+      <p id="pass-status" class="status bad" hidden></p>
+      <div class="actions">
+        <a href="/" class="pill">All rooms</a>
+        <button class="pill accent" id="pass-go">Join</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="setpass-dialog">
+    <form id="setpass-form">
+      <label for="setpass-input">Room password</label>
+      <input id="setpass-input" type="password" autocomplete="new-password" maxlength="200" placeholder="Empty: anyone with the link can join">
+      <p class="muted small" id="setpass-note"></p>
+      <p id="setpass-status" class="status bad" hidden></p>
+      <div class="actions">
+        <button type="button" id="setpass-cancel" class="pill">Cancel</button>
+        <button class="pill accent" id="setpass-go">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="library-dialog" class="sheet tall">
+    <div class="lib-head">
+      <button type="button" id="library-close" class="ctl small" title="Close" aria-label="Close"></button>
+      <input id="library-search" type="search" placeholder="Search" autocomplete="off" aria-label="Search the library">
+      <button type="button" id="library-refresh" class="ctl small" title="Rescan the movies folder" aria-label="Rescan"></button>
+    </div>
+    <nav id="library-crumbs" class="crumbs" aria-label="Where you are in the library"></nav>
+    <div id="library-list" class="lib-list"></div>
+    <div id="lib-undo" class="lib-undo toast" role="status" hidden><span class="toast-text"></span><button type="button" class="toast-act">Undo</button></div>
+  </dialog>
+
+  <dialog id="saved-dialog" class="sheet tall">
+    <div class="lib-head">
+      <button type="button" id="saved-close" class="ctl small" title="Close" aria-label="Close"></button>
+      <b class="saved-title">Saved films</b>
+    </div>
+    <p class="saved-note">Saved here while they played: each one plays on your own, with or without a connection. Rejoin the room any time.</p>
+    <div id="saved-list" class="lib-list"></div>
+  </dialog>
+
+  <dialog id="link-dialog" class="sheet">
+    <form id="link-form">
+      <label for="link-url">YouTube or video link</label>
+      <div class="inline">
+        <input id="link-url" type="text" inputmode="url" placeholder="A Google Drive, YouTube, .m3u8 or .mp4 link" autocomplete="off" required>
+        <button type="button" id="link-paste" class="pill">Paste</button>
+      </div>
+      <label for="link-title">Title <span class="muted">(optional)</span></label>
+      <input id="link-title" maxlength="120" autocomplete="off">
+      <details id="link-more">
+        <summary>Headers <span class="muted">(only if the link needs them)</span></summary>
+        <textarea id="link-headers" rows="3" placeholder="Referer: https://the-site.example/&#10;User-Agent: …"></textarea>
+        <p class="muted small">Some sources only work with the Referer of the site they came from.</p>
+      </details>
+      <p id="link-status" class="status" hidden></p>
+      <div class="actions">
+        <button type="button" id="link-cancel" class="pill">Cancel</button>
+        <button id="link-go" class="pill accent">Play for everyone</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/vendor/hls.min.js"></script>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

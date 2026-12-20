@@ -535,14 +535,36 @@ video.cc-huge::cue { font-size: 175%; }
 .stage.idle.has-movie .mini-progress { opacity: 1; }
 .stage:fullscreen .mini-progress { display: none; }
 
-/* Reactions, from the controls (so they work in fullscreen without the chat). */
+/* The reactions bar: a small row over the film, like the chat's, that
+   stays until closed. It sits low while the controls are away and moves up
+   above them when they show. */
 .react-pop {
-  position: absolute; right: 12px; bottom: 64px; z-index: 7;
-  display: flex; gap: 2px; padding: 6px; border-radius: 28px;
-  background: rgba(28,28,28,.9); backdrop-filter: blur(8px); box-shadow: 0 4px 20px rgba(0,0,0,.5);
-  animation: pop .15s ease-out;
+  position: absolute; left: 50%; translate: -50% 0; bottom: 12px; z-index: 7;
+  display: flex; align-items: center; gap: 0; padding: 3px 4px; border-radius: 22px;
+  max-width: calc(100% - 16px);
+  background: rgba(15,15,15,.72); backdrop-filter: blur(8px); box-shadow: 0 2px 12px rgba(0,0,0,.35);
+  animation: pop .15s ease-out; transition: bottom .2s ease-out;
 }
-.react-pop .emoji { width: 44px; height: 44px; font-size: 26px; }
+.stage:not(.idle) .react-pop { bottom: 64px; }
+.react-pop[hidden] { display: none; }
+.react-pop .emoji { width: 36px; height: 36px; font-size: 21px; padding: 0; display: grid; place-items: center; }
+.react-pop .emoji:hover { background: rgba(255,255,255,.14); }
+.react-close {
+  width: 30px; height: 30px; margin-left: 2px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; background: none; color: #fff; opacity: .8;
+}
+.react-close:hover { background: rgba(255,255,255,.14); opacity: 1; }
+.react-close svg { width: 18px; height: 18px; }
+@media (max-width: 380px) { .react-pop .emoji { width: 32px; height: 32px; font-size: 19px; } }
+/* Choosing your reactions. */
+.emoji-slots { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; padding: 6px 16px 10px; }
+.emoji-slots .slot { width: 42px; height: 42px; font-size: 24px; border: 2px solid transparent; background: var(--hover); }
+.emoji-slots .slot.on { border-color: var(--text); }
+.emoji-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 2px; padding: 4px 16px; max-height: 40dvh; overflow-y: auto; }
+.emoji-choices .emoji { height: 40px; font-size: 22px; }
+.emoji-choices .emoji.used { opacity: .35; }
+.emoji-own { padding: 8px 16px 0; }
+.emoji-own input { width: 100%; box-sizing: border-box; height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line); background: var(--hover); color: var(--text); font: inherit; }
 @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.97); } }
 
 /* ----------------------------------------------------- over the film */
@@ -615,6 +637,7 @@ video.cc-huge::cue { font-size: 175%; }
   100% { transform: translate(var(--drift), -45vh) scale(1); opacity: 0; }
 }
 .no-reactions .reactions { display: none; }
+@keyframes react-still { 0% { opacity: 0; } 12% { opacity: .75; } 75% { opacity: .65; } 100% { opacity: 0; } }
 
 /* Chat pop-ups while the chat is hidden: bottom left, above the controls, fading on their own. */
 .chat-toasts {
@@ -960,7 +983,9 @@ dialog .actions .pill { min-height: 40px; }
 /* ------------------------------------------------------------ less motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
-  .float { animation: none !important; display: none; }
+  /* Reactions still show, fading in and out where they are instead of rising. */
+  .reactions .float { animation: react-still 2.4s ease-out forwards !important; animation-duration: 2.4s !important; }
+  .react-pop { transition: none; }
   .chat-toast { animation: toast-out .01ms 4.5s forwards !important; }
 }
 @media (prefers-contrast: more) {

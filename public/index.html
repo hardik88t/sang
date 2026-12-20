@@ -285,6 +285,16 @@
     <div class="actions sheet-actions"><a class="pill" href="/?show=libraries">Manage libraries</a><button type="button" class="pill accent" id="libs-done">Done</button></div>
   </dialog>
 
+  <dialog id="emoji-dialog" class="sheet">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-title">Your reactions</div>
+    <p class="sheet-note" style="padding-left:20px">Pick a place in your row, then the emoji for it. Just for you: everyone has their own. Shift 1–8 send them in this order.</p>
+    <div id="emoji-slots" class="emoji-slots" aria-label="Your row"></div>
+    <div id="emoji-choices" class="emoji-choices" aria-label="Emojis to choose from"></div>
+    <div class="emoji-own"><input id="emoji-own" type="text" inputmode="text" maxlength="32" autocomplete="off" placeholder="Or type or paste any emoji" aria-label="Any emoji"></div>
+    <div class="actions sheet-actions"><button type="button" class="pill" id="emoji-reset">Back to the usual ones</button><button type="button" class="pill accent" id="emoji-done">Done</button></div>
+  </dialog>
+
   <dialog id="keys-dialog" class="sheet">
     <div class="grip" aria-hidden="true"></div>
     <div class="sheet-title">Keyboard shortcuts</div>
@@ -304,7 +314,7 @@
       <kbd>p</kbd><span>Picture in picture</span>
       <kbd>c</kbd><span>Captions on or off</span>
       <kbd>Shift C</kbd><span>Chat on or off</span>
-      <kbd>r</kbd><span>Reactions</span>
+      <kbd>r</kbd><span>Reactions bar</span>
       <kbd>Shift 1–8</kbd><span>Send a reaction</span>
       <kbd>v</kbd><span>Hold to talk (voice chat)</span>
       <kbd>Shift M</kbd><span>Your mic on or off (voice or call)</span>

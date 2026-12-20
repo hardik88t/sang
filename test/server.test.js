@@ -231,6 +231,13 @@ test('chat and reactions reach everyone', async () => {
   assert.equal(r.emoji, '😂');
   assert.equal(r.from, 'B');
 
+  // Anyone's own pick goes, but only one emoji: never words.
+  b.send({ type: 'react', emoji: 'buy now' });
+  b.send({ type: 'react', emoji: '😂😂😂' });
+  b.send({ type: 'react', emoji: '🐐' });
+  const own = await a.next((m) => m.type === 'react');
+  assert.equal(own.emoji, '🐐', 'the words and the run of three were dropped');
+
   // A late joiner gets the chat history.
   const c = new WebSocket(`ws://127.0.0.1:${PORT}/ws?room=movie-night`);
   await new Promise((res) => c.once('open', res));

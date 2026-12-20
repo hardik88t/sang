@@ -4,9 +4,28 @@
 //   reactions  others' reactions float up over the film
 //   cinema     dim everything around the film
 //   duck       lower the film while people on voice or in the call talk
+//   emojis     your own reactions bar: eight emojis, in order (null: the usual ones)
 
 const KEY = 'wp-prefs';
-export const DEFAULTS = { theme: 'system', toasts: true, reactions: true, cinema: false, duck: false };
+export const DEFAULTS = { theme: 'system', toasts: true, reactions: true, cinema: false, duck: false, emojis: null };
+
+// Reactions: each person picks their own eight.
+export const DEFAULT_EMOJIS = ['😂', '😍', '😱', '😭', '🔥', '👏', '❤️', '🍿'];
+export const EMOJI_CHOICES = ['😂', '🤣', '😍', '🥰', '😘', '😊', '😁', '😎', '🤩', '🥳', '😮', '😱', '😨', '😳', '🤯', '😭',
+  '😢', '🥺', '😡', '🤬', '😴', '🥱', '🤔', '🙄', '😬', '🤮', '💀', '👻', '👀', '🙈', '🙌', '👏', '👍', '👎', '🙏', '💪',
+  '🤝', '✌️', '❤️', '💔', '🫶', '💯', '🔥', '✨', '⭐', '🎉', '🍿', '🥤', '🍕', '🎬', '🏆', '⚽', '🏏', '🐐', '🤡', '💩'];
+// One emoji, or null: a single grapheme that is a picture (or a flag).
+const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
+export function oneEmoji(text) {
+  const s = typeof text === 'string' ? text.trim() : '';
+  if (!s || s.length > 32 || /[\p{L}\p{N}]/u.test(s.replace(/[#*0-9]\uFE0F?\u20E3/gu, ''))) return null;
+  if (graphemes && [...graphemes.segment(s)].length !== 1) return null;
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(s) ? s : null;
+}
+export function myEmojis() {
+  const v = prefs.emojis;
+  return Array.isArray(v) && v.length === DEFAULT_EMOJIS.length && v.every((e) => oneEmoji(e) === e) ? v : DEFAULT_EMOJIS;
+}
 const listeners = new Set();
 
 function read() {

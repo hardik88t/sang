@@ -57,6 +57,15 @@ export function features(s) {
 //   canSelect(movie, room) may this room pick this (it exists, and is in the room's libraries)?
 //   remember(room)         keep the place in the current film (optional)
 //   changed(room)          after any change to the clock (optional; the Worker saves)
+// One emoji (a single picture or flag), or null. The page checks the same (prefs.js).
+const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
+export function oneEmoji(text) {
+  const s = typeof text === 'string' ? text.trim() : '';
+  if (!s || s.length > 32 || /[\p{L}\p{N}]/u.test(s.replace(/[#*0-9]\uFE0F?\u20E3/gu, ''))) return null;
+  if (graphemes && [...graphemes.segment(s)].length !== 1) return null;
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(s) ? s : null;
+}
+
 export function createRoomEngine(hooks) {
   const { send } = hooks;
   const feat = () => features(hooks.settings());
@@ -300,7 +309,8 @@ export function createRoomEngine(hooks) {
         return true;
       }
       case 'react': {
-        const emoji = String(msg.emoji ?? '').slice(0, 16);
+        // Each person picks their own reactions, so any one emoji will do (never words).
+        const emoji = oneEmoji(msg.emoji);
         if (emoji) broadcast(room, { type: 'react', emoji, from: me.name, fromId: me.id });
         return true;
       }

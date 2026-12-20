@@ -10,7 +10,7 @@ import { createSaver, canSave, prime } from './saver.js';
 import { dismissable } from './toast.js';
 import { ICONS, icon, skipIcon } from './icons.js';
 import { tidy, parseItem, folderOf, epLabel, minutes, hue } from './names.js';
-import { pref, setPref, onPrefs, prefRows } from './prefs.js';
+import { pref, setPref, onPrefs, prefRows, myEmojis, oneEmoji, EMOJI_CHOICES } from './prefs.js';
 import { setupShell } from './shell.js';
 import { savedFilms, renderSaved as renderSavedList, canList, soloPosition, setSoloPosition } from './saved.js';
 
@@ -34,7 +34,6 @@ const video = new Proxy(videoEl, {
   set(el, k, v) { (ytOn && YT_KEYS.has(k) ? youtube : el)[k] = v; return true; },
 });
 const stage = $('#stage');
-const EMOJIS = ['😂', '😍', '😱', '😭', '🔥', '👏', '❤️', '🍿'];
 
 let ws = null;
 let myId = null;
@@ -1280,6 +1279,7 @@ function openSettings(page = 'main') {
       return b;
     };
     body.append(...prefRows(prow, () => openSettings('prefs')));
+    body.append(prow('smile', 'Your reactions', myEmojis().join(' '), () => { settings.close(); openEmojiPicker(); }));
   } else if (page === 'speed') {
     back('Playback speed');
     const n = document.createElement('div');
@@ -1900,14 +1900,6 @@ function toggleCaptions() {
   note(tracks.some((t) => t.mode === 'showing') ? 'Captions on' : 'Captions off');
 }
 
-$('#emojis').replaceChildren(...EMOJIS.map((e) => {
-  const b = document.createElement('button');
-  b.className = 'emoji';
-  b.textContent = e;
-  b.title = `Send ${e}`;
-  b.onclick = () => react(e);
-  return b;
-}));
 
 // Typing: browsers that slide the page up for the keyboard would push the video
 // off the top; put it back.
@@ -2517,7 +2509,7 @@ document.addEventListener('keydown', (e) => {
   if (k === '?' ) { e.preventDefault(); $('#keys-dialog').showModal(); return; }
   if (shift && e.code === 'KeyM') { if (toggleMyMic()) note(myMic()?.on ? 'Mic on' : 'Mic off'); return; }
   if (shift && e.code === 'KeyC') { setChat(!stage.classList.contains('chat-on')); return; }
-  if (shift && /^Digit[1-8]$/.test(e.code)) { react(EMOJIS[Number(e.code.slice(5)) - 1]); return; }
+  if (shift && /^Digit[1-8]$/.test(e.code)) { react(myEmojis()[Number(e.code.slice(5)) - 1]); return; }
   if (k === ' ' || k === 'k') { e.preventDefault(); flash(state?.playing ? 'pause' : 'play'); togglePlay(); }
   else if (k === 'home') seekTo(0);
   else if (k === 'end') seekTo(video.duration - 1);
@@ -2551,26 +2543,107 @@ function nudgeVolume(d) {
 }
 
 // ------------------------------------------------------------- reactions
-// From the control bar too, so they work in fullscreen without the chat.
-$('#react-pop').replaceChildren(...EMOJIS.map((e, i) => {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'emoji';
-  b.textContent = e;
-  b.title = `Send ${e} (Shift ${i + 1})`;
-  b.setAttribute('role', 'menuitem');
-  b.onclick = (ev) => { ev.stopPropagation(); react(e); };
-  return b;
-}));
-function toggleReactPop(open = $('#react-pop').hidden) {
+// The smiley in the controls (or r) opens a small bar of reactions over the
+// film, like the chat's. It stays until closed, and using it never brings the
+// controls up: they go away when it opens, and a pointer over it or a tap on
+// it leaves them be, so the film stays in view.
+const reactClose = document.createElement('button');
+reactClose.type = 'button';
+reactClose.className = 'react-close';
+reactClose.id = 'react-close';
+reactClose.title = 'Close (r)';
+reactClose.setAttribute('aria-label', 'Close the reactions');
+reactClose.onclick = (ev) => { ev.stopPropagation(); toggleReactPop(false); };
+const reactEdit = document.createElement('button');
+reactEdit.type = 'button';
+reactEdit.className = 'react-close';
+reactEdit.id = 'react-edit';
+reactEdit.title = 'Choose your reactions';
+reactEdit.setAttribute('aria-label', 'Choose your reactions');
+reactEdit.onclick = (ev) => { ev.stopPropagation(); openEmojiPicker(); };
+// Your own eight, in the bar over the film and in the chat.
+function drawReactions() {
+  const button = (e, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'emoji';
+    b.textContent = e;
+    b.title = `Send ${e} (Shift ${i + 1})`;
+    b.setAttribute('aria-label', `Send ${e}`);
+    b.onclick = (ev) => { ev.stopPropagation(); react(e); };
+    return b;
+  };
+  $('#react-pop').replaceChildren(...myEmojis().map(button), reactEdit, reactClose);
+  $('#emojis').replaceChildren(...myEmojis().map(button));
+}
+drawReactions();
+onPrefs(drawReactions);
+
+// Choosing them: pick a place in your row, then the emoji for it (or type
+// or paste any one). Just for you, on this device; Shift 1–8 follow the order.
+let pickSlot = 0;
+function openEmojiPicker() {
+  pickSlot = 0;
+  drawPicker();
+  $('#emoji-dialog').showModal();
+}
+function setSlot(e) {
+  const list = [...myEmojis()];
+  const had = list.indexOf(e);
+  if (had !== -1) list[had] = list[pickSlot];     // already in the row: they swap places
+  list[pickSlot] = e;
+  setPref('emojis', list);
+  pickSlot = (pickSlot + 1) % list.length;
+  drawPicker();
+}
+function drawPicker() {
+  const mine = myEmojis();
+  $('#emoji-slots').replaceChildren(...mine.map((e, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'emoji slot' + (i === pickSlot ? ' on' : '');
+    b.textContent = e;
+    b.title = `Place ${i + 1} (Shift ${i + 1})`;
+    b.setAttribute('aria-pressed', String(i === pickSlot));
+    b.onclick = () => { pickSlot = i; drawPicker(); };
+    return b;
+  }));
+  $('#emoji-choices').replaceChildren(...EMOJI_CHOICES.map((e) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'emoji' + (mine.includes(e) ? ' used' : '');
+    b.textContent = e;
+    b.title = mine.includes(e) ? `${e} (in your row)` : `Put ${e} in place ${pickSlot + 1}`;
+    b.onclick = () => setSlot(e);
+    return b;
+  }));
+}
+$('#emoji-own').addEventListener('input', (ev) => {
+  const e = oneEmoji(ev.target.value);
+  if (!e) return;
+  ev.target.value = '';
+  setSlot(e);
+});
+$('#emoji-reset').onclick = () => { setPref('emojis', null); pickSlot = 0; drawPicker(); };
+$('#emoji-done').onclick = () => $('#emoji-dialog').close();
+const reacting = () => !$('#react-pop').hidden;
+function toggleReactPop(open = !reacting()) {
   $('#react-pop').hidden = !open;
+  stage.classList.toggle('reacting', open);
   $('#react-btn').setAttribute('aria-expanded', String(open));
-  if (open) wake();
+  if (open && state?.playing && !locked) {
+    // Out of the way at once: the bar is what's wanted now.
+    clearTimeout(idleTimer);
+    overBar = false;
+    if (document.activeElement?.closest?.('#controls')) document.activeElement.blur();
+    stage.classList.add('idle');
+  }
 }
 $('#react-btn').onclick = (e) => { e.stopPropagation(); toggleReactPop(); };
-for (const ev of ['pointerdown', 'pointerup', 'click', 'dblclick']) $('#react-pop').addEventListener(ev, (e) => e.stopPropagation());
-document.addEventListener('pointerdown', (e) => { if (!$('#react-pop').hidden && !e.target.closest('#react-pop, #react-btn')) toggleReactPop(false); }, { capture: true });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#react-pop').hidden) toggleReactPop(false); });
+for (const ev of ['pointerdown', 'pointerup', 'pointermove', 'pointerenter', 'click', 'dblclick', 'touchstart', 'touchend']) {
+  $('#react-pop').addEventListener(ev, (e) => e.stopPropagation(), ev.startsWith('touch') ? { passive: true } : undefined);
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && reacting()) toggleReactPop(false); });
 
 // ----------------------------------------------------------- chat pop-ups
 // A new message while the chat is out of sight: a small note over the film,
@@ -2616,7 +2689,7 @@ let idleTimer = null;
 let overBar = false;
 const IDLE_MS = 3000;
 function busy() {
-  return !state?.playing || seeking || overBar || !$('#react-pop').hidden
+  return !state?.playing || seeking || overBar
     || Boolean(document.querySelector('dialog[open]')) || Boolean($('#controls').querySelector(':focus-visible'));
 }
 function rest() {
@@ -2644,11 +2717,12 @@ $('#controls').addEventListener('focusin', () => wake());
 // Only the video brings them up: a mouse moving over it, a tap on it (above),
 // or a player key. Not typing in the chat, not the keyboard opening, not
 // someone's player loading.
-player.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') wake(); });
+// With the reactions bar open, moving over the film leaves them away.
+player.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !reacting()) wake(); });
 player.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') wake(); });
 document.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, textarea, dialog, [contenteditable]') || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (/^( |k|j|l|f|c|i|p|m|r|t|[0-9]|<|>|arrowleft|arrowright|arrowup|arrowdown|home|end)$/i.test(e.key)) wake();
+  if (/^( |k|j|l|f|c|i|p|m|t|[0-9]|<|>|arrowleft|arrowright|arrowup|arrowdown|home|end)$/i.test(e.key)) wake();
 });
 
 if ('mediaSession' in navigator) {
@@ -2667,7 +2741,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 
-icon('#play', 'play'); icon('#play-bar', 'play'); icon('#mini-btn', 'expandMore'); icon('#mini-open', 'openFull'); icon('#mini-close', 'close'); icon('#mini-play', 'play'); icon('#react-btn', 'smile'); icon('#chat-close', 'close'); icon('#fs', 'fs'); icon('#rotate', 'rotate'); icon('#pip', 'pip'); icon('#settings', 'settings'); icon('#unlock-icon', 'lock'); icon('#mute', 'vol');
+icon('#play', 'play'); icon('#play-bar', 'play'); icon('#mini-btn', 'expandMore'); icon('#mini-open', 'openFull'); icon('#mini-close', 'close'); icon('#mini-play', 'play'); icon('#react-btn', 'smile'); icon('#react-close', 'close'); icon('#react-edit', 'edit'); icon('#chat-close', 'close'); icon('#fs', 'fs'); icon('#rotate', 'rotate'); icon('#pip', 'pip'); icon('#settings', 'settings'); icon('#unlock-icon', 'lock'); icon('#mute', 'vol');
 skipIcon('#back', false); skipIcon('#fwd', true);
 icon('#send', 'send'); icon('#emoji-toggle', 'smile');
 icon('#library-close', 'close'); icon('#library-refresh', 'refresh');

@@ -21,7 +21,7 @@ without your own movies.
   chat. A room can have a password, typed once per device. See below.
 - **Waits for loading.** If one side is still buffering, the other waits, and the
   banner says who it's waiting for. "Play anyway" skips the wait.
-- **Emoji reactions** float up over the video on everyone's screen, half see-through so the film shows through (`Shift 1` to `Shift 8`, or the smiley in the controls). Each person can turn them off.
+- **Emoji reactions** float up over the video on everyone's screen, half see-through so the film shows through. The smiley in the controls (or `r`) opens a small reactions bar over the film that stays until closed; using it never brings the controls up. `Shift 1` to `Shift 8` send them too. Everyone picks their own eight (the pencil on the bar, or Your settings → Your reactions). Each person can turn others' reactions off. With reduced motion on, they fade in and out where they are instead of rising.
 - **Chat** over WebSockets, with history for whoever joins late. Its heading
   shows how many people are in the room.
 - **Fullscreen** keeps reactions, and new chat messages pop up for a few seconds while the chat is put away.
@@ -672,8 +672,8 @@ The same keys as YouTube, where it has one:
 | `p`                    | Picture in picture                     |
 | `c`                    | Captions on / off                      |
 | `Shift C`              | Show or put away the chat              |
-| `r`                    | Reactions                              |
-| `Shift 1` to `Shift 8` | Send a reaction                        |
+| `r`                    | Reactions bar (open / close)           |
+| `Shift 1` to `Shift 8` | Send one of your reactions             |
 | `v` (hold)             | Talk, in push to talk                  |
 | `Shift M`              | Your mic on / off (voice or call)      |
 | `/`                    | Search                                 |

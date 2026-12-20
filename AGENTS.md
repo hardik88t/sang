@@ -1,0 +1,59 @@
+# Sang: notes for coding agents
+
+Sang is a watch party: a small Node server (`server.js`) streams films from
+the owner's folders and keeps every browser in a room on the same second.
+The page is plain HTML/CSS/JS in `public/` (no build step). This repository
+is **public and open source**: read "Privacy" before every commit.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `server.js` | HTTP + WebSocket server: library, media, links, rooms, admin API |
+| `room.js` | The room engine (sync, chat, calls, voice). Shared with the hosted version, so keep it free of Node-only APIs |
+| `gate.js` | Who may come in: this PC, the tailnet, the internet; the one password |
+| `settings.js` | Switches and library folders (`settings.json`), changed only through the admin API |
+| `env.js`, `.env.schema` | Setup through Varlock; see the `varlock` skill |
+| `ctl.js`, `bin/sang` | Talk to the running server from the PC; `sang` is what the Omarchy plugin runs |
+| `public/` | The page, service worker (`sw.js`), saved-film store |
+| `plugins/omarchy` | Git submodule: [hardik88t/sang-omarchy](https://github.com/hardik88t/sang-omarchy) |
+| `test/` | `node --test`; every test starts its own server on a free port |
+
+## Rules
+
+- **The server decides.** Anything a switch turns off, anything about who may
+  do what, is enforced in `server.js`/`room.js`/`gate.js`, not just hidden in
+  the page. Add a test in `test/` for each rule.
+- **Folders are chosen on the PC.** No route or message may list, browse or
+  read a path that isn't inside a library folder. Media is served only for
+  video extensions; keep `..` and unknown folders at 404.
+- **Setup goes in `.env.schema`** (with a description, type and default),
+  never as a bare `process.env.X` nobody can discover. Day-to-day switches go
+  in `settings.js`'s `SCHEMA`, and show up in `bin/sang`, the plugin and the
+  README.
+- **Writing:** UI text and comments are short and plain: say what happens,
+  not how clever it is.
+- Tests must not touch the real `~/.config/sang/settings.json` or state:
+  pass `SANG_SETTINGS_FILE` and a temp `XDG_STATE_HOME`, as the existing
+  tests do.
+- Bump `CACHE` in `public/sw.js` when you change files it caches.
+
+## Privacy (public repo)
+
+Never commit: API keys, passwords, a real `*.ts.net` name, machine or user
+names, home paths, real film titles, Cloudflare account or zone ids, logs or
+media. Real values live in the git-ignored `.env` and `~/.config/sang/`.
+Screenshots use made-up data (`docs/demo.js`, or the plugin's
+`docs/demo-sang`). Run the `sang-privacy-check` skill before pushing.
+
+## Commands
+
+```sh
+npm ci && npm test                 # all tests
+PORT=8095 SANG_SETTINGS_FILE=/tmp/s.json XDG_STATE_HOME=/tmp/st node server.js   # a throwaway server
+npx varlock load                   # what setup Sang will use (secrets hidden)
+bin/sang help                      # the PC's controls
+```
+
+Skills in `.claude/skills/`: `sang-dev` (run and check a change),
+`sang-privacy-check` (before every push), `sang-release`, `varlock`.

@@ -25,7 +25,7 @@ same second; the other person just opens a link over your Tailscale tailnet.
   from the device, so a slow or dropping connection stops mattering. See below.
 - **Google Drive links** play the original file straight from Google, not from this PC.
 - **Library with Convert:** 📂 Library lists everything in the movies folder,
-  and in any other folder added from the Library. Files a browser can't play
+  and in any other folder the owner adds on the PC. Files a browser can't play
   (MKV, HEVC, AC3…) get a **Convert** button that makes an MP4 in `SANG_DIR`,
   apart from the originals, with live progress. It keeps the original's
   quality and size whenever it can (see below).
@@ -39,30 +39,90 @@ Needs Node 20.12 or newer, and ffmpeg for converting.
 ```sh
 git clone https://github.com/hardik88t/sang.git
 cd sang
-npm install
-cp .env.example .env     # then set MOVIES_DIR and the rest
+npm ci
+cp .env.schema .env      # then fill in MOVIES_DIR and anything else you need
 npm start
 ```
 
 Then open <http://localhost:8080>: the home page lists the rooms. Open one
 and pick a movie from the Library: it opens for everyone in that room.
 
-Settings live in `.env` next to `server.js` (git-ignored; `.env.example`
-lists them all). Anything set in the environment wins over the file, and
-`SANG_ENV_FILE` points at another file.
+### Setup: `.env`, checked by Varlock
+
+Setup that belongs to this machine (port, folders, keys) lives in `.env`
+next to `server.js`. `.env` is git-ignored; [`.env.schema`](.env.schema) is
+committed and describes every variable, its type and its default.
+[Varlock](https://varlock.dev) loads and checks them when Sang starts, so a
+typo (a port that isn't a number, an encoder it doesn't know) stops it with a
+clear message instead of a strange failure later. Anything set in the
+environment wins over the file. `npx varlock load` shows what Sang will use,
+with secrets hidden.
 
 | Variable     | Default        | Meaning                                                  |
 | ------------ | -------------- | -------------------------------------------------------- |
-| `MOVIES_DIR` | `media/`       | The main folder to list movies from (subfolders included); more can be added in the Library |
+| `MOVIES_DIR` | `media/`       | The main folder to list movies from (subfolders included) |
 | `SANG_DIR`   | `converted/`   | Where converted copies go                                 |
 | `PORT`       | `8080`         | Port to listen on                                        |
-| `HOST`       | `0.0.0.0`      | Address to bind; use `127.0.0.1` if you only use `tailscale serve` |
-| `SANG_DRIVE_KEY` | (none)     | Google Drive API key, for Drive links (see below)        |
+| `HOST`       | `127.0.0.1`    | Address to bind; `tailscale serve` reaches it on localhost |
+| `SANG_HTTPS_PORT` | `8443`    | The https port `bin/sang` serves on your tailnet         |
+| `SANG_DRIVE_KEY` | (none)     | Google Drive API key, for Drive links (see below); or put it in `~/.config/sang/drive-api-key` |
+| `SANG_SETTINGS_FILE` | `~/.config/sang/settings.json` | Where the switches and library folders are kept |
 
 The two folder defaults are inside Sang's own folder; point them at your
 films instead. Rooms, passwords and other state are kept in
 `$XDG_STATE_HOME/watch-party` (usually `~/.local/state/watch-party`), never
 in the repository.
+
+### Day to day: switches, on the PC
+
+What changes from one evening to the next isn't in `.env`: it's a switch,
+kept in `settings.json` and changed from the PC (the `sang` command or the
+Omarchy plugin), never from a web page. The server enforces every one of
+them, so a page can't get round them.
+
+| Switch | Default | |
+| --- | --- | --- |
+| `videoCalls` | on | Video calls in rooms (each person still turns their own camera on) |
+| `voiceChat` | on | Voice chat |
+| `chat` | on | Chat |
+| `uploads` | on | Play from a phone |
+| `guests` | on | Let visitors from the internet in (with the password) |
+| `trustTailnet` | off | Devices on your tailnet skip the password |
+| `maxPeople` | 8 | People per room (2 to 50) |
+| `callMax` | 4 | Cameras per call (2 to 8) |
+
+```sh
+sang settings                          # show them
+sang settings videoCalls=false maxPeople=4
+```
+
+### The `sang` command and the Omarchy plugin
+
+[`bin/sang`](bin/sang) runs Sang as a systemd user service and looks after
+it. Link it onto your PATH once:
+
+```sh
+ln -s "$PWD/bin/sang" ~/.local/bin/sang
+sang setup && sang on        # writes sang.service, starts it
+sang status                  # one line of JSON
+sang help                    # everything else
+```
+
+Sang has three layers, each on top of the one before: **server** (`sang
+on|off|restart`), **tailnet** (`sang tailnet on|off`, an https address on
+your Tailscale network) and **internet** (`sang funnel on|off`, Tailscale
+Funnel). Turning one off turns off the ones above it.
+
+On [Omarchy](https://omarchy.org), the plugin in
+[`plugins/omarchy`](https://github.com/hardik88t/sang-omarchy) (a git
+submodule) puts all of this in the bar: the three layers, the password, who's
+in each room with a Kick button, the switches, the library folders and
+restart. It runs `sang` for everything, so there's one set of rules.
+
+```sh
+omarchy plugin add --yes https://github.com/hardik88t/sang-omarchy
+omarchy bar put hardik88t.sang
+```
 
 ## Share it over Tailscale (HTTPS, installable)
 
@@ -84,34 +144,37 @@ Share → "Add to Home Screen".
 with `HOST=127.0.0.1` and nothing else on the network can reach it. Stop
 serving with `tailscale serve --https=443 off`.
 
-## Open it to the internet (Tailscale Funnel) and Sang's password
+## Sang's password, and opening it to the internet
+
+Sang has **one password**, and it covers everything but this PC: every room,
+the Library and the list of rooms. A device types it once and stays signed
+in for 30 days; changing or removing it signs every device out. Room
+passwords still apply on top.
+
+```sh
+sang password --prompt       # set or change it (typed twice, never echoed)
+sang password --clear        # remove it
+```
+
+Devices on your tailnet are asked too, unless you turn on `trustTailnet`.
+Tailscale adds the visitor's tailnet login to every request it forwards (and
+drops a forged one), so Sang can tell your tailnet from the internet.
 
 For someone who isn't on your tailnet, Tailscale Funnel makes the same
 `https://<machine>.<tailnet>.ts.net:8443` address reachable from anywhere:
 
 ```sh
-tailscale funnel --bg --https=8443 http://127.0.0.1:8080   # on
-tailscale funnel --https=8443 off                          # off (then `tailscale serve` again)
+sang funnel on               # needs the password first
+sang funnel off              # back to tailnet only
 ```
 
-Anyone with the link can then open Sang, so set **Sang's password** first.
-With one set, a visitor from the internet sees a sign-in page instead of
-Sang, types the password once, and that device stays signed in for 30 days.
-People on the tailnet and this PC are never asked: Tailscale adds the
-visitor's tailnet login to every request it forwards (and drops a forged
-one), so a request it forwarded without a login came through Funnel.
-Changing or removing the password signs every internet device out. Room
-passwords still apply on top.
+Without a password Sang refuses visitors from the internet altogether, and
+`sang funnel on` won't start. With `guests` off they're refused even with
+the password.
 
 The password is set from this PC only, through the server's admin key
 (`secret` in the state folder), and stored as an scrypt hash in
-`~/.local/state/watch-party/site.json`:
-
-```sh
-node ctl.js site                       # {"password": true|false}
-echo 'new password' | node ctl.js site-password
-node ctl.js site-password --clear
-```
+`~/.local/state/watch-party/site.json`.
 
 ### Firewall note (only for plain http://100.x.y.z:8080)
 
@@ -289,15 +352,20 @@ instead of video, DASH).
 
 ## Library folders
 
-The Library shows the movies folder (`MOVIES_DIR`) and any other
-folders added to it: at the bottom of its first page, **Library folders**
-lists them, **Add a folder** opens a folder picker for the PC (hidden folders
-aren't shown), and **Remove** takes one out of the library without touching
-its files. An added folder shows as its own folder at the top of the Library.
-Folders can't overlap (a folder inside one already listed, or holding one),
-and the whole disk or home folder can't be added. Only devices on your
-tailnet (or the PC itself) can browse and add folders; visitors from the
-internet can't look around the PC.
+The Library shows the movies folder (`MOVIES_DIR`), the converted copies
+(`SANG_DIR`) and any other folder the owner adds **on the PC**:
+
+```sh
+sang folder add ~/Videos/Shorts      # or: sang folder pick (a folder chooser)
+sang folder remove shorts
+```
+
+or **Add a folder** in the Omarchy plugin. A web page can't browse the PC or
+add a folder, and the server serves only video files inside these folders:
+anything else, a `..` in a path, or a folder that isn't listed gets a 404.
+Folders can't overlap, and the whole disk, the home folder and system
+folders can't be added. Removing a folder takes it out of the library
+without touching its files.
 
 ## Convert MKV (or anything else) to browser-friendly MP4
 
@@ -400,13 +468,13 @@ on the phone move everyone, mpv included.
 ## On this PC
 
 The server listens on `http://localhost:<PORT>`, so on the PC itself open
-<http://localhost:8080>: no Tailscale needed. The
-tailnet address is the one to send to others. Sign-ins are per address, so a
-locked room asks once for each.
+<http://localhost:8080>: no Tailscale and no password needed. The tailnet
+address is the one to send to others.
 
-`node ctl.js rooms` prints every room as JSON, and
-`node ctl.js control <room> play|pause|toggle|back|forward|faster|slower`
-controls one, signed in to locked rooms with the server's key.
+`sang status --full` prints the rooms, who's in each, the switches and the
+folders as JSON; `sang kick <room> <person id> [minutes]` removes someone
+for a while (10 minutes unless you say). `node ctl.js control <room>
+play|pause|toggle|back|forward|faster|slower` controls a room, for scripts.
 
 ## Watch in mpv on the PC
 
@@ -577,7 +645,8 @@ overlay aren't visible there; everything else works.
 npm test
 ```
 
-Covers the movie list, range requests and ETags, path safety, one-click play, Drive links, the play / pause /
+Covers the movie list, range requests and ETags, path safety, the password
+and who it asks, the switches and kick, library folders, one-click play, Drive links, the play / pause /
 seek / hold / waiting / chat / reaction messages between two clients, and
 video links: Referer handling, expired links, HLS playlist rewriting, the
 proxy's host limits and the Android share target.

@@ -1,0 +1,3 @@
+[submodule "plugins/omarchy"]
+	path = plugins/omarchy
+	url = https://github.com/hardik88t/sang-omarchy

@@ -130,7 +130,9 @@ export function createConverter({ keyOf, resolve, targetFor, onUpdate, stateFile
     saved = todo;
     try {
       fs.mkdirSync(path.dirname(stateFile), { recursive: true });
-      fs.writeFileSync(stateFile, todo);
+      // Written whole or not at all: a reader never sees half a file.
+      fs.writeFileSync(stateFile + '.tmp', todo);
+      fs.renameSync(stateFile + '.tmp', stateFile);
     } catch { /* not fatal: the queue just won't survive a restart */ }
   }
 

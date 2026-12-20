@@ -162,7 +162,10 @@ test('a conversion carries on after the server restarts', async () => {
   assert.equal((await list()).find((m) => m.path === 'Long.mkv').job.state, 'running');
   b.send({ type: 'cancel-convert', path: 'Long.mkv' });
   await b.next((m) => m.type === 'convert' && m.path === 'Long.mkv' && m.state === 'none');
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(state, 'watch-party', 'convert-queue.json'), 'utf8')), []);
+  // The queue file is written just after the message goes out.
+  const queueFile = path.join(state, 'watch-party', 'convert-queue.json');
+  for (let i = 0; i < 40 && fs.readFileSync(queueFile, 'utf8') !== '[]'; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(JSON.parse(fs.readFileSync(queueFile, 'utf8')), []);
   b.close();
 });
 

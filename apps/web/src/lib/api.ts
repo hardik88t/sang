@@ -6,6 +6,7 @@ import {
   RoomsResponseSchema,
   type AdminOverview,
   type LibrariesResponse,
+  type LibrarySource,
   type MeResponse,
   type MoviesResponse,
   type RoomSummary,
@@ -216,14 +217,38 @@ export const api = {
     return LibrariesResponseSchema.parse(raw);
   },
 
-  async createLibrary(input: { name: string; sources: Array<{ drive?: string; path?: string; folder?: string }> }): Promise<LibrariesResponse> {
+  async createLibrary(input: { name: string; sources?: Array<{ drive?: string; path?: string; folder?: string }>; add?: { link: string; title?: string } | { folder: string } | { path: string } }): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>('/api/libraries', { method: 'POST', body: JSON.stringify(input) });
     return LibrariesResponseSchema.parse(raw);
   },
 
-  async updateLibrary(id: string, input: { name?: string; sources?: unknown[]; hide?: string[]; show?: string[] }): Promise<LibrariesResponse> {
+  async updateLibrary(id: string, input: {
+    name?: string;
+    sources?: unknown[];
+    add?: { link: string; title?: string } | { media: string } | { folder: string } | { path: string };
+    remove?: string;
+    move?: { media: string; to: number };
+    hide?: string[];
+    show?: string[];
+  }): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>(`/api/libraries/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(input) });
     return LibrariesResponseSchema.parse(raw);
+  },
+
+  // Your media on the hosted Sang (kept with your account).
+  async addMedia(input: { link: string; title?: string }): Promise<LibrariesResponse> {
+    const raw = await reqJson<unknown>('/api/media', { method: 'POST', body: JSON.stringify(input) });
+    return LibrariesResponseSchema.parse(raw);
+  },
+
+  async removeMedia(id: string): Promise<LibrariesResponse> {
+    const raw = await reqJson<unknown>(`/api/media/${encodeURIComponent(id)}/delete`, { method: 'POST', body: '{}' });
+    return LibrariesResponseSchema.parse(raw);
+  },
+
+  // On the PC's Sang: what a link is, for this device's own Your media list.
+  async resolveMedia(input: { link: string; title?: string }): Promise<{ item: LibrarySource }> {
+    return reqJson('/api/media/resolve', { method: 'POST', body: JSON.stringify(input) });
   },
 
   async refreshLibrary(id: string): Promise<LibrariesResponse> {

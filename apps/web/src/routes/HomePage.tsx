@@ -7,6 +7,7 @@ import {
   Download,
   Film,
   Folder,
+  FolderOpen,
   Link2,
   ListPlus,
   Lock,
@@ -18,6 +19,7 @@ import {
   Users,
   Wand2,
   WifiOff,
+  Youtube,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -27,9 +29,11 @@ import {
   parseItem,
   tidyTitle,
   type MovieItem,
+  type LibrarySource,
   type RoomSummary,
 } from '@sang/core';
 import { api } from '@/lib/api';
+import { useMyMedia } from '@/lib/media';
 import { roomSocket } from '@/lib/roomSocket';
 import { listSavedFilms, type SavedFilmEntry } from '@/lib/saver';
 import { useShell } from '@/components/ShellContext';
@@ -46,6 +50,17 @@ interface ParsedFilm {
   episode: number;
   libs: string[];
   hidden: boolean;
+  rel?: string;
+}
+
+type ShelfCard =
+  | { kind: 'col'; key: string; name: string; eps: ParsedFilm[]; next: ParsedFilm; note: string }
+  | { kind: 'film'; key: string; film: ParsedFilm };
+
+interface Shelf {
+  id: string;
+  name: string;
+  cards: ShelfCard[];
 }
 
 interface RecentEntry {
@@ -128,6 +143,7 @@ export function HomePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { searchQuery, setNewRoomOpen, activeShow, setActiveShow, mini } = useShell();
+  const mine = useMyMedia();
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'convert'>('all');
   const [pickMovie, setPickMovie] = useState<{ path: string; title: string; pos?: number; libs?: string[] } | null>(null);
@@ -199,45 +215,11 @@ export function HomePage() {
 
   const libraries = libData?.libraries || moviesData?.libraries || [];
   const recent = (moviesData?.recent || []) as RecentEntry[];
-  const activeLib = activeShow.startsWith('lib:')
-    ? libraries.find((l) => `lib:${l.id}` === activeShow) || null
-    : null;
-
-  // Parse films matching pre-prototype deduplication logic
-  const parsedItems = useMemo<ParsedFilm[]>(() => {
-    const raw = moviesData?.movies || [];
-    const copies = new Set(raw.filter((m) => m.convertedTo).map((m) => m.convertedTo!));
-    const byKey = new Map<string, ParsedFilm>();
-    for (const m of raw) {
-      if (copies.has(m.path)) continue;
-      const ins = (m.in || [{ lib: '', rel: m.path, hidden: false }]).filter(
-        (w) => !activeLib || w.lib === activeLib.id,
-      );
-      if (!ins.length) continue;
-      const shown = ins.filter((w) => !w.hidden);
-      if (!shown.length) continue;
-      const w = shown[0]!;
-      const info = parseItem(m.name, w.rel);
-      const playPath = m.playable || m.drive ? m.path : m.convertedTo || null;
-      const item: ParsedFilm = {
-        movie: m,
-        playPath,
-        title: info.title,
-        show: info.show,
-        season: info.season ?? 0,
-        episode: info.episode ?? 0,
-        libs: ins.map((x) => x.lib).filter(Boolean),
-        hidden: false,
-      };
-      const key = info.show
-        ? `${info.show.toLowerCase()}|${info.season}|${info.episode}`
-        : `file|${m.path}`;
-      const had = byKey.get(key);
-      const score = (x: ParsedFilm) => (x.playPath ? 2 : 0) + (x.movie.job ? 1 : 0);
-      if (!had || score(item) > score(had)) byKey.set(key, item);
-    }
-    return [...byKey.values()];
-  }, [moviesData, activeLib]);
+  const activeLib: { id: string; name: string } | null = activeShow === 'lib:@mine'
+    ? { id: '@mine', name: 'Your media' }
+    : activeShow.startsWith('lib:')
+      ? libraries.find((l) => `lib:${l.id}` === activeShow) || null
+      : null;
 
   const posOf = (path: string | null) => (path ? recent.find((r) => r.movie === path) : undefined);
   const progressOf = (it: ParsedFilm) => {
@@ -256,6 +238,29 @@ export function HomePage() {
     );
   }, [rooms, q]);
 
+  // Every film, with its place in a library (or in Your media).
+  const allMovies = useMemo(() => [...(moviesData?.movies || []), ...mine.movies], [moviesData, mine.movies]);
+  const copies = useMemo(() => new Set(allMovies.filter((m) => m.convertedTo).map((m) => m.convertedTo!)), [allMovies]);
+  const toParsed = (m: MovieItem, rel: string, libs: string[]): ParsedFilm => {
+    const info = parseItem(m.name, rel);
+    const playPath = m.playable || m.drive || m.yt || m.link ? m.path : m.convertedTo || null;
+    return { movie: m, playPath, title: info.title, show: info.show, season: info.season ?? 0, episode: info.episode ?? 0, libs, hidden: false, rel };
+  };
+
+  // One entry per film (its first place shown), for Continue watching.
+  const parsedItems = useMemo<ParsedFilm[]>(() => {
+    const out: ParsedFilm[] = [];
+    const seen = new Set<string>();
+    for (const m of allMovies) {
+      if (copies.has(m.path) || seen.has(m.path)) continue;
+      const shown = (m.in || [{ lib: '', rel: m.path }]).filter((w) => !w.hidden);
+      if (!shown.length) continue;
+      seen.add(m.path);
+      out.push(toParsed(m, shown[0]!.rel, shown.map((w) => w.lib).filter(Boolean)));
+    }
+    return out;
+  }, [allMovies, copies]);
+
   const hasUnconverted = useMemo(() => parsedItems.some((i) => !i.playPath), [parsedItems]);
 
   const applyStatusFilter = (it: ParsedFilm) => {
@@ -264,52 +269,78 @@ export function HomePage() {
     return true;
   };
 
-  const films = useMemo(
-    () =>
-      parsedItems
-        .filter((i) => !i.show && applyStatusFilter(i))
-        .filter((i) => !q || `${i.title} ${i.movie.path}`.toLowerCase().includes(q))
-        .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })),
-    [parsedItems, statusFilter, q],
-  );
+  // "S1 E5" for episodes, else the video's place in its folder.
+  const epTag = (e: ParsedFilm, i: number) => (e.season || e.episode ? epLabel(e.season, e.episode) : `#${i + 1}`);
+  const byEpisode = (a: ParsedFilm, b: ParsedFilm) =>
+    a.season - b.season || a.episode - b.episode || (a.rel || a.title).localeCompare(b.rel || b.title, undefined, { numeric: true });
 
-  const shows = useMemo(() => {
-    const map = new Map<string, ParsedFilm[]>();
-    for (const it of parsedItems.filter((i) => i.show && applyStatusFilter(i))) {
-      const k = it.show!.toLowerCase();
-      if (!map.has(k)) map.set(k, []);
-      map.get(k)!.push(it);
+  // Where to carry on in a folder: the next one after the last watched.
+  const nextUp = (eps: ParsedFilm[]) => {
+    const playedIdx = recent
+      .map((r) => eps.findIndex((e) => e.movie.path === r.movie || e.playPath === r.movie))
+      .find((i) => i >= 0);
+    let next = eps[0]!;
+    let note = `${eps.length} videos`;
+    if (playedIdx !== undefined) {
+      const e = eps[playedIdx]!;
+      const r = posOf(e.movie.path) || posOf(e.playPath);
+      const done = Boolean(e.movie.duration && r && r.pos > e.movie.duration - 120);
+      next = done && eps[playedIdx + 1] ? eps[playedIdx + 1]! : e;
+      note = `${done && eps[playedIdx + 1] ? 'Up next' : 'Continue'}: ${epTag(next, eps.indexOf(next))}`;
     }
-    const list = [...map.values()].map((eps) => {
-      eps.sort((a, b) => a.season - b.season || a.episode - b.episode);
-      const playedIdx = recent
-        .map((r) => eps.findIndex((e) => e.movie.path === r.movie || e.playPath === r.movie))
-        .find((i) => i >= 0);
-      let next = eps[0]!;
-      let note = `${eps.length} episode${eps.length === 1 ? '' : 's'}`;
-      if (playedIdx !== undefined) {
-        const e = eps[playedIdx]!;
-        const r = posOf(e.movie.path) || posOf(e.playPath);
-        const done = Boolean(e.movie.duration && r && r.pos > e.movie.duration - 120);
-        next = done && eps[playedIdx + 1] ? eps[playedIdx + 1]! : e;
-        note = `${done && eps[playedIdx + 1] ? 'Up next' : 'Continue'}: ${epLabel(next.season, next.episode)}`;
+    return { next, note };
+  };
+
+  // One shelf per library, then Your media. A folder shows as one card that
+  // opens its videos; any other item is a card of its own, in library order.
+  const shelves = useMemo<Shelf[]>(() => {
+    const buckets = new Map<string, { order: string[]; cols: Map<string, { name: string; eps: ParsedFilm[] }>; films: Map<string, ParsedFilm> }>();
+    for (const m of allMovies) {
+      if (copies.has(m.path)) continue;
+      for (const w of m.in || []) {
+        if (w.hidden) continue;
+        const lib = w.lib || '';
+        if (!buckets.has(lib)) buckets.set(lib, { order: [], cols: new Map(), films: new Map() });
+        const b = buckets.get(lib)!;
+        const p = toParsed(m, w.rel, [lib]);
+        if (!applyStatusFilter(p)) continue;
+        if (w.col) {
+          if (!b.cols.has(w.col)) { b.cols.set(w.col, { name: w.colName || 'Folder', eps: [] }); b.order.push(`c:${w.col}`); }
+          b.cols.get(w.col)!.eps.push(p);
+        } else if (!b.films.has(m.path)) {
+          b.films.set(m.path, p);
+          b.order.push(`f:${m.path}`);
+        }
       }
-      const seasons = [...new Set(eps.map((e) => e.season))];
-      return {
-        name: eps[0]!.show!,
-        episodes: eps,
-        next,
-        note,
-        meta:
-          seasons.length > 1
-            ? `${seasons.length} seasons · ${eps.length} episodes`
-            : `Season ${seasons[0]} · ${eps.length} episode${eps.length === 1 ? '' : 's'}`,
-      };
-    });
-    return list
-      .filter((s) => !q || `${s.name} ${s.episodes.map((e) => e.title).join(' ')}`.toLowerCase().includes(q))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [parsedItems, recent, statusFilter, q]);
+    }
+    const order = [...libraries.map((l) => ({ id: l.id, name: l.name })), { id: '@mine', name: 'Your media' }];
+    for (const id of buckets.keys()) if (!order.some((o) => o.id === id)) order.push({ id, name: 'Library' });
+    return order
+      .filter((o) => buckets.has(o.id))
+      .map((o) => {
+        const b = buckets.get(o.id)!;
+        const cards: ShelfCard[] = b.order.map((k): ShelfCard => {
+          if (k.startsWith('f:')) {
+            const film = b.films.get(k.slice(2))!;
+            return { kind: 'film', key: `${o.id}|${k}`, film };
+          }
+          const c = b.cols.get(k.slice(2))!;
+          const eps = [...c.eps].sort(byEpisode);
+          if (eps.length === 1) return { kind: 'film', key: `${o.id}|${k}`, film: eps[0]! };
+          const { next, note } = nextUp(eps);
+          return { kind: 'col', key: `${o.id}|${k}`, name: c.name, eps, next, note };
+        });
+        const matched = q
+          ? cards.filter((cd) =>
+              (cd.kind === 'col' ? `${cd.name} ${cd.eps.map((e) => e.title).join(' ')}` : `${cd.film.title} ${cd.film.movie.path}`)
+                .toLowerCase()
+                .includes(q),
+            )
+          : cards;
+        return { id: o.id, name: o.name, cards: matched };
+      })
+      .filter((s) => s.cards.length > 0);
+  }, [allMovies, copies, libraries, recent, statusFilter, q]);
 
   const continueList = useMemo(() => {
     const byPath = new Map<string, ParsedFilm>();
@@ -430,16 +461,14 @@ export function HomePage() {
 
   const showRooms = !activeLib && (activeShow === 'all' || activeShow === 'rooms');
   const showContinue = !activeLib && (activeShow === 'all' || activeShow === 'continue') && continueList.length > 0;
-  const showFilms = activeShow === 'all' || activeShow === 'films' || Boolean(activeLib);
-  const showShows = activeShow === 'all' || activeShow === 'shows' || Boolean(activeLib);
+  const visibleShelves = activeLib ? shelves.filter((s) => s.id === activeLib.id) : activeShow === 'all' ? shelves : [];
   const liveCount = rooms.filter((r) => r.people > 0).length;
 
   const nothingMatches =
     Boolean(q) &&
     filteredRooms.length === 0 &&
     continueList.length === 0 &&
-    films.length === 0 &&
-    shows.length === 0;
+    shelves.length === 0;
 
   return (
     <div className="px-0 sm:px-3 md:px-6 pb-8">
@@ -468,8 +497,6 @@ export function HomePage() {
             ['all', 'All'],
             ['rooms', 'Rooms'],
             ...(continueList.length ? [['continue', 'Continue']] : []),
-            ['films', 'Films'],
-            ['shows', 'Shows'],
           ].map(([k, label]) => (
             <button
               key={k}
@@ -535,9 +562,9 @@ export function HomePage() {
           )}
         </div>
 
-        {/* Library quick-filter pills (skip single default "Films" library to avoid duplicating the Films tab) */}
-        {(libraries.length > 1 || (libraries.length === 1 && libraries[0]!.name.trim().toLowerCase() !== 'films')) &&
-          libraries.map((lib) => {
+        {/* Library quick-filter pills, then Your media */}
+        {[...libraries, ...(shelves.some((s) => s.id === '@mine') ? [{ id: '@mine', name: 'Your media', sources: [] as LibrarySource[] }] : [])]
+          .map((lib) => {
           const isDrive = Array.isArray(lib.sources) && lib.sources.some((s) => s.type === 'drive' || s.drive);
           const Icon = isDrive ? Cloud : Folder;
           const active = activeShow === `lib:${lib.id}`;
@@ -566,19 +593,21 @@ export function HomePage() {
           <div className="min-w-0">
             <h1 className="text-[26px] font-bold leading-tight">{activeLib.name}</h1>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {films.length} films · {shows.length} shows
+              {(() => { const n = visibleShelves[0]?.cards.length ?? 0; return `${n} ${n === 1 ? 'item' : 'items'}`; })()}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => refreshLibMut.mutate(activeLib.id)}
-              disabled={refreshLibMut.isPending}
-              className="sang-chip-btn !h-8 !text-[13px]"
-            >
-              <RefreshCw className={`h-4 w-4 ${refreshLibMut.isPending ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
+            {activeLib.id !== '@mine' && (
+              <button
+                type="button"
+                onClick={() => refreshLibMut.mutate(activeLib.id)}
+                disabled={refreshLibMut.isPending}
+                className="sang-chip-btn !h-8 !text-[13px]"
+              >
+                <RefreshCw className={`h-4 w-4 ${refreshLibMut.isPending ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            )}
             <Link to="/libraries" className="sang-chip-btn !h-8 !text-[13px]">
               Manage libraries
             </Link>
@@ -708,141 +737,142 @@ export function HomePage() {
         </section>
       )}
 
-      {/* SHOWS SHELF — opens Show Episode Picker sheet instead of guessing */}
-      {showShows && shows.length > 0 && (
-        <section className="mb-10">
-          <div className="mx-3 sm:mx-0 mb-4 flex items-center gap-3">
-            <h2 className="text-[20px] font-bold leading-7">Shows</h2>
-            <small className="text-sm text-muted-foreground">{shows.length}</small>
-          </div>
-          <div className="sang-grid">
-            {shows.map((s) => (
-              <div
-                key={s.name}
-                role="button"
-                tabIndex={0}
-                onClick={() => setShowSheet({ name: s.name, episodes: s.episodes, next: s.next })}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setShowSheet({ name: s.name, episodes: s.episodes, next: s.next });
-                  }
-                }}
-                className="sang-card group"
-              >
-                <Thumb
-                  src={s.next.movie.thumb || `/thumb/${encodeURIComponent(s.next.movie.path)}`}
-                  name={s.name}
-                  badge={s.next.movie.duration ? formatClock(s.next.movie.duration) : `${s.episodes.length} eps`}
-                  pct={progressOf(s.next)}
-                />
-                <div className="flex gap-3 min-w-0 px-3 sm:px-0">
-                  <span
-                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white"
-                    style={{ background: `hsl(${nameHue(s.name)} 45% 42%)` }}
-                  >
-                    <Tv className="h-5 w-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">{s.name}</h3>
-                    <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">{s.note}</p>
-                    <p className="m-0 truncate text-[13px] leading-5 text-muted-foreground">{s.meta}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+      {/* LIBRARY SHELVES: one per library, then Your media */}
+      {moviesLoading && shelves.length === 0 && !activeShow.startsWith('lib:') && activeShow === 'all' && (
+        <section className="mb-10"><CardSkeletonGrid /></section>
       )}
-
-      {/* FILMS SHELF — exact docs/home.png visual parity + direct Convert button */}
-      {showFilms && (moviesLoading || films.length > 0) && (
-        <section className="mb-10">
-          <div className="mx-3 sm:mx-0 mb-4 flex items-center gap-3">
-            <h2 className="text-[20px] font-bold leading-7">Films</h2>
-            {films.length > 0 && <small className="text-sm text-muted-foreground">{films.length}</small>}
-          </div>
-
-          {moviesLoading ? (
-            <CardSkeletonGrid />
-          ) : (
-            <div className="sang-grid">
-              {films.map((it) => {
-                const job = it.movie.job;
-                const libNames =
-                  !activeLib && libraries.length > 1
-                    ? it.libs.map((id) => libraries.find((l) => l.id === id)?.name).filter(Boolean).join(' · ')
-                    : '';
+      {visibleShelves.map((shelf) => (
+        <section key={shelf.id} className="mb-10">
+          {!activeLib && (
+            <div className="mx-3 sm:mx-0 mb-4 flex items-center gap-3">
+              <h2 className="text-[20px] font-bold leading-7">{shelf.name}</h2>
+              <small className="text-sm text-muted-foreground">{shelf.cards.length}</small>
+              <span className="flex-1" />
+              <button
+                type="button"
+                onClick={() => setActiveShow(`lib:${shelf.id}`)}
+                className="sang-chip-btn !h-8 !text-[13px]"
+              >
+                Open
+              </button>
+            </div>
+          )}
+          <div className="sang-grid">
+            {shelf.cards.map((cd) => {
+              if (cd.kind === 'col') {
                 return (
                   <div
-                    key={it.movie.path}
+                    key={cd.key}
                     role="button"
                     tabIndex={0}
-                    onClick={() => {
-                      if (it.playPath) launchFilm(it.playPath, it.title, posOf(it.playPath)?.pos, it.libs);
-                      else convertMut.mutate(it.movie.path);
-                    }}
+                    onClick={() => setShowSheet({ name: cd.name, episodes: cd.eps, next: cd.next })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        if (it.playPath) launchFilm(it.playPath, it.title, posOf(it.playPath)?.pos, it.libs);
-                        else convertMut.mutate(it.movie.path);
+                        setShowSheet({ name: cd.name, episodes: cd.eps, next: cd.next });
                       }
                     }}
                     className="sang-card group"
                   >
                     <Thumb
-                      src={it.movie.thumb || `/thumb/${encodeURIComponent(it.movie.path)}`}
-                      name={it.title}
-                      badge={
-                        savedEntryFor(it.playPath || it.movie.path)?.pct === 100
-                          ? `✓ Saved${it.movie.duration ? ` · ${formatClock(it.movie.duration)}` : ''}`
-                          : it.movie.duration
-                            ? formatClock(it.movie.duration)
-                            : ''
-                      }
-                      pct={progressOf(it)}
+                      src={cd.next.movie.thumb || `/thumb/${encodeURIComponent(cd.next.movie.path)}`}
+                      name={cd.name}
+                      badge={`${cd.eps.length} videos`}
+                      pct={progressOf(cd.next)}
                     />
                     <div className="flex gap-3 min-w-0 px-3 sm:px-0">
                       <span
                         className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white"
-                        style={{ background: `hsl(${nameHue(it.title)} 45% 42%)` }}
+                        style={{ background: `hsl(${nameHue(cd.name)} 45% 42%)` }}
                       >
-                        <Film className="h-5 w-5" />
+                        <FolderOpen className="h-5 w-5" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">{it.title}</h3>
-                        {job?.state === 'running' ? (
-                          <p className="m-0 text-[13px] text-[var(--warn)]">
-                            Converting · {Math.floor(job.pct || 0)}%
-                          </p>
-                        ) : job?.state === 'queued' ? (
-                          <p className="m-0 text-[13px] text-[var(--warn)]">Waiting to convert</p>
-                        ) : !it.playPath ? (
-                          <div className="mt-1 flex items-center gap-2">
-                            <span className="text-[13px] text-[var(--warn)]">Needs converting</span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                convertMut.mutate(it.movie.path);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-full bg-[var(--chip)] px-2.5 py-0.5 text-xs font-medium hover:bg-[var(--chip-hover)] cursor-pointer"
-                            >
-                              <Wand2 className="h-3 w-3" /> Convert
-                            </button>
-                          </div>
-                        ) : libNames ? (
-                          <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">{libNames}</p>
-                        ) : null}
+                        <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">{cd.name}</h3>
+                        <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">{cd.note}</p>
                       </div>
                     </div>
                   </div>
                 );
-              })}
-            </div>
-          )}
+              }
+              const it = cd.film;
+              const job = it.movie.job;
+              const play = () => {
+                if (it.playPath) launchFilm(it.playPath, it.title, posOf(it.playPath)?.pos, it.libs);
+                else convertMut.mutate(it.movie.path);
+              };
+              const Icon = it.movie.yt ? Youtube : it.movie.link ? Link2 : it.movie.drive ? Cloud : Film;
+              return (
+                <div
+                  key={cd.key}
+                  role="button"
+                  tabIndex={0}
+                  onClick={play}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      play();
+                    }
+                  }}
+                  className="sang-card group"
+                >
+                  <Thumb
+                    src={it.movie.thumb === null ? null : it.movie.thumb || `/thumb/${encodeURIComponent(it.movie.path)}`}
+                    name={it.title}
+                    badge={
+                      savedEntryFor(it.playPath || it.movie.path)?.pct === 100
+                        ? `✓ Saved${it.movie.duration ? ` · ${formatClock(it.movie.duration)}` : ''}`
+                        : it.movie.duration
+                          ? formatClock(it.movie.duration)
+                          : ''
+                    }
+                    pct={progressOf(it)}
+                  />
+                  <div className="flex gap-3 min-w-0 px-3 sm:px-0">
+                    <span
+                      className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white"
+                      style={{ background: `hsl(${nameHue(it.title)} 45% 42%)` }}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">{it.title}</h3>
+                      {job?.state === 'running' ? (
+                        <p className="m-0 text-[13px] text-[var(--warn)]">Converting · {Math.floor(job.pct || 0)}%</p>
+                      ) : job?.state === 'queued' ? (
+                        <p className="m-0 text-[13px] text-[var(--warn)]">Waiting to convert</p>
+                      ) : !it.playPath ? (
+                        <div className="mt-1 flex items-center gap-2">
+                          <span className="text-[13px] text-[var(--warn)]">Needs converting</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              convertMut.mutate(it.movie.path);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full bg-[var(--chip)] px-2.5 py-0.5 text-xs font-medium hover:bg-[var(--chip-hover)] cursor-pointer"
+                          >
+                            <Wand2 className="h-3 w-3" /> Convert
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">
+                          {it.movie.yt ? 'YouTube' : it.movie.link ? 'Video link' : it.movie.drive ? 'Google Drive' : 'On the PC'}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </section>
+      ))}
+
+      {activeShow === 'all' && !moviesLoading && shelves.length === 0 && !q && (
+        <div className="mx-3 sm:mx-0 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          Nothing to watch yet. <Link to="/libraries" className="font-medium text-[var(--link)] hover:underline">Add a Drive folder, YouTube video or any video link</Link>.
+        </div>
       )}
 
       {nothingMatches && (
@@ -856,7 +886,7 @@ export function HomePage() {
         open={Boolean(showSheet)}
         onClose={() => setShowSheet(null)}
         title={showSheet?.name}
-        subtitle={`${showSheet?.episodes.length ?? 0} episodes`}
+        subtitle={`${showSheet?.episodes.length ?? 0} videos`}
       >
         {showSheet && (
           <div className="space-y-3 px-5 pb-4">
@@ -866,11 +896,11 @@ export function HomePage() {
                 const ep = showSheet.next;
                 const p = ep.playPath || ep.movie.path;
                 setShowSheet(null);
-                launchFilm(p, `${showSheet.name} · ${epLabel(ep.season, ep.episode)}`, posOf(p)?.pos, ep.libs);
+                launchFilm(p, `${showSheet.name} · ${epTag(ep, showSheet.episodes.indexOf(ep))}`, posOf(p)?.pos, ep.libs);
               }}
             >
               <Play className="h-4 w-4" />
-              Continue {epLabel(showSheet.next.season, showSheet.next.episode)}
+              Continue {epTag(showSheet.next, showSheet.episodes.indexOf(showSheet.next))}
             </Button>
 
             <div className="divide-y divide-border/60 rounded-xl border border-border overflow-hidden">
@@ -883,7 +913,7 @@ export function HomePage() {
                     type="button"
                     onClick={() => {
                       setShowSheet(null);
-                      launchFilm(p, `${showSheet.name} · ${epLabel(ep.season, ep.episode)}`, posOf(p)?.pos, ep.libs);
+                      launchFilm(p, `${showSheet.name} · ${epTag(ep, showSheet.episodes.indexOf(ep))}`, posOf(p)?.pos, ep.libs);
                     }}
                     className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer ${
                       isNext ? 'bg-[var(--chip)]/60' : ''
@@ -892,7 +922,7 @@ export function HomePage() {
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium">
                         <span className="mr-2 font-mono text-xs text-muted-foreground">
-                          {epLabel(ep.season, ep.episode)}
+                          {epTag(ep, showSheet.episodes.indexOf(ep))}
                         </span>
                         {ep.title}
                       </div>

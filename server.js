@@ -17,9 +17,9 @@ import { createConverter } from './convert.js';
 import { VENDOR, vendorFile } from './vendor.js';
 import { parseYouTube, createYouTube, YouTubeError } from './youtube.js';
 import { parseDrive, parseDriveFolder, createDrive, DriveError } from './drive.js';
-import { DRIVE_PLAYABLE, driveThumb } from './sources.js';
+import { DRIVE_PLAYABLE, driveThumb, parseMediaLink, linkTitle } from './sources.js';
 import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
-import { createSettings, LIBRARY_ID } from './settings.js';
+import { createSettings, LIBRARY_ID, sourceKey, cleanSource } from './settings.js';
 import { createRoomEngine, makeRoom, people, inCall, running, position, cleanName, SPEEDS, TIMING } from './room.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
 
@@ -226,6 +226,16 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname.startsWith('/api/rooms')) return roomsApi(req, res, url);
   if (url.pathname.startsWith('/api/libraries') && req.method === 'POST') return librariesApi(req, res, url);
+  // A pasted link as a media item, for a device's own "Your media" list (this
+  // Sang has no accounts, so the list stays on the device).
+  if (url.pathname === '/api/media/resolve' && req.method === 'POST') {
+    if (!canManage(req)) return sendJson(res, 403, { error: 'Not from the internet' });
+    const body = await readJson(req, 4096);
+    let src;
+    try { src = await linkSource(body?.link, body?.title); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+    if (src.drive) return sendJson(res, 400, { error: 'Put a Drive folder in a library: Your media holds single videos here' });
+    return sendJson(res, 200, { item: sourceView(src) });
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     return res.end();
@@ -500,7 +510,8 @@ function innerPath(key) {
 const sourceName = (src) => (src.drive ? drive.folder(src.drive)?.name || 'Drive folder' : roots().find((r) => r.id === src.folder)?.name || 'Missing folder');
 
 // Every film in the libraries asked for (all when null), each with `in`:
-// [{ lib, rel, hidden }], where it sits in each library.
+// [{ lib, rel, hidden, col?, colName?, item? }], where it sits in each
+// library. `col` groups the films of one folder (a PC folder or Drive folder).
 async function libraryMovies(only) {
   const libs = libraries().filter((l) => !only || only.includes(l.id));
   const out = [];
@@ -510,27 +521,50 @@ async function libraryMovies(only) {
     for (const l of libs) {
       const src = l.sources.find((x) => x.folder === root);
       if (!src) continue;
-      where.push({ lib: l.id, rel: (l.sources.length > 1 ? sourceName(src) + '/' : '') + innerPath(m.path), hidden: l.hidden.includes(m.path) });
+      where.push({ lib: l.id, rel: innerPath(m.path), hidden: l.hidden.includes(m.path), col: `folder:${root}`, colName: sourceName(src) });
     }
     if (where.length) out.push({ ...m, in: where });
   }
   // Shared Drive folders: as last listed (a stale list is listed again in the background).
   const byId = new Map();
+  const push = (key, film, where, l) => {
+    if (!byId.has(key)) byId.set(key, { ...film, in: [] });
+    byId.get(key).in.push({ ...where, lib: l.id, hidden: l.hidden.includes(key) });
+  };
   for (const l of libs) {
-    for (const src of l.sources.filter((x) => x.drive)) {
-      const f = drive.folder(src.drive);
-      if (!f || Date.now() - f.at > 30 * 60_000) drive.listFolder(src.drive).then(() => broadcastAll({ type: 'library' })).catch(() => {});
-      for (const x of f?.files || []) {
-        const key = `drive:${x.id}`;
-        if (!byId.has(key)) {
+    for (const src of l.sources) {
+      if (src.drive) {
+        const f = drive.folder(src.drive);
+        if (!f || Date.now() - f.at > 30 * 60_000) drive.listFolder(src.drive).then(() => broadcastAll({ type: 'library' })).catch(() => {});
+        for (const x of f?.files || []) {
           const ext = path.extname(x.name);
-          byId.set(key, { path: key, name: path.basename(x.name, ext), drive: true, playable: DRIVE_PLAYABLE.test(x.name), duration: x.duration || 0, size: x.size, thumb: driveThumb(x.id), in: [] });
+          push(`drive:${x.id}`, { path: `drive:${x.id}`, name: path.basename(x.name, ext), drive: true, playable: DRIVE_PLAYABLE.test(x.name), duration: x.duration || 0, size: x.size, thumb: driveThumb(x.id) },
+            { rel: x.rel, col: `drive:${src.drive}`, colName: f.name }, l);
         }
-        byId.get(key).in.push({ lib: l.id, rel: (l.sources.length > 1 ? f.name + '/' : '') + x.rel, hidden: l.hidden.includes(key) });
+      } else if (src.driveFile) {
+        push(`drive:${src.driveFile}`, { path: `drive:${src.driveFile}`, name: src.title, drive: true, playable: true, thumb: driveThumb(src.driveFile) }, { rel: src.title, item: sourceKey(src) }, l);
+      } else if (src.yt) {
+        push(`yt:${src.yt}`, { path: `yt:${src.yt}`, name: src.title, yt: true, playable: true, thumb: `https://i.ytimg.com/vi/${src.yt}/mqdefault.jpg` }, { rel: src.title, item: sourceKey(src) }, l);
+      } else if (src.url) {
+        push(`url:${src.url}`, { path: `url:${src.url}`, name: src.title, link: src.url, playable: true, thumb: null }, { rel: src.title, item: sourceKey(src) }, l);
       }
     }
   }
   return [...out, ...byId.values()];
+}
+
+// How a page sees one item of a library.
+function sourceView(src) {
+  const key = sourceKey(src);
+  if (src.drive) {
+    const f = drive.folder(src.drive);
+    return { key, type: 'drive', id: src.drive, name: f?.name || 'Drive folder', count: f?.files.length ?? null, at: f?.at || null, url: `https://drive.google.com/drive/folders/${src.drive}` };
+  }
+  if (src.driveFile) return { key, type: 'driveFile', id: src.driveFile, name: src.title, url: `https://drive.google.com/file/d/${src.driveFile}/view`, thumb: driveThumb(src.driveFile) };
+  if (src.yt) return { key, type: 'youtube', id: src.yt, name: src.title, url: `https://www.youtube.com/watch?v=${src.yt}`, thumb: `https://i.ytimg.com/vi/${src.yt}/mqdefault.jpg` };
+  if (src.url) return { key, type: 'link', id: src.url, name: src.title, url: src.url };
+  const r = roots().find((x) => x.id === src.folder);
+  return { key, type: 'folder', id: src.folder, name: r?.name || 'Missing folder', where: r?.where || '', missing: !r };
 }
 
 function librariesView(req) {
@@ -539,49 +573,60 @@ function librariesView(req) {
     onPC: visitorKind(req) === 'pc',
     driveKey: drive.hasKey(),
     folders: roots().filter((r) => r.id !== 'sang').map((r) => ({ id: r.id, name: r.name, where: r.where })),
-    libraries: libraries().map((l) => ({
-      id: l.id,
-      name: l.name,
-      hidden: l.hidden,
-      sources: l.sources.map((src) => {
-        if (src.drive) {
-          const f = drive.folder(src.drive);
-          return { type: 'drive', id: src.drive, name: f?.name || 'Drive folder', count: f?.files.length ?? null, at: f?.at || null, url: `https://drive.google.com/drive/folders/${src.drive}` };
-        }
-        const r = roots().find((x) => x.id === src.folder);
-        return { type: 'folder', id: src.folder, name: r?.name || 'Missing folder', where: r?.where || '', missing: !r };
-      }),
-    })),
+    libraries: libraries().map((l) => {
+      const items = l.sources.map(sourceView);
+      return { id: l.id, name: l.name, hidden: l.hidden, mine: canManage(req), items, sources: items };
+    }),
+    // This Sang has no accounts, so each device keeps its own media.
+    media: [],
   };
 }
 
-// Sources as a page sends them: { folder: id }, { path: "/abs" } (on the PC
-// only) or { drive: "<folder link or id>" }. Drive folders are listed first,
-// so a wrong link is said at once.
-async function readSources(req, list) {
-  if (!Array.isArray(list) || list.length > 20) throw new Error('A library holds up to 20 folders');
-  const out = [];
-  for (const s of list) {
-    if (typeof s?.folder === 'string') {
-      if (!roots().some((r) => r.id === s.folder && r.id !== 'sang')) throw new Error('That PC folder isn’t one Sang knows');
-      out.push({ folder: s.folder });
-    } else if (typeof s?.path === 'string') {
-      if (visitorKind(req) !== 'pc') throw new Error('A new PC folder is added on the PC itself (or with its Omarchy plugin)');
-      out.push({ folder: addFolder(s.path, { reuse: true }) });
-    } else if (typeof s?.drive === 'string') {
-      const id = parseDriveFolder(s.drive)?.id || (/^[\w-]{20,}$/.test(s.drive.trim()) ? s.drive.trim() : null);
-      if (!id) throw new Error('That isn’t a Google Drive folder link (it looks like drive.google.com/drive/folders/…)');
-      try { await drive.listFolder(id); } catch (err) { throw new Error(err instanceof DriveError ? err.message : 'Couldn’t open that Drive folder'); }
-      out.push({ drive: id });
-    } else {
-      throw new Error('Each source is a PC folder or a Drive folder');
-    }
+// A pasted link as an item, checked against Drive or YouTube so a wrong link
+// is said at once. Plain links are checked when they're played.
+async function linkSource(text, customTitle = '') {
+  const found = parseMediaLink(text);
+  if (!found) throw new Error('Paste a Google Drive, YouTube or video link');
+  const custom = String(customTitle ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  try {
+    if (found.kind === 'drive_folder') { await drive.listFolder(found.ref); return { drive: found.ref }; }
+    if (found.kind === 'drive_file') return cleanSource({ driveFile: found.ref, title: custom || (await drive.check(found.ref)).replace(/\.[a-z0-9]{2,4}$/i, '') });
+    if (found.kind === 'youtube') return cleanSource({ yt: found.ref, title: custom || await youtube.check(found.ref) });
+  } catch (err) {
+    throw new Error(err instanceof DriveError || err instanceof YouTubeError ? err.message : 'Couldn’t open that link');
   }
+  return cleanSource({ url: found.ref, title: custom || linkTitle(found.ref) });
+}
+
+// Sources as a page sends them: { folder: id }, { path: "/abs" } (on the PC
+// only), { drive: "<folder link or id>" } or { link, title? } (any link).
+async function readSource(req, s) {
+  if (typeof s?.folder === 'string') {
+    if (!roots().some((r) => r.id === s.folder && r.id !== 'sang')) throw new Error('That PC folder isn’t one Sang knows');
+    return { folder: s.folder };
+  }
+  if (typeof s?.path === 'string') {
+    if (visitorKind(req) !== 'pc') throw new Error('A new PC folder is added on the PC itself (or with its Omarchy plugin)');
+    return { folder: addFolder(s.path, { reuse: true }) };
+  }
+  if (typeof s?.drive === 'string') {
+    const id = parseDriveFolder(s.drive)?.id || (/^[\w-]{20,}$/.test(s.drive.trim()) ? s.drive.trim() : null);
+    if (!id) throw new Error('That isn’t a Google Drive folder link (it looks like drive.google.com/drive/folders/…)');
+    try { await drive.listFolder(id); } catch (err) { throw new Error(err instanceof DriveError ? err.message : 'Couldn’t open that Drive folder'); }
+    return { drive: id };
+  }
+  if (typeof s?.link === 'string') return linkSource(s.link, s.title);
+  throw new Error('Each item is a PC folder or a link');
+}
+async function readSources(req, list) {
+  if (!Array.isArray(list) || list.length > 100) throw new Error('A library holds up to 100 items');
+  const out = [];
+  for (const s of list) out.push(await readSource(req, s));
   return out;
 }
 
-//   POST /api/libraries                 { name, sources }      make one
-//   POST /api/libraries/<id>            { name?, sources?, hide?, show? }
+//   POST /api/libraries                 { name, sources?, add? }  make one
+//   POST /api/libraries/<id>            { name?, sources?, add?, remove?, move?, hide?, show? }
 //   POST /api/libraries/<id>/refresh    list its Drive folders again
 //   POST /api/libraries/<id>/delete     (the films stay where they are)
 async function librariesApi(req, res, url) {
@@ -598,7 +643,7 @@ async function librariesApi(req, res, url) {
     if (!name) return sendJson(res, 400, { error: 'Give the library a name' });
     if (list.length >= 50) return sendJson(res, 400, { error: 'That’s a lot of libraries: delete one first' });
     let sources;
-    try { sources = await readSources(req, body.sources ?? []); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+    try { sources = await readSources(req, [...(body.sources ?? []), ...(body.add ? [body.add] : [])]); } catch (err) { return sendJson(res, 400, { error: err.message }); }
     const lib = { id: newLibraryId(name, list), name, sources, hidden: [] };
     settings.setLibraries([...libraries(), lib]);
     return done(201);
@@ -631,6 +676,22 @@ async function librariesApi(req, res, url) {
   }
   if (body.sources !== undefined) {
     try { next.sources = await readSources(req, body.sources); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  }
+  if (body.add) {
+    if (next.sources.length >= 100) return sendJson(res, 400, { error: 'A library holds up to 100 items' });
+    let src;
+    try { src = await readSource(req, body.add); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+    if (next.sources.some((x) => sourceKey(x) === sourceKey(src))) return sendJson(res, 400, { error: 'That’s already in this library' });
+    next.sources = [...next.sources, src];
+  }
+  if (typeof body.remove === 'string') next.sources = next.sources.filter((x) => sourceKey(x) !== body.remove);
+  if (body.move && typeof body.move.media === 'string' && Number.isInteger(body.move.to)) {
+    const moving = next.sources.find((x) => sourceKey(x) === body.move.media);
+    if (moving) {
+      const rest = next.sources.filter((x) => x !== moving);
+      rest.splice(Math.max(0, Math.min(rest.length, body.move.to)), 0, moving);
+      next.sources = rest;
+    }
   }
   // hide and show: one film's name, or a list (a whole show).
   const names = (v) => [].concat(v ?? []).filter((h) => typeof h === 'string').slice(0, 500);

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { Copy, KeyRound, Plus, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
@@ -125,7 +126,7 @@ export function AdminPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="p-3.5 text-center">
           <div className="text-2xl font-bold">{data.users.length}</div>
           <div className="text-xs text-muted-foreground">Users</div>
@@ -138,7 +139,30 @@ export function AdminPage() {
           <div className="text-2xl font-bold">{data.libraries}</div>
           <div className="text-xs text-muted-foreground">Libraries</div>
         </Card>
+        <Card className="p-3.5 text-center">
+          <div className="text-2xl font-bold">{data.media ?? 0}</div>
+          <div className="text-xs text-muted-foreground">Media items</div>
+        </Card>
       </div>
+
+      {/* Media sources */}
+      <Card className="p-4 space-y-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Media sources</h2>
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span>Google Drive</span>
+          <Badge variant={data.driveKey ? 'success' : 'warn'}>{data.driveKey ? 'API key set' : 'No API key'}</Badge>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {data.driveKey
+            ? 'Each phone fetches Drive films straight from Google. If Google blocks a network for too many requests, it lifts on its own after a few hours.'
+            : 'Drive folders and videos need SANG_DRIVE_KEY set on the Worker.'}
+        </p>
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span>YouTube and video links</span>
+          <Badge variant="success">Ready</Badge>
+        </div>
+        <Link to="/libraries" className="inline-block pt-1 text-xs font-medium text-[var(--link)] hover:underline">Manage libraries</Link>
+      </Card>
 
       {/* Sign-ups & Invites */}
       <Card className="p-4 space-y-3">

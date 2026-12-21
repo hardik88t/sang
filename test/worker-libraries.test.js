@@ -30,6 +30,7 @@ const drive = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const send = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
   if (u.pathname === `/files/${FOLDER}`) return send(200, { name: 'Our films', mimeType: 'application/vnd.google-apps.folder' });
+  if (u.pathname === `/files/${FILM}`) return send(200, { name: 'Moon Walk (2001).mp4', mimeType: 'video/mp4', size: '10', md5Checksum: 'abc' });
   if (u.pathname === '/files' && u.searchParams.get('q').includes(FOLDER)) {
     return send(200, { files: [{ id: FILM, name: 'Moon Walk (2001).mp4', mimeType: 'video/mp4', size: '10' }] });
   }
@@ -100,4 +101,53 @@ test('hosted libraries: Drive folders, each room its own', { skip: !sqlite && 'n
   assert.equal((await call(`/api/libraries/${lib.id}/delete`, {})).status, 200);
   assert.equal((await get(`/api/rooms/${room.id}`)).libraries, null);
   assert.deepEqual((await get(`/api/movies?room=${room.id}`)).movies, []);
+});
+
+test('hosted media: a library mixes items, and items in no library stay private', { skip: !sqlite && 'needs node:sqlite (Node 22+)' }, async () => {
+  // A library with a Drive folder, then a plain video link and a Drive video added to it.
+  let res = await call('/api/libraries', { name: 'Mixed', add: { link: `https://drive.google.com/drive/folders/${FOLDER}` } });
+  assert.equal(res.status, 201);
+  const lib = (await res.json()).libraries.find((l) => l.name === 'Mixed');
+  res = await call(`/api/libraries/${lib.id}`, { add: { link: 'https://cdn.example/show/Episode.One.mp4' } });
+  assert.equal(res.status, 200);
+  assert.equal((await call(`/api/libraries/${lib.id}`, { add: { link: 'https://cdn.example/show/Episode.One.mp4' } })).status, 400, 'no duplicates');
+  res = await call(`/api/libraries/${lib.id}`, { add: { link: `https://drive.google.com/file/d/${FILM}/view` } });
+  const items = (await res.json()).libraries.find((l) => l.id === lib.id).items;
+  assert.deepEqual(items.map((i) => [i.type, i.name]), [['drive', 'Our films'], ['link', 'Episode One'], ['driveFile', 'Moon Walk (2001)']]);
+  assert.equal((await call(`/api/libraries/${lib.id}`, { add: { link: 'not a link' } })).status, 400);
+
+  // Films: the folder's videos carry the folder as their collection.
+  const films = (await get(`/api/movies?library=${lib.id}`)).movies;
+  const inFolder = films.find((m) => m.path === `drive:${FILM}`).in.find((w) => w.col);
+  assert.equal(inFolder.colName, 'Our films');
+  assert.ok(films.some((m) => m.path === 'url:https://cdn.example/show/Episode.One.mp4' && m.link));
+
+  // Your media: only whoever added it sees it, on Home too.
+  res = await call('/api/media', { link: 'https://cdn.example/private/Trailer.mp4', title: 'My trailer' });
+  assert.equal(res.status, 201);
+  const mine = (await res.json()).media;
+  assert.deepEqual(mine.map((m) => [m.type, m.name]), [['link', 'My trailer']]);
+  assert.deepEqual((await get('/api/libraries', otherCookie)).media, []);
+  assert.ok((await get('/api/movies')).movies.some((m) => m.in.some((w) => w.lib === '@mine')));
+  assert.ok(!(await get('/api/movies', otherCookie)).movies.some((m) => m.in.some((w) => w.lib === '@mine')));
+  assert.equal((await call(`/api/media/${mine[0].mediaId}/delete`, {}, otherCookie)).status, 403);
+
+  // Moving it into a library takes it out of Your media; removing it from the library drops it.
+  res = await call(`/api/libraries/${lib.id}`, { add: { media: mine[0].mediaId } });
+  assert.deepEqual((await res.json()).media, []);
+  res = await call(`/api/libraries/${lib.id}`, { remove: mine[0].mediaId });
+  assert.equal((await res.json()).libraries.find((l) => l.id === lib.id).items.length, 3);
+  assert.equal((await call(`/api/libraries/${lib.id}`, { add: { media: mine[0].mediaId } })).status, 404);
+});
+
+test('migration 0005 turns each library’s Drive folders into media items', { skip: !sqlite && 'needs node:sqlite (Node 22+)' }, () => {
+  const db = new sqlite.DatabaseSync(':memory:');
+  const files = fs.readdirSync(path.join(root, 'worker', 'migrations')).sort();
+  for (const f of files.filter((x) => x < '0005')) db.exec(fs.readFileSync(path.join(root, 'worker', 'migrations', f), 'utf8'));
+  db.exec("INSERT INTO users (id, username, pass_hash, salt, iterations, role, created_at) VALUES (1, 'a', 'h', 's', 1, 'admin', 0)");
+  db.exec(`INSERT INTO libraries (id, name, owner_id, sources, hidden, created_at) VALUES ('s1', 'Season 1', 1, '[{"drive":"${FOLDER}"}]', '[]', 0)`);
+  db.exec(`INSERT INTO drive_folders (id, name, files, listed_at) VALUES ('${FOLDER}', 'Our films', '[]', 0)`);
+  for (const f of files.filter((x) => x >= '0005')) db.exec(fs.readFileSync(path.join(root, 'worker', 'migrations', f), 'utf8'));
+  const rows = db.prepare('SELECT li.library_id, m.kind, m.ref, m.title, m.owner_id FROM library_items li JOIN media m ON m.id = li.media_id').all();
+  assert.deepEqual(rows.map((r) => ({ ...r })), [{ library_id: 's1', kind: 'drive_folder', ref: FOLDER, title: 'Our films', owner_id: 1 }]);
 });

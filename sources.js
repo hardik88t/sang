@@ -58,6 +58,39 @@ function toSeconds(t) {
 export class DriveError extends Error {}
 export class YouTubeError extends Error {}
 
+// What a pasted link is, as a media item a library can hold:
+//   { kind: 'drive_folder' | 'drive_file' | 'youtube' | 'link', ref }
+// ref is the folder id, file id, video id or the link itself. null when it
+// isn't a web link at all.
+export function parseMediaLink(text) {
+  const raw = String(text ?? '').trim();
+  const folder = parseDriveFolder(raw);
+  if (folder) return { kind: 'drive_folder', ref: folder.id };
+  const file = parseDrive(raw);
+  if (file) return { kind: 'drive_file', ref: file.id };
+  const yt = parseYouTube(raw);
+  if (yt) return { kind: 'youtube', ref: yt.id };
+  const found = raw.match(/https?:\/\/[^\s"'<>]+/i);
+  if (!found) return null;
+  try { new URL(found[0].split('|')[0]); } catch { return null; }
+  return { kind: 'link', ref: found[0].slice(0, 2000) };
+}
+
+// A name for a plain video link: its file name, else its site.
+export function linkTitle(url) {
+  try {
+    const u = new URL(String(url).split('|')[0]);
+    let last = u.pathname.split('/').filter(Boolean).pop() || '';
+    try { last = decodeURIComponent(last); } catch { /* keep as is */ }
+    const name = last.replace(/\.(m3u8?|mp4|mkv|webm|m4v|mov|ts)$/i, '').replace(/[._]+/g, ' ').trim();
+    return (name && !/^(index|master|playlist|video|stream)$/i.test(name) ? name : u.host).slice(0, 120);
+  } catch {
+    return 'Video link';
+  }
+}
+
+export const MEDIA_KINDS = ['drive_folder', 'drive_file', 'youtube', 'link'];
+
 export const DRIVE_PLAYABLE = /\.(mp4|m4v|webm|mov)$/i;
 export const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_FOLDER = 'application/vnd.google-apps.folder';

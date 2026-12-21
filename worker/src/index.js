@@ -12,7 +12,7 @@
 import { Room, siteSwitches } from './room.js';
 import { currentUser, startSession, hashPassword, checkPassword, sha256, newToken, cookies, sessionCookie, COOKIE, loginWait, loginFailed, loginOk } from './auth.js';
 import { LOGIN_PAGE } from './pages.js';
-import { librariesApi, libraryMovies, roomLibraries } from './libraries.js';
+import { librariesApi, libraryMovies, mediaApi, mediaCounts, roomLibraries } from './libraries.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 
 export { Room };
@@ -287,9 +287,9 @@ async function adminApi(env, req, user, segs) {
       try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
       return { id: r.id, name: r.name, people: 0, names: [], members: [], watching: null, playing: false, position: null, ...live };
     }));
-    const { n: libraries } = await env.DB.prepare('SELECT COUNT(*) AS n FROM libraries').first();
+    const { libraries, media } = await mediaCounts(env);
     return json(200, {
-      users, invites, rooms: liveRooms, libraries,
+      users, invites, rooms: liveRooms, libraries, media,
       signups: cfg.signups, switches: cfg.switches,
       driveKey: Boolean(env.SANG_DRIVE_KEY),
     });
@@ -427,7 +427,7 @@ export default {
         only = roomLibraries(room);
       }
       if (url.searchParams.get('library')) only = [url.searchParams.get('library')];
-      const found = await libraryMovies(env, ctx, only);
+      const found = await libraryMovies(env, ctx, only, user);
       let recent = [];
       try {
         const r = await env.DB.prepare(
@@ -439,6 +439,11 @@ export default {
         hosted: true, dir: '', folders: [], recent, ...found,
         ...(room ? { roomLibraries: only, canManage: Boolean(user.id === room.owner_id || user.role === 'admin') } : { canManage: true }),
       });
+    }
+    if (p.startsWith('/api/media')) {
+      const [, , , id, action, extra] = p.split('/');
+      if (extra !== undefined) return json(404, { error: 'Not found' });
+      return mediaApi(env, req, user, id, action);
     }
     if (p.startsWith('/api/libraries')) {
       const [, , , id, action, extra] = p.split('/');

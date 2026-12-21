@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { EMOJI_CHOICES, oneEmoji } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { Card, Input, SegmentedControl, Switch } from '@/components/ui/primitives';
@@ -74,6 +75,9 @@ export function SettingsPage() {
       {/* Data Usage */}
       <Card className="p-4 space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Data &amp; Offline Saving</h2>
+        <p className="text-xs text-muted-foreground">
+          How much of a film this device saves while you watch. <Link to="/saved" className="font-medium text-[var(--link)] hover:underline">See what’s saved</Link>
+        </p>
         <div className="space-y-2">
           {DATA_MODE_OPTIONS.map((opt) => (
             <button

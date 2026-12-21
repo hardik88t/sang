@@ -124,21 +124,21 @@ export const DATA_MODE_OPTIONS: ReadonlyArray<{ value: DataMode; label: string; 
   {
     value: 'auto',
     label: 'Auto (follow device)',
-    desc: (sd) => (sd ? 'Device Data Saver on — smart bitrate buffer ahead' : 'Normal connection — saves full film offline'),
+    desc: (sd) => (sd ? 'Data Saver is on, so it keeps a few minutes ready ahead' : 'Saves the whole film while you watch'),
   },
   {
     value: 'full',
     label: 'Save full film',
-    desc: () => 'Downloads the whole film in the background for offline play & instant scrubbing',
+    desc: () => 'Saves the whole film while you watch, to play offline and skip around instantly',
   },
   {
     value: 'buffer',
-    label: 'Smart buffer ahead',
-    desc: () => 'Adapts to video bitrate & network speed (~3–5 min ahead) and keeps what you watch',
+    label: 'Save a little ahead',
+    desc: () => 'Keeps a few minutes ready ahead of where you are (about 200 MB for Drive films)',
   },
   {
     value: 'stream',
     label: 'Stream only',
-    desc: () => 'Lowest data use — nothing saved automatically (you can still tap Download)',
+    desc: () => 'Saves nothing by itself (Drive films still keep about 200 MB ahead, so Drive doesn’t block you)',
   },
 ];

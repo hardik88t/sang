@@ -41,6 +41,11 @@ export const MovieMembershipSchema = z.object({
   lib: z.string(),
   rel: z.string(),
   hidden: z.boolean().optional(),
+  // The folder (PC or Drive) this film came from, to show it as one collection.
+  col: z.string().optional(),
+  colName: z.string().optional(),
+  // The single item (a link) this film is, for removing it.
+  item: z.string().optional(),
 });
 
 export const MovieItemSchema = z.object({
@@ -51,6 +56,8 @@ export const MovieItemSchema = z.object({
   playable: z.boolean().default(true),
   reason: z.string().optional(),
   drive: z.boolean().optional(),
+  yt: z.boolean().optional(),
+  link: z.string().optional(),
   thumb: z.string().nullable().optional(),
   subtitles: z.string().nullable().optional(),
   convertedTo: z.string().nullable().optional(),
@@ -59,8 +66,13 @@ export const MovieItemSchema = z.object({
 });
 export type MovieItem = z.infer<typeof MovieItemSchema>;
 
+// One item of a library (or of Your media): a PC folder, a Drive folder, a
+// Drive video, a YouTube video or a plain video link.
 export const LibrarySourceSchema = z.object({
-  type: z.enum(['drive', 'pc']).optional(),
+  key: z.string().optional(),
+  mediaId: z.string().optional(),
+  type: z.string().optional(),
+  kind: z.string().optional(),
   id: z.string().optional(),
   drive: z.string().optional(),
   folder: z.string().optional(),
@@ -68,12 +80,17 @@ export const LibrarySourceSchema = z.object({
   count: z.number().nullable().optional(),
   at: z.number().nullable().optional(),
   url: z.string().optional(),
+  thumb: z.string().nullable().optional(),
+  where: z.string().optional(),
+  missing: z.boolean().optional(),
 });
+export type LibrarySource = z.infer<typeof LibrarySourceSchema>;
 
 export const LibrarySummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   sources: z.union([z.number(), z.array(LibrarySourceSchema)]).optional(),
+  items: z.array(LibrarySourceSchema).optional(),
   hidden: z.array(z.string()).optional(),
   mine: z.boolean().optional(),
 });
@@ -97,6 +114,7 @@ export const LibrariesResponseSchema = z.object({
   driveKey: z.boolean().default(false),
   folders: z.array(z.object({ id: z.string(), name: z.string(), dir: z.string().optional(), kind: z.string().optional() })).default([]),
   libraries: z.array(LibrarySummarySchema).default([]),
+  media: z.array(LibrarySourceSchema).default([]),
 });
 export type LibrariesResponse = z.infer<typeof LibrariesResponseSchema>;
 
@@ -131,6 +149,7 @@ export const AdminOverviewSchema = z.object({
     }),
   ),
   libraries: z.number(),
+  media: z.number().optional(),
   signups: z.enum(['open', 'closed']),
   switches: z.object({
     videoCalls: z.boolean(),

@@ -1,12 +1,41 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { HardDrive, Play, Sparkles, Trash2 } from 'lucide-react';
-import { formatBytes } from '@sang/core';
+import { formatBytes, formatClock, nameHue } from '@sang/core';
 import { Button } from '@/components/ui/button';
-import { Badge, Card, Switch } from '@/components/ui/primitives';
-import { DATA_MODE_OPTIONS, deviceSaveData, effectiveDataMode, usePrefs } from '@/lib/prefs';
+import { Card, Switch } from '@/components/ui/primitives';
+import { DATA_MODE_OPTIONS, effectiveDataMode, usePrefs } from '@/lib/prefs';
 import { cleanupOldDownloads, listSavedFilms, removeSavedFilm, type SavedFilmEntry } from '@/lib/saver';
 import { toast } from 'sonner';
+
+// A picture for a saved film: Drive's thumbnail, or the PC's frame.
+function thumbFor(it: SavedFilmEntry): string | null {
+  const drive = /\/drive\/v3\/files\/([\w-]{20,})/.exec(it.path)?.[1] || /^drive:([\w-]{20,})/.exec(it.movie || '')?.[1];
+  if (drive) return `https://drive.google.com/thumbnail?id=${drive}&sz=w480`;
+  if (it.path.startsWith('/media/')) return `/thumb/${it.path.slice('/media/'.length)}`;
+  return null;
+}
+
+function SavedThumb({ it }: { it: SavedFilmEntry }) {
+  const [broken, setBroken] = useState(false);
+  const src = thumbFor(it);
+  return (
+    <div
+      className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-lg sm:w-40"
+      style={{ background: `linear-gradient(135deg, hsl(${nameHue(it.title)} 35% 26%), hsl(${nameHue(it.title) + 40} 40% 14%))` }}
+    >
+      {src && !broken && <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover" />}
+      {it.duration ? (
+        <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[11px] font-medium tabular-nums text-white">{formatClock(it.duration)}</span>
+      ) : null}
+      {it.pct < 100 && (
+        <div className="absolute inset-x-0 bottom-0 h-1 bg-white/30">
+          <div className="h-full bg-[var(--bar)]" style={{ width: `${Math.max(3, it.pct)}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function SavedPage() {
   const navigate = useNavigate();
@@ -18,12 +47,8 @@ export function SavedPage() {
 
   const load = async () => {
     setItems(await listSavedFilms());
-    if (navigator.storage?.estimate) {
-      const est = await navigator.storage.estimate().catch(() => null);
-      if (est && est.usage != null && est.quota != null) {
-        setQuota({ usage: est.usage, quota: est.quota });
-      }
-    }
+    const est = await navigator.storage?.estimate?.().catch(() => null);
+    if (est && est.usage != null && est.quota != null) setQuota({ usage: est.usage, quota: est.quota });
   };
 
   useEffect(() => { void load(); }, []);
@@ -36,7 +61,7 @@ export function SavedPage() {
     }
     await removeSavedFilm(entry);
     setArmed(null);
-    toast.success('Removed saved copy');
+    toast.success('Removed from this device');
     void load();
   };
 
@@ -45,121 +70,111 @@ export function SavedPage() {
     try {
       const removed = await cleanupOldDownloads(7);
       if (removed > 0) {
-        toast.success(`Cleaned up ${removed} download${removed === 1 ? '' : 's'} older than 7 days`);
+        toast.success(`Removed ${removed} film${removed === 1 ? '' : 's'} not watched in 7 days`);
         await load();
       } else {
-        toast.info('No downloads older than 7 days to clean up');
+        toast.info('Nothing older than 7 days');
       }
     } finally {
       setCleaning(false);
     }
   };
 
-  const activeMode = effectiveDataMode(prefs);
+  const mode = DATA_MODE_OPTIONS.find((o) => o.value === effectiveDataMode(prefs));
+  const ready = items.filter((i) => i.pct >= 100);
+  const partial = items.filter((i) => i.pct < 100);
+  const usedPct = quota && quota.quota > 0 ? Math.min(100, (quota.usage / quota.quota) * 100) : 0;
+
+  const row = (it: SavedFilmEntry) => (
+    <div key={it.name} className="flex items-center gap-3 px-3 py-2.5">
+      <SavedThumb it={it} />
+      <div className="min-w-0 flex-1">
+        <div className="line-clamp-2 text-sm font-semibold">{it.title}</div>
+        <div className="text-xs text-muted-foreground">
+          {formatBytes(it.size)} · {it.pct >= 100 ? 'Plays offline' : `${it.pct}% saved`}
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => void navigate({ to: '/solo', search: { src: it.path, movie: it.movie || it.path, title: it.title } })}
+        >
+          <Play className="h-3.5 w-3.5" /> Play
+        </Button>
+        <Button size="sm" variant="destructive" onClick={() => void remove(it)} aria-label={`Remove ${it.title} from this device`}>
+          <Trash2 className="h-3.5 w-3.5" />
+          {armed === it.name ? 'Sure?' : ''}
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="px-4 md:px-6 py-5 space-y-5 max-w-3xl">
       <div>
         <h1 className="text-lg font-bold tracking-tight">Saved on this device</h1>
         <p className="text-xs text-muted-foreground">
-          Videos cached while you watch or explicitly downloaded — instant seeking and 100% offline solo playback. Past downloads are always kept unless you clean them up.
+          Films saved while you watch or with Download. They play with no connection, and you can share one to a room peer-to-peer.
         </p>
       </div>
 
-      {/* Data & Smart Buffer Mode */}
       <Card className="p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-sm font-semibold">Data &amp; Offline Saving</div>
-          <Badge variant={activeMode === 'full' ? 'success' : activeMode === 'buffer' ? 'warn' : 'default'}>
-            Active: {activeMode === 'full' ? 'Save full film' : activeMode === 'buffer' ? 'Smart buffer' : 'Stream only'}
-          </Badge>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {DATA_MODE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setPref('dataMode', opt.value)}
-              className={`rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${
-                prefs.dataMode === opt.value ? 'border-foreground bg-[var(--chip)]' : 'border-border hover:bg-[var(--hover)]'
-              }`}
-            >
-              <div className="text-xs font-semibold">{opt.label}</div>
-              <div className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5">{opt.desc(deviceSaveData())}</div>
-            </button>
-          ))}
-        </div>
-      </Card>
-
-      {/* Space Cleanup Controls */}
-      <Card className="p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-sm font-semibold">Storage cleanup</div>
-            <div className="text-xs text-muted-foreground">
-              Free space from videos you haven’t watched in over 7 days.
+        {quota && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5 font-medium"><HardDrive className="h-3.5 w-3.5" /> {formatBytes(quota.usage)} used</span>
+              <span className="text-muted-foreground">{formatBytes(Math.max(0, quota.quota - quota.usage))} free</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-[var(--chip)]">
+              <div className="h-full rounded-full bg-[var(--link)]" style={{ width: `${Math.max(1, usedPct)}%` }} />
             </div>
           </div>
-          <Button size="sm" variant="secondary" disabled={cleaning} onClick={() => void handleCleanupOld()}>
-            <Sparkles className="h-3.5 w-3.5" /> Clean up 7+ day old
-          </Button>
+        )}
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-3 text-sm">
+          <div className="min-w-0">
+            <div className="font-medium">Saving: {mode?.label}</div>
+            <div className="text-xs text-muted-foreground">{mode?.desc(false)}</div>
+          </div>
+          <Link to="/settings" className="sang-chip-btn !h-8 !text-xs shrink-0">Change</Link>
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
           <div>
-            <div className="text-xs font-semibold">Auto-clean 7+ day old downloads</div>
-            <div className="text-[11px] text-muted-foreground">Off by default so past downloads stay saved</div>
+            <div className="text-sm font-medium">Remove films not watched in 7 days</div>
+            <div className="text-xs text-muted-foreground">Off unless you turn it on</div>
           </div>
-          <Switch
-            aria-label="Auto-clean 7+ day old downloads"
-            checked={prefs.autoCleanDownloads}
-            onCheckedChange={(on) => setPref('autoCleanDownloads', on)}
-          />
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="secondary" disabled={cleaning} onClick={() => void handleCleanupOld()}>
+              <Sparkles className="h-3.5 w-3.5" /> Now
+            </Button>
+            <Switch
+              aria-label="Remove films not watched in 7 days, every time"
+              checked={prefs.autoCleanDownloads}
+              onCheckedChange={(on) => setPref('autoCleanDownloads', on)}
+            />
+          </div>
         </div>
       </Card>
 
-      {/* Saved List */}
-      <div className="space-y-2">
-        {items.map((it) => (
-          <Card key={it.name} className="p-3.5 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold">{it.title}</div>
-              <div className="text-xs text-muted-foreground">
-                {formatBytes(it.size)} · {it.pct >= 100 ? '✓ Saved offline' : `${it.pct}% saved`}
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() =>
-                  void navigate({
-                    to: '/solo',
-                    search: { src: it.path, movie: it.movie || it.path, title: it.title },
-                  })
-                }
-              >
-                <Play className="h-3.5 w-3.5" /> Play
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => void remove(it)}>
-                <Trash2 className="h-3.5 w-3.5" />
-                {armed === it.name ? 'Sure?' : 'Delete'}
-              </Button>
-            </div>
-          </Card>
-        ))}
+      {ready.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">Ready offline <span className="font-normal text-muted-foreground">· {ready.length}</span></h2>
+          <Card className="divide-y divide-border">{ready.map(row)}</Card>
+        </section>
+      )}
 
-        {items.length === 0 && (
-          <Card className="p-6 text-center text-sm text-muted-foreground">
-            No films saved on this device yet. Play any film or tap Download inside a watch room and it saves automatically.
-          </Card>
-        )}
-      </div>
+      {partial.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">Partly saved <span className="font-normal text-muted-foreground">· {partial.length}</span></h2>
+          <p className="text-xs text-muted-foreground">These finish saving the next time you watch them.</p>
+          <Card className="divide-y divide-border">{partial.map(row)}</Card>
+        </section>
+      )}
 
-      {quota && (
-        <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
-          <span className="flex items-center gap-1.5"><HardDrive className="h-3.5 w-3.5" /> Used: {formatBytes(quota.usage)}</span>
-          <span>Free: {formatBytes(Math.max(0, quota.quota - quota.usage))}</span>
-        </div>
+      {items.length === 0 && (
+        <Card className="p-6 text-center text-sm text-muted-foreground">
+          Nothing saved on this device yet. Films save while you watch, or tap Download in a room.
+        </Card>
       )}
     </div>
   );

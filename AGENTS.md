@@ -28,9 +28,12 @@ is **public and open source**: read "Privacy" before every commit.
   read a path that isn't inside a library folder. A new folder by path comes
   only from the PC itself (loopback) or the admin API. Media is served only
   for video extensions; keep `..` and unknown folders at 404.
-- **Libraries** group folders and Drive folders. Anyone but internet visitors
-  may manage them; a room plays only from its libraries (`canSelect`). Tests
-  point `SANG_DRIVE_API` at a stand-in, never the real Drive API.
+- **Libraries** hold media items, in order: PC folders, Drive folders, Drive
+  videos, YouTube videos and plain video links. An item in no library is
+  private to whoever added it ("Your media": with the account on the hosted
+  Sang, on each device on the PC). Anyone but internet visitors may manage
+  libraries; a room plays only from its libraries (`canSelect`). Tests point
+  `SANG_DRIVE_API` at a stand-in, never the real Drive API.
 - **Setup goes in `.env.schema`** (with a description, type and default),
   never as a bare `process.env.X` nobody can discover. Day-to-day switches go
   in `settings.js`'s `SCHEMA`, and show up in `bin/sang`, the plugin and the

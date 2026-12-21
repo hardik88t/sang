@@ -594,6 +594,8 @@ export function WatchPage({
           url: `https://www.youtube.com/watch?v=${launch.play.slice(3)}`,
           ...(launch.t ? { pos: launch.t } : {}),
         });
+      } else if (launch.play.startsWith('url:')) {
+        roomSocket.send({ type: 'link', url: launch.play.slice(4), ...(launch.t ? { pos: launch.t } : {}) });
       } else {
         roomSocket.send({ type: 'select', movie: launch.play, play: true, ...(launch.t ? { pos: launch.t } : {}) });
       }
@@ -1452,6 +1454,8 @@ export function WatchPage({
       send({ type: 'link', url: `https://drive.google.com/file/d/${m.path.slice(6)}/view` });
     } else if (m.path.startsWith('yt:')) {
       send({ type: 'link', url: `https://www.youtube.com/watch?v=${m.path.slice(3)}` });
+    } else if (m.path.startsWith('url:')) {
+      send({ type: 'link', url: m.link || m.path.slice(4), title: tidyTitle(m.name) });
     } else {
       send({ type: 'select', movie: m.path, play: true });
     }
@@ -3900,7 +3904,7 @@ export function WatchPage({
                           size="sm"
                           variant="secondary"
                           onClick={() => {
-                            send({ type: 'queue-add', movie: m.path, title: tidyTitle(m.name) });
+                            send({ type: 'queue-add', ...(m.path.startsWith('url:') ? { url: m.link || m.path.slice(4) } : { movie: m.path }), title: tidyTitle(m.name) });
                             toast.success(`Added ${tidyTitle(m.name)} to Up Next`);
                           }}
                           title="Add to Up Next queue"
@@ -4025,7 +4029,7 @@ export function WatchPage({
                         size="sm"
                         variant="secondary"
                         onClick={() => {
-                          send({ type: 'queue-add', movie: m.path, title: tidyTitle(m.name) });
+                          send({ type: 'queue-add', ...(m.path.startsWith('url:') ? { url: m.link || m.path.slice(4) } : { movie: m.path }), title: tidyTitle(m.name) });
                           toast.success(`Added ${tidyTitle(m.name)} to Up Next`);
                         }}
                         title="Add to Up Next queue"

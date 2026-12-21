@@ -153,12 +153,23 @@ test('libraries: make, add a Drive folder, rename, hide, delete', async () => {
   assert.equal(movies.find((m) => /S01E02/.test(m.name)).playable, false, 'MKV doesn’t play in browsers');
   assert.deepEqual(movies.map((m) => m.in[0].rel).sort(), ['Moon Walk (2001).mp4', 'Season 1/Planet Tour S01E01.mp4', 'Season 1/Planet Tour S01E02.mkv']);
 
-  // Two sources: each film sits under its source's name.
+  // Two items: each film says which folder it came from.
   res = await post(`/api/libraries/${shared.id}`, { name: 'Everything', sources: [{ drive: FOLDER }, { folder: '' }] });
   assert.equal(res.status, 200);
   ({ movies } = await get(`/api/movies?library=${shared.id}`));
-  assert.ok(movies.some((m) => m.in[0].rel === `${path.basename(films)}/Local One.mp4`));
-  assert.ok(movies.some((m) => m.in[0].rel === 'Shared films/Moon Walk (2001).mp4'));
+  assert.ok(movies.some((m) => m.in[0].rel === 'Local One.mp4' && m.in[0].colName === path.basename(films)));
+  assert.ok(movies.some((m) => m.in[0].rel === 'Moon Walk (2001).mp4' && m.in[0].colName === 'Shared films'));
+
+  // Any link can sit in a library too: a plain video link, checked when played.
+  res = await post(`/api/libraries/${shared.id}`, { add: { link: 'https://cdn.example/Trailer.mp4' } });
+  assert.equal(res.status, 200);
+  const items = (await res.json()).libraries.find((l) => l.id === shared.id).items;
+  assert.deepEqual(items.map((i) => i.type), ['drive', 'folder', 'link']);
+  assert.equal((await post(`/api/libraries/${shared.id}`, { add: { link: 'https://cdn.example/Trailer.mp4' } })).status, 400, 'no duplicates');
+  ({ movies } = await get(`/api/movies?library=${shared.id}`));
+  assert.ok(movies.some((m) => m.path === 'url:https://cdn.example/Trailer.mp4' && m.name === 'Trailer'));
+  res = await post(`/api/libraries/${shared.id}`, { remove: 'url:https://cdn.example/Trailer.mp4' });
+  assert.equal((await res.json()).libraries.find((l) => l.id === shared.id).items.length, 2);
 
   // Hidden films stay listed for managing, marked.
   await post(`/api/libraries/${shared.id}`, { hide: `drive:${MOON}` });

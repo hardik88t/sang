@@ -22,22 +22,30 @@ export function settingsFile() {
   return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'sang', 'settings.json');
 }
 
-// A library: a name, where its films come from (PC folders by id, '' for the
-// movies folder; shared Drive folders by Drive id), and films it hides.
+// A library: a name, the items in it, in order, and films it hides. An item
+// is a PC folder (by id, '' for the movies folder), a shared Drive folder or
+// Drive video (by Drive id), a YouTube video, or a plain video link.
 export const LIBRARY_ID = /^[a-z0-9-]{1,40}$/;
 const DRIVE_ID = /^[\w-]{20,}$/;
+const YT_ID = /^[\w-]{11}$/;
+const MAX_ITEMS = 100;
+const title = (t) => String(t ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+export const sourceKey = (s) => (s.folder !== undefined ? `folder:${s.folder}` : s.drive ? `drive:${s.drive}` : s.driveFile ? `file:${s.driveFile}` : s.yt ? `yt:${s.yt}` : `url:${s.url}`);
+export function cleanSource(s) {
+  if (typeof s?.folder === 'string' && (s.folder === '' || LIBRARY_ID.test(s.folder))) return { folder: s.folder };
+  if (typeof s?.drive === 'string' && DRIVE_ID.test(s.drive)) return { drive: s.drive };
+  if (typeof s?.driveFile === 'string' && DRIVE_ID.test(s.driveFile)) return { driveFile: s.driveFile, title: title(s.title) || 'Drive video' };
+  if (typeof s?.yt === 'string' && YT_ID.test(s.yt)) return { yt: s.yt, title: title(s.title) || 'YouTube video' };
+  if (typeof s?.url === 'string' && /^https?:\/\//i.test(s.url) && s.url.length <= 2000 && !/[\r\n]/.test(s.url)) return { url: s.url, title: title(s.title) || 'Video link' };
+  return null;
+}
 export function cleanLibrary(l) {
   if (!l || typeof l !== 'object' || !LIBRARY_ID.test(l.id)) return null;
   const name = String(l.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!name) return null;
-  const sources = [];
-  for (const s of Array.isArray(l.sources) ? l.sources : []) {
-    if (typeof s?.folder === 'string' && (s.folder === '' || LIBRARY_ID.test(s.folder))) sources.push({ folder: s.folder });
-    else if (typeof s?.drive === 'string' && DRIVE_ID.test(s.drive)) sources.push({ drive: s.drive });
-  }
-  const key = (s) => (s.drive ? `d:${s.drive}` : `f:${s.folder}`);
-  const unique = sources.filter((s, i) => sources.findIndex((t) => key(t) === key(s)) === i).slice(0, 20);
-  const hidden = [...new Set((Array.isArray(l.hidden) ? l.hidden : []).filter((h) => typeof h === 'string' && h.length <= 600))].slice(0, 2000);
+  const sources = (Array.isArray(l.sources) ? l.sources : []).map(cleanSource).filter(Boolean);
+  const unique = sources.filter((s, i) => sources.findIndex((t) => sourceKey(t) === sourceKey(s)) === i).slice(0, MAX_ITEMS);
+  const hidden = [...new Set((Array.isArray(l.hidden) ? l.hidden : []).filter((h) => typeof h === 'string' && h.length <= 2100))].slice(0, 2000);
   return { id: l.id, name, sources: unique, hidden };
 }
 

@@ -68,6 +68,7 @@ export function ThemedToaster() {
       position="bottom-center"
       offset={16}
       mobileOffset={{ bottom: 72, left: 12, right: 12 }}
+      swipeDirections={['left', 'right', 'bottom']}
       closeButton
       toastOptions={{
         classNames: {

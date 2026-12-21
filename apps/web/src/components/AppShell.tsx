@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   Cloud,
   Download,
-  Film,
   Folder,
   History,
   Home,
@@ -17,7 +16,6 @@ import {
   Settings,
   Shield,
   Shuffle,
-  Tv,
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -190,8 +188,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { key: 'all', label: 'Home', icon: Home, onClick: () => goSection('all'), active: pathname === '/' && activeShow === 'all' },
     { key: 'rooms', label: 'Rooms', icon: Users, onClick: () => goSection('rooms'), active: pathname === '/' && activeShow === 'rooms' },
     { key: 'continue', label: 'Continue', icon: History, onClick: () => goSection('continue'), active: pathname === '/' && activeShow === 'continue' },
-    { key: 'films', label: 'Films', icon: Film, onClick: () => goSection('films'), active: pathname === '/' && activeShow === 'films' },
-    { key: 'shows', label: 'Shows', icon: Tv, onClick: () => goSection('shows'), active: pathname === '/' && activeShow === 'shows' },
     { key: 'saved', label: 'Saved', icon: Download, to: '/saved' as const, active: pathname === '/saved' },
     { key: 'libraries', label: 'Libraries', icon: Library, to: '/libraries' as const, active: pathname === '/libraries' },
   ];

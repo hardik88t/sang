@@ -84,6 +84,8 @@ function loadYouTubeApi(): Promise<YTNamespace> {
       s.async = true;
       s.onerror = () => {
         apiPromise = null;
+        s.remove();
+        window.onYouTubeIframeAPIReady = prev;
         reject(new Error('YouTube didn’t load. Is this device online?'));
       };
       document.head.appendChild(s);

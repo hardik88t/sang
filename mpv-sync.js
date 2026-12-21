@@ -159,6 +159,14 @@ async function applyState(s) {
     ready = false;
     reported = null;
     if (!s.movie || !s.media) { localPath = null; await command('stop'); return; }
+    // A film shared straight from someone's device (P2P) has no address mpv
+    // can open: leave it to the browsers, without holding the room up.
+    if (s.media.kind === 'p2p' || (!s.media.src && !s.media.url)) {
+      localPath = null;
+      await command('stop');
+      osd(`Watch party: ${s.media.title || 'this film'} plays only in the browsers`, 4000);
+      return;
+    }
     if (!s.movie.startsWith('link:') && s.media.kind !== 'youtube') await loadMovies();
     const { src, subs, opts = '' } = sourceFor(s.movie, s.media);
     localPath = src;

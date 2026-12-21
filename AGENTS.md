@@ -56,7 +56,7 @@ Screenshots use made-up data (`docs/demo.js`, or the plugin's
 ## Commands
 
 ```sh
-npm ci && npm test                 # all tests
+pnpm install && pnpm build && pnpm test   # all tests
 PORT=8095 SANG_SETTINGS_FILE=/tmp/s.json XDG_STATE_HOME=/tmp/st node server.js   # a throwaway server
 npx varlock load                   # what setup Sang will use (secrets hidden)
 bin/sang help                      # the PC's controls

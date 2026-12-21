@@ -54,9 +54,10 @@ Needs Node 20.12 or newer, and ffmpeg for converting.
 ```sh
 git clone https://github.com/hardik88t/sang.git
 cd sang
-npm ci
+pnpm install
+pnpm build              # the web app the server serves
 cp .env.schema .env      # then fill in MOVIES_DIR and anything else you need
-npm start
+pnpm start
 ```
 
 Then open <http://localhost:8080>: the home page lists the rooms. Open one
@@ -778,22 +779,22 @@ To run your own:
 npx wrangler login
 npx wrangler d1 create sang                  # put its id in .env as SANG_D1_ID
 echo 'SANG_WORKER_DOMAIN=sang.example.com' >> .env   # a domain on your Cloudflare account
-npm run worker:deploy                        # builds, migrates D1, deploys
+pnpm worker:deploy                           # builds, migrates D1, deploys
 npx wrangler secret put SANG_SETUP_CODE -c worker/wrangler.jsonc
 npx wrangler secret put SANG_DRIVE_KEY -c worker/wrangler.jsonc   # optional, for Drive links
 ```
 
-`npm run worker:build` writes `worker/wrangler.jsonc` from
+`pnpm worker:build` writes `worker/wrangler.jsonc` from
 [`worker/wrangler.example.jsonc`](worker/wrangler.example.jsonc) and your
 `.env`, so the domain and Cloudflare ids stay out of the repository. For Drive
 links, add `https://<your domain>/*` to the API key's website restrictions.
-`npm run worker:dev` runs it locally (put `SANG_SETUP_CODE=…` in
+`pnpm worker:dev` runs it locally (put `SANG_SETUP_CODE=…` in
 `worker/.dev.vars`).
 
 ## Tests
 
 ```sh
-npm test
+pnpm test
 ```
 
 Covers the movie list, range requests and ETags, path safety, the password

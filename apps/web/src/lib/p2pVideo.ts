@@ -92,7 +92,9 @@ export function createP2pVideo(opts: {
 
   function ensureViewerPeer(fromHostId: number): P2pPeer {
     const existing = peers.get(fromHostId);
-    if (existing) return existing;
+    // Never reuse a connection we were sending on (left over from when we were the sharer).
+    if (existing && !existing.pc.getSenders().some((s) => s.track)) return existing;
+    if (existing) closePeer(fromHostId);
     const pc = new RTCPeerConnection({ iceServers: iceServers() });
     const entry: P2pPeer = { id: fromHostId, pc };
     peers.set(fromHostId, entry);
@@ -170,9 +172,14 @@ export function createP2pVideo(opts: {
         return;
       }
 
+      const nextRole = myId !== null && p2p.hostId === myId ? 'host' : 'viewer';
+      if ((role !== 'idle' && role !== nextRole) || (hostId !== null && hostId !== p2p.hostId)) {
+        // The sharer (or our part in it) changed: old connections and the old stream are stale.
+        closeAll();
+      }
       title = p2p.title;
       hostId = p2p.hostId;
-      if (myId !== null && p2p.hostId === myId) {
+      if (nextRole === 'host') {
         role = 'host';
         const viewerIds = new Set(users.filter((u) => u.id !== myId).map((u) => u.id));
         for (const vid of viewerIds) connectToViewer(vid);
@@ -188,6 +195,7 @@ export function createP2pVideo(opts: {
 
     async signal(from: number, data: { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }) {
       if (role === 'idle') return;
+      if (role === 'viewer' && hostId !== null && from !== hostId) return;
       const entry = role === 'viewer' ? ensureViewerPeer(from) : peers.get(from);
       if (!entry) return;
       const { pc } = entry;

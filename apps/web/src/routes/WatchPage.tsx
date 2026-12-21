@@ -67,7 +67,6 @@ import {
   tidyTitle,
   type ChatMessage,
   type MovieItem,
-  type RoomState,
 } from '@sang/core';
 import { api } from '@/lib/api';
 import {
@@ -450,6 +449,13 @@ export function WatchPage({
   const syncedQueueLenRef = useRef(0);
   const hasUpNextRef = useRef(false);
   const durationRef = useRef(duration);
+  const activeAudioRef = useRef(activeAudio);
+  // True while this device watches someone else's P2P share: its <video> plays a live
+  // MediaStream, so its currentTime is time-since-stream-start, never the film position.
+  const p2pViewerRef = useRef(false);
+  const mouseBoostingRef = useRef(false);
+  const localSeekAtRef = useRef(0);
+  const customSubUrlRef = useRef<string | null>(null);
   useEffect(() => { chatOpenRef.current = chatOpen; }, [chatOpen]);
   useEffect(() => { prefsRef.current = prefs; }, [prefs]);
   useEffect(() => { roomStateRef.current = roomState; }, [roomState]);
@@ -461,6 +467,7 @@ export function WatchPage({
   useEffect(() => { minimizedRef.current = minimized; }, [minimized]);
   useEffect(() => { verticalFsRef.current = verticalFs; }, [verticalFs]);
   useEffect(() => { durationRef.current = duration; }, [duration]);
+  useEffect(() => { activeAudioRef.current = activeAudio; }, [activeAudio]);
 
   const emojiRow = myEmojis(prefs);
 
@@ -512,6 +519,28 @@ export function WatchPage({
     };
   }, []);
 
+  // Keep the mini player on screen when the window resizes or the phone rotates.
+  useEffect(() => {
+    const clamp = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const boxW = w < 640 ? Math.min(248, Math.round(w * 0.62)) : 300;
+      const boxH = Math.round((boxW * 9) / 16);
+      const bottomPad = w < 768 ? 72 : 12;
+      setPipPos((p) => {
+        const x = Math.max(10, Math.min(w - boxW - 10, p.x));
+        const y = Math.max(60, Math.min(h - boxH - bottomPad, p.y));
+        return x === p.x && y === p.y ? p : { x, y };
+      });
+    };
+    window.addEventListener('resize', clamp);
+    window.addEventListener('orientationchange', clamp);
+    return () => {
+      window.removeEventListener('resize', clamp);
+      window.removeEventListener('orientationchange', clamp);
+    };
+  }, []);
+
   const send = useCallback((msg: Record<string, unknown>) => {
     roomSocket.send(msg);
   }, []);
@@ -534,10 +563,25 @@ export function WatchPage({
     });
     p2pRef.current = p2p;
     void detectAudioHardware().then(setAudioHw);
+    // A deliberate leave (Leave room, closing the mini player, sign-out) tells the
+    // room we left the call and stopped sharing before the socket closes.
+    const offLeave = roomSocket.onBeforeLeave(() => {
+      c.leave();
+      p2p.stopHosting(true);
+    });
     return () => {
+      offLeave();
       c.leave();
       s.stop();
       p2p.stopHosting(true);
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
+      if (customSubUrlRef.current) {
+        URL.revokeObjectURL(customSubUrlRef.current);
+        customSubUrlRef.current = null;
+      }
       if (p2pBlobUrlRef.current) {
         URL.revokeObjectURL(p2pBlobUrlRef.current);
         p2pBlobUrlRef.current = null;
@@ -706,8 +750,18 @@ export function WatchPage({
       void navigate({ to: '/' });
     } else if (connState === 'kicked') {
       toast.error('You were removed from this room');
+    } else if (connState === 'locked') {
+      if (me?.hosted) {
+        // Hosted Sang: 4401 means the session ended, so sign in again.
+        toast.error('Please sign in again to join this room');
+        leaveWatch();
+        void qc.invalidateQueries({ queryKey: ['me'] });
+        void navigate({ to: '/login', search: { next: `/r/${roomId}` } });
+      } else {
+        toast.error('This room is locked with a password');
+      }
     }
-  }, [connState, leaveWatch, navigate]);
+  }, [connState, leaveWatch, navigate, me?.hosted, qc, roomId]);
 
   // Sync Call & P2P Video rosters
   useEffect(() => {
@@ -717,13 +771,28 @@ export function WatchPage({
     }
   }, [roomState?.users, roomState?.p2p, myId]);
 
-  // Helper to read active player currentTime & duration (works identically for <video> and YouTube!)
-  const getActiveTime = useCallback(() => {
-    if (isYouTubeRef.current) return ytRef.current?.currentTime ?? roomStateRef.current?.pos ?? 0;
-    return videoRef.current?.currentTime ?? roomStateRef.current?.pos ?? 0;
+  // Where the room's film is right now by the room clock (the position every player syncs to).
+  const roomClockPos = useCallback(() => {
+    const st = roomStateRef.current;
+    if (!st) return 0;
+    const elapsed = st.running ? Math.max(0, (Date.now() - st.at) / 1000) * (st.rate || 1) : 0;
+    return Math.max(0, (st.pos || 0) + elapsed);
   }, []);
 
+  // The Bluetooth audio offset shifts only this device's picture; positions sent to
+  // the room take it back out so it never moves anyone else.
+  const audioOffsetSec = useCallback(() => (prefsRef.current.audioOffsetMs || 0) / 1000, []);
+
+  // Helper to read active player currentTime & duration (works identically for <video> and YouTube!)
+  const getActiveTime = useCallback(() => {
+    if (p2pViewerRef.current) return roomClockPos();
+    const t = isYouTubeRef.current ? ytRef.current?.currentTime : videoRef.current?.currentTime;
+    if (t === undefined || t === null) return roomStateRef.current?.pos ?? 0;
+    return Math.max(0, t - audioOffsetSec());
+  }, [roomClockPos, audioOffsetSec]);
+
   const getActiveDuration = useCallback(() => {
+    if (p2pViewerRef.current) return roomStateRef.current?.p2p?.duration || 0;
     if (isYouTubeRef.current) return ytRef.current?.duration || 0;
     const d = videoRef.current?.duration;
     return d && Number.isFinite(d) && d > 0 ? d : 0;
@@ -778,6 +847,7 @@ export function WatchPage({
   // Resolve media source (supports Drive/Direct/HLS/YouTube + Direct P2P local file!)
   const isP2p = Boolean(roomState?.p2p || roomState?.media?.kind === 'p2p');
   const isP2pHost = Boolean(isP2p && roomState?.p2p && myId !== null && roomState.p2p.hostId === myId);
+  p2pViewerRef.current = isP2p && !isP2pHost;
   const mediaSrc = useMemo(() => {
     if (isP2p) return isP2pHost ? p2pLocalSrc : 'p2p-remote';
     if (!roomState?.movie && !roomState?.media) return null;
@@ -862,7 +932,7 @@ export function WatchPage({
       },
       onTimeUpdate: ({ currentTime: ct, duration: dur, bufferedPct: buf }) => {
         if (!isYouTubeRef.current) return;
-        if (!seekingRef.current) setCurrentTime(ct);
+        if (!seekingRef.current) setCurrentTime(Math.max(0, ct - (prefsRef.current.audioOffsetMs || 0) / 1000));
         if (dur > 0) setDuration(dur);
         setBufferedPct(buf);
       },
@@ -872,8 +942,10 @@ export function WatchPage({
       },
       onEnded: () => {
         if (!isYouTubeRef.current) return;
-        if (syncedQueueLenRef.current > 0) {
-          send({ type: 'queue-play-next', after: roomStateRef.current?.movie });
+        const nextItem = roomStateRef.current?.queue?.[0];
+        if (syncedQueueLenRef.current > 0 && nextItem) {
+          // id: the server ignores it if someone else already moved the queue on.
+          send({ type: 'queue-play-next', after: roomStateRef.current?.movie, id: nextItem.id });
           return;
         }
         send({ type: 'pause', pos: ytRef.current?.duration || durationRef.current });
@@ -945,9 +1017,14 @@ export function WatchPage({
       prepAbortRef.current?.abort();
       const ctl = new AbortController();
       prepAbortRef.current = ctl;
+      const prepMovie = roomStateRef.current?.movie;
+      // Cancelled (not replaced by a newer prepare): stop holding the room up.
+      ctl.signal.addEventListener('abort', () => {
+        if (prepAbortRef.current === ctl) send({ type: 'loading', loading: false, movie: prepMovie });
+      });
       setVideoError('');
       setPrepStatus({ step: 'checking', pct: 0 });
-      send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie, prep: 0 });
+      send({ type: 'loading', loading: true, movie: prepMovie, prep: 0 });
 
       try {
         const cached = await getPreparedFilm(key);
@@ -1125,21 +1202,25 @@ export function WatchPage({
   }, [activeAudio, audioTracks]);
 
   // Server-authoritative playback clock sync (drives BOTH <video> AND YouTube YT.Player!)
-  useEffect(() => {
-    if (!roomState || (isP2p && !isP2pHost)) return;
-    const elapsed = roomState.running ? Math.max(0, (Date.now() - roomState.at) / 1000) * (roomState.rate || 1) : 0;
-    const btOffsetSec = (prefs.audioOffsetMs || 0) / 1000;
-    const target = Math.max(0, (roomState.pos || 0) + elapsed + btOffsetSec);
+  // Reads only refs, so the same function serves new room state, the 1 s tick,
+  // a return to the tab, and pauses/plays this page didn't ask for.
+  const syncPlayer = useCallback(() => {
+    const st = roomStateRef.current;
+    if (!st || p2pViewerRef.current) return;
+    const target = Math.max(0, roomClockPos() + audioOffsetSec());
+    const rate = st.rate || 1;
+    // Also hold off right after our own seek, until the room's answer arrives.
+    const userSeeking = seekingRef.current || (st.at < localSeekAtRef.current && Date.now() - localSeekAtRef.current < 2000);
 
-    if (isYouTube) {
+    if (isYouTubeRef.current) {
       const yt = ytRef.current;
       if (!yt || !yt.isReady) return;
-      if (!seeking && Math.abs(yt.currentTime - target) > 0.9) {
+      if (!userSeeking && Math.abs(yt.currentTime - target) > 0.9) {
         const dur = yt.duration;
         yt.currentTime = dur > 0 ? Math.min(dur, target) : target;
       }
-      if (yt.playbackRate !== (roomState.rate || 1)) yt.playbackRate = roomState.rate || 1;
-      if (roomState.running) {
+      if (yt.playbackRate !== rate) yt.playbackRate = rate;
+      if (st.running) {
         if (yt.paused) {
           if (yt.ended) yt.currentTime = 0;
           void yt
@@ -1156,17 +1237,33 @@ export function WatchPage({
     const vid = videoRef.current;
     if (!vid) return;
     const dur = vid.duration;
-    if (vid.readyState >= 1 && !seeking && Math.abs(vid.currentTime - target) > 0.75) {
-      vid.currentTime = Number.isFinite(dur) && dur > 0 ? Math.min(dur, target) : target;
+    const hasDur = Number.isFinite(dur) && dur > 0;
+    const atEnd = hasDur && target >= dur - 0.5;
+    if (vid.readyState >= 1 && !userSeeking) {
+      // Up to 2 s off while playing (after a short stall, say): speed up or slow
+      // down a little until caught up. Further off (or paused): jump.
+      const drift = vid.currentTime - (hasDur ? Math.min(dur, target) : target);
+      if (Math.abs(drift) > (st.running ? 2 : 0.15)) {
+        vid.currentTime = hasDur ? Math.min(dur, target) : target;
+        vid.playbackRate = rate;
+      } else if (st.running && Math.abs(drift) > 0.25) {
+        const k = Math.abs(drift) > 1 ? 0.1 : 0.05;
+        vid.playbackRate = rate * (drift > 0 ? 1 - k : 1 + k);
+      } else if (vid.playbackRate !== rate) {
+        vid.playbackRate = rate;
+      }
+    } else if (vid.playbackRate !== rate) {
+      vid.playbackRate = rate;
     }
-    if (vid.playbackRate !== (roomState.rate || 1)) vid.playbackRate = roomState.rate || 1;
-    if (roomState.running) {
-      if (vid.paused) {
-        if (vid.ended && (!Number.isFinite(dur) || target < dur - 0.5)) vid.currentTime = Math.max(0, target);
+    if (st.running) {
+      if (vid.paused && !(vid.ended && atEnd) && (vid.currentSrc || vid.srcObject)) {
+        if (vid.ended) vid.currentTime = Math.max(0, target);
         void vid
           .play()
           .then(() => setNeedsTap(false))
-          .catch(() => setNeedsTap(true));
+          .catch((err) => {
+            if ((err as DOMException)?.name === 'NotAllowedError') setNeedsTap(true);
+          });
       }
     } else if (!vid.paused) {
       vid.pause();
@@ -1174,16 +1271,58 @@ export function WatchPage({
 
     // Keep alternate language audio track tightly synced with <video> (H5 fix)
     const alt = altAudioRef.current;
-    if (alt && activeAudio > 0 && alt.getAttribute('src')) {
+    if (alt && activeAudioRef.current > 0 && alt.getAttribute('src')) {
       if (alt.playbackRate !== vid.playbackRate) alt.playbackRate = vid.playbackRate;
       if (Math.abs(alt.currentTime - vid.currentTime) > 0.3) alt.currentTime = vid.currentTime;
-      if (roomState.running && !vid.paused) {
+      if (st.running && !vid.paused) {
         if (alt.paused) void alt.play().catch(() => {});
       } else if (!alt.paused) {
         alt.pause();
       }
     }
-  }, [roomState, isYouTube, ytReadyTick, isP2p, isP2pHost, seeking, prefs.audioOffsetMs, activeAudio]);
+  }, [roomClockPos, audioOffsetSec]);
+
+  useEffect(() => {
+    syncPlayer();
+    // (Not on `seeking`: the room hasn't heard the new position yet when a drag ends,
+    // so syncing then would yank the player back; the 1 s tick and the next state cover it.)
+  }, [roomState, isYouTube, ytReadyTick, isP2p, isP2pHost, prefs.audioOffsetMs, activeAudio, syncPlayer]);
+
+  // The room only sends state when something changes, so keep this player tight
+  // to the room clock between messages, and catch up on returning to the tab.
+  useEffect(() => {
+    const iv = window.setInterval(() => {
+      if (!roomStateRef.current?.running || isYouTubeRef.current || p2pViewerRef.current) return;
+      syncPlayer();
+    }, 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncPlayer();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [syncPlayer]);
+
+  // The <video> paused or played on its own (system picture-in-picture, Android's
+  // media notification, a headset button): bring it back in line with the room.
+  const onNativePlayPause = useCallback(() => {
+    const st = roomStateRef.current;
+    const vid = videoRef.current;
+    if (!st || !vid || isYouTubeRef.current || p2pViewerRef.current) return;
+    if (vid.paused === !st.running) return;
+    // In the system picture-in-picture window, pause/play is the person's own choice:
+    // pass it to the room, as the old client did. Anywhere else (Android pausing in the
+    // background, an autoplay refusal) the room's state wins.
+    if (typeof document !== 'undefined' && document.pictureInPictureElement === vid) {
+      const dur = getActiveDuration();
+      const pos = dur > 0 ? Math.min(dur, roomClockPos()) : roomClockPos();
+      send(vid.paused ? { type: 'pause', pos } : { type: 'play', pos });
+      return;
+    }
+    syncPlayer();
+  }, [syncPlayer, send, getActiveDuration, roomClockPos]);
 
   // Apply volume & film ducking (drives both <video> and YouTube!)
   useEffect(() => {
@@ -1354,30 +1493,45 @@ export function WatchPage({
     const endedNow = isYouTubeRef.current
       ? Boolean(ytRef.current?.ended || (dur > 0 && cur >= dur - 0.15))
       : Boolean(videoRef.current && (videoRef.current.ended || (dur > 0 && cur >= dur - 0.15)));
+    // The room clock, not this player's (possibly stalled or drifting) currentTime.
+    const roomPos = dur > 0 ? Math.min(dur, roomClockPos()) : roomClockPos();
     if (roomStateRef.current?.playing && !endedNow) {
-      send({ type: 'pause', pos: cur });
+      send({ type: 'pause', pos: roomPos });
     } else {
-      const startPos = endedNow ? 0 : cur;
-      if (endedNow) {
+      const startPos = endedNow ? 0 : roomPos;
+      if (endedNow && !p2pViewerRef.current) {
         if (isYouTubeRef.current && ytRef.current) ytRef.current.currentTime = 0;
         else if (videoRef.current) videoRef.current.currentTime = 0;
       }
       setEndedPrompt(false);
       send({ type: 'play', pos: startPos });
     }
-  }, [send, getActiveTime, getActiveDuration]);
+  }, [send, getActiveTime, getActiveDuration, roomClockPos]);
 
   const seekTo = useCallback(
     (pos: number) => {
       const dur = duration || getActiveDuration();
       const clamped = Math.max(0, Math.min(dur || 1e9, pos));
       setCurrentTime(clamped);
-      if (isYouTubeRef.current && ytRef.current) ytRef.current.currentTime = clamped;
-      else if (videoRef.current) videoRef.current.currentTime = clamped;
+      // Positions are in room time; this player runs ahead by the audio offset.
+      const local = Math.max(0, clamped + audioOffsetSec());
+      localSeekAtRef.current = Date.now();
+      if (isYouTubeRef.current && ytRef.current) ytRef.current.currentTime = local;
+      else if (videoRef.current && !p2pViewerRef.current) videoRef.current.currentTime = local;
       send({ type: 'seek', pos: clamped });
     },
-    [duration, getActiveDuration, send],
+    [duration, getActiveDuration, send, audioOffsetSec],
   );
+
+  // Seek bar: commit a drag (or arrow-key steps) however it ends, so the bar never
+  // stays stuck in seeking mode with the player no longer following the room.
+  const commitSeekInput = (e: React.SyntheticEvent<HTMLInputElement>) => {
+    if (!seekingRef.current) return;
+    seekingRef.current = false;
+    setSeeking(false);
+    seekTo(Number(e.currentTarget.value));
+    wakeControls();
+  };
 
   // Smooth Minimize to Floating PiP (NEVER unmounts <video>, YT.Player, or WebRTC call!)
   const enterMiniPlayer = useCallback(() => {
@@ -1859,9 +2013,16 @@ export function WatchPage({
 
     if (e.pointerType === 'mouse') {
       if (e.button !== 0) return;
+      const holdEl = e.currentTarget as HTMLElement;
+      const holdPointer = e.pointerId;
       clearTimeout(mouseHoldRef.current || 0);
       mouseHoldRef.current = window.setTimeout(() => {
+        // Capture once the hold starts, so letting go outside the player still ends it
+        // (and no hold starts if the button was already let go somewhere else).
+        try { holdEl.setPointerCapture(holdPointer); } catch { /* ignore */ }
+        if (!holdEl.hasPointerCapture(holdPointer)) return;
         if (roomStateRef.current?.movie && roomStateRef.current?.playing) {
+          mouseBoostingRef.current = true;
           setHolding2x(true);
           swallowClickRef.current = true;
           send({ type: 'boost', on: true });
@@ -1976,20 +2137,30 @@ export function WatchPage({
     }
   };
 
+  // Ends a mouse press-and-hold; true when it had turned into a 2× hold.
+  const endMouseHold = () => {
+    clearTimeout(mouseHoldRef.current || 0);
+    mouseHoldRef.current = null;
+    if (!mouseBoostingRef.current) return false;
+    mouseBoostingRef.current = false;
+    swallowClickRef.current = false;
+    setHolding2x(false);
+    send({ type: 'boost', on: false });
+    return true;
+  };
+
   const onPlayerPointerUp = (e: React.PointerEvent) => {
     if (minimized) {
       onPipPointerUp(e);
       return;
     }
-    if (screenLocked) return;
+    if (screenLocked) {
+      if (e.pointerType === 'mouse') endMouseHold();
+      return;
+    }
 
     if (e.pointerType === 'mouse') {
-      clearTimeout(mouseHoldRef.current || 0);
-      if (holding2x) {
-        setHolding2x(false);
-        send({ type: 'boost', on: false });
-        return;
-      }
+      if (endMouseHold()) return;
       if (swallowClickRef.current) {
         swallowClickRef.current = false;
         return;
@@ -2119,7 +2290,8 @@ export function WatchPage({
     setAccountOpen(false);
     leaveWatch();
     await api.logout().catch(() => {});
-    await qc.invalidateQueries({ queryKey: ['me'] });
+    // Drop everything cached for the previous account (api.logout clears its offline copies).
+    qc.clear();
     toast.success('Signed out');
     void navigate({ to: '/login' });
   };
@@ -2179,10 +2351,8 @@ export function WatchPage({
   // On-screen movable/attachable emoji bar NEVER shows in vertical portrait mode OR when side chat is open!
   const showOnScreenEmojiBar = Boolean(screenEmojiOpen && !isVerticalSmall && !sideChatVisible);
   const showVideoEmojiBtn = Boolean(!isVerticalSmall && !sideChatVisible);
-  const allRailEmojis = useMemo(
-    () => [...emojiRow, ...EXTRA_EMOJIS.filter((x) => !emojiRow.includes(x))],
-    [emojiRow],
-  );
+  // Plain value, not useMemo: hooks can't follow the `needsName` early return above.
+  const allRailEmojis = [...emojiRow, ...EXTRA_EMOJIS.filter((x) => !emojiRow.includes(x))];
   const railOpacityCls =
     railPos.side === 'float'
       ? 'bg-black/30 opacity-65 hover:opacity-100 focus-within:opacity-100 transition-opacity'
@@ -2381,7 +2551,16 @@ export function WatchPage({
           onPointerDown={onPlayerPointerDown}
           onPointerMove={onPlayerPointerMove}
           onPointerUp={onPlayerPointerUp}
-          onPointerCancel={onPlayerPointerUp}
+          onPointerCancel={(e) => {
+            if (!minimized && e.pointerType === 'mouse') {
+              endMouseHold();
+              return;
+            }
+            onPlayerPointerUp(e);
+          }}
+          onLostPointerCapture={(e) => {
+            if (e.pointerType === 'mouse') endMouseHold();
+          }}
           onDoubleClick={(e) => {
             if (minimized) return;
             // NEVER trigger fullscreen/orientation change on touch double-tap (touch double-tap is strictly ±5s seek!)
@@ -2404,6 +2583,8 @@ export function WatchPage({
               const f = e.target.files?.[0];
               if (!f) return;
               const loaded = await subtitleFileToVttUrl(f);
+              if (customSubUrlRef.current) URL.revokeObjectURL(customSubUrlRef.current);
+              customSubUrlRef.current = loaded.url;
               setCustomSub({ label: loaded.label, src: loaded.url });
               setActiveCaption(subtitleTracks.length);
               toast.success(`Loaded subtitles: ${loaded.label}`);
@@ -2446,6 +2627,11 @@ export function WatchPage({
             }
             onLoadedMetadata={(e) => {
               if (isYouTubeRef.current) return;
+              if (p2pViewerRef.current) {
+                // A live P2P stream has no length of its own: use the shared film's.
+                setDuration(roomStateRef.current?.p2p?.duration || 0);
+                return;
+              }
               const dur = e.currentTarget.duration || 0;
               setDuration(dur);
               saverRef.current?.setDuration(dur);
@@ -2453,7 +2639,11 @@ export function WatchPage({
             onTimeUpdate={(e) => {
               if (isYouTubeRef.current) return;
               const v = e.currentTarget;
-              if (!seekingRef.current) setCurrentTime(v.currentTime || 0);
+              if (p2pViewerRef.current) {
+                if (!seekingRef.current) setCurrentTime(roomClockPos());
+                return;
+              }
+              if (!seekingRef.current) setCurrentTime(Math.max(0, (v.currentTime || 0) - (prefsRef.current.audioOffsetMs || 0) / 1000));
               if (v.duration && v.buffered.length) {
                 setBufferedPct(Math.min(100, (v.buffered.end(v.buffered.length - 1) / v.duration) * 100));
               }
@@ -2537,10 +2727,13 @@ export function WatchPage({
                 setVideoError('Could not play this video stream. Check that the link is reachable and still valid.');
               }
             }}
+            onPlay={onNativePlayPause}
+            onPause={onNativePlayPause}
             onEnded={() => {
               if (isYouTubeRef.current) return;
               if (syncedQueue.length > 0 && !isP2p) {
-                send({ type: 'queue-play-next', after: roomStateRef.current?.movie });
+                // id: the server ignores it if someone else already moved the queue on.
+                send({ type: 'queue-play-next', after: roomStateRef.current?.movie, id: syncedQueue[0]!.id });
                 return;
               }
               send({ type: 'pause', pos: videoRef.current?.duration ?? duration });
@@ -2655,6 +2848,7 @@ export function WatchPage({
                 onClick={() => {
                   prepAbortRef.current?.abort();
                   setPrepStatus(null);
+                  send({ type: 'loading', loading: false, movie: roomStateRef.current?.movie });
                 }}
               >
                 Cancel
@@ -2836,7 +3030,7 @@ export function WatchPage({
           )}
 
           {/* 2x Hold Boost Badge */}
-          {(holding2x || (roomState as (RoomState & { boost?: { name?: string } | null }) | null)?.boost) && (
+          {(holding2x || roomState?.boost) && (
             <div className="absolute left-1/2 top-3 z-20 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-white">
               <FastForward className="h-3.5 w-3.5" /> 2×
             </div>
@@ -3147,20 +3341,17 @@ export function WatchPage({
                       ['--buf' as string]: `${bufferedPct}%`,
                     }}
                     onChange={(e) => {
+                      seekingRef.current = true;
                       setSeeking(true);
                       setCurrentTime(Number(e.target.value));
                       wakeControls();
                     }}
-                    onMouseUp={(e) => {
-                      setSeeking(false);
-                      seekTo(Number(e.currentTarget.value));
-                      wakeControls();
-                    }}
-                    onTouchEnd={(e) => {
-                      setSeeking(false);
-                      seekTo(Number(e.currentTarget.value));
-                      wakeControls();
-                    }}
+                    onPointerUp={commitSeekInput}
+                    onMouseUp={commitSeekInput}
+                    onTouchEnd={commitSeekInput}
+                    onTouchCancel={commitSeekInput}
+                    onKeyUp={commitSeekInput}
+                    onBlur={commitSeekInput}
                     className="sang-seek"
                   />
                 </div>
@@ -3363,20 +3554,17 @@ export function WatchPage({
               }}
               onPointerDown={() => wakeControls()}
               onChange={(e) => {
+                seekingRef.current = true;
                 setSeeking(true);
                 setCurrentTime(Number(e.target.value));
                 wakeControls();
               }}
-              onMouseUp={(e) => {
-                setSeeking(false);
-                seekTo(Number(e.currentTarget.value));
-                wakeControls();
-              }}
-              onTouchEnd={(e) => {
-                setSeeking(false);
-                seekTo(Number(e.currentTarget.value));
-                wakeControls();
-              }}
+              onPointerUp={commitSeekInput}
+              onMouseUp={commitSeekInput}
+              onTouchEnd={commitSeekInput}
+              onTouchCancel={commitSeekInput}
+              onKeyUp={commitSeekInput}
+              onBlur={commitSeekInput}
               className={`sang-seek sang-seek-seam ${controlsShown || seeking ? '' : 'thumb-hidden'}`}
             />
           </div>
@@ -3772,7 +3960,7 @@ export function WatchPage({
                     {nextQueuedItem && (
                       <button
                         type="button"
-                        onClick={() => send({ type: 'queue-play-next' })}
+                        onClick={() => send({ type: 'queue-play-next', id: nextQueuedItem.id })}
                         className="text-xs font-medium text-[var(--link)] hover:underline cursor-pointer"
                       >
                         Play next now
@@ -4107,7 +4295,7 @@ export function WatchPage({
                         <button
                           type="button"
                           onClick={() => {
-                            send({ type: 'queue-play-next' });
+                            send({ type: 'queue-play-next', id: nextQueuedItem.id });
                             setLibOpen(false);
                           }}
                           className="text-xs font-medium text-[var(--link)] hover:underline cursor-pointer"

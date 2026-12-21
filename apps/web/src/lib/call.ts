@@ -559,6 +559,10 @@ export function createUnifiedCall(opts: {
       focus = false;
       for (const pid of [...peers.keys()]) dropPeer(pid);
       stopStreams();
+      if (ctx) {
+        ctx.close().catch(() => {});
+        ctx = null;
+      }
       if (wasJoined && !quiet) opts.send({ type: 'call', on: false });
       error = '';
       reconcile();

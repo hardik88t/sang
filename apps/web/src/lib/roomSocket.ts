@@ -1,5 +1,6 @@
 // Single persistent WebSocket per active Watch Room (shared between WatchPage & Mini-Player).
-// Eliminates ghost peer leaks on minimize/expand, keeps 5s ping heartbeat alive,
+// Eliminates ghost peer leaks on minimize/expand, keeps 5s ping heartbeat alive (and drops a
+// socket that has gone silent), closes with 4000 on a deliberate leave and 1000 to reconnect,
 // and lets Home browse safely send '+ Add to Up Next' directly into the active Watch!
 import type { ChatMessage, RoomState } from '@sang/core';
 
@@ -15,6 +16,15 @@ export interface RoomSessionSnapshot {
 
 type EventListener = (msg: Record<string, unknown>) => void;
 type SnapListener = () => void;
+type LeaveListener = () => void;
+
+// Close codes. Browsers only let a page close with 1000 or 3000-4999.
+const CLOSE_RECONNECT = 1000;   // dropping this socket to open a fresh one
+const CLOSE_LEAVE = 4000;       // leaving the room on purpose
+// A connection that has heard nothing (not even a pong) for this long is treated as dead.
+const STALE_MS = 12_000;
+const RETRY_MIN_MS = 2_000;
+const RETRY_MAX_MS = 30_000;
 
 // Per-tab in-memory client ID (never shared across duplicated tabs like sessionStorage, so two tabs never kick each other with 4001!)
 const TAB_CLIENT_ID =
@@ -36,9 +46,24 @@ class RoomSocketManager {
   private messages: ChatMessage[] = [];
   private pingTimer = 0;
   private retryTimer = 0;
+  private probeTimer = 0;
   private wantConnected = false;
+  private failures = 0;
+  private heardAt = 0;
+  private pongSeen = false;
   private snapListeners = new Set<SnapListener>();
   private eventListeners = new Set<EventListener>();
+  private leaveListeners = new Set<LeaveListener>();
+
+  constructor() {
+    if (typeof window === 'undefined') return;
+    // The network coming back: check the connection now rather than at the next retry.
+    window.addEventListener('online', () => this.wake(true));
+    // A tab coming back from the background may hold a connection that silently died.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.wake(false);
+    });
+  }
   private snapshot: RoomSessionSnapshot = {
     roomId: null,
     connState: 'idle',
@@ -70,6 +95,42 @@ class RoomSocketManager {
   onEvent(fn: EventListener): () => void {
     this.eventListeners.add(fn);
     return () => { this.eventListeners.delete(fn); };
+  }
+
+  // Runs just before a deliberate leave, while the socket can still carry
+  // goodbye messages (leave the call, stop sharing).
+  onBeforeLeave(fn: LeaveListener): () => void {
+    this.leaveListeners.add(fn);
+    return () => { this.leaveListeners.delete(fn); };
+  }
+
+  // Drop the current socket and open a fresh one right away.
+  private reconnectNow(): void {
+    if (!this.wantConnected || !this.roomId) return;
+    this.failures = 0;
+    this.openSocket();
+  }
+
+  // Check a connection that may have died without a close event: if it is
+  // already down, retry now; if it looks quiet, ping it and give it 3 s.
+  private wake(online: boolean): void {
+    if (!this.wantConnected || !this.roomId) return;
+    const ws = this.ws;
+    if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+      if (online || this.connState === 'closed') {
+        window.clearTimeout(this.retryTimer);
+        this.reconnectNow();
+      }
+      return;
+    }
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (!online && Date.now() - this.heardAt < STALE_MS) return;
+    const asked = Date.now();
+    try { ws.send(JSON.stringify({ type: 'ping' })); } catch { /* ignore */ }
+    window.clearTimeout(this.probeTimer);
+    this.probeTimer = window.setTimeout(() => {
+      if (this.ws === ws && this.pongSeen && this.heardAt < asked) this.reconnectNow();
+    }, 3000);
   }
 
   send(msg: Record<string, unknown>): boolean {
@@ -116,11 +177,13 @@ class RoomSocketManager {
     if (!this.wantConnected || !this.roomId) return;
     window.clearTimeout(this.retryTimer);
     window.clearInterval(this.pingTimer);
+    window.clearTimeout(this.probeTimer);
     if (this.ws) {
       try {
+        this.ws.onopen = null;
         this.ws.onclose = null;
         this.ws.onmessage = null;
-        this.ws.close(1001, 'Reconnecting');
+        this.ws.close(CLOSE_RECONNECT, 'reconnect');
       } catch { /* ignore */ }
       this.ws = null;
     }
@@ -135,12 +198,18 @@ class RoomSocketManager {
     ws.onopen = () => {
       if (this.ws !== ws) return;
       this.connState = 'open';
+      this.heardAt = Date.now();
       ws.send(JSON.stringify({ type: 'hello', name: this.userName, clientId: getClientId() }));
       window.clearInterval(this.pingTimer);
       this.pingTimer = window.setInterval(() => {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'ping' }));
+        if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+        // Half-open socket (phone switched networks, laptop slept): nothing heard
+        // for 12 s, so start over. Only against a server known to answer pings.
+        if (this.pongSeen && Date.now() - this.heardAt > STALE_MS) {
+          this.reconnectNow();
+          return;
         }
+        ws.send(JSON.stringify({ type: 'ping' }));
       }, 5000);
       this.emitSnap();
     };
@@ -153,9 +222,14 @@ class RoomSocketManager {
       } catch {
         return;
       }
+      this.heardAt = Date.now();
       const t = msg.type;
-      if (t === 'pong') return;
+      if (t === 'pong') {
+        this.pongSeen = true;
+        return;
+      }
       if (t === 'welcome') {
+        this.failures = 0;
         this.myId = Number(msg.id);
         if (Array.isArray(msg.chat)) {
           this.messages = msg.chat as ChatMessage[];
@@ -175,6 +249,8 @@ class RoomSocketManager {
           queue: Array.isArray(msg.queue) ? (msg.queue as RoomState['queue']) : [],
           p2p: (msg.p2p as RoomState['p2p']) ?? null,
           holding: (msg.hold as { name?: string } | null)?.name ?? null,
+          boost: (msg.boost as RoomState['boost']) ?? null,
+          preparing: Array.isArray(msg.preparing) ? (msg.preparing as RoomState['preparing']) : [],
           pausedFor: (msg.pausedFor as string | null) ?? null,
           features: msg.features as RoomState['features'],
           callMax: Number(msg.callMax ?? 4),
@@ -198,6 +274,7 @@ class RoomSocketManager {
     ws.onclose = (ev) => {
       if (this.ws !== ws) return;
       window.clearInterval(this.pingTimer);
+      window.clearTimeout(this.probeTimer);
       this.ws = null;
       if (!this.wantConnected) {
         this.connState = 'idle';
@@ -229,23 +306,38 @@ class RoomSocketManager {
         this.emitSnap();
         return;
       }
+      // Anything else (network drop, server restart, 4008 rate limit): retry,
+      // backing off on repeated failures up to ~30 s.
       this.connState = 'closed';
       this.emitSnap();
-      this.retryTimer = window.setTimeout(() => this.openSocket(), 1800 + Math.floor(Math.random() * 600));
+      this.failures += ev.code === 4008 ? 3 : 1;
+      const base = Math.min(RETRY_MAX_MS, RETRY_MIN_MS * 2 ** Math.max(0, this.failures - 1));
+      const delay = Math.round(base * (0.8 + Math.random() * 0.4));
+      this.retryTimer = window.setTimeout(() => this.openSocket(), delay);
     };
   }
 
+  // Leave the room on purpose: say goodbye (call, sharing) first, then close
+  // with 4000 so the server drops us at once instead of waiting for a reconnect.
   disconnect(): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.leaveListeners.forEach((fn) => {
+        try { fn(); } catch { /* ignore */ }
+      });
+    }
     this.wantConnected = false;
+    this.failures = 0;
     window.clearTimeout(this.retryTimer);
+    window.clearTimeout(this.probeTimer);
     window.clearInterval(this.pingTimer);
     if (this.ws) {
       const sock = this.ws;
       this.ws = null;
       try {
+        sock.onopen = null;
         sock.onclose = null;
         sock.onmessage = null;
-        sock.close(1001, 'Leaving room');
+        sock.close(CLOSE_LEAVE, 'leave');
       } catch { /* ignore */ }
     }
     this.roomId = null;

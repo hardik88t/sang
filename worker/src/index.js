@@ -10,8 +10,7 @@
 // ASSETS (Sang's public/ folder). Settings: SANG_PUBLIC_URL, SANG_SWITCHES,
 // SANG_SIGNUPS ("open" or "closed"). Secrets: SANG_DRIVE_KEY, SANG_SETUP_CODE.
 import { Room, siteSwitches } from './room.js';
-import { currentUser, startSession, hashPassword, checkPassword, sha256, newToken, cookies, sessionCookie, COOKIE, loginWait, loginFailed, loginOk } from './auth.js';
-import { LOGIN_PAGE } from './pages.js';
+import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
 import { librariesApi, libraryMovies, mediaApi, mediaCounts, roomLibraries } from './libraries.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 
@@ -46,6 +45,51 @@ async function getSiteConfig(env) {
   return { signups, switches, rawSwitches: JSON.stringify(switches) };
 }
 
+// Requests that change something must come from Sang's own page: a browser
+// always sends Origin on them (and Sec-Fetch-Site), and another site's page
+// can't send them. No header at all (scripts, tests) is let through: there is
+// no browser cookie to borrow there.
+function sameOrigin(req, url, env) {
+  const origin = req.headers.get('Origin');
+  if (origin) {
+    if (origin === url.origin) return true;
+    try { return Boolean(env.SANG_PUBLIC_URL) && origin === new URL(env.SANG_PUBLIC_URL).origin; } catch { return false; }
+  }
+  const site = req.headers.get('Sec-Fetch-Site');
+  if (site) return site === 'same-origin' || site === 'none';
+  return true;
+}
+const isJson = (req) => (req.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() === 'application/json';
+
+// Turn a WebSocket away so the page can tell why (4401 not signed in, 4003
+// not allowed, 4404 no room): refusing the upgrade with an HTTP status shows
+// up in the browser only as 1006, and the page would keep retrying.
+function refuseSocket(code, reason) {
+  const { 0: client, 1: ws } = new WebSocketPair();
+  ws.accept();
+  ws.close(code, reason);
+  return new Response(null, { status: 101, webSocket: client });
+}
+
+// Close every connection of an account in the rooms it may be in (its name in
+// a room's live summary, or a room joined in the last few minutes).
+async function dropAccountEverywhere(env, username) {
+  let rows = [];
+  const like = `%"${username.replace(/[\\%_]/g, (c) => `\\${c}`)}"%`;
+  try {
+    ({ results: rows } = await env.DB.prepare(
+      "SELECT id, name FROM rooms WHERE active_names LIKE ? ESCAPE '\\' OR last_used_at > ? LIMIT 200",
+    ).bind(like, Date.now() - 10 * 60_000).all());
+  } catch {
+    ({ results: rows } = await env.DB.prepare('SELECT id, name FROM rooms ORDER BY last_used_at DESC LIMIT 50').all());
+  }
+  await Promise.all((rows || []).map((r) => roomStub(env, r.id, r.name)('/drop-account', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ account: username }),
+  }).catch(() => {})));
+}
+
 async function readJson(req) {
   try { return await req.json(); } catch { return null; }
 }
@@ -76,7 +120,7 @@ async function page(env, req, file) {
   return out;
 }
 
-async function auth(env, req, action) {
+async function auth(env, req, action, ctx) {
   if (action.startsWith('invite/') && req.method === 'GET') {
     const code = action.slice('invite/'.length).trim().toLowerCase();
     if (!INVITE_CODE.test(code)) return json(200, { valid: false, reason: 'invalid', error: 'That invite link is not valid.' });
@@ -140,29 +184,28 @@ async function auth(env, req, action) {
   }
 
   if (action === 'login') {
-    const keys = [`u:${username}`, `ip:${ip}`];
-    const wait = await loginWait(env, keys);
+    if (Math.random() < 0.01) ctx?.waitUntil?.(cleanupAuth(env).catch(() => {}));
+    // Reserve the try before the slow hash, so parallel tries can't get past the limit.
+    const wait = await reserveLogin(env, username, ip);
     if (wait > 0) return json(429, { error: `Too many wrong tries: wait ${Math.ceil(wait / 1000)} s` }, { 'Retry-After': String(Math.ceil(wait / 1000)) });
     const user = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
-    if (!user || !(await checkPassword(password, user))) {
-      await loginFailed(env, keys);
-      return json(403, { error: 'Wrong username or password' });
-    }
-    await loginOk(env, keys);
+    if (!(await checkLogin(password, user))) return json(403, { error: 'Wrong username or password' });
+    await loginSucceeded(env, username, ip);
     return json(200, { ok: true }, { 'Set-Cookie': sessionCookie(await startSession(env, user.id)) });
   }
   return json(404, { error: 'Not found' });
 }
 
-async function rooms(env, req, user, id, action) {
+async function rooms(env, req, user, id, action, ctx) {
   if (!user) return json(401, { error: 'Sign in to use rooms' });
   if (!id) {
     if (req.method === 'GET') {
       // Read live room summaries directly from D1 (0 Durable Object wakeups on Home load!)
       // and prune stale empty ephemeral watches (> 15 min idle).
       try {
-        await env.DB.prepare('DELETE FROM rooms WHERE pinned = 0 AND active_people = 0 AND last_used_at < ?')
-          .bind(Date.now() - 15 * 60_000).run().catch(() => {});
+        const { results: gone } = await env.DB.prepare('DELETE FROM rooms WHERE pinned = 0 AND active_people = 0 AND last_used_at < ? RETURNING id, name')
+          .bind(Date.now() - 15 * 60_000).all().catch(() => ({ results: [] }));
+        for (const r of gone || []) ctx?.waitUntil?.(roomStub(env, r.id, r.name)('/close').catch(() => {}));
         const { results } = await env.DB.prepare(
           'SELECT id, name, created_at, libraries, pinned, active_people, active_names, watching, watching_thumb, playing FROM rooms WHERE active_people > 0 OR pinned = 1 ORDER BY active_people DESC, last_used_at DESC LIMIT 30',
         ).all();
@@ -314,12 +357,20 @@ async function adminApi(env, req, user, segs) {
     const uid = Number(target);
     if (!Number.isInteger(uid) || uid <= 0) return json(400, { error: 'Invalid user id' });
     if (sub === 'revoke') {
+      const target = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(uid).first();
       await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid).run();
+      if (target) await dropAccountEverywhere(env, target.username);
       return json(200, { ok: true });
     }
     if (sub === 'delete') {
       if (uid === user.id) return json(400, { error: 'You can’t delete your own account' });
+      const target = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(uid).first();
+      const { results: owned } = await env.DB.prepare('SELECT id, name FROM rooms WHERE owner_id = ?').bind(uid).all();
+      await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid).run();
       await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid).run();
+      // Their rooms went with them (ON DELETE CASCADE): close those rooms too.
+      await Promise.all((owned || []).map((r) => roomStub(env, r.id, r.name)('/close').catch(() => {})));
+      if (target) await dropAccountEverywhere(env, target.username);
       return json(200, { ok: true });
     }
   }
@@ -381,9 +432,14 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname;
+    if (p.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      if (!sameOrigin(req, url, env)) return json(403, { error: 'Not from this site' });
+      // (Logout reads no body; the old page sends it bare. The Origin check covers it.)
+      if (p !== '/api/auth/logout' && !isJson(req)) return json(415, { error: 'Send JSON (Content-Type: application/json)' });
+    }
     const user = await currentUser(env, req);
 
-    if (p.startsWith('/api/auth/')) return auth(env, req, p.slice('/api/auth/'.length));
+    if (p.startsWith('/api/auth/')) return auth(env, req, p.slice('/api/auth/'.length), ctx);
     if (p === '/api/me') {
       const cfg = await getSiteConfig(env);
       const hasUsers = await hasAnyUser(env);
@@ -401,7 +457,7 @@ export default {
     if (p.startsWith('/api/rooms')) {
       const [, , , id, action, extra] = p.split('/');
       if (extra !== undefined) return json(404, { error: 'Not found' });
-      return rooms(env, req, user, id, action);
+      return rooms(env, req, user, id, action, ctx);
     }
     if (p === '/api/progress') {
       if (!user) return json(401, { error: 'Sign in first' });
@@ -453,16 +509,15 @@ export default {
     if (p.startsWith('/api/')) return json(404, { error: 'Not on the hosted Sang' });
 
     if (p === '/ws') {
-      if (!user) return new Response('Sign in to join a room', { status: 401 });
-      const id = url.searchParams.get('room') || '';
-      if (!ROOM_ID.test(id) || req.headers.get('Upgrade') !== 'websocket') return new Response('Not found', { status: 404 });
-      const room = await env.DB.prepare('SELECT id, name FROM rooms WHERE id = ?').bind(id).first();
-      if (!room) {
-        const { 0: client, 1: ws } = new WebSocketPair();
-        ws.accept();
-        ws.close(4404, 'There’s no room by that name any more');
-        return new Response(null, { status: 101, webSocket: client });
+      if (req.headers.get('Upgrade') !== 'websocket') {
+        return user ? new Response('Not found', { status: 404 }) : new Response('Sign in to join a room', { status: 401 });
       }
+      if (!sameOrigin(req, url, env)) return refuseSocket(4003, 'Not from this site');
+      if (!user) return refuseSocket(4401, 'Sign in to join a room');
+      const id = url.searchParams.get('room') || '';
+      if (!ROOM_ID.test(id)) return refuseSocket(4404, 'There’s no room by that name');
+      const room = await env.DB.prepare('SELECT id, name FROM rooms WHERE id = ?').bind(id).first();
+      if (!room) return refuseSocket(4404, 'There’s no room by that name any more');
       const cfg = await getSiteConfig(env);
       await env.DB.prepare('UPDATE rooms SET last_used_at = ? WHERE id = ?').bind(Date.now(), id).run();
       return roomStub(env, room.id, room.name, {
@@ -483,7 +538,7 @@ export default {
       if (user) return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/index.html');
     }
-    if (p === '/' || p === '/libraries' || p === '/saved' || p === '/admin' || p === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(p)) {
+    if (p === '/' || p === '/libraries' || p === '/saved' || p === '/admin' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p)) {
       if (!user) {
         const next = p === '/' ? '' : `?next=${encodeURIComponent(p + url.search)}`;
         return Response.redirect(new URL(`/login${next}`, url), 303);

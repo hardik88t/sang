@@ -108,14 +108,17 @@ export const MoviesResponseSchema = z.object({
 });
 export type MoviesResponse = z.infer<typeof MoviesResponseSchema>;
 
-export const LibrariesResponseSchema = z.object({
-  canManage: z.boolean().default(false),
-  onPC: z.boolean().default(false),
-  driveKey: z.boolean().default(false),
-  folders: z.array(z.object({ id: z.string(), name: z.string(), dir: z.string().optional(), kind: z.string().optional() })).default([]),
-  libraries: z.array(LibrarySummarySchema).default([]),
-  media: z.array(LibrarySourceSchema).default([]),
-});
+export const LibrariesResponseSchema = z
+  .object({
+    canManage: z.boolean().default(false),
+    onPC: z.boolean().default(false),
+    driveKey: z.boolean().default(false),
+    folders: z.array(z.object({ id: z.string(), name: z.string(), dir: z.string().optional(), kind: z.string().optional() })).default([]),
+    libraries: z.array(LibrarySummarySchema).default([]),
+    media: z.array(LibrarySourceSchema).default([]),
+  })
+  // The PC server doesn't say whose a library is: there, whoever may manage libraries owns them all.
+  .transform((d) => ({ ...d, libraries: d.libraries.map((l) => ({ ...l, mine: l.mine ?? d.canManage })) }));
 export type LibrariesResponse = z.infer<typeof LibrariesResponseSchema>;
 
 export const AdminOverviewSchema = z.object({
@@ -225,6 +228,8 @@ export interface RoomState {
   queue?: QueueItem[];
   p2p?: P2pShareState | null;
   holding?: string | null;
+  boost?: { id?: number; name?: string } | null;
+  preparing?: Array<{ name: string; pct: number }>;
   pausedFor?: string | null;
   features?: { calls: boolean; voice: boolean; chat: boolean; uploads: boolean };
   callMax?: number;

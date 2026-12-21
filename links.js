@@ -16,6 +16,7 @@ const KEEP = 30;                         // links remembered (newest kept)
 const MAX_HOSTS = 32;                    // cap hosts per link
 const MAX_REDIRECTS = 5;
 const PROBE_TIMEOUT = 15_000;
+const MAX_PLAYLIST = 2 * 1024 * 1024;    // bytes of an HLS playlist read, at most
 
 const links = new Map();                 // id -> { id, url, title, headers, kind, hosts:Set }
 
@@ -201,15 +202,50 @@ const proxied = (link, abs) => {
   return `/link/${link.id}/r?u=${encodeURIComponent(abs)}`;
 };
 
-// Point every URL in an HLS playlist back at this server.
+// Point every URL in an HLS playlist back at this server. A line whose
+// address can't be read is left out.
 function rewritePlaylist(link, text, base) {
-  const abs = (u) => new URL(u, base).href;
-  return text.split(/\r?\n/).map((line) => {
+  const abs = (u) => { try { return new URL(u, base).href; } catch { return null; } };
+  const out = [];
+  for (const line of text.split(/\r?\n/)) {
     const t = line.trim();
-    if (!t) return line;
-    if (t.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (_, u) => `URI="${proxied(link, abs(u))}"`);
-    return proxied(link, abs(t));
-  }).join('\n');
+    if (!t) { out.push(line); continue; }
+    if (t.startsWith('#')) {
+      let bad = false;
+      const tag = line.replace(/URI="([^"]+)"/g, (all, u) => {
+        const a = abs(u);
+        if (!a) { bad = true; return all; }
+        return `URI="${proxied(link, a)}"`;
+      });
+      if (!bad) out.push(tag);
+      continue;
+    }
+    const a = abs(t);
+    if (a) out.push(proxied(link, a));
+  }
+  return out.join('\n');
+}
+
+class TooBig extends Error {}
+
+// A response body as text, but no more than `limit` bytes of it.
+async function readText(body, limit) {
+  if (!body) return '';
+  const reader = body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) throw new TooBig();
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 // GET /link/<id>/main  or  /link/<id>/r?u=<absolute url>
@@ -244,14 +280,27 @@ export async function serveLink(req, res, url) {
 
   const type = up.headers.get('content-type') || '';
   if (up.ok && (link.kind === 'hls' && (m[2] === 'main' || isPlaylist(type, finalUrl)))) {
-    const text = await up.text();
-    if (/^\s*#EXTM3U/.test(text)) {
-      const body = rewritePlaylist(link, text, finalUrl);
-      res.writeHead(200, { ...PROXY_SEC_HEADERS, 'Content-Type': 'application/vnd.apple.mpegurl' });
-      return res.end(req.method === 'HEAD' ? undefined : body);
+    // The viewer may go away mid-read (the fetch is then aborted), and a
+    // playlist can be anything: never let either take the server down.
+    try {
+      const text = await readText(up.body, MAX_PLAYLIST);
+      if (res.destroyed) return;
+      if (/^\s*#EXTM3U/.test(text)) {
+        const body = rewritePlaylist(link, text, finalUrl);
+        res.writeHead(200, { ...PROXY_SEC_HEADERS, 'Content-Type': 'application/vnd.apple.mpegurl' });
+        return res.end(req.method === 'HEAD' ? undefined : body);
+      }
+      res.writeHead(up.status, { ...PROXY_SEC_HEADERS, 'Content-Type': 'application/octet-stream' });
+      return res.end(text);
+    } catch (err) {
+      if (res.destroyed) return;
+      if (!res.headersSent) {
+        const big = err instanceof TooBig;
+        res.writeHead(502, PROXY_SEC_HEADERS);
+        return res.end(big ? 'That playlist is too big' : 'Video host unreachable');
+      }
+      return res.destroy();
     }
-    res.writeHead(up.status, { ...PROXY_SEC_HEADERS, 'Content-Type': 'application/octet-stream' });
-    return res.end(text);
   }
 
   const headers = { ...PROXY_SEC_HEADERS };

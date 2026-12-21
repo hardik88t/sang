@@ -114,7 +114,14 @@ export const api = {
   },
 
   async logout(): Promise<{ ok: boolean }> {
-    return reqJson('/api/auth/logout', { method: 'POST', body: '{}' });
+    try {
+      return await reqJson('/api/auth/logout', { method: 'POST', body: '{}' });
+    } finally {
+      // Nothing of the previous account's may linger for the next one (saved films stay).
+      for (const key of [CACHE_ME_KEY, CACHE_MOVIES_KEY, PENDING_PROGRESS_KEY]) {
+        try { localStorage.removeItem(key); } catch { /* ignore */ }
+      }
+    }
   },
 
   async rooms(): Promise<RoomSummary[]> {

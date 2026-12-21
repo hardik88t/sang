@@ -189,7 +189,8 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
             </div>
           </div>
 
-          {mode === 'signup' && !inviteCode && !me?.signups && (
+          {/* Only the very first account needs the setup code (the server checks it then and only then). */}
+          {mode === 'signup' && !inviteCode && me?.first && (
             <div className="space-y-1">
               <label htmlFor="auth-code" className="text-xs font-medium text-muted-foreground">
                 Setup code

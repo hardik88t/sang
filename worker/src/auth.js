@@ -58,23 +58,51 @@ export async function startSession(env, userId) {
   return token;
 }
 
-// Five wrong tries per username or address, then a wait that doubles, up to 15 minutes.
-export async function loginWait(env, keys) {
-  const now = Date.now();
+// Sign-in attempts are counted per (username, address) and, more loosely, per
+// address, in fixed 15-minute windows. Each attempt is reserved with one
+// atomic upsert *before* the slow password hash, so parallel tries can't slip
+// past the limit, and a window that has run out starts again from 1. A
+// success releases its own reservation: it clears the (username, address)
+// row and gives back one try on the address.
+export const LOGIN_WINDOW_MS = 15 * 60_000;
+const LOGIN_LIMITS = { pair: 5, addr: 30 };
+const loginKeys = (username, ip) => ({ pair: `ua:${username}|${ip}`, addr: `a:${ip}` });
+
+const bumpLogin = (env, key, now) => env.DB.prepare(
+  'INSERT INTO login_fails (key, count, until) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET '
+  + 'count = CASE WHEN login_fails.until <= ? THEN 1 ELSE login_fails.count + 1 END, '
+  + 'until = CASE WHEN login_fails.until <= ? THEN ? ELSE login_fails.until END '
+  + 'RETURNING count, until',
+).bind(key, now + LOGIN_WINDOW_MS, now, now, now + LOGIN_WINDOW_MS).first();
+
+// Reserve one sign-in try. Returns 0 when it may go ahead, else the wait in ms.
+export async function reserveLogin(env, username, ip, now = Date.now()) {
+  const k = loginKeys(username, ip);
+  const pair = await bumpLogin(env, k.pair, now);
+  const addr = await bumpLogin(env, k.addr, now);
   let wait = 0;
-  for (const key of keys) {
-    const row = await env.DB.prepare('SELECT count, until FROM login_fails WHERE key = ?').bind(key).first();
-    if (row && row.count >= 5 && row.until > now) wait = Math.max(wait, row.until - now);
-  }
+  if (pair && pair.count > LOGIN_LIMITS.pair) wait = Math.max(wait, pair.until - now);
+  if (addr && addr.count > LOGIN_LIMITS.addr) wait = Math.max(wait, addr.until - now);
   return wait;
 }
-export async function loginFailed(env, keys) {
-  for (const key of keys) {
-    const row = await env.DB.prepare('SELECT count FROM login_fails WHERE key = ?').bind(key).first();
-    const count = (row?.count || 0) + 1;
-    const until = Date.now() + (count >= 5 ? Math.min(15 * 60_000, 30_000 * 2 ** (count - 5)) : 15 * 60_000);
-    await env.DB.prepare('INSERT INTO login_fails (key, count, until) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET count = ?, until = ?')
-      .bind(key, count, until, count, until).run();
-  }
+export function loginSucceeded(env, username, ip) {
+  const k = loginKeys(username, ip);
+  return env.DB.batch([
+    env.DB.prepare('DELETE FROM login_fails WHERE key = ?').bind(k.pair),
+    env.DB.prepare('UPDATE login_fails SET count = MAX(count - 1, 0) WHERE key = ?').bind(k.addr),
+  ]);
 }
-export const loginOk = (env, keys) => env.DB.batch(keys.map((k) => env.DB.prepare('DELETE FROM login_fails WHERE key = ?').bind(k)));
+
+// Same work as checking a real password, for a username that doesn't exist,
+// so the answer's timing doesn't tell which usernames do.
+const DUMMY_ROW = { salt: 'AAAAAAAAAAAAAAAAAAAAAA==', pass_hash: b64(new Uint8Array(32)), iterations: ITERATIONS };
+export async function checkLogin(password, user) {
+  if (!user) { await checkPassword(password, DUMMY_ROW); return false; }
+  return checkPassword(password, user);
+}
+
+// Housekeeping, run now and then: expired sessions and finished login windows.
+export const cleanupAuth = (env, now = Date.now()) => env.DB.batch([
+  env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
+  env.DB.prepare('DELETE FROM login_fails WHERE until <= ?').bind(now),
+]);

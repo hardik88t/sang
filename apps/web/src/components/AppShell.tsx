@@ -177,7 +177,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setAccountOpen(false);
     leaveWatch();
     await api.logout().catch(() => {});
-    await qc.invalidateQueries({ queryKey: ['me'] });
+    // Drop everything cached for the previous account (api.logout clears its offline copies).
+    qc.clear();
     toast.success('Signed out');
     void navigate({ to: '/login' });
   };

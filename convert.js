@@ -157,7 +157,7 @@ export function createConverter({ keyOf, resolve, targetFor, onUpdate, stateFile
     jobs.set(rel, { state: 'queued', pct: 0, eta: null, error: null, keep: Boolean(keep) });
     queue.push({ rel, full, keep: Boolean(keep) });
     emit(rel);
-    next();
+    kick();
     return true;
   }
 
@@ -174,18 +174,29 @@ export function createConverter({ keyOf, resolve, targetFor, onUpdate, stateFile
     emit(rel);
   }
 
+  // Is this still the job the list holds for rel? (A cancelled one may have
+  // been replaced by a new start of the same file.)
+  const current = (rel, job) => jobs.get(rel) === job;
+
   async function next() {
     if (busy || !queue.length) return;
     busy = true;
     const { rel, full, keep } = queue.shift();
     const job = jobs.get(rel);
     try {
-      await convert(rel, full, job, keep);
+      if (job && !job.cancelled) await convert(rel, full, job, keep);
+    } catch (err) {
+      console.error(`convert: ${rel}:`, err?.message || err);
+      if (job && current(rel, job)) {
+        Object.assign(job, { state: 'failed', error: 'The conversion stopped unexpectedly', proc: null });
+        emit(rel);
+      }
     } finally {
       busy = false;
-      next();
+      kick();
     }
   }
+  const kick = () => { next().catch((err) => console.error('convert:', err?.message || err)); };
 
   // Bits per second of one stream: its own figure, else MKV's BPS tag.
   const rateOf = (s) => Number(s?.bit_rate) || Number(s?.tags?.BPS) || Number(s?.tags?.['BPS-eng']) || 0;
@@ -211,6 +222,7 @@ export function createConverter({ keyOf, resolve, targetFor, onUpdate, stateFile
 
   async function convert(rel, full, job, keep = false) {
     const info = await probe(full);
+    if (job.cancelled) return;          // cancelled while it was looked at: cancel() said so
     if (!info?.video) { Object.assign(job, { state: 'failed', error: 'No video stream found' }); return emit(rel); }
     const target = targetFor(full);
     await fsp.mkdir(path.dirname(target), { recursive: true });
@@ -233,6 +245,9 @@ export function createConverter({ keyOf, resolve, targetFor, onUpdate, stateFile
       '-map', `0:${info.video.index}`, ...audio, ...video,
       '-sn', '-dn', '-map_metadata', '-1', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', '-f', 'mp4', part];
 
+    // Cancelled while getting ready (it was no longer in the queue, but not
+    // running yet either): never start ffmpeg for it.
+    if (job.cancelled) return;
     Object.assign(job, { state: 'running', encoder: copyVideo ? 'copy' : enc, pct: 0 });
     console.log(`convert: ${rel}: video ${copyVideo ? `copied (${codec})` : `${enc}, at most ${(cap / 1e6).toFixed(2)} Mbit/s`}, sound ${!info.audio ? 'none' : COPY_AUDIO.has(info.audio.codec_name) ? 'copied' : 'AAC'}`);
     emit(rel);
@@ -256,6 +271,7 @@ export function createConverter({ keyOf, resolve, targetFor, onUpdate, stateFile
     job.proc = null;
     if (job.cancelled) {
       await fsp.rm(part, { force: true });
+      if (!current(rel, job)) return;   // started again meanwhile: leave the new one be
       jobs.delete(rel);
       return emit(rel);
     }
@@ -303,6 +319,7 @@ export function createConverter({ keyOf, resolve, targetFor, onUpdate, stateFile
       await extra(a, `${base}.${trackLabel(a, info.audios.indexOf(a), usedAudio)}.m4a`, ['-vn', '-c:a', 'aac', '-ac', '2', '-b:a', '192k', '-f', 'mp4']);
     }
     Object.assign(job, { state: 'done', pct: 100, eta: 0 });
+    if (!current(rel, job)) return;
     emit(rel);
     jobs.delete(rel);
   }

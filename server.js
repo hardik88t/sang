@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { WebSocketServer } from 'ws';
 import { parseLink, addLink, getLink, linkInfo, serveLink, LinkError } from './links.js';
 import { createConverter } from './convert.js';
@@ -20,7 +21,7 @@ import { parseDrive, parseDriveFolder, createDrive, DriveError } from './drive.j
 import { DRIVE_PLAYABLE, driveThumb, parseMediaLink, linkTitle } from './sources.js';
 import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
 import { createSettings, LIBRARY_ID, sourceKey, cleanSource } from './settings.js';
-import { createRoomEngine, makeRoom, people, inCall, running, position, cleanName, SPEEDS, TIMING } from './room.js';
+import { createRoomEngine, makeRoom, people, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -207,7 +208,39 @@ function readJson(req, limit = 4096) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+// DNS rebinding: a page on another site can point its own name at this PC's
+// address, and its requests then reach Sang as if from this PC. Only names
+// Sang is really reached by are answered: localhost, IP addresses, Tailscale
+// names (*.ts.net), this PC's own name (and <name>.local), and any listed in
+// SANG_ALLOWED_HOSTS (comma-separated).
+const HOST_NAMES = new Set(['localhost', os.hostname().toLowerCase(), `${os.hostname().toLowerCase()}.local`,
+  ...String(process.env.SANG_ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase().replace(/\.$/, '')).filter(Boolean)]);
+function hostAllowed(req) {
+  const raw = String(req.headers.host || '').trim().toLowerCase();
+  if (!raw) return true;                      // no Host at all (HTTP/1.0 tools): not a browser
+  const v6 = /^\[([0-9a-f:.]+)\](?::\d{1,5})?$/.exec(raw);
+  if (v6) return net.isIPv6(v6[1]);
+  const m = /^([^:]+)(?::\d{1,5})?$/.exec(raw);
+  if (!m) return false;
+  const name = m[1].replace(/\.$/, '');
+  return net.isIPv4(name) || HOST_NAMES.has(name) || name.endsWith('.ts.net');
+}
+
+const server = http.createServer((req, res) => {
+  route(req, res).catch((err) => {
+    console.error('request:', req.method, req.url, err);
+    if (!res.headersSent && !res.destroyed) sendJson(res, 500, { error: 'Something went wrong' });
+    else res.destroy();
+  });
+});
+// One bad request or message must never end the server.
+process.on('unhandledRejection', (err) => console.error('unhandled rejection:', err));
+
+async function route(req, res) {
+  if (!hostAllowed(req)) {
+    res.writeHead(421, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    return res.end('Unknown host name');
+  }
   const url = new URL(req.url, 'http://x');
   // Sang's one password (gate.js), and the admin API for this PC (admin.js).
   if (url.pathname === '/api/site/login') return siteLogin(req, res);
@@ -218,7 +251,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/progress' && req.method === 'POST') {
     const body = await readJson(req);
     if (body && typeof body.movie === 'string' && !body.movie.startsWith('p2p:')) {
-      const entry = { movie: body.movie, pos: Math.max(0, Math.floor(Number(body.pos) || 0)), at: Date.now() };
+      const entry = { movie: body.movie, pos: Math.max(0, Math.floor(num(body.pos) || 0)), at: Date.now() };
       recent = [entry, ...recent.filter((r) => r.movie !== entry.movie)].slice(0, 12);
       saveRecent();
     }
@@ -236,6 +269,7 @@ const server = http.createServer(async (req, res) => {
     if (src.drive) return sendJson(res, 400, { error: 'Put a Drive folder in a library: Your media holds single videos here' });
     return sendJson(res, 200, { item: sourceView(src) });
   }
+  if (url.pathname === '/api/convert' && req.method === 'POST') return convertApi(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     return res.end();
@@ -312,7 +346,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   // SPA routes (apps/web/dist) or legacy pages (public/).
-  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/libraries' || url.pathname === '/saved' || url.pathname === '/admin' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
+  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/libraries' || url.pathname === '/saved' || url.pathname === '/solo' || url.pathname === '/admin' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
     return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'), 'no-cache');
   }
   if (url.pathname === '/') return sendFile(req, res, path.join(PUBLIC_DIR, 'home.html'), 'no-cache');
@@ -321,7 +355,27 @@ const server = http.createServer(async (req, res) => {
   const file = safeJoin(PUBLIC_DIR, url.pathname.slice(1));
   if (!file) return notFound(res);
   return sendFile(req, res, file, 'no-cache');
-});
+}
+
+// POST /api/convert {path, keep?}: what the socket's `convert` message does,
+// for pages that ask over HTTP. Anyone Sang lets in (the gate) may, as on
+// the socket; JSON only, and from Sang's own pages.
+async function convertApi(req, res) {
+  if (req.headers.origin) {
+    let same = false;
+    try { same = new URL(req.headers.origin).host === req.headers.host; } catch { same = false; }
+    if (!same) return sendJson(res, 403, { error: 'Not allowed' });
+  }
+  const body = await readJson(req);
+  if (body === null) return sendJson(res, 400, { error: 'Expected JSON' });
+  const rel = typeof body.path === 'string' ? body.path : '';
+  const full = resolveKey(rel);
+  if (!full || !fs.existsSync(full) || !VIDEO_EXT.has(path.extname(full).toLowerCase()) || inside(full, SANG_DIR)) {
+    return sendJson(res, 404, { error: 'That file is not in the library any more.' });
+  }
+  const started = converter.start(rel, full, { keep: body.keep === true });
+  return sendJson(res, 200, { ok: true, started });
+}
 
 // A visitor from the internet without Sang's password: pages get the sign-in
 // page, everything else a plain refusal. The icon is free, for that page.
@@ -339,17 +393,16 @@ async function siteLogin(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Not allowed' });
   const body = await readJson(req);
   if (body === null) return sendJson(res, 400, { error: 'Expected JSON' });
-  const key = `${clientAddress(req)}|site`;
-  const wait = limiter.wait(key);
-  if (wait > 0) {
-    return sendJson(res, 429, { error: `Too many wrong tries: wait ${Math.ceil(wait / 1000)} s` }, { 'Retry-After': String(Math.ceil(wait / 1000)) });
-  }
+  if (typeof body.password !== 'string') return sendJson(res, 400, { error: 'Type the password' });
   if (!gate.locked) return sendJson(res, 200, { ok: true });
-  if (!(await gate.check(String(body.password ?? '').slice(0, 200)))) {
-    limiter.fail(key);
-    return sendJson(res, 403, { error: 'Wrong password' });
+  // The try is counted before the password is checked (auth.js).
+  const tryIt = limiter.attempt(`${clientAddress(req)}|site`);
+  if (tryIt.wait > 0) {
+    return sendJson(res, 429, { error: `Too many wrong tries: wait ${Math.ceil(tryIt.wait / 1000)} s` }, { 'Retry-After': String(Math.ceil(tryIt.wait / 1000)) });
   }
-  limiter.ok(key);
+  let right = false;
+  try { right = await gate.check(body.password.slice(0, 200)); } finally { tryIt.done(right); }
+  if (!right) return sendJson(res, 403, { error: 'Wrong password' });
   return sendJson(res, 200, { ok: true }, { 'Set-Cookie': gate.cookie(req) });
 }
 
@@ -568,14 +621,17 @@ function sourceView(src) {
 }
 
 function librariesView(req) {
+  // Libraries here belong to the PC, and whoever may manage them may also
+  // delete them: `mine` tells the page so (the hosted Sang sets it per owner).
+  const mine = canManage(req);
   return {
-    canManage: canManage(req),
+    canManage: mine,
     onPC: visitorKind(req) === 'pc',
     driveKey: drive.hasKey(),
     folders: roots().filter((r) => r.id !== 'sang').map((r) => ({ id: r.id, name: r.name, where: r.where })),
     libraries: libraries().map((l) => {
       const items = l.sources.map(sourceView);
-      return { id: l.id, name: l.name, hidden: l.hidden, mine: canManage(req), items, sources: items };
+      return { id: l.id, name: l.name, hidden: l.hidden, mine, items, sources: items };
     }),
     // This Sang has no accounts, so each device keeps its own media.
     media: [],
@@ -639,7 +695,7 @@ async function librariesApi(req, res, url) {
   const done = (status = 200) => { broadcastAll({ type: 'library' }); return sendJson(res, status, librariesView(req)); };
 
   if (!id) {
-    const name = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const name = text(body.name).replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return sendJson(res, 400, { error: 'Give the library a name' });
     if (list.length >= 50) return sendJson(res, 400, { error: 'That’s a lot of libraries: delete one first' });
     let sources;
@@ -671,7 +727,7 @@ async function librariesApi(req, res, url) {
 
   const next = { ...lib };
   if (body.name !== undefined) {
-    next.name = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    next.name = text(body.name).replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!next.name) return sendJson(res, 400, { error: 'Give the library a name' });
   }
   if (body.sources !== undefined) {
@@ -751,6 +807,10 @@ setInterval(() => limiter.sweep(), 10 * 60_000).unref();
 
 const rooms = new Map();            // id -> room
 let nextId = 1;
+// A new room's password version starts at a random number, not 1: the
+// version is signed into its cookies (auth.js), so a cookie for a deleted
+// room never opens a new room made later under the same name.
+const newVersion = () => crypto.randomInt(1e9, 2 ** 47);
 
 function saveRooms() {
   const list = [...rooms.values()].map(({ id, name, pass, version, created, libraries: libs }) => ({ id, name, pass, version, created, libraries: libs ?? null }));
@@ -769,7 +829,7 @@ try {
 } catch { /* first run */ }
 // The first time, start with one open room so the old single-room setup carries on.
 if (!fs.existsSync(ROOMS_FILE)) {
-  rooms.set('movie-night', makeRoom({ id: 'movie-night', name: 'Movie night' }));
+  rooms.set('movie-night', makeRoom({ id: 'movie-night', name: 'Movie night', version: newVersion() }));
   saveRooms();
 }
 
@@ -866,6 +926,15 @@ const roomInfo = (room) => ({ id: room.id, name: room.name, locked: Boolean(room
 function send(ws, msg) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
 }
+// One message to many: made into text once, not once per person.
+function sendMany(list, msg) {
+  let data = null;
+  for (const ws of list) {
+    if (ws.readyState !== ws.OPEN) continue;
+    data ??= JSON.stringify(msg);
+    ws.send(data);
+  }
+}
 
 // The room logic shared with the hosted Worker (room.js).
 const titleOf = (movie) => {
@@ -875,6 +944,7 @@ const titleOf = (movie) => {
 };
 const engine = createRoomEngine({
   send,
+  sendMany,
   close: (ws, code, why) => ws.close(code, why),
   settings: () => settings.get(),
   media: mediaFor,
@@ -958,13 +1028,14 @@ async function roomsApi(req, res, url) {
     }
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'Not allowed' });
     const body = await readJson(req);
-    const name = String(body?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const name = text(body?.name).replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return sendJson(res, 400, { error: 'Give the room a name' });
     if (rooms.size >= 50) return sendJson(res, 400, { error: 'That’s a lot of rooms: delete one first' });
-    const password = String(body?.password ?? '');
+    if (body.password != null && typeof body.password !== 'string') return sendJson(res, 400, { error: 'A password is text' });
+    const password = body.password ?? '';
     if (password.length > 200) return sendJson(res, 400, { error: 'That password is too long' });
     const libs = Array.isArray(body?.libraries) ? body.libraries.filter((l) => libraries().some((x) => x.id === l)) : null;
-    const room = makeRoom({ id: newRoomId(name), name, pass: password ? await hashPassword(password) : null, libraries: libs?.length ? libs : null });
+    const room = makeRoom({ id: newRoomId(name), name, pass: password ? await hashPassword(password) : null, version: newVersion(), libraries: libs?.length ? libs : null });
     rooms.set(room.id, room);
     saveRooms();
     return sendJson(res, 201, roomInfo(room), room.pass ? { 'Set-Cookie': accessCookie(req, room) } : {});
@@ -990,17 +1061,16 @@ async function roomsApi(req, res, url) {
 
   if (action === 'join') {
     if (!room.pass) return sendJson(res, 200, { ok: true });
-    const keys = [`${clientAddress(req)}|${room.id}`, `${clientAddress(req)}|*`];
-    const wait = Math.max(...keys.map((k) => limiter.wait(k)));
-    if (wait > 0) {
-      return sendJson(res, 429, { error: `Too many wrong tries: wait ${Math.ceil(wait / 1000)} s`, retryAfter: Math.ceil(wait / 1000) },
-        { 'Retry-After': String(Math.ceil(wait / 1000)) });
+    if (typeof body.password !== 'string') return sendJson(res, 400, { error: 'Type the room’s password' });
+    // The try is counted before the password is checked (auth.js).
+    const tryIt = limiter.attempt([`${clientAddress(req)}|${room.id}`, `${clientAddress(req)}|*`]);
+    if (tryIt.wait > 0) {
+      const secs = Math.ceil(tryIt.wait / 1000);
+      return sendJson(res, 429, { error: `Too many wrong tries: wait ${secs} s`, retryAfter: secs }, { 'Retry-After': String(secs) });
     }
-    if (!(await checkPassword(String(body.password ?? '').slice(0, 200), room.pass))) {
-      keys.forEach((k) => limiter.fail(k));
-      return sendJson(res, 403, { error: 'Wrong password' });
-    }
-    keys.forEach((k) => limiter.ok(k));
+    let right = false;
+    try { right = await checkPassword(body.password.slice(0, 200), room.pass); } finally { tryIt.done(right); }
+    if (!right) return sendJson(res, 403, { error: 'Wrong password' });
     return sendJson(res, 200, { ok: true }, { 'Set-Cookie': accessCookie(req, room) });
   }
 
@@ -1009,7 +1079,8 @@ async function roomsApi(req, res, url) {
   if (!hasAccess(req, room)) return sendJson(res, 403, { error: 'Sign in to the room first' });
 
   if (action === 'password') {
-    const password = String(body.password ?? '');
+    if (body.password != null && typeof body.password !== 'string') return sendJson(res, 400, { error: 'A password is text' });
+    const password = body.password ?? '';
     if (password.length > 200) return sendJson(res, 400, { error: 'That password is too long' });
     room.pass = password ? await hashPassword(password) : null;
     room.version++;                   // every earlier sign-in stops working
@@ -1028,8 +1099,8 @@ async function roomsApi(req, res, url) {
   if (action === 'control') {
     const by = cleanName(body.by) || 'Someone';
     if (!room.movie) return sendJson(res, 409, { error: 'Nothing is playing in this room' });
-    const seconds = Math.min(Math.max(Number(body.seconds) || 10, 1), 600);
-    switch (String(body.action)) {
+    const seconds = Math.min(Math.max(num(body.seconds) || 10, 1), 600);
+    switch (text(body.action)) {
       case 'play': update(room, () => { room.playing = true; room.hold = null; }); break;
       case 'pause': update(room, () => { room.playing = false; }); break;
       case 'toggle': update(room, () => { room.playing = !room.playing; room.hold = null; }); break;
@@ -1142,11 +1213,11 @@ async function adminApi(req, res, url) {
     return sendJson(res, 200, adminStatus());
   }
   if (what === 'kick') {
-    const room = rooms.get(String(body.room ?? ''));
-    const entry = room && [...room.clients].find(([, c]) => c.id === Number(body.id) && c.name);
+    const room = rooms.get(text(body.room));
+    const entry = room && [...room.clients].find(([, c]) => c.id === num(body.id) && c.name);
     if (!entry) return sendJson(res, 404, { error: 'They’re not in that room any more' });
     const [ws, c] = entry;
-    const minutes = Math.min(Math.max(Number(body.minutes) || 10, 1), 24 * 60);
+    const minutes = Math.min(Math.max(num(body.minutes) || 10, 1), 24 * 60);
     kicked.block(room, c.address, minutes);
     send(ws, { type: 'kicked', text: 'You were removed from this room.' });
     ws.close(4003, 'You were removed from this room');
@@ -1218,13 +1289,17 @@ async function receiveUpload(req, res, room, url) {
 }
 
 // ------------------------------------------------------------ the socket
+const advancing = new WeakSet();          // rooms opening the next link of their queue
 async function handle(room, ws, me, msg) {
   if (engine.handle(room, ws, me, msg)) return;   // sync, chat, calls: room.js
   if (!me.name) return;
 
   switch (msg.type) {
     case 'link': {
-      const gd = parseDrive(msg.url);
+      // Parsing is guarded (a message can hold anything); what happens with a
+      // Drive link after that is unchanged.
+      let gd = null;
+      try { gd = parseDrive(msg.url); } catch { gd = null; }
       if (gd) {
         send(ws, { type: 'link-status', ok: true, pending: true, text: 'Checking the Drive file…' });
         let name;
@@ -1237,7 +1312,8 @@ async function handle(room, ws, me, msg) {
         send(ws, { type: 'link-status', ok: true, text: `Playing "${drive.title(gd.id)}" from Google Drive for everyone.${warn}` });
         return system(room, `${me.name} started ${drive.title(gd.id)} (Google Drive)`);
       }
-      const yt = parseYouTube(msg.url);
+      let yt = null;
+      try { yt = parseYouTube(msg.url); } catch { yt = null; }
       if (yt) {
         send(ws, { type: 'link-status', ok: true, pending: true, text: 'Checking the YouTube video…' });
         let title;
@@ -1252,7 +1328,7 @@ async function handle(room, ws, me, msg) {
       try {
         parsed = parseLink(msg.url, msg.headers);
         send(ws, { type: 'link-status', ok: true, pending: true, text: 'Checking the link…' });
-        const link = await addLink({ ...parsed, title: msg.title });
+        const link = await addLink({ ...parsed, title: text(msg.title) });
         engine.start(room, `link:${link.id}`);
         send(ws, { type: 'link-status', ok: true, text: `Playing "${link.title}" for everyone.` });
         return system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);
@@ -1274,13 +1350,21 @@ async function handle(room, ws, me, msg) {
       return;
     }
     case 'queue-play-next': {
-      // H4 fix: ignore duplicate queue-play-next from multiple viewers when movie already advanced
+      // Every viewer says so when a film ends; only the first moves the queue on.
+      // `after`: the film that ended (ignored once the room moved on).
+      // `id`: the queue item they expect next; ignored unless it still is.
+      // Older pages send no id: they're held off by `after` and by `advancing`.
       if (typeof msg.after === 'string' && room.movie !== msg.after) return;
-      const next = Array.isArray(room.queue) ? room.queue.shift() : null;
-      if (!next) return;
+      if (!Array.isArray(room.queue) || !room.queue.length) return;
+      if (msg.id !== undefined && room.queue[0].id !== msg.id) return;
+      if (advancing.has(room)) return;          // a link from the queue is still being checked
+      const next = room.queue.shift();          // taken now, before anything waits
       broadcastState(room);
       if (next.movie && engine.handle(room, ws, me, { type: 'select', movie: next.movie, play: true })) return;
-      if (next.url) return handle(room, ws, me, { type: 'link', url: next.url, title: next.title });
+      if (next.url) {
+        advancing.add(room);
+        try { await handle(room, ws, me, { type: 'link', url: next.url, title: next.title }); } finally { advancing.delete(room); }
+      }
       return;
     }
     // Recently played is shared by every room: take one off, or put it back (undo).
@@ -1291,7 +1375,7 @@ async function handle(room, ws, me, msg) {
       if (msg.type === 'forget-recent') {
         recent = recent.filter((r) => r.movie !== movie);
       } else if (!recent.some((r) => r.movie === movie) && (remoteTitle(movie) || resolveKey(movie))) {
-        const entry = { movie, pos: Math.max(0, Math.floor(Number(msg.pos) || 0)), at: Math.min(Date.now(), Number(msg.at) || Date.now()) };
+        const entry = { movie, pos: Math.max(0, Math.floor(num(msg.pos) || 0)), at: Math.min(Date.now(), num(msg.at) || Date.now()) };
         recent = [...recent, entry].sort((a, b) => b.at - a.at).slice(0, 12);
       }
       saveRecent();
@@ -1302,7 +1386,20 @@ async function handle(room, ws, me, msg) {
 
 // /ws?room=<id>. A room with a password wants this device's cookie for it;
 // without one the socket closes with 4401 and the page asks for the password.
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({
+  server,
+  path: '/ws',
+  maxPayload: 16 * 1024,
+  // The same Host check as every page (DNS rebinding), before the handshake.
+  verifyClient: (info, done) => (hostAllowed(info.req) ? done(true) : done(false, 400, 'Unknown host name')),
+});
+// Connections from one address that haven't said hello yet, at most.
+const MAX_UNNAMED_PER_ADDRESS = 20;
+const unnamedFrom = (address) => {
+  let n = 0;
+  for (const room of rooms.values()) for (const c of room.clients.values()) if (!c.name && c.address === address) n++;
+  return n;
+};
 
 wss.on('connection', (ws, req) => {
   // H2 fix: refuse cross-origin browser WebSocket upgrades
@@ -1322,13 +1419,19 @@ wss.on('connection', (ws, req) => {
   if (!hasAccess(req, room)) return ws.close(4401, 'This room needs its password');
   if (kicked.blocks(req, room)) return ws.close(4003, 'You were removed from this room');
 
-  const me = { id: nextId++, address: clientAddress(req), kind: visitorKind(req) };
+  const address = clientAddress(req);
+  if (unnamedFrom(address) >= MAX_UNNAMED_PER_ADDRESS) return ws.close(4029, 'Too many connections');
+
+  const me = { id: nextId++, address, kind: visitorKind(req) };
   ws.on('pong', () => engine.heard(room, me));
   ws.on('message', (data) => {
+    if (!engine.allow(room, ws, me)) return;    // too many messages: dropped (room.js FLOOD)
     engine.heard(room, me);
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
-    if (msg && typeof msg.type === 'string' && rooms.get(room.id) === room) handle(room, ws, me, msg);
+    if (msg && typeof msg.type === 'string' && rooms.get(room.id) === room) {
+      handle(room, ws, me, msg).catch((err) => console.error('message:', msg.type, err));
+    }
   });
   ws.on('close', (code) => engine.disconnect(room, ws, code));
   engine.connect(room, ws, me);
@@ -1347,6 +1450,9 @@ setInterval(() => {
 }, 4_000).unref();
 
 // Uploads from phones can take longer than Node's default 5 minutes per request.
+// Node has this limit only for the whole server, not per route, so it is off
+// for every request; headersTimeout (60 s) still ends requests whose headers
+// never finish arriving.
 server.requestTimeout = 0;
 
 server.listen(PORT, HOST, () => {

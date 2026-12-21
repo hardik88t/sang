@@ -6,7 +6,7 @@
 //   raises false "data source / codec not supported" errors from mixed SW/network responses.
 importScripts('/filmstore.js');
 const F = self.SangFilms;
-const CACHE = 'sang-spa-v10';
+const CACHE = 'sang-spa-v11';
 const films = new BroadcastChannel('sang-films');
 
 self.addEventListener('install', (e) => {
@@ -134,7 +134,7 @@ function pieceOnce(key, cache, meta, n) {
   });
 }
 
-async function piece(key, cache, meta, n, alive, tries = Infinity) {
+async function piece(key, cache, meta, n, alive, tries = 6) {
   for (let i = 0; ; i++) {
     try {
       return await pieceOnce(key, cache, meta, n);

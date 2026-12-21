@@ -1,9 +1,11 @@
-// Chunked background film saver using SangFilms (filmstore.js) + Cache Storage + OPFS.
-// - Google Drive videos ALWAYS enforce full single-stream download (1 HTTP request instead of
-//   repeated range bursts that trip Drive rate limits) and share Web Locks + BroadcastChannel
-//   with sw.js so player and saver never download the same bytes twice.
-// - Any saved/downloaded film (Cache Storage OR OPFS-prepared MKV->MP4) can be read directly
-//   as a local Blob so you can play or P2P-stream it to a room even when Google Drive is down!
+// Background film saver using SangFilms (filmstore.js) + Cache Storage + OPFS.
+// - Fetches in one long request from the first missing piece, never one request
+//   per piece. Drive films keep ~200 MB ready ahead (the whole film in Full mode),
+//   and saving stops at the first 403 so a refusal is never hammered.
+// - Shares Web Locks + BroadcastChannel with sw.js so the player and the saver
+//   never fetch the same bytes twice; a seek restarts the saver at the new spot.
+// - Any saved film (Cache Storage or an OPFS-prepared MP4) can be read back as a
+//   local Blob, to play or share peer-to-peer even when Drive is down.
 import { deviceSaveData, effectiveDataMode } from './prefs';
 import { deletePreparedFilm, getPreparedFilm, listPreparedFilms } from './prepare';
 
@@ -231,6 +233,8 @@ export async function cleanupOldDownloads(maxAgeDays = 7): Promise<number> {
   return removed;
 }
 
+export const DRIVE_AHEAD_CHUNKS = 200; // ~200 MB kept ready ahead of the playhead for Drive films
+
 export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
   let abort: AbortController | null = null;
   let stopped = false;
@@ -238,7 +242,11 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
   let nextChunk = 0;
   let knownDuration = 0;
   let forceFull = false;
+  // Shared with the BroadcastChannel listener while a film is being saved.
   let haveRef: Set<number> | null = null;
+  let totalRef = 0;
+  let receivingRef = -1;
+  let restartAt: number | null = null;
   let reportRef: (() => void) | null = null;
 
   const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sang-films') : null;
@@ -246,12 +254,22 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     channel.onmessage = (e) => {
       const m = e.data as { key?: string; reading?: number; stored?: number } | null;
       if (!m || !activeKey || m.key !== activeKey) return;
-      if (Number.isInteger(m.reading)) {
-        nextChunk = Math.max(0, m.reading!);
-      }
       if (Number.isInteger(m.stored) && haveRef) {
         haveRef.add(m.stored!);
         reportRef?.();
+      }
+      if (Number.isInteger(m.reading)) {
+        const n = m.reading!;
+        // A peek at the file's tail (where some MP4s keep their index) isn't a seek.
+        if (totalRef && n >= totalRef - 3) return;
+        nextChunk = Math.max(0, n);
+        // The player jumped somewhere this saver isn't covering: stop the current
+        // request and carry on just after where the player is reading (the service
+        // worker fetches the piece the player needs right now itself).
+        if (haveRef && !haveRef.has(n) && receivingRef >= 0 && (n < receivingRef || n > receivingRef + 2)) {
+          restartAt = n + 1;
+          abort?.abort();
+        }
       }
     };
   }
@@ -263,6 +281,9 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     abort = null;
     activeKey = null;
     haveRef = null;
+    totalRef = 0;
+    receivingRef = -1;
+    restartAt = null;
     reportRef = null;
     onChange(null);
   }
@@ -275,9 +296,16 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     stop();
     const F = window.SangFilms;
     const isDrive = isDriveUrl(src);
-    // Google Drive struggles with repeated streaming range requests — ALWAYS enforce full single-stream download!
-    forceFull = Boolean(opts?.forceFull) || isDrive;
-    const mode = forceFull ? 'full' : effectiveDataMode();
+    forceFull = Boolean(opts?.forceFull);
+    // Drive films always keep a big window saved ahead (even in Data Saver and
+    // Stream modes), fetched in one long request instead of many small ones.
+    const modeNow = (): 'full' | 'buffer' | 'stream' => {
+      if (forceFull) return 'full';
+      const m = effectiveDataMode();
+      if (isDrive) return m === 'full' ? 'full' : 'buffer';
+      return m;
+    };
+    const mode = modeNow();
     if (!canSaveFilms() || !F || mode === 'stream') {
       onChange({ state: 'off', pct: 0, mode });
       return;
@@ -291,13 +319,11 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
       const cache = await caches.open(F.cacheName(key));
       let meta = await F.readMeta(cache);
       if (opts?.size && opts.size > 0 && opts.etag) {
-        meta = await F.adopt(cache, {
-          size: opts.size,
-          etag: opts.etag,
-          type: opts.type || 'video/mp4',
-        });
+        meta = await F.adopt(cache, { size: opts.size, etag: opts.etag, type: opts.type || 'video/mp4' });
       }
       if (!meta) {
+        // Drive answers carry no ETag, so without primed metadata there is nothing safe to save.
+        if (isDrive) { onChange({ state: 'off', pct: 0, mode }); return; }
         const head = await fetch(key, { method: 'HEAD', cache: 'no-store' });
         const got = F.fromResponse(head);
         if (!got) { onChange({ state: 'off', pct: 0, mode }); return; }
@@ -316,148 +342,129 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         if (m) have.add(Number(m[1]));
       }
       haveRef = have;
+      totalRef = total;
       let measuredBps = 0;
-      let rateLimitHits = 0;
+      let slowDowns = 0;
 
-      const currentMode = (): 'full' | 'buffer' | 'stream' => (forceFull || isDrive ? 'full' : effectiveDataMode());
+      const aheadFor = (m: 'full' | 'buffer' | 'stream') => {
+        if (m === 'full') return total;
+        if (isDrive) return DRIVE_AHEAD_CHUNKS;
+        return computeSmartBufferChunks(meta!.size, F.CHUNK, knownDuration || meta!.duration, measuredBps).chunks;
+      };
+      const aheadMin = () => computeSmartBufferChunks(meta!.size, F.CHUNK, knownDuration || meta!.duration, measuredBps).aheadMin;
 
-      const report = (state: SaveStatus['state'], aheadMin?: number) => {
+      const report = (state: SaveStatus['state']) => {
         if (!stopped && activeKey === key) {
-          onChange({
-            state,
-            pct: total ? Math.round((have.size / total) * 100) : 0,
-            mode: currentMode(),
-            aheadMin,
-          });
+          onChange({ state, pct: total ? Math.round((have.size / total) * 100) : 0, mode: modeNow(), aheadMin: aheadMin() });
         }
       };
       reportRef = () => report(have.size >= total ? 'saved' : 'saving');
 
-      const findFirstMissing = (limit: number, mNow: 'full' | 'buffer' | 'stream'): number => {
-        for (let i = Math.min(nextChunk, total); i < limit; i++) {
-          if (!have.has(i)) return i;
-        }
-        if (mNow === 'full') {
-          for (let i = 0; i < Math.min(nextChunk, total); i++) {
-            if (!have.has(i)) return i;
+      // First missing piece we can take (another fetcher may hold a piece's lock).
+      const claimNext = async (from: number, limit: number, wrap: boolean): Promise<{ n: number; release: () => void } | null | 'busy'> => {
+        let sawBusy = false;
+        const scan = async (a: number, b: number) => {
+          for (let i = a; i < b; i++) {
+            if (have.has(i)) continue;
+            const release = await F.tryLock(F.lockName(key, i));
+            if (!release) { sawBusy = true; continue; }
+            if (await cache.match(F.chunkKey(i))) { have.add(i); release(); continue; }
+            return { n: i, release };
           }
-        }
-        return -1;
+          return null;
+        };
+        const hit = (await scan(Math.min(from, total), limit)) || (wrap ? await scan(0, Math.min(from, total)) : null);
+        if (hit) return hit;
+        return sawBusy ? 'busy' : null;
       };
 
-      // Single continuous streaming request from the first missing piece (1 HTTP call total!).
       while (!stopped && activeKey === key) {
-        const mNow = currentMode();
-        if (mNow === 'stream') {
-          report('off');
-          return;
+        const m = modeNow();
+        if (m === 'stream') { report('off'); return; }
+        const from = restartAt ?? nextChunk;
+        restartAt = null;
+        const limit = Math.min(total, from + aheadFor(m));
+        const claimed = await claimNext(from, limit, m === 'full');
+        if (claimed === 'busy') { await new Promise((r) => setTimeout(r, 500)); continue; }
+        if (!claimed) {
+          report(have.size >= total ? 'saved' : 'buffered');
+          if (m === 'full' && have.size >= total) return;
+          await new Promise((r) => setTimeout(r, 3000));
+          continue;
         }
-        const smart = computeSmartBufferChunks(meta.size, F.CHUNK, knownDuration || meta.duration, measuredBps);
-        const limit = mNow === 'buffer' ? Math.min(total, nextChunk + smart.chunks) : total;
-        let n = findFirstMissing(limit, mNow);
 
-        if (n === -1) {
-          report(mNow === 'buffer' && have.size < total ? 'buffered' : 'saved', smart.aheadMin);
-          if (mNow === 'full') return;
-          await new Promise((r) => setTimeout(r, 3500));
-          continue;
-        }
-        report('saving', smart.aheadMin);
-        let release = await F.tryLock(F.lockName(key, n));
-        if (!release) { await new Promise((r) => setTimeout(r, 400)); continue; }
-        // Re-check after acquiring lock in case sw.js just stored piece n!
-        if (await cache.match(F.chunkKey(n))) {
-          have.add(n);
-          release();
-          report('saving', smart.aheadMin);
-          continue;
-        }
-        let hitRateLimit = false;
+        let { n, release } = claimed as { n: number; release: () => void };
+        let current: (() => void) | null = release;
         let savedAny = false;
         const ctl = new AbortController();
         abort = ctl;
+        receivingRef = n;
+        report('saving');
         try {
-          const startByte = n * F.CHUNK;
           const t0 = performance.now();
           let bytesRead = 0;
-          const res = await fetch(key, {
-            headers: { Range: `bytes=${startByte}-` },
-            signal: ctl.signal,
-            cache: 'no-store',
-          });
-          if (res.status === 403 || res.status === 429) {
-            hitRateLimit = true;
-            rateLimitHits++;
-            throw new Error(`HTTP ${res.status}`);
+          const res = await fetch(key, { headers: { Range: `bytes=${n * F.CHUNK}-` }, signal: ctl.signal, cache: 'no-store' });
+          if (res.status === 403) {
+            // Google refuses this network or file: asking again only makes it worse.
+            report('error');
+            return;
+          }
+          if (res.status === 429) {
+            res.body?.cancel().catch(() => {});
+            if (++slowDowns > 1) { report('error'); return; }
+            report('error');
+            current?.();
+            current = null;
+            await new Promise((r) => setTimeout(r, 60_000));
+            continue;
           }
           if (res.status !== 206 && res.status !== 200) throw new Error(`HTTP ${res.status}`);
           if (!res.body) throw new Error('No response body');
-          rateLimitHits = 0;
           const reader = res.body.getReader();
           let parts: Uint8Array[] = [];
-          let chunkHave = 0;
-
-          while (!stopped && activeKey === key) {
+          let got = 0;
+          for (;;) {
+            if (stopped || activeKey !== key) { ctl.abort(); break; }
             const { done, value } = await reader.read();
-            if (done) {
-              if (chunkHave > 0 && n < total && chunkHave === F.chunkLen(meta, n)) {
-                await F.putChunk(cache, n, new Blob(parts as BlobPart[]));
-                have.add(n);
-                savedAny = true;
-              }
-              break;
-            }
-            if (!value || !value.byteLength) continue;
+            if (done) break;
+            if (!value?.byteLength) continue;
             bytesRead += value.byteLength;
-            const elapsedSec = Math.max(0.05, (performance.now() - t0) / 1000);
-            measuredBps = bytesRead / elapsedSec;
-
+            measuredBps = bytesRead / Math.max(0.05, (performance.now() - t0) / 1000);
             let v = value;
+            let finished = false;
             while (v.byteLength && n < total) {
-              const need = F.chunkLen(meta, n) - chunkHave;
-              const take = v.subarray(0, need);
+              const want = F.chunkLen(meta, n) - got;
+              const take = v.subarray(0, want);
               parts.push(take);
-              chunkHave += take.byteLength;
+              got += take.byteLength;
               v = v.subarray(take.byteLength);
-              if (chunkHave < F.chunkLen(meta, n)) continue;
-
+              if (got < F.chunkLen(meta, n)) continue;
               await F.putChunk(cache, n, new Blob(parts as BlobPart[]));
               have.add(n);
               savedAny = true;
-              release?.();
-              release = null;
+              current?.();
+              current = null;
               parts = [];
-              chunkHave = 0;
-
-              const modeNow = currentMode();
-              const smartNow = computeSmartBufferChunks(meta.size, F.CHUNK, knownDuration || meta.duration, measuredBps);
-              report('saving', smartNow.aheadMin);
-
+              got = 0;
+              report('saving');
               n++;
-              const limNow = modeNow === 'buffer' ? Math.min(total, nextChunk + smartNow.chunks) : total;
-              if (stopped || modeNow === 'stream' || n >= limNow || have.has(n)) {
-                ctl.abort();
-                break;
-              }
-              release = await F.tryLock(F.lockName(key, n));
-              if (!release) {
-                ctl.abort();
-                break;
-              }
+              receivingRef = n;
+              const lim = Math.min(total, nextChunk + aheadFor(modeNow()) + 1);
+              if (n >= total || n >= lim || have.has(n) || modeNow() === 'stream') { finished = true; break; }
+              current = await F.tryLock(F.lockName(key, n));
+              if (!current) { finished = true; break; }
             }
+            if (finished) { ctl.abort(); break; }
           }
         } catch (err) {
           if (stopped) return;
           if ((err as Error)?.name !== 'AbortError' && !savedAny) {
             report('error');
-            if (hitRateLimit && rateLimitHits >= 2) {
-              return;
-            }
-            const waitMs = hitRateLimit ? 30_000 * rateLimitHits : 3000;
-            await new Promise((r) => setTimeout(r, waitMs));
+            await new Promise((r) => setTimeout(r, 5000));
           }
         } finally {
-          release?.();
+          current?.();
+          receivingRef = -1;
           if (abort === ctl) abort = null;
         }
       }

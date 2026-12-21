@@ -13,7 +13,6 @@ import {
   Copy,
   Download,
   Ear,
-  EarOff,
   FastForward,
   Film,
   Gauge,
@@ -31,7 +30,6 @@ import {
   Maximize2,
   Menu,
   MessageSquare,
-  Mic,
   MicOff,
   Minimize,
   Moon,
@@ -53,7 +51,6 @@ import {
   Trash2,
   Unlock,
   Upload,
-  Video,
   VideoOff,
   Volume2,
   VolumeX,
@@ -92,6 +89,17 @@ import { subtitleFileToVttUrl } from '@/lib/subtitles';
 import { YouTubeController, type YtCaptionTrack } from '@/lib/youtube';
 import { Avatar } from '@/components/Avatar';
 import { CallBubblesLayer } from '@/components/CallBubblesLayer';
+import {
+  EarFilled,
+  LibraryFilled,
+  ListVideoFilled,
+  MessageSquareFilled,
+  MicFilled,
+  PictureInPictureFilled,
+  RectangleHorizontalFilled,
+  SmileFilled,
+  VideoFilled,
+} from '@/components/icons';
 import { InstallButton } from '@/components/InstallButton';
 import { useShell } from '@/components/ShellContext';
 import { Button } from '@/components/ui/button';
@@ -241,6 +249,7 @@ export function WatchPage({
     typeof window !== 'undefined' ? window.matchMedia('(orientation: landscape) and (max-height: 559px)').matches : false,
   );
   const [prepStatus, setPrepStatus] = useState<{ step: 'checking' | 'download' | 'remux'; pct: number } | null>(null);
+  const [osPip, setOsPip] = useState(false);
   const prepAbortRef = useRef<AbortController | null>(null);
   const prepBlobUrlRef = useRef<string | null>(null);
   const autoRetrySrcRef = useRef<{ src: string; count: number }>({ src: '', count: 0 });
@@ -1477,6 +1486,42 @@ export function WatchPage({
     send({ type: 'react', emoji });
   }, [send]);
 
+  // The system picture-in-picture window (floats over other apps). Separate
+  // from the in-app mini player, which swipe-down, Back and ⌄ open.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const on = () => setOsPip(true);
+    const off = () => setOsPip(false);
+    v.addEventListener('enterpictureinpicture', on);
+    v.addEventListener('leavepictureinpicture', off);
+    return () => {
+      v.removeEventListener('enterpictureinpicture', on);
+      v.removeEventListener('leavepictureinpicture', off);
+    };
+  }, [needsName]);
+
+  const toggleOsPip = useCallback(async () => {
+    if (document.pictureInPictureElement) {
+      await document.exitPictureInPicture().catch(() => {});
+      return;
+    }
+    const v = videoRef.current;
+    if (isYouTubeRef.current || !v || !document.pictureInPictureEnabled) {
+      toast.info('Picture-in-picture isn’t available for this video');
+      return;
+    }
+    if (v.readyState < 1) {
+      toast.info('Wait for the video to start, then try again');
+      return;
+    }
+    try {
+      await v.requestPictureInPicture();
+    } catch {
+      toast.error('This browser didn’t allow picture-in-picture');
+    }
+  }, []);
+
   // Keyboard shortcuts (only when expanded — never hijack keys while minimized on Home!)
   useEffect(() => {
     if (minimized) return;
@@ -1523,6 +1568,8 @@ export function WatchPage({
         setPref('cinema', !prefs.cinema);
       } else if (e.key === 'i') {
         enterMiniPlayer();
+      } else if (e.key === 'p') {
+        void toggleOsPip();
       } else if (e.key === 'C' && e.shiftKey) {
         setChatOpen((v) => !v);
       } else if (e.key === 'r') {
@@ -1535,7 +1582,7 @@ export function WatchPage({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [minimized, exitAnyFullscreen, togglePlay, seekTo, currentTime, prefs.cinema, setPref, enterMiniPlayer, toggleFullscreen, chatOpen, emojiRow, sendReact, send, subtitleTracks.length]);
+  }, [minimized, exitAnyFullscreen, togglePlay, seekTo, currentTime, prefs.cinema, setPref, enterMiniPlayer, toggleOsPip, toggleFullscreen, chatOpen, emojiRow, sendReact, send, subtitleTracks.length]);
 
   // Up Next queue helpers
   const isPlayingLibraryItem = Boolean(roomState?.movie && queue.some((m) => m.path === roomState.movie));
@@ -2382,7 +2429,9 @@ export function WatchPage({
                     const res = await fetch(srcNow, { headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
                     if (res.status === 403 || res.status === 429) {
                       const txt = await res.text().catch(() => '');
-                      if (/downloadQuotaExceeded/i.test(txt)) {
+                      if (/<title>\s*Sorry|unusual traffic|automated queries/i.test(txt)) {
+                        setVideoError('Google has paused Drive downloads for this network after too many requests. Try mobile data, or wait a few hours.');
+                      } else if (/downloadQuotaExceeded/i.test(txt)) {
                         setVideoError('Google Drive hit this file’s 24-hour download limit. Make a copy in Drive or try another episode.');
                       } else if (/quota|rateLimit|userRateLimit/i.test(txt)) {
                         setVideoError('Google Drive briefly rate-limited requests — wait ~1–2 minutes and tap Retry.');
@@ -2485,15 +2534,11 @@ export function WatchPage({
                     e.stopPropagation();
                     void callRef.current?.toggleVoice();
                   }}
-                  className={`absolute ${mediaSrc ? 'left-11' : 'left-2'} top-2 z-20 grid h-8 w-8 place-items-center rounded-full backdrop-blur-sm cursor-pointer ${
-                    callState.voice && !callState.focus
-                      ? 'bg-[#2ba640]/85 text-white'
-                      : 'bg-[#c62828]/90 text-white'
-                  }`}
-                  aria-label={callState.voice && !callState.focus ? 'Turn off voice' : 'Turn on voice'}
-                  title={callState.voice && !callState.focus ? 'Voice on' : 'Voice off'}
+                  className={`absolute ${mediaSrc ? 'left-11' : 'left-2'} top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm hover:bg-black/85 cursor-pointer`}
+                  aria-label={callState.voice ? 'Turn off voice' : 'Turn on voice'}
+                  title={callState.voice ? 'Voice on' : 'Voice off'}
                 >
-                  {callState.voice && !callState.focus ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                  {callState.voice ? <MicFilled className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
                 </button>
               )}
 
@@ -3128,15 +3173,11 @@ export function WatchPage({
                               : 'Movie audio only (mute all call audio)'
                         }
                         aria-label={callState.focus ? 'Unmute call audio' : 'Focus mode'}
-                        className={`grid h-10 w-10 place-items-center rounded-full transition-colors ${
-                          !callState.voice
-                            ? 'opacity-35 cursor-not-allowed text-white/60'
-                            : callState.focus
-                              ? 'bg-[var(--coral)] text-white cursor-pointer'
-                              : 'text-white/95 hover:bg-white/10 cursor-pointer'
+                        className={`grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors ${
+                          !callState.voice ? 'opacity-35 cursor-not-allowed' : 'hover:bg-white/10 cursor-pointer'
                         }`}
                       >
-                        {callState.focus ? <EarOff className="h-5 w-5" fill="currentColor" /> : <Ear className="h-5 w-5" />}
+                        {callState.focus ? <EarFilled className="h-5 w-5" /> : <Ear className="h-5 w-5" />}
                       </button>
 
                       <button
@@ -3145,13 +3186,9 @@ export function WatchPage({
                         disabled={callState.joining}
                         title={callState.voice ? 'Turn off voice' : activeCallPeers > 0 ? `Join voice (${activeCallPeers} in call)` : 'Start voice'}
                         aria-label={callState.voice ? 'Turn off voice' : 'Voice'}
-                        className={`relative grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
-                          callState.voice
-                            ? 'bg-[#2ba640] text-white'
-                            : 'text-white/95 hover:bg-white/10'
-                        }`}
+                        className="relative grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
                       >
-                        {callState.voice ? <Mic className="h-5 w-5" fill="currentColor" /> : <MicOff className="h-5 w-5" />}
+                        {callState.voice ? <MicFilled className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
                         {!callState.joined && activeCallPeers > 0 && (
                           <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#2ba640]" />
                         )}
@@ -3163,13 +3200,9 @@ export function WatchPage({
                         disabled={callState.joining}
                         title={callState.cam ? 'Turn off camera' : 'Turn on camera'}
                         aria-label={callState.cam ? 'Turn off video' : 'Video'}
-                        className={`grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
-                          callState.cam
-                            ? 'bg-[var(--coral)] text-white'
-                            : 'text-white/95 hover:bg-white/10'
-                        }`}
+                        className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
                       >
-                        {callState.cam ? <Video className="h-5 w-5" fill="currentColor" /> : <VideoOff className="h-5 w-5" />}
+                        {callState.cam ? <VideoFilled className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
                       </button>
                     </>
                   )}
@@ -3181,11 +3214,9 @@ export function WatchPage({
                       onClick={() => setScreenEmojiOpen((v) => !v)}
                       title="Toggle emoji bar (r)"
                       aria-label="Emoji bar"
-                      className={`grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
-                        screenEmojiOpen ? 'bg-white/20 text-[var(--coral)]' : 'text-white/95 hover:bg-white/10'
-                      }`}
+                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
                     >
-                      <SmilePlus className="h-5 w-5" />
+                      {screenEmojiOpen ? <SmileFilled className="h-5 w-5" /> : <SmilePlus className="h-5 w-5" />}
                     </button>
                   )}
 
@@ -3208,11 +3239,9 @@ export function WatchPage({
                       }}
                       title="Toggle chat (Shift+C)"
                       aria-label="Toggle chat"
-                      className={`relative grid h-10 w-10 place-items-center rounded-full transition-colors hover:bg-white/10 cursor-pointer ${
-                        sideChatVisible ? 'text-white' : 'text-white/85'
-                      }`}
+                      className="relative grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
                     >
-                      <MessageSquare className="h-5 w-5" fill={sideChatVisible ? 'currentColor' : 'none'} />
+                      {sideChatVisible ? <MessageSquareFilled className="h-5 w-5" /> : <MessageSquare className="h-5 w-5" />}
                       {unread > 0 && !sideChatVisible && (
                         <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--bar)]" />
                       )}
@@ -3225,37 +3254,26 @@ export function WatchPage({
                       onClick={() => setPref('cinema', !prefs.cinema)}
                       title="Cinema mode (t)"
                       aria-label="Cinema mode"
-                      className={`grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 cursor-pointer ${
-                        prefs.cinema ? 'text-[var(--coral)]' : 'text-white/95'
-                      }`}
+                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
                     >
-                      <RectangleHorizontal className="h-5 w-5" fill={prefs.cinema ? 'currentColor' : 'none'} />
+                      {prefs.cinema ? <RectangleHorizontalFilled className="h-5 w-5" /> : <RectangleHorizontal className="h-5 w-5" />}
                     </button>
                   )}
 
-                  {/* Picture-in-Picture (ALWAYS visible in BOTH fullscreen AND vertical modes!) */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const v = videoRef.current;
-                      if (canOsPiP && v && !isYouTube && v.readyState >= 1) {
-                        if (document.pictureInPictureElement) {
-                          void document.exitPictureInPicture().catch(() => {});
-                        } else {
-                          void v.requestPictureInPicture().catch(() => {
-                            enterMiniPlayer();
-                          });
-                        }
-                      } else {
-                        enterMiniPlayer();
-                      }
-                    }}
-                    title="Picture-in-Picture (p)"
-                    aria-label="Picture-in-Picture"
-                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
-                  >
-                    <PictureInPicture2 className="h-5 w-5" />
-                  </button>
+                  {/* System picture-in-picture: the video floats over other apps.
+                      (The in-app mini player is swipe-down, Back and ⌄.) YouTube's
+                      player can't be put in picture-in-picture, so it has no button. */}
+                  {canOsPiP && (
+                    <button
+                      type="button"
+                      onClick={() => void toggleOsPip()}
+                      title={osPip ? 'Exit picture-in-picture (p)' : 'Picture-in-picture (p)'}
+                      aria-label={osPip ? 'Exit picture-in-picture' : 'Picture-in-picture'}
+                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
+                    >
+                      {osPip ? <PictureInPictureFilled className="h-5 w-5" /> : <PictureInPicture2 className="h-5 w-5" />}
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -3377,15 +3395,9 @@ export function WatchPage({
                       : 'Movie audio only (mute all call audio)'
                 }
                 aria-label={callState.focus ? 'Unmute call audio' : 'Focus mode'}
-                className={`sang-chip-btn icon-only !h-9 !w-9 ${
-                  !callState.voice
-                    ? 'opacity-40 !cursor-not-allowed'
-                    : callState.focus
-                      ? 'focus-on'
-                      : ''
-                }`}
+                className={`sang-chip-btn icon-only !h-9 !w-9 ${!callState.voice ? 'opacity-40 !cursor-not-allowed' : ''}`}
               >
-                {callState.focus ? <EarOff className="h-4 w-4" fill="currentColor" /> : <Ear className="h-4 w-4" />}
+                {callState.focus ? <EarFilled className="h-4 w-4" /> : <Ear className="h-4 w-4" />}
               </button>
 
               <button
@@ -3394,15 +3406,9 @@ export function WatchPage({
                 disabled={callState.joining}
                 title={callState.voice ? 'Turn off voice' : activeCallPeers > 0 ? `Join voice (${activeCallPeers} in call)` : 'Start voice'}
                 aria-label={callState.voice ? 'Turn off voice' : 'Voice'}
-                className={`relative sang-chip-btn icon-only !h-9 !w-9 ${
-                  callState.voice
-                    ? 'live'
-                    : activeCallPeers > 0 && !callState.joined
-                      ? 'busy'
-                      : ''
-                }`}
+                className="relative sang-chip-btn icon-only !h-9 !w-9"
               >
-                {callState.voice ? <Mic className="h-4 w-4" fill="currentColor" /> : <MicOff className="h-4 w-4" />}
+                {callState.voice ? <MicFilled className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
                 {!callState.joined && activeCallPeers > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--ok)] px-1 text-[10px] font-bold text-white">
                     {activeCallPeers}
@@ -3416,11 +3422,9 @@ export function WatchPage({
                 disabled={callState.joining}
                 title={callState.cam ? 'Turn off camera' : 'Turn on camera'}
                 aria-label={callState.cam ? 'Turn off video' : 'Video'}
-                className={`sang-chip-btn icon-only !h-9 !w-9 ${
-                  callState.cam ? 'focus-on' : ''
-                }`}
+                className="sang-chip-btn icon-only !h-9 !w-9"
               >
-                {callState.cam ? <Video className="h-4 w-4" fill="currentColor" /> : <VideoOff className="h-4 w-4" />}
+                {callState.cam ? <VideoFilled className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
               </button>
 
               <button
@@ -3431,11 +3435,9 @@ export function WatchPage({
                 }}
                 title="Library"
                 aria-label="Library"
-                className={`sang-chip-btn icon-only !h-9 !w-9 ${
-                  panelTab === 'library' && chatOpen ? 'filled' : ''
-                }`}
+                className="sang-chip-btn icon-only !h-9 !w-9"
               >
-                <Library className="h-4 w-4" />
+                {panelTab === 'library' && chatOpen ? <LibraryFilled className="h-4 w-4" /> : <Library className="h-4 w-4" />}
               </button>
 
               <button
@@ -3446,11 +3448,9 @@ export function WatchPage({
                 }}
                 title="Up Next queue"
                 aria-label="Up Next"
-                className={`relative sang-chip-btn icon-only !h-9 !w-9 ${
-                  panelTab === 'queue' && chatOpen ? 'filled' : ''
-                }`}
+                className="relative sang-chip-btn icon-only !h-9 !w-9"
               >
-                <ListVideo className="h-4 w-4" />
+                {panelTab === 'queue' && chatOpen ? <ListVideoFilled className="h-4 w-4" /> : <ListVideo className="h-4 w-4" />}
                 {syncedQueue.length > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--coral)] px-1 text-[10px] font-bold text-white">
                     {syncedQueue.length}
@@ -3471,11 +3471,9 @@ export function WatchPage({
                 }}
                 title="Chat"
                 aria-label="Chat"
-                className={`relative sang-chip-btn icon-only !h-9 !w-9 ${
-                  panelTab === 'chat' && chatOpen ? 'filled' : ''
-                }`}
+                className="relative sang-chip-btn icon-only !h-9 !w-9"
               >
-                <MessageSquare className="h-4 w-4" fill={panelTab === 'chat' && chatOpen ? 'currentColor' : 'none'} />
+                {panelTab === 'chat' && chatOpen ? <MessageSquareFilled className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
                 {unread > 0 && (panelTab !== 'chat' || !chatOpen) && (
                   <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[var(--bar)]" />
                 )}
@@ -3668,9 +3666,9 @@ export function WatchPage({
                   onClick={() => setChatEmojiOpen((v) => !v)}
                   title="Reactions (r)"
                   aria-label="Reactions"
-                  className={`sang-icon-btn !w-9 !h-9 ${chatEmojiOpen ? '!text-[var(--coral)]' : ''}`}
+                  className="sang-icon-btn !w-9 !h-9"
                 >
-                  <SmilePlus className="h-5 w-5" />
+                  {chatEmojiOpen ? <SmileFilled className="h-5 w-5" /> : <SmilePlus className="h-5 w-5" />}
                 </button>
                 <textarea
                   ref={chatInputRef}
@@ -4912,7 +4910,8 @@ export function WatchPage({
             ['m', 'Mute this device'],
             ['f', 'Fullscreen'],
             ['t', 'Cinema mode'],
-            ['i', 'Mini player (movable PiP box)'],
+            ['i', 'Mini player inside Sang'],
+            ['p', 'Picture-in-picture (floats over other apps)'],
             ['Shift C', 'Show or hide chat'],
             ['r', 'Reactions bar'],
             ['Shift 1–8', 'Send reaction 1–8'],

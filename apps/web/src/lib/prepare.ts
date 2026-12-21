@@ -207,7 +207,12 @@ async function downloadSource(
       try {
         const res = await fetch(src, { headers: { Range: `bytes=${got}-` }, signal });
         if (res.status === 403 || res.status === 404 || res.status === 429) {
-          const data = await res.json().catch(() => ({}));
+          const raw = await res.text().catch(() => '');
+          if (/<title>\s*Sorry|unusual traffic|automated queries/i.test(raw)) {
+            throw new PrepareError('Google has paused Drive downloads for this network after too many requests. Try mobile data, or wait a few hours.');
+          }
+          let data: any = {};
+          try { data = JSON.parse(raw); } catch { /* not JSON */ }
           const reason = data?.error?.errors?.[0]?.reason || '';
           throw new PrepareError(
             reason === 'downloadQuotaExceeded'

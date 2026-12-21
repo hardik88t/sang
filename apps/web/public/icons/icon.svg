@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <title>Sang</title>
-  <rect width="512" height="512" rx="112" fill="#15131a"/>
-  <!-- Two play triangles, one behind the other: watching together. -->
-  <path d="M150 140 Q150 116 171 128 L328 220 Q348 232 328 244 L171 336 Q150 348 150 324 Z" fill="#f5a524" opacity=".45"/>
-  <path d="M206 188 Q206 164 227 176 L384 268 Q404 280 384 292 L227 384 Q206 396 206 372 Z" fill="#ffb938"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><title>Sang</title><rect width="512" height="512" fill="#15131a" rx="112"/><path fill="#f5a524" d="M150 140 Q150 116 171 128 L328 220 Q348 232 328 244 L171 336 Q150 348 150 324 Z" opacity=".45"/><path fill="#ffb938" d="M206 188 Q206 164 227 176 L384 268 Q404 280 384 292 L227 384 Q206 396 206 372 Z"/></svg>

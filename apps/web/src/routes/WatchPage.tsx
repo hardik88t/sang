@@ -1811,6 +1811,64 @@ export function WatchPage({
     toast.info('This browser doesn’t support picture-in-picture from a button (try fullscreen + Home on Android)');
   }, [getActiveTime, volume, muted]);
 
+  // Media Session: the title and the play/pause/seek buttons on Android's media
+  // notification, the lock screen and the system picture-in-picture window. The
+  // old app had these and the rebuild lost them. Each action goes to the room,
+  // like the on-screen buttons.
+  const mediaActionsRef = useRef({ togglePlay, seekTo, getActiveTime, toggleOsPip });
+  mediaActionsRef.current = { togglePlay, seekTo, getActiveTime, toggleOsPip };
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    const a = () => mediaActionsRef.current;
+    const set = (action: string, handler: MediaSessionActionHandler | null) => {
+      try {
+        ms.setActionHandler(action as MediaSessionAction, handler);
+      } catch {
+        /* this browser doesn't know that action */
+      }
+    };
+    set('play', () => {
+      if (!roomStateRef.current?.playing || localPauseRef.current) a().togglePlay();
+    });
+    set('pause', () => {
+      if (roomStateRef.current?.playing && !localPauseRef.current) a().togglePlay();
+    });
+    set('seekbackward', (d) => a().seekTo(Math.max(0, a().getActiveTime() - (d.seekOffset || 10))));
+    set('seekforward', (d) => a().seekTo(a().getActiveTime() + (d.seekOffset || 10)));
+    set('seekto', (d) => {
+      if (typeof d.seekTime === 'number') a().seekTo(d.seekTime);
+    });
+    // Chrome asks this when the person leaves the tab while the film plays.
+    set('enterpictureinpicture', () => {
+      if (!document.pictureInPictureElement) void a().toggleOsPip();
+    });
+    return () => {
+      for (const k of ['play', 'pause', 'seekbackward', 'seekforward', 'seekto', 'enterpictureinpicture']) set(k, null);
+    };
+  }, []);
+
+  const mediaTitle = tidyTitle(roomState?.media?.title || roomState?.movie || '');
+  const mediaIsYouTube = isYouTube;
+  const mediaThumb = roomState?.media?.thumb || '';
+  const mediaPlaying = Boolean(roomState?.playing);
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    try {
+      ms.metadata = mediaTitle
+        ? new MediaMetadata({
+            title: mediaTitle,
+            artist: mediaIsYouTube ? 'YouTube · Sang' : 'Sang',
+            artwork: mediaThumb ? [{ src: mediaThumb, sizes: '320x180', type: 'image/jpeg' }] : [],
+          })
+        : null;
+      ms.playbackState = mediaTitle ? (mediaPlaying ? 'playing' : 'paused') : 'none';
+    } catch {
+      /* older browsers */
+    }
+  }, [mediaTitle, mediaIsYouTube, mediaThumb, mediaPlaying]);
+
   useEffect(() => {
     return () => {
       if (docPipWinRef.current && !docPipWinRef.current.closed) {

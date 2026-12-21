@@ -3,15 +3,22 @@ import { DEFAULT_EMOJIS, oneEmoji } from '@sang/core';
 
 export type ThemeChoice = 'system' | 'dark' | 'light';
 export type DataMode = 'auto' | 'full' | 'buffer' | 'stream';
+export type CaptionSize = 'small' | 'normal' | 'large' | 'huge';
+export type EmojiBarSize = 'sm' | 'md' | 'lg';
+export type EmojiBarOpacity = 'subtle' | 'medium' | 'solid';
 
 export interface Prefs {
   theme: ThemeChoice;
   toasts: boolean;
   reactions: boolean;
+  emojiEffects: boolean;
+  emojiBarSize: EmojiBarSize;
+  emojiBarOpacity: EmojiBarOpacity;
   cinema: boolean;
   duck: boolean;
   headphones: boolean;
   dataMode: DataMode;
+  ccSize: CaptionSize;
   emojis: string[] | null;
 }
 
@@ -21,10 +28,14 @@ export const DEFAULT_PREFS: Prefs = {
   theme: 'system',
   toasts: true,
   reactions: true,
+  emojiEffects: true,
+  emojiBarSize: 'md',
+  emojiBarOpacity: 'medium',
   cinema: false,
   duck: false,
   headphones: false,
   dataMode: 'auto',
+  ccSize: 'normal',
   emojis: null,
 };
 
@@ -99,3 +110,26 @@ export function effectiveDataMode(p: Prefs = current): 'full' | 'buffer' | 'stre
   if (p.dataMode === 'full' || p.dataMode === 'buffer' || p.dataMode === 'stream') return p.dataMode;
   return deviceSaveData() ? 'buffer' : 'full';
 }
+
+export const DATA_MODE_OPTIONS: ReadonlyArray<{ value: DataMode; label: string; desc: (saveData: boolean) => string }> = [
+  {
+    value: 'auto',
+    label: 'Auto (follow device)',
+    desc: (sd) => (sd ? 'Device Data Saver on — buffers 20 MB ahead' : 'Normal connection — saves full film offline'),
+  },
+  {
+    value: 'full',
+    label: 'Save full film',
+    desc: () => 'Downloads the whole film in the background for offline play & instant scrubbing',
+  },
+  {
+    value: 'buffer',
+    label: 'Buffer 20 MB ahead',
+    desc: () => 'Uses less mobile data while keeping playback smooth',
+  },
+  {
+    value: 'stream',
+    label: 'Stream only',
+    desc: () => 'Lowest data use — nothing is saved on this device',
+  },
+];

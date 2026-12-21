@@ -136,7 +136,11 @@ export function LibrariesPage() {
                       )}
                       <span className="truncate font-medium">{s.name || s.id || s.folder}</span>
                     </span>
-                    {s.count != null && <span className="text-muted-foreground shrink-0">{s.count} films</span>}
+                    {s.count != null && (
+                      <span className="text-muted-foreground shrink-0">
+                        {s.count} {s.count === 1 ? 'video' : 'videos'}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>

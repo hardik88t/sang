@@ -7,6 +7,7 @@ import {
   Download,
   Film,
   Folder,
+  GripHorizontal,
   History,
   Home,
   Library,
@@ -54,8 +55,20 @@ function MovablePiPBox() {
 
   if (!mini) return null;
 
+  const expand = () => {
+    const t = Math.floor(videoRef.current?.currentTime ?? mini.currentTime);
+    const roomId = mini.roomId;
+    setMini(null);
+    void navigate({
+      to: '/r/$roomId',
+      params: { roomId },
+      ...(t > 0 ? { search: { t } } : {}),
+    });
+  };
+
+  // Entire PiP box (video AND "Drag to move" footer!) is draggable; only icon transport buttons opt out
   const onPointerDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    if ((e.target as HTMLElement).closest('[data-pip-btn]')) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     dragRef.current = { sx: e.clientX, sy: e.clientY, ox: pos.x, oy: pos.y, moved: false };
   };
@@ -65,50 +78,42 @@ function MovablePiPBox() {
     if (!d) return;
     const dx = e.clientX - d.sx;
     const dy = e.clientY - d.sy;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) d.moved = true;
+    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) d.moved = true;
+    if (!d.moved) return;
     const boxW = Math.min(320, window.innerWidth - 24);
-    const boxH = Math.round((boxW * 9) / 16) + 52;
+    const boxH = Math.round((boxW * 9) / 16) + 56;
     setPos({
       x: Math.max(12, Math.min(window.innerWidth - boxW - 12, d.ox + dx)),
       y: Math.max(64, Math.min(window.innerHeight - boxH - 12, d.oy + dy)),
     });
   };
 
-  const onPointerUp = (e: React.PointerEvent) => {
+  const onPointerUp = () => {
     const d = dragRef.current;
     dragRef.current = null;
     if (!d) return;
-    const boxW = Math.min(320, window.innerWidth - 24);
-    const boxH = Math.round((boxW * 9) / 16) + 52;
-    // Snap cleanly to left or right edge like new YT PiP
-    const snapX = pos.x + boxW / 2 < window.innerWidth / 2 ? 12 : Math.max(12, window.innerWidth - boxW - 12);
-    const snapY = Math.max(64, Math.min(window.innerHeight - boxH - 12, pos.y));
-    setPos({ x: snapX, y: snapY });
-    if (!d.moved && (e.target as HTMLElement).tagName === 'VIDEO') {
-      const t = videoRef.current?.currentTime ?? mini.currentTime;
-      const roomId = mini.roomId;
-      setMini(null);
-      void navigate({ to: '/r/$roomId', params: { roomId }, search: { t: String(Math.floor(t)) } });
+    if (d.moved) {
+      const boxW = Math.min(320, window.innerWidth - 24);
+      const boxH = Math.round((boxW * 9) / 16) + 56;
+      const snapX = pos.x + boxW / 2 < window.innerWidth / 2 ? 12 : Math.max(12, window.innerWidth - boxW - 12);
+      const snapY = Math.max(64, Math.min(window.innerHeight - boxH - 12, pos.y));
+      setPos({ x: snapX, y: snapY });
+    } else {
+      expand();
     }
   };
 
   const togglePlay = () => {
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused) {
+    if (v.paused || v.ended) {
+      if (v.ended) v.currentTime = 0;
       void v.play().catch(() => {});
       setPlaying(true);
     } else {
       v.pause();
       setPlaying(false);
     }
-  };
-
-  const expand = () => {
-    const t = videoRef.current?.currentTime ?? mini.currentTime;
-    const roomId = mini.roomId;
-    setMini(null);
-    void navigate({ to: '/r/$roomId', params: { roomId }, search: { t: String(Math.floor(t)) } });
   };
 
   return (
@@ -124,28 +129,52 @@ function MovablePiPBox() {
         <video
           ref={videoRef}
           playsInline
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => setPlaying(false)}
           onTimeUpdate={(e) => {
             const v = e.currentTarget;
             if (v.duration) setPct((v.currentTime / v.duration) * 100);
           }}
-          className="h-full w-full object-contain"
+          className="h-full w-full object-contain pointer-events-none"
         />
         <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/20">
           <div className="h-full bg-[var(--bar)]" style={{ width: `${pct}%` }} />
         </div>
       </div>
-      <div className="flex items-center gap-1 px-3 py-1.5 bg-card">
-        <button type="button" onClick={expand} className="min-w-0 flex-1 text-left cursor-pointer">
+      <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-card">
+        <GripHorizontal className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div className="min-w-0 flex-1 text-left">
           <div className="truncate text-[13px] font-medium leading-tight">{mini.title}</div>
           <div className="truncate text-[11px] text-muted-foreground">{mini.roomName} · Drag to move</div>
-        </button>
-        <button type="button" onClick={togglePlay} className="sang-icon-btn !w-8 !h-8" aria-label={playing ? 'Pause' : 'Play'}>
+        </div>
+        <button
+          type="button"
+          data-pip-btn
+          onClick={togglePlay}
+          className="sang-icon-btn !w-8 !h-8"
+          aria-label={playing ? 'Pause' : 'Play'}
+        >
           {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
         </button>
-        <button type="button" onClick={expand} className="sang-icon-btn !w-8 !h-8" title="Back to room" aria-label="Back to room">
+        <button
+          type="button"
+          data-pip-btn
+          onClick={expand}
+          className="sang-icon-btn !w-8 !h-8"
+          title="Back to room"
+          aria-label="Back to room"
+        >
           <Maximize2 className="h-4 w-4" />
         </button>
-        <button type="button" onClick={() => setMini(null)} className="sang-icon-btn !w-8 !h-8" title="Close mini player" aria-label="Close mini player">
+        <button
+          type="button"
+          data-pip-btn
+          onClick={() => setMini(null)}
+          className="sang-icon-btn !w-8 !h-8"
+          title="Close mini player"
+          aria-label="Close mini player"
+        >
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -162,6 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideMini, setGuideMini] = useState(false);
   const [mobileSearch, setMobileSearch] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [newRoomName, setNewRoomName] = useState('');
@@ -202,7 +232,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // Global `/` search shortcut & `Escape` to clear search or close drawer
   useEffect(() => {
     if (isAuthPage || isWatchPage) return;
     const onKey = (e: KeyboardEvent) => {
@@ -212,7 +241,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         setMobileSearch(true);
         setTimeout(() => searchInputRef.current?.focus(), 20);
       } else if (e.key === 'Escape') {
-        if (guideOpen) setGuideOpen(false);
+        if (accountOpen) setAccountOpen(false);
+        else if (guideOpen) setGuideOpen(false);
         else if (mobileSearch || searchQuery) {
           setSearchQuery('');
           setMobileSearch(false);
@@ -222,10 +252,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isAuthPage, isWatchPage, guideOpen, mobileSearch, searchQuery, setSearchQuery]);
+  }, [isAuthPage, isWatchPage, accountOpen, guideOpen, mobileSearch, searchQuery, setSearchQuery]);
 
-  if (isAuthPage) return <>{children}</>;
-  if (isWatchPage) return <>{children}</>;
+  if (isAuthPage || isWatchPage) return <>{children}</>;
 
   const handleToggleGuide = () => {
     if (window.innerWidth >= 1312) setGuideMini((v) => !v);
@@ -239,6 +268,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const handleLogout = async () => {
+    setAccountOpen(false);
     await api.logout().catch(() => {});
     await qc.invalidateQueries({ queryKey: ['me'] });
     toast.success('Signed out');
@@ -332,7 +362,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Right actions */}
         {!mobileSearch && (
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="relative flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -354,22 +384,62 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               title="Make a new room"
             >
               <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Create</span>
+              <span className="hidden sm:inline">New room</span>
             </button>
 
             {me?.user ? (
-              <Link
-                to="/settings"
-                title={`${me.user.name} · Settings`}
-                aria-label="Settings"
+              <button
+                type="button"
+                onClick={() => setAccountOpen((v) => !v)}
+                title={`Account · ${me.user.name}`}
+                aria-label="Account menu"
                 className="sang-icon-btn"
               >
                 <Avatar name={me.user.name} size="sm" />
-              </Link>
+              </button>
             ) : (
               <Link to="/settings" title="Settings" aria-label="Settings" className="sang-icon-btn">
                 <Settings className="h-5 w-5" />
               </Link>
+            )}
+
+            {/* Consistent Account Popover */}
+            {accountOpen && me?.user && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setAccountOpen(false)} />
+                <div className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-xl border border-border bg-popover py-1.5 shadow-2xl">
+                  <div className="flex items-center gap-2.5 border-b border-border px-3.5 py-2.5">
+                    <Avatar name={me.user.name} size="sm" />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold">{me.user.name}</div>
+                      <div className="text-[11px] text-muted-foreground">{me.user.admin ? 'Admin' : 'Member'}</div>
+                    </div>
+                  </div>
+                  {me.user.admin && (
+                    <Link
+                      to="/admin"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex items-center gap-3 px-3.5 py-2 text-sm hover:bg-[var(--hover)]"
+                    >
+                      <Shield className="h-4 w-4" /> Admin console
+                    </Link>
+                  )}
+                  <Link
+                    to="/settings"
+                    onClick={() => setAccountOpen(false)}
+                    className="flex items-center gap-3 px-3.5 py-2 text-sm hover:bg-[var(--hover)]"
+                  >
+                    <Settings className="h-4 w-4" /> Settings
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex w-full items-center gap-3 px-3.5 py-2 text-left text-sm hover:bg-[var(--hover)] cursor-pointer"
+                  >
+                    <LogOut className="h-4 w-4" /> Sign out
+                  </button>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -383,7 +453,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      {/* Left Guide Sidebar — exact pre-prototype responsive rail + drawer */}
+      {/* Left Guide Sidebar */}
       <nav
         aria-label="Menu"
         className={`fixed left-0 z-40 overflow-y-auto overscroll-contain bg-background transition-transform duration-200 ${
@@ -426,12 +496,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             if (item.to) {
               return (
-                <Link
-                  key={item.key}
-                  to={item.to}
-                  onClick={() => setGuideOpen(false)}
-                  className={cls}
-                >
+                <Link key={item.key} to={item.to} onClick={() => setGuideOpen(false)} className={cls}>
                   <Icon className="h-5 w-5 shrink-0" />
                   <span className="truncate">{item.label}</span>
                 </Link>
@@ -446,13 +511,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </div>
 
-        {/* Named Libraries + Secondary items (visible when full width or drawer open) */}
         <div className={guideOpen ? 'block' : isExpandedDesktop ? 'hidden xl:block' : 'hidden'}>
           {libraries.length > 0 && (
             <>
               <hr className="my-3 border-border" />
               <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Your libraries
+                Shared libraries
               </div>
               {libraries.map((lib) => {
                 const isDrive = Array.isArray(lib.sources) && lib.sources.some((s) => s.type === 'drive' || s.drive);
@@ -518,7 +582,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </nav>
 
-      {/* Main Content offset to match sidebar */}
+      {/* Main Content */}
       <main
         className={`pb-12 transition-[margin] duration-150 ${
           isExpandedDesktop ? 'md:ml-[72px] xl:ml-60' : 'md:ml-[72px]'
@@ -530,7 +594,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Persistent Movable PiP Mini Player */}
       <MovablePiPBox />
 
-      {/* New Room Dialog — matches original #new-dialog */}
+      {/* New Room Dialog */}
       <Sheet open={newRoomOpen} onClose={() => setNewRoomOpen(false)} title="New room">
         <form
           onSubmit={(e) => {

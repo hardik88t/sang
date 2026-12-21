@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -114,9 +115,19 @@ export function Sheet({
       >
         <div className="mx-auto mt-2.5 mb-2 h-1 w-9 rounded-full bg-[var(--chip-hover)] md:hidden shrink-0" />
         {title && (
-          <div className="px-5 pt-2 md:pt-4 pb-2 shrink-0">
-            <h2 className="text-lg font-semibold leading-tight">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>}
+          <div className="flex items-start justify-between gap-2 px-5 pt-2 md:pt-4 pb-2 shrink-0">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold leading-tight">{title}</h2>
+              {subtitle && <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="sang-icon-btn !w-8 !h-8 -mr-2 -mt-1 shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         )}
         <div className="flex-1 overflow-y-auto overscroll-contain">{children}</div>

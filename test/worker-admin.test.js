@@ -86,6 +86,15 @@ test('1-time invite links: works with signups closed, fails on reuse', { skip: !
   const inv = await invRes.json();
   assert.ok(inv.url.startsWith('https://sang.example/invite/'));
 
+  // Invite check endpoint reports valid before redemption.
+  const chkValid = await (await call(`/api/auth/invite/${inv.code}`, undefined, '')).json();
+  assert.equal(chkValid.valid, true);
+
+  // Unknown invite code reports invalid.
+  const chkBad = await (await call('/api/auth/invite/does-not-exist-9999', undefined, '')).json();
+  assert.equal(chkBad.valid, false);
+  assert.equal(chkBad.reason, 'invalid');
+
   // Invite route serves the SPA shell for signed-out visitor.
   const pageRes = await call(`/invite/${inv.code}`, undefined, '');
   assert.equal(pageRes.status, 200);
@@ -96,6 +105,11 @@ test('1-time invite links: works with signups closed, fails on reuse', { skip: !
   const joinRes = await call('/api/auth/signup', { username: 'friend1', password: 'friend-password', invite: inv.code }, '');
   assert.equal(joinRes.status, 201);
   userCookie = joinRes.headers.get('set-cookie').split(';')[0];
+
+  // Invite check immediately reports used after redemption.
+  const chkUsed = await (await call(`/api/auth/invite/${inv.code}`, undefined, '')).json();
+  assert.equal(chkUsed.valid, false);
+  assert.equal(chkUsed.reason, 'used');
 
   // Reusing same invite fails.
   const reuse = await call('/api/auth/signup', { username: 'friend2', password: 'friend-password', invite: inv.code }, '');

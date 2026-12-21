@@ -4,20 +4,29 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Hls from 'hls.js';
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   Check,
+  ChevronDown,
   ChevronRight,
+  Captions,
+  Copy,
   Download,
   EarOff,
   FastForward,
   Film,
+  Gauge,
+  GripVertical,
+  Headphones,
   Home,
   Keyboard,
   Library,
   Link2,
   ListVideo,
+  Lock,
   LogOut,
   Maximize,
+  Maximize2,
   Menu,
   MessageSquare,
   Mic,
@@ -25,6 +34,7 @@ import {
   Minimize,
   MoreHorizontal,
   Pause,
+  Phone,
   PhoneOff,
   PictureInPicture2,
   Play,
@@ -36,8 +46,12 @@ import {
   Send,
   Settings,
   Share2,
-  Smile,
+  Shield,
+  Smartphone,
+  SmilePlus,
+  Sparkles,
   Trash2,
+  Unlock,
   Video,
   VideoOff,
   Volume2,
@@ -47,11 +61,13 @@ import {
 import { toast } from 'sonner';
 import {
   DEFAULT_EMOJIS,
+  EMOJI_CHOICES,
   EMOJI_FX,
   EXTRA_EMOJIS,
   formatClock,
   nameHue,
   oneEmoji,
+  parseItem,
   tidyTitle,
   type ChatMessage,
   type MovieItem,
@@ -59,10 +75,13 @@ import {
 } from '@sang/core';
 import { api } from '@/lib/api';
 import {
+  DATA_MODE_OPTIONS,
   deviceSaveData,
   myEmojis,
   usePrefs,
-  type DataMode,
+  type CaptionSize,
+  type EmojiBarOpacity,
+  type EmojiBarSize,
   type ThemeChoice,
 } from '@/lib/prefs';
 import { createUnifiedCall, type CallStatus } from '@/lib/call';
@@ -73,6 +92,15 @@ import { useShell } from '@/components/ShellContext';
 import { Button } from '@/components/ui/button';
 import { Input, Sheet, Switch } from '@/components/ui/primitives';
 
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+const CC_LABELS: Record<CaptionSize, string> = {
+  small: 'Small',
+  normal: 'Normal',
+  large: 'Large',
+  huge: 'Extra large',
+};
+const ANIM_CLASSES = ['', 'anim-bounce', 'anim-arc', 'anim-wiggle'] as const;
+
 interface FloatingReaction {
   id: number;
   emoji: string;
@@ -80,7 +108,8 @@ interface FloatingReaction {
   leftPct: number;
   swayPx: number;
   tiltDeg: number;
-  count: number;
+  animCls: string;
+  sizeScale: number;
 }
 
 interface FxPulse {
@@ -94,10 +123,35 @@ interface ChatToastItem {
   text: string;
 }
 
+type RailDock = 'right' | 'left' | 'bottom' | 'float';
+interface RailPos {
+  side: RailDock;
+  x: number;
+  y: number;
+}
+
 function ytIdFromUrl(u?: string | null): string | null {
   if (!u) return null;
   const m = u.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
   return m ? m[1]! : null;
+}
+
+function sortQueueNaturally(list: MovieItem[]): MovieItem[] {
+  return [...list].sort((a, b) => {
+    const pa = parseItem(a.name, a.path);
+    const pb = parseItem(b.name, b.path);
+    if (pa.show && pb.show) {
+      const sc = pa.show.localeCompare(pb.show, undefined, { numeric: true });
+      if (sc !== 0) return sc;
+      const sa = pa.season ?? 0;
+      const sb = pb.season ?? 0;
+      if (sa !== sb) return sa - sb;
+      const ea = pa.episode ?? 0;
+      const eb = pb.episode ?? 0;
+      if (ea !== eb) return ea - eb;
+    }
+    return pa.title.localeCompare(pb.title, undefined, { numeric: true });
+  });
 }
 
 function CallBubble({
@@ -165,7 +219,9 @@ export function WatchPage() {
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
+  const playerRef = useRef<HTMLElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const altAudioRef = useRef<HTMLAudioElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const callRef = useRef<ReturnType<typeof createUnifiedCall> | null>(null);
@@ -176,9 +232,26 @@ export function WatchPage() {
   const thumbCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const thumbVidRef = useRef<HTMLVideoElement | null>(null);
   const lastThumbAtRef = useRef<number>(-1);
-  const holdTimerRef = useRef<number | null>(null);
-  const tapTimerRef = useRef<number | null>(null);
+
+  // Touch & gesture refs (YT swipe up/down, pinch-zoom & pan, horizontal scrub, 2x hold, double-tap streak)
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const gestureRef = useRef<{
+    kind: 'maybe' | 'swipe' | 'scrub' | 'pinch' | 'pan' | 'hold';
+    x0: number;
+    y0: number;
+    t0: number;
+    time0: number;
+    d0?: number;
+    scale0?: number;
+    panX0?: number;
+    panY0?: number;
+    to?: number;
+    holdTimer?: number;
+  } | null>(null);
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
+  const tapTimerRef = useRef<number | null>(null);
+  const mouseHoldRef = useRef<number | null>(null);
+  const swallowClickRef = useRef(false);
 
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
   const { data: roomMeta } = useQuery({
@@ -196,13 +269,13 @@ export function WatchPage() {
     staleTime: 20_000,
   });
 
-  // Identity (account username on hosted, local name prompt on PC mode)
+  // Identity
   const [localName, setLocalName] = useState(() => localStorage.getItem('wp-name') || '');
   const [nameInput, setNameInput] = useState(() => localStorage.getItem('wp-name') || '');
   const myName = me?.user?.name || localName;
   const needsName = Boolean(me && !me.hosted && !myName);
 
-  // Room state & WS
+  // Room & Chat state
   const [connState, setConnState] = useState<'connecting' | 'open' | 'closed'>('connecting');
   const [myId, setMyId] = useState<number | null>(null);
   const [roomState, setRoomState] = useState<RoomState | null>(null);
@@ -223,14 +296,26 @@ export function WatchPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
   const [holding2x, setHolding2x] = useState(false);
+  const [screenLocked, setScreenLocked] = useState(false);
+  const [unlockHint, setUnlockHint] = useState(false);
+  const [fillMode, setFillMode] = useState(false);
+  const [videoScale, setVideoScale] = useState(1);
+  const [videoPan, setVideoPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [pullY, setPullY] = useState(0);
+  const [gesturePill, setGesturePill] = useState('');
   const [ripple, setRipple] = useState<{ side: 'left' | 'right'; sec: number } | null>(null);
   const [seekTip, setSeekTip] = useState<{ x: number; sec: number; hasFrame: boolean } | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus | null>(null);
   const [endedPrompt, setEndedPrompt] = useState(false);
+  const [activeCaption, setActiveCaption] = useState<number>(-1);
+  const [activeAudio, setActiveAudio] = useState<number>(0);
 
-  // Sheets & Drawers (exact pre-prototype sheets)
+  // Drawers, Popovers & Sheets
   const [guideOpen, setGuideOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [shareFallback, setShareFallback] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [libOpen, setLibOpen] = useState(false);
   const [libTab, setLibTab] = useState<'library' | 'queue'>('library');
   const [libQuery, setLibQuery] = useState('');
@@ -238,43 +323,36 @@ export function WatchPage() {
   const [linkUrl, setLinkUrl] = useState('');
   const [linkTitle, setLinkTitle] = useState('');
   const [linkHeaders, setLinkHeaders] = useState('');
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [videoSettingsOpen, setVideoSettingsOpen] = useState(false);
+  const [videoSettingsPage, setVideoSettingsPage] = useState<'main' | 'speed' | 'cc' | 'ccSize' | 'audio' | 'app'>('main');
   const [keysOpen, setKeysOpen] = useState(false);
   const [emojiSlot, setEmojiSlot] = useState<number | null>(null);
   const [customEmojiText, setCustomEmojiText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [topSearch, setTopSearch] = useState('');
 
-  // Emoji bar (single portrait strip + draggable side-docked fullscreen rail)
+  // Emoji bar state (chat composer strip when chat open; movable/attachable bar ONLY when chat closed!)
   const [chatEmojiOpen, setChatEmojiOpen] = useState(false);
-  const [fsRailOpen, setFsRailOpen] = useState(false);
+  const [screenEmojiOpen, setScreenEmojiOpen] = useState(true);
   const [reactMore, setReactMore] = useState(false);
-  const [railPos, setRailPos] = useState<{ side: 'right' | 'left' | 'float'; x: number; y: number }>(() => {
+  const [railPos, setRailPos] = useState<RailPos>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('sang-rail-pos') || 'null');
-      if (saved && (saved.side === 'right' || saved.side === 'left' || saved.side === 'float')) return saved;
+      if (saved && ['right', 'left', 'bottom', 'float'].includes(saved.side)) return saved;
     } catch {}
     return { side: 'right', x: 16, y: 120 };
   });
   const railDragRef = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
 
-  // Fullscreen draggable floating chat
-  const [chatFloat, setChatFloat] = useState<{ floating: boolean; x: number; y: number }>({
-    floating: false,
-    x: 24,
-    y: 56,
-  });
-  const chatDragRef = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
-
-  // Floating reactions & edge FX
+  // Individual floating reactions (NO x5 batching!) & edge FX
   const [floats, setFloats] = useState<FloatingReaction[]>([]);
   const [fxPulses, setFxPulses] = useState<FxPulse[]>([]);
   const nextIdRef = useRef(1);
 
-  // Up Next reorderable folder queue
+  // Up Next naturally sorted reorderable folder queue
   const [queue, setQueue] = useState<MovieItem[]>([]);
   useEffect(() => {
-    if (moviesData?.movies) setQueue(moviesData.movies);
+    if (moviesData?.movies) setQueue(sortQueueNaturally(moviesData.movies));
   }, [moviesData]);
 
   // Unified Call state
@@ -295,17 +373,23 @@ export function WatchPage() {
   const myIdRef = useRef<number | null>(null);
   const chatOpenRef = useRef(chatOpen);
   const prefsRef = useRef(prefs);
+  const roomStateRef = useRef(roomState);
+  const videoScaleRef = useRef(videoScale);
+  const videoPanRef = useRef(videoPan);
   useEffect(() => { chatOpenRef.current = chatOpen; }, [chatOpen]);
   useEffect(() => { prefsRef.current = prefs; }, [prefs]);
+  useEffect(() => { roomStateRef.current = roomState; }, [roomState]);
+  useEffect(() => { videoScaleRef.current = videoScale; }, [videoScale]);
+  useEffect(() => { videoPanRef.current = videoPan; }, [videoPan]);
 
   const emojiRow = myEmojis(prefs);
 
-  // Remember last room for Home quick-launch
+  // Remember last room
   useEffect(() => {
     localStorage.setItem('wp-last-room', roomId);
   }, [roomId]);
 
-  // Visual Viewport (--app-h) fix from 9b8017d: keeps phone chat composer above bottom edge after keyboard closes!
+  // Visual Viewport (--app-h) fix for Android keyboard & installed PWA
   useEffect(() => {
     const syncViewport = () => {
       const h = window.visualViewport?.height || window.innerHeight;
@@ -344,43 +428,47 @@ export function WatchPage() {
     };
   }, [send]);
 
+  // Spawn INDIVIDUAL playful floating emojis (NO x5 batching!) + cooldown-throttled edge-only FX
+  const fxCooldownRef = useRef<Record<string, number>>({});
   const pushReaction = useCallback((emoji: string, who: string) => {
     if (!prefsRef.current.reactions) return;
-    const fx = EMOJI_FX[emoji];
-    if (fx) {
-      const fxId = nextIdRef.current++;
-      setFxPulses((prev) => [...prev.slice(-2), { id: fxId, cls: `fx-${fx}` }]);
-      window.setTimeout(() => setFxPulses((prev) => prev.filter((x) => x.id !== fxId)), 1400);
-    }
-    setFloats((prev) => {
-      const existing = prev.find((f) => f.emoji === emoji);
-      if (existing) {
-        return prev.map((f) => (f.id === existing.id ? { ...f, count: f.count + 1, who } : f));
+    if (prefsRef.current.emojiEffects) {
+      const fx = EMOJI_FX[emoji];
+      const now = Date.now();
+      if (fx && now - (fxCooldownRef.current[fx] || 0) > 1200) {
+        fxCooldownRef.current[fx] = now;
+        const fxId = nextIdRef.current++;
+        const cls = `fx-${fx}`;
+        setFxPulses((prev) => [...prev.filter((x) => x.cls !== cls).slice(-1), { id: fxId, cls }]);
+        window.setTimeout(() => setFxPulses((prev) => prev.filter((x) => x.id !== fxId)), 1450);
       }
-      const id = nextIdRef.current++;
-      const next: FloatingReaction = {
-        id,
-        emoji,
-        who,
-        leftPct: 12 + Math.random() * 76,
-        swayPx: (Math.random() > 0.5 ? 1 : -1) * (10 + Math.random() * 18),
-        tiltDeg: (Math.random() > 0.5 ? 1 : -1) * (4 + Math.random() * 8),
-        count: 1,
-      };
-      window.setTimeout(() => setFloats((cur) => cur.filter((x) => x.id !== id)), 2800);
-      return [...prev.slice(-13), next];
-    });
+    }
+    const id = nextIdRef.current++;
+    const animCls = ANIM_CLASSES[Math.floor(Math.random() * ANIM_CLASSES.length)]!;
+    const item: FloatingReaction = {
+      id,
+      emoji,
+      who,
+      leftPct: 10 + Math.random() * 80,
+      swayPx: (Math.random() > 0.5 ? 1 : -1) * (12 + Math.random() * 22),
+      tiltDeg: (Math.random() > 0.5 ? 1 : -1) * (6 + Math.random() * 12),
+      animCls,
+      sizeScale: 0.9 + Math.random() * 0.32,
+    };
+    setFloats((prev) => [...prev.slice(-23), item]);
+    window.setTimeout(() => setFloats((cur) => cur.filter((x) => x.id !== id)), 3000);
   }, []);
 
-  // Connect Room WebSocket (keep stable — do NOT depend on myId or chatOpen!)
-  const pendingLaunchRef = useRef<{ play?: string; link?: string; t?: string } | null>(
-    search.play || search.link ? { play: search.play, link: search.link, t: search.t } : null,
+  // Connect Room WebSocket WITH 5-second ping heartbeat (prevents 15s DO idle kick & left/joined spam!)
+  const pendingLaunchRef = useRef<{ play?: string; link?: string; t?: number } | null>(
+    search.play || search.link || search.t ? { play: search.play, link: search.link, t: search.t } : null,
   );
 
   useEffect(() => {
     if (!myName) return;
     let closed = false;
     let retryTimer = 0;
+    let pingTimer = 0;
 
     const connect = () => {
       if (closed) return;
@@ -392,6 +480,10 @@ export function WatchPage() {
       ws.onopen = () => {
         setConnState('open');
         ws.send(JSON.stringify({ type: 'hello', name: myName }));
+        clearInterval(pingTimer);
+        pingTimer = window.setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
+        }, 5000);
       };
 
       ws.onmessage = (ev) => {
@@ -402,6 +494,7 @@ export function WatchPage() {
           return;
         }
         const t = msg.type;
+        if (t === 'pong') return;
         if (t === 'welcome') {
           const id = Number(msg.id);
           myIdRef.current = id;
@@ -416,11 +509,10 @@ export function WatchPage() {
               if (launch.play.startsWith('drive:')) {
                 ws.send(JSON.stringify({ type: 'link', url: `https://drive.google.com/file/d/${launch.play.slice(6)}/view` }));
               } else {
-                ws.send(JSON.stringify({ type: 'select', movie: launch.play }));
+                ws.send(JSON.stringify({ type: 'select', movie: launch.play, play: true, ...(launch.t ? { pos: launch.t } : {}) }));
               }
-              if (launch.t && Number(launch.t) > 0) {
-                window.setTimeout(() => ws.send(JSON.stringify({ type: 'seek', pos: Number(launch.t) })), 400);
-              }
+            } else if (launch.t && launch.t > 0) {
+              ws.send(JSON.stringify({ type: 'seek', pos: launch.t }));
             }
           }
         } else if (t === 'state') {
@@ -455,6 +547,7 @@ export function WatchPage() {
       };
 
       ws.onclose = (e) => {
+        clearInterval(pingTimer);
         setConnState('closed');
         if (e.code === 4404) {
           toast.error('This room no longer exists');
@@ -472,25 +565,26 @@ export function WatchPage() {
     connect();
     return () => {
       closed = true;
+      clearInterval(pingTimer);
       clearTimeout(retryTimer);
-      wsRef.current?.close();
+      try { wsRef.current?.close(1001, 'Leaving room'); } catch {}
     };
   }, [roomId, myName, navigate, pushReaction]);
 
-  // Keep call roster synced
+  // Sync Call roster
   useEffect(() => {
     if (roomState?.users && myId !== null) {
       callRef.current?.setRoom(myId, roomState.users);
     }
   }, [roomState?.users, myId]);
 
-  // Auto-scroll ONLY the chat list (never scroll the window!)
+  // Auto-scroll ONLY the chat list
   useEffect(() => {
     const el = messagesListRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length]);
 
-  // Resolve active media source
+  // Resolve media source
   const mediaSrc = useMemo(() => {
     if (!roomState?.movie && !roomState?.media) return null;
     const m = roomState.media;
@@ -506,7 +600,17 @@ export function WatchPage() {
   );
   const isYouTube = Boolean(ytId);
 
-  // Load media into <video> (HLS or native MP4/Drive) + respect Data Mode saver
+  const subtitleTracks = useMemo(() => {
+    const m = roomState?.media;
+    if (!m) return [];
+    if (m.subtitleTracks?.length) return m.subtitleTracks;
+    if (m.subtitles) return [{ label: 'Subtitles', src: m.subtitles }];
+    return [];
+  }, [roomState?.media]);
+
+  const audioTracks = useMemo(() => roomState?.media?.audioTracks || [], [roomState?.media]);
+
+  // Load media & captions into <video>
   const loadedSrcRef = useRef<string | null>(null);
   useEffect(() => {
     const vid = videoRef.current;
@@ -522,6 +626,10 @@ export function WatchPage() {
     if (loadedSrcRef.current === mediaSrc) return;
     loadedSrcRef.current = mediaSrc;
     setEndedPrompt(false);
+    setVideoScale(1);
+    setVideoPan({ x: 0, y: 0 });
+    setFillMode(false);
+    setActiveAudio(0);
 
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -539,11 +647,37 @@ export function WatchPage() {
       vid.load();
     }
 
-    const title = roomState?.media?.title || tidyTitle(roomState?.movie || '') || 'Film';
+    const title = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Film';
     if (!isHls && roomState?.movie) {
       void saverRef.current?.start(mediaSrc, { path: roomState.movie, title });
     }
-  }, [mediaSrc, isYouTube, roomState?.media?.kind, roomState?.media?.title, roomState?.media?.size, roomState?.movie, prefs.dataMode]);
+  }, [mediaSrc, isYouTube, roomState?.media?.kind, roomState?.media?.title, roomState?.movie, prefs.dataMode]);
+
+  // Sync active subtitle track mode on <video>
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    const tracks = [...vid.textTracks];
+    tracks.forEach((tr, i) => {
+      tr.mode = i === activeCaption ? 'showing' : 'disabled';
+    });
+  }, [activeCaption, subtitleTracks]);
+
+  // Sync alternate audio track when selected
+  useEffect(() => {
+    const alt = altAudioRef.current;
+    const vid = videoRef.current;
+    if (!alt || !vid) return;
+    if (activeAudio <= 0 || !audioTracks[activeAudio - 1]) {
+      alt.pause();
+      alt.removeAttribute('src');
+      return;
+    }
+    alt.src = audioTracks[activeAudio - 1]!.src;
+    alt.currentTime = vid.currentTime;
+    alt.playbackRate = vid.playbackRate;
+    if (!vid.paused) void alt.play().catch(() => {});
+  }, [activeAudio, audioTracks]);
 
   // Server-authoritative playback clock sync
   useEffect(() => {
@@ -552,11 +686,12 @@ export function WatchPage() {
     const elapsed = roomState.running ? Math.max(0, (Date.now() - roomState.at) / 1000) * (roomState.rate || 1) : 0;
     const target = (roomState.pos || 0) + elapsed;
     if (vid.readyState >= 1 && !seeking && Math.abs(vid.currentTime - target) > 0.75) {
-      vid.currentTime = target;
+      vid.currentTime = Math.min(vid.duration || target, target);
     }
     if (vid.playbackRate !== (roomState.rate || 1)) vid.playbackRate = roomState.rate || 1;
     if (roomState.running) {
       if (vid.paused) {
+        if (vid.ended) vid.currentTime = 0;
         void vid
           .play()
           .then(() => setNeedsTap(false))
@@ -567,53 +702,95 @@ export function WatchPage() {
     }
   }, [roomState, isYouTube, seeking]);
 
-  // Apply volume & optional film ducking (never touched by WebRTC call!)
+  // Apply volume & film ducking
   useEffect(() => {
     const vid = videoRef.current;
+    const alt = altAudioRef.current;
     if (!vid) return;
     const duckMult = prefs.duck && !callState.focus && callState.othersTalking ? 0.28 : 1;
-    vid.muted = muted;
-    vid.volume = Math.max(0, Math.min(1, volume * duckMult));
-  }, [muted, volume, prefs.duck, callState.focus, callState.othersTalking]);
+    const effVol = Math.max(0, Math.min(1, volume * duckMult));
+    const useAlt = activeAudio > 0 && Boolean(audioTracks[activeAudio - 1]);
+    vid.muted = muted || useAlt;
+    vid.volume = effVol;
+    if (alt) {
+      alt.muted = muted;
+      alt.volume = effVol;
+    }
+  }, [muted, volume, prefs.duck, callState.focus, callState.othersTalking, activeAudio, audioTracks]);
 
   // Shorter smooth controls auto-hide (1.8s touch / 2.2s mouse)
   const scheduleHide = useCallback(() => {
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
     const ms = window.matchMedia('(pointer: coarse)').matches ? 1800 : 2200;
     idleTimerRef.current = window.setTimeout(() => {
-      if (roomState?.running && !seeking) setControlsShown(false);
+      if (roomStateRef.current?.running && !seeking) setControlsShown(false);
     }, ms);
-  }, [roomState?.running, seeking]);
+  }, [seeking]);
 
   const wakeControls = useCallback(() => {
     setControlsShown(true);
     scheduleHide();
   }, [scheduleHide]);
 
-  // Fullscreen tracking — default attach emoji rail on side when entering fullscreen!
+  // Fullscreen + Auto-Rotate on mobile (matches video orientation & unlocks on exit!)
+  const lockOrientation = useCallback(async (want?: 'landscape' | 'portrait') => {
+    const so = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+    if (!so?.lock) return;
+    const v = videoRef.current;
+    const target = want || (v && v.videoHeight > v.videoWidth ? 'portrait' : 'landscape');
+    try {
+      await so.lock(target);
+    } catch {
+      /* desktop or unsupported browser */
+    }
+  }, []);
+
   useEffect(() => {
     const onFs = () => {
       const fs = Boolean(document.fullscreenElement);
       setIsFullscreen(fs);
-      setFsRailOpen(fs);
-      if (!fs) setChatFloat((c) => ({ ...c, floating: false }));
+      if (fs) {
+        if (window.matchMedia('(pointer: coarse)').matches) void lockOrientation();
+      } else {
+        try { screen.orientation?.unlock?.(); } catch {}
+        setFillMode(false);
+        setVideoScale(1);
+        setVideoPan({ x: 0, y: 0 });
+      }
     };
     document.addEventListener('fullscreenchange', onFs);
     return () => document.removeEventListener('fullscreenchange', onFs);
-  }, []);
+  }, [lockOrientation]);
 
-  const toggleFullscreen = async () => {
+  const toggleFullscreen = useCallback(async () => {
     const el = stageRef.current;
     if (!el) return;
-    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
-    else await el.requestFullscreen().catch(() => {});
-  };
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {});
+    } else {
+      await el.requestFullscreen().catch(() => {});
+      if (window.matchMedia('(pointer: coarse)').matches) await lockOrientation();
+    }
+  }, [lockOrientation]);
+
+  const flipOrientation = useCallback(async () => {
+    const isLand = window.matchMedia('(orientation: landscape)').matches;
+    await lockOrientation(isLand ? 'portrait' : 'landscape');
+  }, [lockOrientation]);
 
   // Playback actions
   const togglePlay = useCallback(() => {
-    const pos = videoRef.current?.currentTime ?? roomState?.pos ?? 0;
-    send({ type: roomState?.playing ? 'pause' : 'play', pos });
-  }, [roomState?.playing, roomState?.pos, send]);
+    const vid = videoRef.current;
+    const isEnded = Boolean(vid && (vid.ended || (vid.duration > 0 && vid.currentTime >= vid.duration - 0.15)));
+    if (roomStateRef.current?.playing && !isEnded) {
+      send({ type: 'pause', pos: vid?.currentTime ?? roomStateRef.current?.pos ?? 0 });
+    } else {
+      const startPos = isEnded ? 0 : (vid?.currentTime ?? roomStateRef.current?.pos ?? 0);
+      if (isEnded && vid) vid.currentTime = 0;
+      setEndedPrompt(false);
+      send({ type: 'play', pos: startPos });
+    }
+  }, [send]);
 
   const seekTo = useCallback(
     (pos: number) => {
@@ -625,7 +802,7 @@ export function WatchPage() {
     [duration, send],
   );
 
-  // Enter Movable PiP Mini Player (navigates Home while keeping film playing in draggable PiP box!)
+  // Minimize to Movable PiP Mini Player (keeps room WS presence alive in ShellContext!)
   const enterMiniPlayer = useCallback(() => {
     if (!mediaSrc || isYouTube) {
       void navigate({ to: '/' });
@@ -634,13 +811,14 @@ export function WatchPage() {
     setMini({
       roomId,
       roomName: roomMeta?.name || roomId,
-      title: roomState?.media?.title || tidyTitle(roomState?.movie || '') || 'Playing',
+      userName: myName,
+      title: tidyTitle(roomStateRef.current?.media?.title || roomStateRef.current?.movie || '') || 'Playing',
       src: mediaSrc,
       currentTime: videoRef.current?.currentTime ?? currentTime,
-      playing: Boolean(roomState?.running),
+      playing: Boolean(roomStateRef.current?.running),
     });
     void navigate({ to: '/' });
-  }, [mediaSrc, isYouTube, navigate, setMini, roomId, roomMeta?.name, roomState, currentTime]);
+  }, [mediaSrc, isYouTube, navigate, setMini, roomId, roomMeta?.name, myName, currentTime]);
 
   const selectMovie = (m: MovieItem) => {
     setLibOpen(false);
@@ -648,7 +826,7 @@ export function WatchPage() {
     if (m.path.startsWith('drive:')) {
       send({ type: 'link', url: `https://drive.google.com/file/d/${m.path.slice(6)}/view` });
     } else {
-      send({ type: 'select', movie: m.path });
+      send({ type: 'select', movie: m.path, play: true });
     }
   };
 
@@ -681,7 +859,7 @@ export function WatchPage() {
     send({ type: 'react', emoji });
   }, [send]);
 
-  // Keyboard shortcuts (exact 9b8017d parity)
+  // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -703,6 +881,14 @@ export function WatchPage() {
         seekTo(currentTime - 5);
       } else if (e.key === 'ArrowRight') {
         seekTo(currentTime + 5);
+      } else if (e.key === '<') {
+        const idx = SPEEDS.indexOf((roomStateRef.current?.rate as (typeof SPEEDS)[number]) || 1);
+        if (idx > 0) send({ type: 'rate', rate: SPEEDS[idx - 1] });
+      } else if (e.key === '>') {
+        const idx = SPEEDS.indexOf((roomStateRef.current?.rate as (typeof SPEEDS)[number]) || 1);
+        if (idx >= 0 && idx < SPEEDS.length - 1) send({ type: 'rate', rate: SPEEDS[idx + 1] });
+      } else if (e.key === 'c') {
+        if (subtitleTracks.length) setActiveCaption((v) => (v < 0 ? 0 : -1));
       } else if (e.key === 'm') {
         setMuted((v) => !v);
       } else if (e.key === 'f') {
@@ -714,8 +900,8 @@ export function WatchPage() {
       } else if (e.key === 'C' && e.shiftKey) {
         setChatOpen((v) => !v);
       } else if (e.key === 'r') {
-        if (isFullscreen) setFsRailOpen((v) => !v);
-        else setChatEmojiOpen((v) => !v);
+        if (chatOpen) setChatEmojiOpen((v) => !v);
+        else setScreenEmojiOpen((v) => !v);
       } else if (e.shiftKey && e.code.startsWith('Digit')) {
         const idx = Number(e.code.slice(5)) - 1;
         if (idx >= 0 && idx < emojiRow.length) sendReact(emojiRow[idx]!);
@@ -723,9 +909,10 @@ export function WatchPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [togglePlay, seekTo, currentTime, prefs.cinema, setPref, enterMiniPlayer, isFullscreen, emojiRow, sendReact]);
+  }, [togglePlay, seekTo, currentTime, prefs.cinema, setPref, enterMiniPlayer, toggleFullscreen, chatOpen, emojiRow, sendReact, send, subtitleTracks.length]);
 
-  // Up Next reorderable queue helpers
+  // Up Next queue helpers
+  const isPlayingLibraryItem = Boolean(roomState?.movie && queue.some((m) => m.path === roomState.movie));
   const currentIdx = useMemo(() => queue.findIndex((m) => m.path === roomState?.movie), [queue, roomState?.movie]);
   const upNext = currentIdx >= 0 && currentIdx + 1 < queue.length ? queue[currentIdx + 1]! : null;
 
@@ -741,7 +928,7 @@ export function WatchPage() {
     });
   };
 
-  // Local-only hover scrub preview (timestamp + canvas frame ONLY when buffered/saved locally -> $0 server cost)
+  // Local-only hover scrub preview ($0 server cost — ONLY buffered/saved frames)
   const handleSeekHover = (clientX: number, rect: DOMRect) => {
     if (!duration) return;
     const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
@@ -778,102 +965,232 @@ export function WatchPage() {
         const ctx = c.getContext('2d');
         if (ctx && tv.videoWidth) ctx.drawImage(tv, 0, 0, c.width, c.height);
       };
-      try {
-        tv.currentTime = sec;
-      } catch {}
+      try { tv.currentTime = sec; } catch {}
     }
   };
 
-  // Drag fullscreen emoji rail (snaps left/right OR floats freely)
+  // Draggable & Attachable On-Screen Emoji Bar (only shown when Chat is CLOSED!)
   const dragRailStart = (e: React.PointerEvent) => {
-    if (!isFullscreen) return;
     if ((e.target as HTMLElement).closest('button')) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    railDragRef.current = { sx: e.clientX, sy: e.clientY, ox: rect.left, oy: rect.top, moved: false };
+    const pRect = playerRef.current?.getBoundingClientRect();
+    railDragRef.current = {
+      sx: e.clientX,
+      sy: e.clientY,
+      ox: rect.left - (pRect?.left || 0),
+      oy: rect.top - (pRect?.top || 0),
+      moved: false,
+    };
   };
   const dragRailMove = (e: React.PointerEvent) => {
     const d = railDragRef.current;
-    if (!d) return;
+    const pRect = playerRef.current?.getBoundingClientRect();
+    if (!d || !pRect) return;
     if (Math.abs(e.clientX - d.sx) > 5 || Math.abs(e.clientY - d.sy) > 5) d.moved = true;
-    const stageRect = stageRef.current?.getBoundingClientRect();
-    if (!stageRect) return;
-    const nx = Math.max(8, Math.min(stageRect.width - 60, d.ox - stageRect.left + (e.clientX - d.sx)));
-    const ny = Math.max(12, Math.min(stageRect.height - 80, d.oy - stageRect.top + (e.clientY - d.sy)));
+    if (!d.moved) return;
+    const nx = Math.max(8, Math.min(pRect.width - 64, d.ox + (e.clientX - d.sx)));
+    const ny = Math.max(8, Math.min(pRect.height - 64, d.oy + (e.clientY - d.sy)));
     setRailPos({ side: 'float', x: nx, y: ny });
   };
   const dragRailEnd = () => {
     const d = railDragRef.current;
     railDragRef.current = null;
-    if (!d || !d.moved) return;
-    const stageRect = stageRef.current?.getBoundingClientRect();
-    if (!stageRect) return;
-    let next = railPos;
-    if (railPos.x < 48) next = { side: 'left', x: 12, y: railPos.y };
-    else if (railPos.x > stageRect.width - 96) next = { side: 'right', x: 12, y: railPos.y };
+    const pRect = playerRef.current?.getBoundingClientRect();
+    if (!d || !d.moved || !pRect) return;
+    let next: RailPos = railPos;
+    if (railPos.x < 44) next = { side: 'left', x: 12, y: railPos.y };
+    else if (railPos.x > pRect.width - 108) next = { side: 'right', x: 12, y: railPos.y };
+    else if (railPos.y > pRect.height - 104) next = { side: 'bottom', x: railPos.x, y: 12 };
     setRailPos(next);
     localStorage.setItem('sang-rail-pos', JSON.stringify(next));
   };
 
-  // Drag fullscreen chat header to float over the film
-  const dragChatStart = (e: React.PointerEvent) => {
-    if (!isFullscreen) return;
-    if ((e.target as HTMLElement).closest('button')) return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const rect = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect();
-    const stRect = stageRef.current?.getBoundingClientRect();
-    chatDragRef.current = {
-      sx: e.clientX,
-      sy: e.clientY,
-      ox: rect.left - (stRect?.left || 0),
-      oy: rect.top - (stRect?.top || 0),
-    };
-  };
-  const dragChatMove = (e: React.PointerEvent) => {
-    const d = chatDragRef.current;
-    if (!d) return;
-    const stRect = stageRef.current?.getBoundingClientRect();
-    if (!stRect) return;
-    const nx = Math.max(8, Math.min(stRect.width - 260, d.ox + (e.clientX - d.sx)));
-    const ny = Math.max(8, Math.min(stRect.height - 200, d.oy + (e.clientY - d.sy)));
-    setChatFloat({ floating: true, x: nx, y: ny });
-  };
-  const dragChatEnd = () => {
-    const d = chatDragRef.current;
-    chatDragRef.current = null;
-    if (!d) return;
-    const stRect = stageRef.current?.getBoundingClientRect();
-    if (stRect && chatFloat.x > stRect.width - 320) {
-      setChatFloat((c) => ({ ...c, floating: false }));
+  // Full YouTube Touch + Mouse Gesture Engine (swipe up -> FS, swipe down -> exit FS / Mini Player, pinch zoom & pan, horizontal scrub, 2x hold, double-tap ±10s)
+  const onPlayerPointerDown = (e: React.PointerEvent) => {
+    if (screenLocked) {
+      if (!(e.target as HTMLElement).closest('[data-unlock-btn]')) {
+        setUnlockHint(true);
+        window.setTimeout(() => setUnlockHint(false), 2400);
+      }
+      return;
+    }
+    if ((e.target as HTMLElement).closest('button, input, a, .sang-emoji-rail')) return;
+
+    if (e.pointerType === 'mouse') {
+      if (e.button !== 0) return;
+      clearTimeout(mouseHoldRef.current || 0);
+      mouseHoldRef.current = window.setTimeout(() => {
+        if (roomStateRef.current?.movie && roomStateRef.current?.playing) {
+          setHolding2x(true);
+          swallowClickRef.current = true;
+          send({ type: 'boost', on: true });
+        }
+      }, 420);
+      return;
+    }
+
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pts = [...pointersRef.current.values()];
+    if (pts.length === 2) {
+      if (gestureRef.current?.holdTimer) clearTimeout(gestureRef.current.holdTimer);
+      const d0 = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+      gestureRef.current = {
+        kind: 'pinch',
+        x0: (pts[0]!.x + pts[1]!.x) / 2,
+        y0: (pts[0]!.y + pts[1]!.y) / 2,
+        t0: performance.now(),
+        time0: videoRef.current?.currentTime || 0,
+        d0: Math.max(10, d0),
+        scale0: videoScaleRef.current,
+        panX0: videoPanRef.current.x,
+        panY0: videoPanRef.current.y,
+      };
+    } else if (pts.length === 1) {
+      const g: NonNullable<typeof gestureRef.current> = {
+        kind: 'maybe',
+        x0: e.clientX,
+        y0: e.clientY,
+        t0: performance.now(),
+        time0: videoRef.current?.currentTime || 0,
+        panX0: videoPanRef.current.x,
+        panY0: videoPanRef.current.y,
+      };
+      g.holdTimer = window.setTimeout(() => {
+        if (gestureRef.current === g && g.kind === 'maybe' && pointersRef.current.size === 1 && roomStateRef.current?.playing) {
+          g.kind = 'hold';
+          setHolding2x(true);
+          send({ type: 'boost', on: true });
+          navigator.vibrate?.(15);
+        }
+      }, 420);
+      gestureRef.current = g;
     }
   };
 
-  // Player tap / double-tap ±10s / hold-for-2×
-  const onStagePointerDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button, input, a, .sang-emoji-rail')) return;
-    if (e.button !== 0) return;
-    holdTimerRef.current = window.setTimeout(() => {
-      setHolding2x(true);
-      send({ type: 'hold', on: true });
-    }, 360);
-  };
-  const onStagePointerUp = (e: React.PointerEvent) => {
-    if (holdTimerRef.current) {
-      clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    if (holding2x) {
-      setHolding2x(false);
-      send({ type: 'hold', on: false });
+  const onPlayerPointerMove = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' || screenLocked) return;
+    if (!pointersRef.current.has(e.pointerId) || !gestureRef.current) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gestureRef.current;
+
+    if (g.kind === 'pinch' && pointersRef.current.size === 2) {
+      const pts = [...pointersRef.current.values()];
+      const d = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+      const nextScale = Math.max(1, Math.min(2.5, (g.scale0 || 1) * (d / (g.d0 || 1))));
+      const cx = (pts[0]!.x + pts[1]!.x) / 2;
+      const cy = (pts[0]!.y + pts[1]!.y) / 2;
+      setVideoScale(nextScale);
+      if (nextScale <= 1.04) {
+        setVideoPan({ x: 0, y: 0 });
+        setFillMode(false);
+        setGesturePill('Fit');
+      } else {
+        setVideoPan({
+          x: Math.max(-180, Math.min(180, (g.panX0 || 0) + (cx - g.x0))),
+          y: Math.max(-120, Math.min(120, (g.panY0 || 0) + (cy - g.y0))),
+        });
+        setGesturePill(`Zoom ${nextScale.toFixed(1)}×`);
+      }
       return;
     }
+
+    const dx = e.clientX - g.x0;
+    const dy = e.clientY - g.y0;
+    if (g.kind === 'maybe' && Math.hypot(dx, dy) > 16) {
+      if (g.holdTimer) clearTimeout(g.holdTimer);
+      if (videoScaleRef.current > 1.05) {
+        g.kind = 'pan';
+      } else if (Math.abs(dx) > Math.abs(dy) && duration > 0 && !isYouTube) {
+        g.kind = 'scrub';
+      } else {
+        g.kind = 'swipe';
+      }
+    }
+
+    if (g.kind === 'pan') {
+      setVideoPan({
+        x: Math.max(-220, Math.min(220, (g.panX0 || 0) + dx)),
+        y: Math.max(-150, Math.min(150, (g.panY0 || 0) + dy)),
+      });
+    } else if (g.kind === 'swipe' && dy > 0 && !document.fullscreenElement) {
+      setPullY(Math.min(dy, 220));
+    } else if (g.kind === 'scrub') {
+      const span = Math.min(duration, 180);
+      const w = playerRef.current?.clientWidth || 360;
+      const to = Math.max(0, Math.min(duration, g.time0 + (dx / w) * span));
+      g.to = to;
+      const delta = to - g.time0;
+      setGesturePill(`${formatClock(to)} · ${delta < 0 ? '−' : '+'}${formatClock(Math.abs(delta))}`);
+    }
+  };
+
+  const onPlayerPointerUp = (e: React.PointerEvent) => {
+    if (screenLocked) return;
+
+    if (e.pointerType === 'mouse') {
+      clearTimeout(mouseHoldRef.current || 0);
+      if (holding2x) {
+        setHolding2x(false);
+        send({ type: 'boost', on: false });
+        return;
+      }
+      if (swallowClickRef.current) {
+        swallowClickRef.current = false;
+        return;
+      }
+      if ((e.target as HTMLElement).closest('button, input, a, .sang-emoji-rail')) return;
+      togglePlay();
+      wakeControls();
+      return;
+    }
+
+    if (!pointersRef.current.delete(e.pointerId)) return;
+    const g = gestureRef.current;
+    if (!g) return;
+    if (g.holdTimer) clearTimeout(g.holdTimer);
+
+    if (g.kind === 'pinch') {
+      if (pointersRef.current.size === 0) {
+        gestureRef.current = null;
+        if (videoScaleRef.current <= 1.08) {
+          setVideoScale(1);
+          setVideoPan({ x: 0, y: 0 });
+        }
+        window.setTimeout(() => setGesturePill(''), 700);
+      }
+      return;
+    }
+
+    gestureRef.current = null;
+    setPullY(0);
+
+    if (g.kind === 'hold') {
+      setHolding2x(false);
+      send({ type: 'boost', on: false });
+      return;
+    }
+    if (g.kind === 'pan') return;
+    if (g.kind === 'scrub') {
+      setGesturePill('');
+      if (g.to !== undefined) seekTo(g.to);
+      return;
+    }
+    if (g.kind === 'swipe') {
+      const dy = e.clientY - g.y0;
+      const full = Boolean(document.fullscreenElement);
+      if (dy < -55 && !full) void toggleFullscreen();
+      else if (dy > 55 && full) void toggleFullscreen();
+      else if (dy > 80 && !full) enterMiniPlayer();
+      return;
+    }
+
+    // Tap / double-tap ±10s on touch
     if ((e.target as HTMLElement).closest('button, input, a, .sang-emoji-rail')) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
     const now = Date.now();
-    const isCoarse = window.matchMedia('(pointer: coarse)').matches;
-
-    if (isCoarse && (relX < 0.35 || relX > 0.65)) {
+    if (relX < 0.35 || relX > 0.65) {
       const side: 'left' | 'right' = relX < 0.5 ? 'left' : 'right';
       if (lastTapRef.current && lastTapRef.current.side === side && now - lastTapRef.current.time < 320) {
         if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
@@ -888,32 +1205,27 @@ export function WatchPage() {
       tapTimerRef.current = window.setTimeout(() => {
         setControlsShown((v) => !v);
         scheduleHide();
-      }, 250);
+      }, 240);
       return;
     }
-
-    if (isCoarse) {
-      setControlsShown((v) => !v);
-      scheduleHide();
-    } else {
-      togglePlay();
-      wakeControls();
-    }
+    setControlsShown((v) => !v);
+    scheduleHide();
   };
 
+  // Share with visible "✓ Copied" flip + selectable fallback dialog
+  const shareUrl = typeof window !== 'undefined' ? location.href.split('?')[0]! : '';
   const shareRoom = async () => {
-    const url = location.href.split('?')[0]!;
     try {
-      if (navigator.share) await navigator.share({ title: roomMeta?.name || 'Sang room', url });
-      else {
-        await navigator.clipboard.writeText(url);
-        toast.success('Room link copied');
+      if (navigator.share) {
+        await navigator.share({ title: roomMeta?.name || 'Sang room', url: shareUrl });
+        return;
       }
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedShare(true);
+      toast.success('Room link copied');
+      window.setTimeout(() => setCopiedShare(false), 2000);
     } catch {
-      try {
-        await navigator.clipboard.writeText(url);
-        toast.success('Room link copied');
-      } catch {}
+      setShareFallback(true);
     }
   };
 
@@ -932,7 +1244,14 @@ export function WatchPage() {
     }
   };
 
-  // PC mode name prompt (never appears on hosted account-only Sang)
+  const handleLogout = async () => {
+    setAccountOpen(false);
+    await api.logout().catch(() => {});
+    await qc.invalidateQueries({ queryKey: ['me'] });
+    toast.success('Signed out');
+    void navigate({ to: '/login' });
+  };
+
   if (needsName) {
     return (
       <div className="grid min-h-dvh place-items-center bg-background px-4">
@@ -966,9 +1285,7 @@ export function WatchPage() {
   const roomName = roomMeta?.name || roomId;
   const watchTitle = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Nothing playing';
   const peopleCount = roomState?.users.length ?? 0;
-  const peopleNames = (roomState?.users || [])
-    .map((u) => (u.id === myId ? 'You' : u.name))
-    .join(', ');
+  const peopleNames = (roomState?.users || []).map((u) => (u.id === myId ? 'You' : u.name)).join(', ');
   const activeCallPeers = (roomState?.users || []).filter((u) => u.call).length;
   const talkingNames = callState.focus
     ? [...callState.remote.entries()]
@@ -981,27 +1298,34 @@ export function WatchPage() {
     (m) => !libQuery.trim() || `${m.name} ${m.path}`.toLowerCase().includes(libQuery.trim().toLowerCase()),
   );
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
-  const connRing =
-    connState === 'open'
-      ? 'ring-transparent'
-      : connState === 'connecting'
-        ? 'ring-[var(--warn)]'
-        : 'ring-[var(--coral)]';
+  const isAtEnd = duration > 0 && currentTime >= duration - 0.2;
+  const showCenterPlay = Boolean(mediaSrc && !isYouTube && !roomState?.playing && !needsTap);
+  const canOsPiP = typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
+
+  // On-screen movable/attachable emoji bar ONLY shows when Chat is CLOSED!
+  const showOnScreenEmojiBar = Boolean(!chatOpen && screenEmojiOpen);
+  const railOpacityCls =
+    prefs.emojiBarOpacity === 'subtle'
+      ? 'bg-[#0f0f0f]/50'
+      : prefs.emojiBarOpacity === 'solid'
+        ? 'bg-[#181818]/95'
+        : 'bg-[#0f0f0f]/74';
+  const railBtnSizeCls =
+    prefs.emojiBarSize === 'sm'
+      ? 'h-8 w-8 text-lg'
+      : prefs.emojiBarSize === 'lg'
+        ? 'h-11 w-11 text-2xl'
+        : 'h-9 w-9 text-xl';
 
   return (
     <div
       ref={rootRef}
       className={`sang-watch-root ${prefs.cinema ? 'cinema' : ''} ${!controlsShown ? 'is-idle' : ''}`}
     >
-      {/* Desktop Watch Topbar — matches docs/watch.png (hidden on mobile <600px, NO duplicate Library button) */}
+      {/* Desktop Watch Topbar — consistent Account avatar popover (never duplicates Room Menu!) */}
       <header className="sang-watch-topbar sticky top-0 z-30 flex h-14 items-center justify-between gap-4 bg-background px-4 shrink-0">
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setGuideOpen((v) => !v)}
-            className="sang-icon-btn"
-            aria-label="Menu"
-          >
+          <button type="button" onClick={() => setGuideOpen((v) => !v)} className="sang-icon-btn" aria-label="Menu">
             <Menu className="h-5 w-5" />
           </button>
           <Link to="/" className="flex items-center gap-1.5 rounded-lg px-1 py-1 no-underline" aria-label="Sang home">
@@ -1014,6 +1338,7 @@ export function WatchPage() {
           onSubmit={(e) => {
             e.preventDefault();
             setLibQuery(topSearch);
+            setLibTab('library');
             setLibOpen(true);
           }}
           className="hidden sm:flex flex-initial w-full max-w-[600px] items-center mx-auto min-w-0"
@@ -1035,21 +1360,48 @@ export function WatchPage() {
           </button>
         </form>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmDelete(false);
-              setMenuOpen(true);
-            }}
-            title="Room, people and settings"
-            aria-label="Room, people and settings"
-            className="sang-icon-btn"
-          >
-            <span className={`rounded-full ring-2 ring-offset-2 ring-offset-background ${connRing}`}>
-              <Avatar name={myName || 'S'} size="sm" />
-            </span>
-          </button>
+        <div className="relative flex items-center gap-2 shrink-0">
+          {me?.user ? (
+            <button
+              type="button"
+              onClick={() => setAccountOpen((v) => !v)}
+              title={`Account · ${me.user.name}`}
+              aria-label="Account menu"
+              className="sang-icon-btn"
+            >
+              <Avatar name={me.user.name} size="sm" />
+            </button>
+          ) : (
+            <Link to="/settings" title="Settings" aria-label="Settings" className="sang-icon-btn">
+              <Settings className="h-5 w-5" />
+            </Link>
+          )}
+
+          {accountOpen && me?.user && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setAccountOpen(false)} />
+              <div className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-xl border border-border bg-popover py-1.5 shadow-2xl">
+                <div className="flex items-center gap-2.5 border-b border-border px-3.5 py-2.5">
+                  <Avatar name={me.user.name} size="sm" />
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold">{me.user.name}</div>
+                    <div className="text-[11px] text-muted-foreground">{me.user.admin ? 'Admin' : 'Member'}</div>
+                  </div>
+                </div>
+                {me.user.admin && (
+                  <Link to="/admin" onClick={() => setAccountOpen(false)} className="flex items-center gap-3 px-3.5 py-2 text-sm hover:bg-[var(--hover)]">
+                    <Shield className="h-4 w-4" /> Admin console
+                  </Link>
+                )}
+                <Link to="/settings" onClick={() => setAccountOpen(false)} className="flex items-center gap-3 px-3.5 py-2 text-sm hover:bg-[var(--hover)]">
+                  <Settings className="h-4 w-4" /> Settings
+                </Link>
+                <button type="button" onClick={handleLogout} className="flex w-full items-center gap-3 px-3.5 py-2 text-left text-sm hover:bg-[var(--hover)] cursor-pointer">
+                  <LogOut className="h-4 w-4" /> Sign out
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -1070,21 +1422,13 @@ export function WatchPage() {
             <Link to="/" className="flex h-10 items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)]">
               <Home className="h-5 w-5" /> Home
             </Link>
-            <button
-              type="button"
-              onClick={() => { setGuideOpen(false); setLibOpen(true); }}
-              className="flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)] cursor-pointer"
-            >
+            <button type="button" onClick={() => { setGuideOpen(false); setLibTab('library'); setLibOpen(true); }} className="flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)] cursor-pointer">
               <Library className="h-5 w-5" /> Library
             </button>
             <Link to="/saved" className="flex h-10 items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)]">
               <Download className="h-5 w-5" /> Saved films
             </Link>
-            <button
-              type="button"
-              onClick={() => { setGuideOpen(false); setLinkOpen(true); }}
-              className="flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)] cursor-pointer"
-            >
+            <button type="button" onClick={() => { setGuideOpen(false); setLinkOpen(true); }} className="flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)] cursor-pointer">
               <Link2 className="h-5 w-5" /> Play a link
             </button>
             <hr className="my-3 border-border" />
@@ -1110,36 +1454,43 @@ export function WatchPage() {
               </Link>
             ))}
             <hr className="my-3 border-border" />
-            <button
-              type="button"
-              onClick={() => { setGuideOpen(false); setSettingsOpen(true); }}
-              className="flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)] cursor-pointer"
-            >
+            <Link to="/settings" onClick={() => setGuideOpen(false)} className="flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)]">
               <Settings className="h-5 w-5" /> Settings
-            </button>
-            <button
-              type="button"
-              onClick={() => { setGuideOpen(false); setKeysOpen(true); }}
-              className="flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)] cursor-pointer"
-            >
+            </Link>
+            <button type="button" onClick={() => { setGuideOpen(false); setKeysOpen(true); }} className="flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)] cursor-pointer">
               <Keyboard className="h-5 w-5" /> Keyboard shortcuts
             </button>
           </nav>
         </>
       )}
 
-      {/* Main 3-Layout Watch Stage */}
-      <main
-        ref={stageRef}
-        className={`sang-watch-stage ${!chatOpen ? 'chat-off' : ''} ${chatFloat.floating ? 'chat-float' : ''}`}
-      >
+      {/* Main 3-Layout Watch Stage (NO floating chat widget!) */}
+      <main ref={stageRef} className={`sang-watch-stage ${!chatOpen ? 'chat-off' : ''}`}>
         {/* 1. VIDEO PLAYER */}
         <section
-          className="sang-watch-player relative flex items-center justify-center overflow-hidden bg-black text-white select-none"
+          ref={playerRef}
+          style={
+            pullY > 0
+              ? { transform: `translateY(${pullY * 0.48}px) scale(${1 - pullY / 1100})` }
+              : undefined
+          }
+          className="sang-watch-player relative flex items-center justify-center overflow-hidden bg-black text-white select-none touch-none transition-transform duration-150"
           onMouseMove={wakeControls}
-          onPointerDown={onStagePointerDown}
-          onPointerUp={onStagePointerUp}
+          onPointerDown={onPlayerPointerDown}
+          onPointerMove={onPlayerPointerMove}
+          onPointerUp={onPlayerPointerUp}
+          onPointerCancel={onPlayerPointerUp}
+          onDoubleClick={(e) => {
+            const pType = (e.nativeEvent as unknown as { pointerType?: string }).pointerType;
+            if (pType !== 'touch' && !(e.target as HTMLElement).closest('button, input, a, .sang-emoji-rail')) {
+              void toggleFullscreen();
+            }
+          }}
+          onContextMenu={(e) => {
+            if (holding2x) e.preventDefault();
+          }}
         >
+          <audio ref={altAudioRef} preload="auto" hidden />
           {isYouTube && ytId ? (
             <iframe
               src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&rel=0&playsinline=1`}
@@ -1153,6 +1504,11 @@ export function WatchPage() {
               ref={videoRef}
               playsInline
               preload="auto"
+              style={
+                videoScale > 1.01
+                  ? { transform: `translate3d(${videoPan.x}px, ${videoPan.y}px, 0) scale(${videoScale})` }
+                  : undefined
+              }
               onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
               onTimeUpdate={(e) => {
                 const v = e.currentTarget;
@@ -1161,60 +1517,79 @@ export function WatchPage() {
                   setBufferedPct(Math.min(100, (v.buffered.end(v.buffered.length - 1) / v.duration) * 100));
                 }
               }}
-              onWaiting={() => send({ type: 'ready', ready: false })}
-              onCanPlay={() => send({ type: 'ready', ready: true })}
+              onWaiting={() => send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie })}
+              onCanPlay={() => send({ type: 'loading', loading: false, movie: roomStateRef.current?.movie })}
               onEnded={() => {
+                send({ type: 'pause', pos: videoRef.current?.duration ?? duration });
                 if (upNext) setEndedPrompt(true);
               }}
-              className="h-full w-full object-contain"
-            />
+              className={`h-full w-full transition-transform duration-75 ${fillMode ? 'object-cover' : 'object-contain'} ${
+                prefs.ccSize !== 'normal' ? `cc-${prefs.ccSize}` : ''
+              }`}
+            >
+              {subtitleTracks.map((tr, i) => (
+                <track key={tr.src} kind="subtitles" label={tr.label} src={tr.src} default={i === activeCaption} />
+              ))}
+            </video>
           )}
 
-          {/* Empty state */}
+          {/* Empty state — BOTH Open library & Play a link */}
           {!mediaSrc && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-[#aaa]">
               <p className="text-[15px]">Nothing playing yet</p>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLibOpen(true);
-                }}
-                className="sang-chip-btn !bg-[#f1f1f1] !text-[#0f0f0f]"
-              >
-                <Library className="h-4 w-4" />
-                <span>Open the library</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLibTab('library');
+                    setLibOpen(true);
+                  }}
+                  className="sang-chip-btn !bg-[#f1f1f1] !text-[#0f0f0f]"
+                >
+                  <Library className="h-4 w-4" />
+                  <span>Open library</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLinkOpen(true);
+                  }}
+                  className="sang-chip-btn !bg-white/15 !text-white hover:!bg-white/25"
+                >
+                  <Link2 className="h-4 w-4" />
+                  <span>Play a link</span>
+                </button>
+              </div>
             </div>
           )}
 
-          {/* Edge-only Special Emoji FX (never obscures center of movie) */}
+          {/* Edge-only Special Emoji FX (keeps center of movie 100% clear) */}
           {fxPulses.map((p) => (
             <div key={p.id} className={`sang-fx ${p.cls}`} aria-hidden="true" />
           ))}
 
-          {/* Smooth Rising Floating Emoji Reactions */}
+          {/* Individual Playful Floating Emoji Reactions (NO x5 batching!) */}
           <div className="pointer-events-none absolute inset-0 overflow-hidden z-10" aria-hidden="true">
             {floats.map((f) => (
               <div
                 key={f.id}
-                className="sang-float flex flex-col items-center"
+                className={`sang-float ${f.animCls} flex flex-col items-center`}
                 style={{
                   left: `${f.leftPct}%`,
                   ['--sway' as string]: `${f.swayPx}px`,
                   ['--tilt' as string]: `${f.tiltDeg}deg`,
                 }}
               >
-                <span className="text-3xl md:text-4xl drop-shadow-[0_2px_6px_rgba(0,0,0,.55)]">
+                <span
+                  style={{ fontSize: `${Math.round(30 * f.sizeScale)}px` }}
+                  className="leading-none drop-shadow-[0_2px_8px_rgba(0,0,0,.6)]"
+                >
                   {f.emoji}
-                  {f.count > 1 && (
-                    <span className="ml-0.5 rounded-full bg-black/75 px-1.5 py-0.5 text-xs font-bold text-white align-middle">
-                      ×{f.count}
-                    </span>
-                  )}
                 </span>
                 {f.who && (
-                  <span className="text-[11px] font-medium text-white drop-shadow-[0_1px_3px_#000]">{f.who}</span>
+                  <span className="mt-0.5 text-[11px] font-medium text-white drop-shadow-[0_1px_3px_#000]">{f.who}</span>
                 )}
               </div>
             ))}
@@ -1231,6 +1606,30 @@ export function WatchPage() {
             </div>
           )}
 
+          {/* Gesture Feedback Pill (scrub time / pinch zoom) */}
+          {gesturePill && (
+            <div className="pointer-events-none absolute left-1/2 top-[14%] z-20 -translate-x-1/2 rounded-full bg-black/75 px-3.5 py-1.5 text-sm font-medium tabular-nums text-white">
+              {gesturePill}
+            </div>
+          )}
+
+          {/* Screen Lock Unlock Button */}
+          {screenLocked && unlockHint && (
+            <button
+              type="button"
+              data-unlock-btn
+              onClick={(e) => {
+                e.stopPropagation();
+                setScreenLocked(false);
+                setUnlockHint(false);
+                wakeControls();
+              }}
+              className="absolute bottom-14 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-sm font-medium text-white shadow-xl cursor-pointer"
+            >
+              <Unlock className="h-4 w-4" /> Tap to unlock
+            </button>
+          )}
+
           {/* Buffering / Waiting Banner */}
           {(roomState?.waiting?.length ?? 0) > 0 && (
             <div className="absolute left-1/2 top-3 z-20 -translate-x-1/2 flex items-center gap-2 rounded-xl bg-black/80 px-3 py-1.5 text-xs text-white backdrop-blur-md">
@@ -1239,7 +1638,7 @@ export function WatchPage() {
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  send({ type: 'play', force: true, pos: currentTime });
+                  send({ type: 'force' });
                 }}
                 className="rounded-lg bg-white/15 px-2.5 py-1 font-semibold text-[#ffb39e] hover:bg-white/25 cursor-pointer"
               >
@@ -1249,36 +1648,50 @@ export function WatchPage() {
           )}
 
           {/* 2x Hold Boost Badge */}
-          {(holding2x || roomState?.holding) && (
+          {(holding2x || (roomState as (RoomState & { boost?: { name?: string } | null }) | null)?.boost) && (
             <div className="absolute left-1/2 top-3 z-20 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-white">
-              <FastForward className="h-3.5 w-3.5" /> 2× {roomState?.holding ? `· ${roomState.holding}` : ''}
+              <FastForward className="h-3.5 w-3.5" /> 2×
             </div>
           )}
 
-          {/* Film-only Focus Speaking Warning */}
+          {/* Call Muted Speaking Alert */}
           {talkingNames && (
             <div className="absolute left-3 top-3 z-20 rounded-full bg-black/80 px-3 py-1 text-xs font-medium text-emerald-300 border border-emerald-400/35">
-              🎙 {talkingNames} talking (Film-only on)
+              🎙 {talkingNames} talking (Call muted)
             </div>
           )}
 
-          {/* Autoplay Tap Button */}
-          {needsTap && (
+          {/* Center Play / Replay button when paused or autoplay blocked */}
+          {needsTap ? (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 void videoRef.current?.play().then(() => setNeedsTap(false));
               }}
-              className="absolute inset-0 z-20 m-auto h-fit w-fit rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#0f0f0f] shadow-xl cursor-pointer"
+              className="absolute inset-0 z-25 m-auto h-fit w-fit rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#0f0f0f] shadow-xl cursor-pointer"
             >
               Tap to join playback
             </button>
+          ) : (
+            showCenterPlay && !screenLocked && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  togglePlay();
+                }}
+                aria-label={isAtEnd ? 'Replay' : 'Play'}
+                className="hidden [@media(pointer:fine)]:grid absolute inset-0 z-20 m-auto h-16 w-16 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors cursor-pointer"
+              >
+                {isAtEnd ? <RotateCcw className="h-8 w-8" /> : <Play className="h-8 w-8 ml-1" />}
+              </button>
+            )
           )}
 
           {/* Up Next End-of-Episode Prompt */}
           {endedPrompt && upNext && (
-            <div className="absolute bottom-16 right-4 z-20 flex items-center gap-3 rounded-xl bg-black/85 p-3 text-white shadow-xl backdrop-blur-md border border-white/15">
+            <div className="absolute bottom-16 right-4 z-25 flex items-center gap-3 rounded-xl bg-black/85 p-3 text-white shadow-xl backdrop-blur-md border border-white/15">
               <div className="min-w-0">
                 <div className="text-[11px] uppercase tracking-wider text-zinc-400">Up next</div>
                 <div className="max-w-[200px] truncate text-sm font-medium">{tidyTitle(upNext.name)}</div>
@@ -1296,7 +1709,7 @@ export function WatchPage() {
             </div>
           )}
 
-          {/* Chat Toasts over film while chat is hidden */}
+          {/* Chat Toasts over film when chat is closed */}
           {chatToasts.length > 0 && (
             <div
               className={`pointer-events-none absolute left-3 z-20 flex max-w-[min(360px,calc(100%-24px))] flex-col gap-1.5 transition-transform duration-200 ${
@@ -1322,7 +1735,7 @@ export function WatchPage() {
             </div>
           )}
 
-          {/* Floating Call Video Bubbles over the film */}
+          {/* Floating Call Video Bubbles */}
           {callState.joined && (
             <div className="absolute right-3 top-3 z-20 flex gap-2">
               {[...callState.remote.entries()].map(([uid, peer]) => {
@@ -1351,22 +1764,28 @@ export function WatchPage() {
             </div>
           )}
 
-          {/* Fullscreen Side-Docked / Draggable Translucent Emoji Rail (NO X or Edit buttons!) */}
-          {isFullscreen && fsRailOpen && (
+          {/* Movable & Attachable On-Screen Emoji Bar — ONLY shown when Chat is CLOSED! */}
+          {showOnScreenEmojiBar && !screenLocked && (
             <div
               onClick={(e) => e.stopPropagation()}
               onPointerDown={dragRailStart}
               onPointerMove={dragRailMove}
               onPointerUp={dragRailEnd}
               style={railPos.side === 'float' ? { left: railPos.x, top: railPos.y } : undefined}
-              className={`sang-emoji-rail absolute z-30 flex items-center gap-0.5 rounded-full bg-[#0f0f0f]/75 p-1 backdrop-blur-md shadow-xl border border-white/10 touch-none cursor-grab active:cursor-grabbing ${
+              className={`sang-emoji-rail absolute z-30 ${railOpacityCls} backdrop-blur-md rounded-2xl border border-white/12 p-1 shadow-xl touch-none cursor-grab active:cursor-grabbing ${
                 railPos.side === 'right'
-                  ? 'right-3 top-1/2 -translate-y-1/2 flex-col max-h-[85%] overflow-y-auto no-scrollbar'
+                  ? 'right-3 top-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 max-h-[82%] overflow-y-auto no-scrollbar'
                   : railPos.side === 'left'
-                    ? 'left-3 top-1/2 -translate-y-1/2 flex-col max-h-[85%] overflow-y-auto no-scrollbar'
-                    : 'flex-row flex-wrap max-w-[280px]'
+                    ? 'left-3 top-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 max-h-[82%] overflow-y-auto no-scrollbar'
+                    : railPos.side === 'bottom'
+                      ? `left-1/2 -translate-x-1/2 ${controlsShown ? 'bottom-16' : 'bottom-3'} grid grid-cols-9 items-center gap-0.5 max-w-[94%]`
+                      : 'grid grid-cols-5 items-center gap-0.5 max-w-[260px]'
               }`}
+              title="Drag to move or attach to left, right, or bottom edge"
             >
+              <span className="grid h-5 w-5 place-items-center text-white/45 pointer-events-none" aria-hidden="true">
+                <GripVertical className="h-3.5 w-3.5" />
+              </span>
               {[...emojiRow, ...(reactMore ? EXTRA_EMOJIS.filter((x) => !emojiRow.includes(x)) : [])].map((em) => (
                 <button
                   key={em}
@@ -1374,10 +1793,11 @@ export function WatchPage() {
                   onClick={() => sendReact(em)}
                   onContextMenu={(e) => {
                     e.preventDefault();
-                    setSettingsOpen(true);
+                    setVideoSettingsPage('app');
+                    setVideoSettingsOpen(true);
                   }}
-                  title="Tap to react · Right-click to customize"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-xl hover:bg-white/15 active:scale-90 cursor-pointer"
+                  title="Tap to react · Right-click to customize bar"
+                  className={`grid shrink-0 place-items-center rounded-full hover:bg-white/15 active:scale-90 transition-transform cursor-pointer ${railBtnSizeCls}`}
                 >
                   {em}
                 </button>
@@ -1394,28 +1814,37 @@ export function WatchPage() {
             </div>
           )}
 
-          {/* Smooth GPU Controls Overlay — matches docs/watch.png */}
-          {mediaSrc && !isYouTube && (
+          {/* Smooth GPU Controls Overlay */}
+          {mediaSrc && !isYouTube && !screenLocked && (
             <div
               className={`sang-controls absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-t from-black/75 via-transparent to-black/45 ${
                 controlsShown ? '' : 'is-hidden'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Top row: Mini player (i), fullscreen title, saved status */}
+              {/* Top row: Distinct Minimize chevron (i), fullscreen title, saved status */}
               <div className="flex items-center gap-2 px-3 pt-2">
                 <button
                   type="button"
                   onClick={enterMiniPlayer}
-                  title="Mini player: movable box while browsing (i)"
+                  title="Minimize to mini player (i)"
                   aria-label="Mini player"
-                  className="grid h-10 w-10 place-items-center rounded-full text-white/90 hover:bg-white/15 cursor-pointer"
+                  className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
                 >
-                  <PictureInPicture2 className="h-5 w-5" />
+                  <ChevronDown className="h-6 w-6" />
                 </button>
                 <span className={`min-w-0 flex-1 truncate text-base font-normal drop-shadow ${isFullscreen ? 'visible' : 'invisible'}`}>
                   {watchTitle}
                 </span>
+                {videoScale > 1.05 && (
+                  <button
+                    type="button"
+                    onClick={() => { setVideoScale(1); setVideoPan({ x: 0, y: 0 }); }}
+                    className="rounded-full bg-black/60 px-2.5 py-0.5 text-xs text-white hover:bg-black/80 cursor-pointer"
+                  >
+                    Reset {videoScale.toFixed(1)}×
+                  </button>
+                )}
                 {saveStatus && saveStatus.state !== 'off' && (
                   <span
                     className={`rounded-full bg-black/55 px-2.5 py-0.5 text-xs tabular-nums ${
@@ -1439,29 +1868,29 @@ export function WatchPage() {
                   type="button"
                   onClick={() => seekTo(currentTime - 10)}
                   aria-label="Back 10 seconds"
-                  className="grid h-12 w-12 place-items-center rounded-full bg-black/30 text-white active:scale-90 cursor-pointer"
+                  className="grid h-12 w-12 place-items-center rounded-full bg-black/35 text-white active:scale-90 cursor-pointer"
                 >
                   <RotateCcw className="h-6 w-6" />
                 </button>
                 <button
                   type="button"
                   onClick={togglePlay}
-                  aria-label={roomState?.playing ? 'Pause' : 'Play'}
-                  className="grid h-16 w-16 place-items-center rounded-full bg-black/40 text-white active:scale-90 cursor-pointer"
+                  aria-label={roomState?.playing && !isAtEnd ? 'Pause' : 'Play'}
+                  className="grid h-16 w-16 place-items-center rounded-full bg-black/45 text-white active:scale-90 cursor-pointer"
                 >
-                  {roomState?.playing ? <Pause className="h-9 w-9" /> : <Play className="h-9 w-9 ml-1" />}
+                  {roomState?.playing && !isAtEnd ? <Pause className="h-9 w-9" /> : <Play className="h-9 w-9 ml-1" />}
                 </button>
                 <button
                   type="button"
                   onClick={() => seekTo(currentTime + 10)}
                   aria-label="Forward 10 seconds"
-                  className="grid h-12 w-12 place-items-center rounded-full bg-black/30 text-white active:scale-90 cursor-pointer"
+                  className="grid h-12 w-12 place-items-center rounded-full bg-black/35 text-white active:scale-90 cursor-pointer"
                 >
                   <RotateCw className="h-6 w-6" />
                 </button>
               </div>
 
-              {/* Bottom bar: Red Seek Bar (with buffer + local hover preview) + Control Icons */}
+              {/* Bottom bar: Red Seek Bar + Transport & Video Settings Controls */}
               <div className="px-3 pb-1">
                 <div
                   className="relative"
@@ -1510,10 +1939,10 @@ export function WatchPage() {
                   <button
                     type="button"
                     onClick={togglePlay}
-                    aria-label={roomState?.playing ? 'Pause' : 'Play'}
+                    aria-label={roomState?.playing && !isAtEnd ? 'Pause' : 'Play'}
                     className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer [@media(pointer:coarse)]:hidden"
                   >
-                    {roomState?.playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+                    {roomState?.playing && !isAtEnd ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
                   </button>
 
                   <div className="group/vol flex items-center">
@@ -1544,32 +1973,37 @@ export function WatchPage() {
                   <span className="px-2 text-[13px] tabular-nums text-[#eee]">
                     {formatClock(currentTime)} / {formatClock(duration)}
                   </span>
+                  {roomState?.rate && roomState.rate !== 1 && (
+                    <span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                      {roomState.rate}×
+                    </span>
+                  )}
 
                   <span className="flex-1" />
 
-                  {/* Reactions button ONLY in fullscreen (portrait uses single emoji button in chat bar!) */}
-                  {isFullscreen && (
+                  {/* On-screen Emoji Bar toggle ONLY when Chat is CLOSED (zero duplicate emoji UI!) */}
+                  {!chatOpen && (
                     <button
                       type="button"
-                      onClick={() => setFsRailOpen((v) => !v)}
-                      title="Reactions rail (r)"
-                      aria-label="Reactions rail"
+                      onClick={() => setScreenEmojiOpen((v) => !v)}
+                      title="Toggle on-screen emoji bar (r)"
+                      aria-label="Emoji bar"
                       className={`grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 cursor-pointer ${
-                        fsRailOpen ? 'text-[var(--coral)]' : 'text-white/95'
+                        screenEmojiOpen ? 'text-[var(--coral)]' : 'text-white/95'
                       }`}
                     >
-                      <Smile className="h-5 w-5" />
+                      <SmilePlus className="h-5 w-5" />
                     </button>
                   )}
 
-                  {/* Chat toggle (desktop, landscape, or fullscreen) */}
+                  {/* Chat toggle */}
                   <button
                     type="button"
                     onClick={() => {
                       setChatOpen((v) => !v);
                       setUnread(0);
                     }}
-                    title="Chat (Shift+C)"
+                    title="Toggle chat (Shift+C)"
                     aria-label="Toggle chat"
                     className={`relative grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 cursor-pointer ${
                       !isFullscreen ? 'hidden lg:grid' : 'grid'
@@ -1581,11 +2015,15 @@ export function WatchPage() {
                     )}
                   </button>
 
+                  {/* Video Playback Settings (Speed, Captions, Size, Audio, Fit/Fill, Lock) */}
                   <button
                     type="button"
-                    onClick={() => setSettingsOpen(true)}
-                    title="Settings"
-                    aria-label="Settings"
+                    onClick={() => {
+                      setVideoSettingsPage('main');
+                      setVideoSettingsOpen(true);
+                    }}
+                    title="Video settings (speed, captions, zoom)"
+                    aria-label="Video settings"
                     className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
                   >
                     <Settings className="h-5 w-5" />
@@ -1605,23 +2043,36 @@ export function WatchPage() {
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const v = videoRef.current;
-                      if (v && document.pictureInPictureEnabled) {
+                  {/* Manual Rotate button in mobile fullscreen */}
+                  {isFullscreen && (
+                    <button
+                      type="button"
+                      onClick={() => void flipOrientation()}
+                      title="Rotate screen"
+                      aria-label="Rotate screen"
+                      className="grid [@media(pointer:fine)]:hidden h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
+                    >
+                      <Smartphone className="h-5 w-5" />
+                    </button>
+                  )}
+
+                  {/* Browser OS Picture-in-Picture (distinct from top-left Minimize chevron!) */}
+                  {canOsPiP && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const v = videoRef.current;
+                        if (!v) return;
                         if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
-                        else void v.requestPictureInPicture().catch(() => enterMiniPlayer());
-                      } else {
-                        enterMiniPlayer();
-                      }
-                    }}
-                    title="Picture in picture (p)"
-                    aria-label="Picture in picture"
-                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
-                  >
-                    <PictureInPicture2 className="h-5 w-5" />
-                  </button>
+                        else void v.requestPictureInPicture().catch(() => {});
+                      }}
+                      title="Browser Picture-in-Picture (p)"
+                      aria-label="Browser Picture-in-Picture"
+                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
+                    >
+                      <PictureInPicture2 className="h-5 w-5" />
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -1637,22 +2088,33 @@ export function WatchPage() {
             </div>
           )}
 
-          {/* Thin red mini-progress line when controls are hidden */}
-          {mediaSrc && !isYouTube && !controlsShown && !isFullscreen && (
+          {/* Thin red mini-progress bar when controls are hidden */}
+          {mediaSrc && !isYouTube && !controlsShown && !isFullscreen && !screenLocked && (
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/20">
               <div className="h-full bg-[var(--bar)]" style={{ width: `${progressPct}%` }} />
             </div>
           )}
         </section>
 
-        {/* 2. BELOW-PLAYER INFO BAR — exact docs/watch.png & docs/phone.png parity */}
+        {/* 2. BELOW-PLAYER INFO BAR — clear mobile Back arrow + Room pill + Action pills */}
         <section className="sang-watch-info min-w-0 px-3 py-2.5 lg:px-0 lg:pt-3 lg:pb-0 border-b border-border lg:border-b-0">
-          <h1 className="m-0 mb-2 lg:mb-3 text-[16px] lg:text-[20px] font-bold leading-[22px] lg:leading-[28px] line-clamp-1 lg:line-clamp-2">
-            {watchTitle}
-          </h1>
+          {/* Mobile-only top title row with explicit Back to Home button so users NEVER feel trapped! */}
+          <div className="mb-2 flex items-center gap-1.5 lg:mb-3">
+            <Link
+              to="/"
+              aria-label="Back to Home"
+              title="Back to Home"
+              className="sang-icon-btn !w-8 !h-8 -ml-1.5 lg:hidden shrink-0"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Link>
+            <h1 className="m-0 min-w-0 flex-1 text-[16px] lg:text-[20px] font-bold leading-[22px] lg:leading-[28px] line-clamp-1 lg:line-clamp-2">
+              {watchTitle}
+            </h1>
+          </div>
 
-          <div className="flex items-center gap-2.5 lg:gap-3 lg:flex-wrap">
-            {/* Clickable Room Badge (opens Room Menu + carries connection status ring on phone!) */}
+          <div className="flex items-center gap-2 lg:gap-3 lg:flex-wrap">
+            {/* Clearly tappable Room Pill (shows room name even on 393px phones + opens Room Menu!) */}
             <button
               type="button"
               onClick={() => {
@@ -1661,44 +2123,54 @@ export function WatchPage() {
               }}
               title={`${roomName} · Room menu`}
               aria-label={`${roomName} room menu`}
-              className="flex items-center gap-2.5 shrink-0 lg:mr-auto text-left cursor-pointer"
+              className="flex items-center gap-2 shrink-0 rounded-full pr-2 lg:pr-0 lg:mr-auto hover:bg-[var(--hover)] text-left cursor-pointer"
             >
               <span
-                className={`grid h-8 w-8 lg:h-10 lg:w-10 shrink-0 place-items-center rounded-full text-[14px] lg:text-[17px] font-semibold uppercase text-white ring-2 ring-offset-2 ring-offset-background ${connRing}`}
+                className="relative grid h-8 w-8 lg:h-10 lg:w-10 shrink-0 place-items-center rounded-full text-[13px] lg:text-[17px] font-semibold uppercase text-white"
                 style={{ background: `hsl(${nameHue(roomName)} 45% 42%)` }}
               >
                 {[...(roomName || '?').trim()][0] || '?'}
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-background ${
+                    connState === 'open' ? 'bg-[#2ba640]' : connState === 'connecting' ? 'bg-[var(--warn)]' : 'bg-[var(--coral)]'
+                  }`}
+                />
               </span>
-              <span className="hidden min-[420px]:block min-w-0">
-                <b className="block truncate max-w-[140px] lg:max-w-[220px] text-[14px] lg:text-[16px] font-medium leading-[18px] lg:leading-[22px]">
+              <span className="min-w-0">
+                <b className="block truncate max-w-[96px] sm:max-w-[160px] lg:max-w-[220px] text-[13px] lg:text-[16px] font-medium leading-[17px] lg:leading-[22px]">
                   {roomName}
                 </b>
-                <small className="block text-[12px] text-muted-foreground leading-[18px]">
+                <small className="block text-[11px] lg:text-[12px] text-muted-foreground leading-[15px] lg:leading-[18px]">
                   {peopleCount} watching
                 </small>
               </span>
             </button>
 
-            {/* Horizontal Scrolling Pill Action Toolbar (Unified Call, Film-only Focus, Library, Play a link, More) */}
+            {/* Horizontal Scrolling Pill Action Toolbar */}
             <div
               role="toolbar"
               aria-label="Room actions"
               className="sang-actions-scroll flex flex-1 lg:flex-initial items-center gap-2 overflow-x-auto no-scrollbar pr-4 lg:pr-0"
             >
-              <button type="button" onClick={() => void shareRoom()} className="sang-chip-btn !h-[34px] lg:!h-9 !text-[13px] lg:!text-sm">
-                <Share2 className="h-4 w-4" />
-                <span>Share</span>
+              <button
+                type="button"
+                onClick={() => void shareRoom()}
+                className="sang-chip-btn !h-[34px] lg:!h-9 !text-[13px] lg:!text-sm"
+              >
+                {copiedShare ? <Check className="h-4 w-4 text-[#2ba640]" /> : <Share2 className="h-4 w-4" />}
+                <span>{copiedShare ? 'Copied' : 'Share'}</span>
               </button>
 
-              {/* Unified Call (VC + Voice merged into one Call control, plus inline Film-only Focus mode!) */}
+              {/* Unified Call (Phone icon initially; clear Mute call / Call muted & Leave labels when active!) */}
               {!callState.joined ? (
                 <button
                   type="button"
                   onClick={() => void callRef.current?.join(false)}
                   disabled={callState.joining}
+                  title="Join voice call (turn camera on anytime)"
                   className={`sang-chip-btn !h-[34px] lg:!h-9 !text-[13px] lg:!text-sm ${activeCallPeers > 0 ? 'busy' : ''}`}
                 >
-                  <Video className="h-4 w-4" />
+                  <Phone className="h-4 w-4" />
                   <span>{callState.joining ? 'Joining…' : 'Call'}</span>
                   {activeCallPeers > 0 && <span className="text-xs font-semibold opacity-80">{activeCallPeers}</span>}
                 </button>
@@ -1710,7 +2182,6 @@ export function WatchPage() {
                     className={`sang-chip-btn !h-[34px] lg:!h-9 !text-[13px] lg:!text-sm ${
                       callState.mic && !callState.focus ? 'live' : ''
                     }`}
-                    title={callState.mic ? 'Mute mic' : 'Unmute mic'}
                   >
                     {callState.mic && !callState.focus ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
                     <span>{callState.mic && !callState.focus ? 'Mic on' : 'Muted'}</span>
@@ -1719,7 +2190,6 @@ export function WatchPage() {
                     type="button"
                     onClick={() => void callRef.current?.toggleCam()}
                     className={`sang-chip-btn !h-[34px] lg:!h-9 !text-[13px] lg:!text-sm ${callState.cam ? 'on' : ''}`}
-                    title={callState.cam ? 'Turn camera off' : 'Turn camera on'}
                   >
                     {callState.cam ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
                     <span>Cam</span>
@@ -1728,19 +2198,18 @@ export function WatchPage() {
                     type="button"
                     onClick={() => void callRef.current?.setFocus(!callState.focus)}
                     className={`sang-chip-btn !h-[34px] lg:!h-9 !text-[13px] lg:!text-sm ${callState.focus ? 'focus-on' : ''}`}
-                    title="Mute all call audio and restore full stereo movie sound"
+                    title="Mute all incoming call audio and restore full stereo film sound"
                   >
                     <EarOff className="h-4 w-4" />
-                    <span>Film only</span>
+                    <span>{callState.focus ? 'Call muted' : 'Mute call'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => callRef.current?.leave()}
-                    className="sang-chip-btn !h-[34px] lg:!h-9 !bg-[#c62828] !text-white"
-                    title="Leave call"
-                    aria-label="Leave call"
+                    className="sang-chip-btn !h-[34px] lg:!h-9 !bg-[#c62828] !text-white !text-[13px] lg:!text-sm"
                   >
                     <PhoneOff className="h-4 w-4" />
+                    <span>Leave</span>
                   </button>
                 </>
               )}
@@ -1757,6 +2226,20 @@ export function WatchPage() {
                 <span>Library</span>
               </button>
 
+              {queue.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLibTab('queue');
+                    setLibOpen(true);
+                  }}
+                  className="sang-chip-btn !h-[34px] lg:!h-9 !text-[13px] lg:!text-sm"
+                >
+                  <ListVideo className="h-4 w-4" />
+                  <span>Up Next</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setLinkOpen(true)}
@@ -1772,8 +2255,8 @@ export function WatchPage() {
                   setConfirmDelete(false);
                   setMenuOpen(true);
                 }}
-                title="More: people, saved films, room settings"
-                aria-label="More"
+                title="Room menu"
+                aria-label="Room menu"
                 className="sang-chip-btn icon-only !h-[34px] !w-[34px] lg:!h-9 lg:!w-9"
               >
                 <MoreHorizontal className="h-4 w-4" />
@@ -1781,15 +2264,15 @@ export function WatchPage() {
             </div>
           </div>
 
-          {callState.error && (
-            <p className="mt-1.5 text-xs text-[var(--warn)]">{callState.error}</p>
-          )}
+          {callState.error && <p className="mt-1.5 text-xs text-[var(--warn)]">{callState.error}</p>}
 
-          {/* Desktop Description / Film Context Box — useful info, no redundant title */}
+          {/* Desktop Description / Film Context Box */}
           <div className="hidden lg:block mt-3 rounded-xl bg-[var(--chip)] p-3 text-sm space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted-foreground">
               <div className="flex flex-wrap items-center gap-2">
-                {duration > 0 && <span className="font-medium text-foreground">{formatClock(duration)}</span>}
+                {duration > 0 && (
+                  <span className="font-medium text-foreground">Duration · {formatClock(duration)}</span>
+                )}
                 {saveStatus && saveStatus.state !== 'off' && (
                   <span>
                     ·{' '}
@@ -1798,7 +2281,7 @@ export function WatchPage() {
                       : saveStatus.state === 'saving'
                         ? `Saving ${Math.round(saveStatus.pct)}%`
                         : saveStatus.state === 'buffered'
-                          ? 'Buffering ahead (Data saver)'
+                          ? 'Buffering 20 MB ahead'
                           : 'Streaming only'}
                   </span>
                 )}
@@ -1839,35 +2322,9 @@ export function WatchPage() {
           </div>
         </section>
 
-        {/* 3. LIVE CHAT PANEL — exact docs/watch.png & docs/phone.png parity */}
-        <aside
-          style={
-            isFullscreen && chatFloat.floating
-              ? {
-                  position: 'absolute',
-                  left: chatFloat.x,
-                  top: chatFloat.y,
-                  width: 'min(320px, 60vw)',
-                  height: 'min(420px, 72vh)',
-                  zIndex: 25,
-                }
-              : undefined
-          }
-          className={`sang-watch-chat flex flex-col min-h-0 min-w-0 overflow-hidden bg-background ${
-            isFullscreen && chatFloat.floating
-              ? 'rounded-xl !bg-[#0f0f0f]/75 backdrop-blur-md shadow-2xl border border-white/15'
-              : ''
-          }`}
-        >
-          {/* Chat Header (draggable in landscape fullscreen to float!) */}
-          <div
-            onPointerDown={dragChatStart}
-            onPointerMove={dragChatMove}
-            onPointerUp={dragChatEnd}
-            className={`flex h-12 shrink-0 items-center gap-2 border-b border-border pl-4 pr-2 ${
-              isFullscreen ? 'cursor-grab touch-none select-none' : ''
-            }`}
-          >
+        {/* 3. LIVE CHAT PANEL (docked only — NO floating chat widget) */}
+        <aside className="sang-watch-chat flex flex-col min-h-0 min-w-0 overflow-hidden bg-background">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border pl-4 pr-2">
             <span className="text-[15px] font-medium whitespace-nowrap">Live chat</span>
             <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--chip)] px-1.5 text-xs font-semibold text-muted-foreground">
               {peopleCount}
@@ -1884,7 +2341,6 @@ export function WatchPage() {
             </button>
           </div>
 
-          {/* Message Stream with DiceBear SVG avatars */}
           <ol ref={messagesListRef} className="m-0 flex-1 list-none overflow-y-auto overscroll-contain py-2">
             {messages.map((m, idx) =>
               m.system ? (
@@ -1905,37 +2361,43 @@ export function WatchPage() {
             )}
           </ol>
 
-          {/* Single Emoji Strip (NO X or Edit button — just your 8 emojis + '+' expand!) */}
+          {/* Single Chat Emoji Reaction Tray (fixed 8-col CSS grid so Row 2 is evenly aligned!) */}
           {chatEmojiOpen && (
-            <div className="flex flex-wrap items-center justify-around gap-0.5 border-t border-border px-2 py-1.5 shrink-0">
-              {[...emojiRow, ...(reactMore ? EXTRA_EMOJIS.filter((x) => !emojiRow.includes(x)) : [])].map((em) => (
+            <div className="border-t border-border px-2.5 py-2 shrink-0 space-y-1">
+              <div className="flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1">
+                  <Sparkles className="h-3 w-3 text-[var(--coral)]" /> React on video
+                </span>
                 <button
-                  key={em}
                   type="button"
-                  onClick={() => sendReact(em)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setSettingsOpen(true);
-                  }}
-                  title="Tap to react · Right-click to customize"
-                  className="grid h-9 w-9 place-items-center rounded-lg text-[22px] hover:bg-[var(--hover)] active:scale-110 transition-transform cursor-pointer"
+                  onClick={() => setReactMore((v) => !v)}
+                  className="text-[11px] font-medium text-[var(--link)] hover:underline cursor-pointer"
                 >
-                  {em}
+                  {reactMore ? 'Less' : 'More emojis'}
                 </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setReactMore((v) => !v)}
-                title={reactMore ? 'Fewer emojis' : 'More emojis'}
-                aria-label={reactMore ? 'Fewer emojis' : 'More emojis'}
-                className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-[var(--hover)] cursor-pointer"
-              >
-                <Plus className={`h-4 w-4 transition-transform ${reactMore ? 'rotate-45' : ''}`} />
-              </button>
+              </div>
+              <div className="grid grid-cols-8 gap-1">
+                {[...emojiRow, ...(reactMore ? EXTRA_EMOJIS.filter((x) => !emojiRow.includes(x)) : [])].map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => sendReact(em)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setVideoSettingsPage('app');
+                      setVideoSettingsOpen(true);
+                    }}
+                    title="Send floating video reaction · Right-click to customize"
+                    className="grid h-9 place-items-center rounded-lg text-[21px] hover:bg-[var(--hover)] active:scale-110 transition-transform cursor-pointer"
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
-          {/* Chat Composer: Single Emoji Button on left (replaces user icon!), Auto-grow 1-4 line textarea, Send */}
+          {/* Chat Composer: Reaction button on left, auto-growing textarea, Send */}
           <form
             onSubmit={sendChat}
             className="flex shrink-0 items-end gap-1.5 border-t border-border px-2 py-2"
@@ -1944,11 +2406,11 @@ export function WatchPage() {
             <button
               type="button"
               onClick={() => setChatEmojiOpen((v) => !v)}
-              title="Reactions"
+              title="React on video (r)"
               aria-label="Reactions"
               className={`sang-icon-btn !w-9 !h-9 ${chatEmojiOpen ? '!text-[var(--coral)]' : ''}`}
             >
-              <Smile className="h-5 w-5" />
+              <SmilePlus className="h-5 w-5" />
             </button>
             <textarea
               ref={chatInputRef}
@@ -1983,7 +2445,7 @@ export function WatchPage() {
         </aside>
       </main>
 
-      {/* SHEET 1: Library & Reorderable Up Next Queue */}
+      {/* SHEET 1: Library & Naturally-Sorted Up Next Queue */}
       <Sheet open={libOpen} onClose={() => setLibOpen(false)} tall>
         <div className="flex flex-col h-full">
           <div className="flex items-center gap-2 px-3 pb-2 pt-1 shrink-0">
@@ -2044,15 +2506,8 @@ export function WatchPage() {
             {libTab === 'library' ? (
               filteredMovies.length === 0 ? (
                 <div className="px-5 py-8 text-center text-sm text-muted-foreground space-y-3">
-                  <p>No films in this room’s libraries yet.</p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setLibOpen(false);
-                      setLinkOpen(true);
-                    }}
-                  >
+                  <p>No videos in this room’s libraries yet.</p>
+                  <Button variant="secondary" size="sm" onClick={() => { setLibOpen(false); setLinkOpen(true); }}>
                     <Link2 className="h-4 w-4" /> Play a Google Drive, YouTube, or direct link
                   </Button>
                 </div>
@@ -2083,7 +2538,9 @@ export function WatchPage() {
             ) : (
               <div>
                 <p className="px-4 py-2 text-xs text-muted-foreground">
-                  Reorder this folder’s auto-queue. When the current film ends, the next item appears as Up Next.
+                  {isPlayingLibraryItem
+                    ? 'Reorder what plays next from this room’s library. Use arrows to move items up or down.'
+                    : 'Playing a pasted link. Pick or reorder any library video below to play next.'}
                 </p>
                 {queue.map((m, idx) => {
                   const isNow = m.path === roomState?.movie;
@@ -2095,11 +2552,7 @@ export function WatchPage() {
                       }`}
                     >
                       <Film className="h-4 w-4 shrink-0 text-muted-foreground" />
-                      <button
-                        type="button"
-                        onClick={() => selectMovie(m)}
-                        className="min-w-0 flex-1 text-left cursor-pointer"
-                      >
+                      <button type="button" onClick={() => selectMovie(m)} className="min-w-0 flex-1 text-left cursor-pointer">
                         <div className="truncate text-sm font-medium">{tidyTitle(m.name)}</div>
                         {isNow && <div className="text-[11px] text-[var(--coral)]">Playing now</div>}
                       </button>
@@ -2160,12 +2613,7 @@ export function WatchPage() {
           </div>
           <div className="space-y-1">
             <label className="text-xs font-medium text-muted-foreground">Title (optional)</label>
-            <Input
-              maxLength={120}
-              placeholder="Film title"
-              value={linkTitle}
-              onChange={(e) => setLinkTitle(e.target.value)}
-            />
+            <Input maxLength={120} placeholder="Film title" value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
           </div>
           <details className="text-xs text-muted-foreground">
             <summary className="cursor-pointer py-1 font-medium">Headers (only if the link needs them)</summary>
@@ -2178,49 +2626,58 @@ export function WatchPage() {
             />
           </details>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setLinkOpen(false)}>
-              Cancel
-            </Button>
+            <Button type="button" variant="secondary" onClick={() => setLinkOpen(false)}>Cancel</Button>
             <Button type="submit">Play</Button>
           </div>
         </form>
       </Sheet>
 
-      {/* SHEET 3: Room Menu (exact pre-prototype #menu with Home button, People, inline two-tap Delete) */}
-      <Sheet open={menuOpen} onClose={() => setMenuOpen(false)}>
-        <div className="pb-2">
-          <div className="flex items-center gap-2.5 px-3 py-2 border-b border-border">
-            <Link to="/" className="sang-icon-btn !w-9 !h-9" title="All rooms" aria-label="All rooms">
-              <Home className="h-5 w-5" />
-            </Link>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-base font-semibold">{roomName}</div>
-              <div className="text-xs text-muted-foreground">
-                {connState === 'open' ? 'Connected · in sync' : connState === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
-              </div>
-            </div>
-            <Button variant="secondary" size="sm" onClick={() => void shareRoom()}>
-              <Share2 className="h-3.5 w-3.5" /> Share
+      {/* SHEET 3: Share Fallback Dialog (when clipboard permissions block automatic copy) */}
+      <Sheet open={shareFallback} onClose={() => setShareFallback(false)} title="Share room link">
+        <div className="space-y-3 px-5 pb-4">
+          <p className="text-xs text-muted-foreground">Send this link to friends with an account so they can join this room in sync.</p>
+          <div className="flex gap-2">
+            <Input readOnly value={shareUrl} onFocus={(e) => e.currentTarget.select()} />
+            <Button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(shareUrl);
+                  toast.success('Copied');
+                  setShareFallback(false);
+                } catch {
+                  toast.info('Copy the highlighted link');
+                }
+              }}
+            >
+              <Copy className="h-4 w-4" /> Copy
             </Button>
           </div>
+        </div>
+      </Sheet>
 
-          <button
-            type="button"
-            onClick={() => { setMenuOpen(false); setLibOpen(true); }}
-            className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-          >
+      {/* SHEET 4: Room Menu */}
+      <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={roomName} subtitle={connState === 'open' ? 'Connected · in sync' : 'Connecting…'}>
+        <div className="pb-2">
+          <div className="flex items-center gap-2 px-5 pb-3 border-b border-border">
+            <Link to="/" className="sang-chip-btn !h-8 !text-xs">
+              <Home className="h-3.5 w-3.5" /> All rooms
+            </Link>
+            <button type="button" onClick={() => void shareRoom()} className="sang-chip-btn !h-8 !text-xs">
+              {copiedShare ? <Check className="h-3.5 w-3.5 text-[#2ba640]" /> : <Share2 className="h-3.5 w-3.5" />}
+              {copiedShare ? 'Copied' : 'Share link'}
+            </button>
+          </div>
+
+          <button type="button" onClick={() => { setMenuOpen(false); setLibTab('library'); setLibOpen(true); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
             <Library className="h-5 w-5 shrink-0" />
             <span>
-              <b className="block text-[15px] font-medium">Library & Queue</b>
-              <small className="block text-xs text-muted-foreground">Pick something to watch or reorder Up Next</small>
+              <b className="block text-[15px] font-medium">Library &amp; Up Next</b>
+              <small className="block text-xs text-muted-foreground">Pick something to watch or reorder the queue</small>
             </span>
           </button>
 
-          <Link
-            to="/saved"
-            onClick={() => setMenuOpen(false)}
-            className="flex w-full items-center gap-4 px-5 py-3 hover:bg-[var(--hover)]"
-          >
+          <Link to="/saved" onClick={() => setMenuOpen(false)} className="flex w-full items-center gap-4 px-5 py-3 hover:bg-[var(--hover)]">
             <Download className="h-5 w-5 shrink-0" />
             <span>
               <b className="block text-[15px] font-medium">Saved films</b>
@@ -2228,11 +2685,7 @@ export function WatchPage() {
             </span>
           </Link>
 
-          <button
-            type="button"
-            onClick={() => { setMenuOpen(false); setLinkOpen(true); }}
-            className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-          >
+          <button type="button" onClick={() => { setMenuOpen(false); setLinkOpen(true); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
             <Link2 className="h-5 w-5 shrink-0" />
             <span>
               <b className="block text-[15px] font-medium">Play a link</b>
@@ -2242,13 +2695,17 @@ export function WatchPage() {
 
           <button
             type="button"
-            onClick={() => { setMenuOpen(false); setSettingsOpen(true); }}
+            onClick={() => {
+              setMenuOpen(false);
+              setVideoSettingsPage('app');
+              setVideoSettingsOpen(true);
+            }}
             className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
           >
             <Settings className="h-5 w-5 shrink-0" />
             <span>
-              <b className="block text-[15px] font-medium">Settings</b>
-              <small className="block text-xs text-muted-foreground">Theme, data saver, reactions & audio</small>
+              <b className="block text-[15px] font-medium">App settings</b>
+              <small className="block text-xs text-muted-foreground">Theme, data saver, emoji bar &amp; audio</small>
             </span>
           </button>
 
@@ -2274,10 +2731,7 @@ export function WatchPage() {
           </div>
           <InstallButton asRow />
 
-          <Link
-            to="/"
-            className="flex w-full items-center gap-4 px-5 py-3 hover:bg-[var(--hover)]"
-          >
+          <Link to="/" className="flex w-full items-center gap-4 px-5 py-3 hover:bg-[var(--hover)]">
             <LogOut className="h-5 w-5 shrink-0" />
             <span>
               <b className="block text-[15px] font-medium">Leave room</b>
@@ -2285,189 +2739,429 @@ export function WatchPage() {
             </span>
           </Link>
 
-          <button
-            type="button"
-            onClick={() => void handleDeleteRoom()}
-            className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-          >
+          <button type="button" onClick={() => void handleDeleteRoom()} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
             <Trash2 className="h-5 w-5 shrink-0 text-[var(--bad)]" />
             <span>
               <b className="block text-[15px] font-medium text-[var(--bad)]">
                 {confirmDelete ? 'Tap again to confirm delete' : 'Delete this room'}
               </b>
-              <small className="block text-xs text-muted-foreground">
-                Everyone in it goes back to the room list
-              </small>
+              <small className="block text-xs text-muted-foreground">Everyone in it goes back to the room list</small>
             </span>
           </button>
         </div>
       </Sheet>
 
-      {/* SHEET 4: Watch Settings (Theme, While watching, Data usage, Customize 8 reactions) */}
-      <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Settings" subtitle="Just for you, on this device.">
-        <div className="pb-4">
-          <div className="px-5 pt-2 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Appearance
-          </div>
-          {(
-            [
-              ['system', 'Use device theme'],
-              ['dark', 'Dark'],
-              ['light', 'Light'],
-            ] as Array<[ThemeChoice, string]>
-          ).map(([val, label]) => (
+      {/* SHEET 5: VIDEO PLAYBACK SETTINGS (Gear on Player — Speed, Captions, Size, Audio, Fit/Fill, Lock, + App Settings subpage) */}
+      <Sheet
+        open={videoSettingsOpen}
+        onClose={() => setVideoSettingsOpen(false)}
+        title={
+          videoSettingsPage === 'main'
+            ? 'Video settings'
+            : videoSettingsPage === 'speed'
+              ? 'Playback speed'
+              : videoSettingsPage === 'cc'
+                ? 'Captions'
+                : videoSettingsPage === 'ccSize'
+                  ? 'Caption size'
+                  : videoSettingsPage === 'audio'
+                    ? 'Audio track'
+                    : 'App settings'
+        }
+        subtitle={
+          videoSettingsPage === 'speed'
+            ? 'Changes speed for everyone watching.'
+            : videoSettingsPage === 'app'
+              ? 'Just for you, on this device.'
+              : undefined
+        }
+      >
+        {videoSettingsPage === 'main' && (
+          <div className="pb-3">
             <button
-              key={val}
               type="button"
-              onClick={() => setPref('theme', val)}
-              className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+              onClick={() => setVideoSettingsPage('speed')}
+              className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
             >
-              <Check className={`h-5 w-5 text-[var(--coral)] ${prefs.theme === val ? 'opacity-100' : 'opacity-0'}`} />
-              <span className="text-[15px]">{label}</span>
+              <Gauge className="h-5 w-5 shrink-0" />
+              <span className="flex-1 text-[15px] font-medium">Playback speed</span>
+              <span className="text-sm text-muted-foreground">
+                {!roomState?.rate || roomState.rate === 1 ? 'Normal' : `${roomState.rate}×`}
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" />
             </button>
-          ))}
 
-          <div className="px-5 pt-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            While watching
-          </div>
-          <div className="divide-y divide-border/50">
-            <div className="flex items-center justify-between gap-4 px-5 py-3">
-              <div>
-                <div className="text-[15px] font-medium">Chat pop-ups</div>
-                <div className="text-xs text-muted-foreground">Show new messages over the film while chat is hidden</div>
-              </div>
-              <Switch checked={prefs.toasts} onCheckedChange={(v) => setPref('toasts', v)} aria-label="Chat pop-ups" />
-            </div>
-            <div className="flex items-center justify-between gap-4 px-5 py-3">
-              <div>
-                <div className="text-[15px] font-medium">Floating reactions</div>
-                <div className="text-xs text-muted-foreground">Reactions float up over the film with edge effects</div>
-              </div>
-              <Switch checked={prefs.reactions} onCheckedChange={(v) => setPref('reactions', v)} aria-label="Floating reactions" />
-            </div>
-            <div className="flex items-center justify-between gap-4 px-5 py-3">
-              <div>
-                <div className="text-[15px] font-medium">Cinema mode</div>
-                <div className="text-xs text-muted-foreground">Full-width film on desktop (t)</div>
-              </div>
-              <Switch checked={prefs.cinema} onCheckedChange={(v) => setPref('cinema', v)} aria-label="Cinema mode" />
-            </div>
-            <div className="flex items-center justify-between gap-4 px-5 py-3">
-              <div>
-                <div className="text-[15px] font-medium">Lower film while people talk</div>
-                <div className="text-xs text-muted-foreground">Duck movie volume during call speech</div>
-              </div>
-              <Switch checked={prefs.duck} onCheckedChange={(v) => setPref('duck', v)} aria-label="Duck film audio" />
-            </div>
-            <div className="flex items-center justify-between gap-4 px-5 py-3">
-              <div>
-                <div className="text-[15px] font-medium">Headphones mode</div>
-                <div className="text-xs text-muted-foreground">Turns off browser echo-cancellation to keep film audio crisp</div>
-              </div>
-              <Switch checked={prefs.headphones} onCheckedChange={(v) => setPref('headphones', v)} aria-label="Headphones mode" />
-            </div>
-          </div>
-
-          <div className="px-5 pt-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Data usage
-          </div>
-          {(
-            [
-              ['auto', `Auto (${deviceSaveData() ? 'Data Saver active → Buffer' : 'Normal → Download full'})`],
-              ['full', 'Download full film for smooth scrubbing & offline'],
-              ['buffer', 'Buffer chunks (20 MB ahead, saves data)'],
-              ['stream', 'Stream only (lowest data use, no caching)'],
-            ] as Array<[DataMode, string]>
-          ).map(([val, label]) => (
             <button
-              key={val}
               type="button"
-              onClick={() => setPref('dataMode', val)}
-              className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+              onClick={() => setVideoSettingsPage('cc')}
+              className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
             >
-              <Check className={`h-5 w-5 text-[var(--coral)] ${prefs.dataMode === val ? 'opacity-100' : 'opacity-0'}`} />
-              <span className="text-sm">{label}</span>
+              <Captions className="h-5 w-5 shrink-0" />
+              <span className="flex-1 text-[15px] font-medium">Captions</span>
+              <span className="text-sm text-muted-foreground">
+                {activeCaption < 0 || !subtitleTracks[activeCaption] ? 'Off' : subtitleTracks[activeCaption]!.label}
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" />
             </button>
-          ))}
 
-          {/* Customize your 8-emoji bar (accessible from Settings instead of cluttering the bar!) */}
-          <div className="px-5 pt-4 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Your reactions row
-          </div>
-          <p className="px-5 pb-2 text-xs text-muted-foreground">
-            Pick a slot, then pick any emoji to replace it. Shift 1–8 send them in order.
-          </p>
-          <div className="flex flex-wrap justify-center gap-1.5 px-5 pb-2">
-            {emojiRow.map((em, i) => (
+            <button
+              type="button"
+              onClick={() => setVideoSettingsPage('ccSize')}
+              className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
+            >
+              <span className="grid h-5 w-5 shrink-0 place-items-center text-xs font-bold">Aa</span>
+              <span className="flex-1 text-[15px] font-medium">Caption size</span>
+              <span className="text-sm text-muted-foreground">{CC_LABELS[prefs.ccSize]}</span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+            </button>
+
+            {audioTracks.length > 0 && (
               <button
-                key={i}
                 type="button"
-                onClick={() => setEmojiSlot(emojiSlot === i ? null : i)}
-                className={`grid h-10 w-10 place-items-center rounded-lg text-2xl bg-[var(--chip)] cursor-pointer ${
-                  emojiSlot === i ? 'ring-2 ring-foreground' : ''
-                }`}
+                onClick={() => setVideoSettingsPage('audio')}
+                className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
               >
-                {em}
+                <Headphones className="h-5 w-5 shrink-0" />
+                <span className="flex-1 text-[15px] font-medium">Audio track</span>
+                <span className="text-sm text-muted-foreground">
+                  {activeAudio === 0 ? 'Default' : audioTracks[activeAudio - 1]?.label || 'Track'}
+                </span>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setFillMode((v) => !v);
+                setVideoScale(1);
+                setVideoPan({ x: 0, y: 0 });
+                setVideoSettingsOpen(false);
+              }}
+              className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
+            >
+              <Maximize2 className="h-5 w-5 shrink-0" />
+              <span className="flex-1 text-[15px] font-medium">Picture</span>
+              <span className="text-sm text-muted-foreground">
+                {videoScale > 1.05 ? `Zoomed ${videoScale.toFixed(1)}×` : fillMode ? 'Fill screen' : 'Fit'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setScreenLocked(true);
+                setUnlockHint(true);
+                window.setTimeout(() => setUnlockHint(false), 1800);
+                setVideoSettingsOpen(false);
+              }}
+              className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
+            >
+              <Lock className="h-5 w-5 shrink-0" />
+              <span className="flex-1">
+                <b className="block text-[15px] font-medium">Lock screen</b>
+                <small className="block text-xs text-muted-foreground">Prevents accidental taps while watching</small>
+              </span>
+            </button>
+
+            <hr className="my-2 border-border" />
+
+            <button
+              type="button"
+              onClick={() => setVideoSettingsPage('app')}
+              className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
+            >
+              <Settings className="h-5 w-5 shrink-0" />
+              <span className="flex-1">
+                <b className="block text-[15px] font-medium">App &amp; emoji bar settings</b>
+                <small className="block text-xs text-muted-foreground">Theme, data saver, audio &amp; emoji customization</small>
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+            </button>
+          </div>
+        )}
+
+        {videoSettingsPage === 'speed' && (
+          <div className="pb-3">
+            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
+              <ArrowLeft className="h-4 w-4" /> Back
+            </button>
+            {SPEEDS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => {
+                  send({ type: 'rate', rate: r });
+                  setVideoSettingsOpen(false);
+                }}
+                className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+              >
+                <Check className={`h-5 w-5 text-[var(--coral)] ${(roomState?.rate || 1) === r ? 'opacity-100' : 'opacity-0'}`} />
+                <span className="text-[15px]">{r === 1 ? 'Normal' : `${r}×`}</span>
               </button>
             ))}
           </div>
-          {emojiSlot !== null && (
-            <div className="space-y-2 px-5 pt-1">
-              <div className="grid grid-cols-8 gap-1">
-                {[...DEFAULT_EMOJIS, ...EXTRA_EMOJIS].map((ch) => (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => {
-                      const next = [...emojiRow];
-                      next[emojiSlot] = ch;
-                      setPref('emojis', next);
-                      setEmojiSlot(null);
-                    }}
-                    className="grid h-9 place-items-center rounded-lg text-xl hover:bg-[var(--hover)] cursor-pointer"
-                  >
-                    {ch}
-                  </button>
-                ))}
-              </div>
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Or paste any emoji"
-                  value={customEmojiText}
-                  onChange={(e) => setCustomEmojiText(e.target.value)}
-                />
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const valid = oneEmoji(customEmojiText);
-                    if (!valid) return toast.error('Enter a single emoji');
-                    const next = [...emojiRow];
-                    next[emojiSlot] = valid;
-                    setPref('emojis', next);
-                    setCustomEmojiText('');
-                    setEmojiSlot(null);
-                  }}
+        )}
+
+        {videoSettingsPage === 'cc' && (
+          <div className="pb-3">
+            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
+              <ArrowLeft className="h-4 w-4" /> Back
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveCaption(-1); setVideoSettingsOpen(false); }}
+              className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+            >
+              <Check className={`h-5 w-5 text-[var(--coral)] ${activeCaption < 0 ? 'opacity-100' : 'opacity-0'}`} />
+              <span className="text-[15px]">Off</span>
+            </button>
+            {subtitleTracks.length === 0 ? (
+              <p className="px-5 py-3 text-xs text-muted-foreground">No caption tracks found for this video.</p>
+            ) : (
+              subtitleTracks.map((tr, i) => (
+                <button
+                  key={tr.src}
+                  type="button"
+                  onClick={() => { setActiveCaption(i); setVideoSettingsOpen(false); }}
+                  className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
                 >
-                  Set
-                </Button>
+                  <Check className={`h-5 w-5 text-[var(--coral)] ${activeCaption === i ? 'opacity-100' : 'opacity-0'}`} />
+                  <span className="text-[15px]">{tr.label}</span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+
+        {videoSettingsPage === 'ccSize' && (
+          <div className="pb-3">
+            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
+              <ArrowLeft className="h-4 w-4" /> Back
+            </button>
+            {(Object.entries(CC_LABELS) as Array<[CaptionSize, string]>).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => { setPref('ccSize', k); setVideoSettingsOpen(false); }}
+                className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+              >
+                <Check className={`h-5 w-5 text-[var(--coral)] ${prefs.ccSize === k ? 'opacity-100' : 'opacity-0'}`} />
+                <span className="text-[15px]">{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {videoSettingsPage === 'audio' && (
+          <div className="pb-3">
+            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
+              <ArrowLeft className="h-4 w-4" /> Back
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveAudio(0); setVideoSettingsOpen(false); }}
+              className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+            >
+              <Check className={`h-5 w-5 text-[var(--coral)] ${activeAudio === 0 ? 'opacity-100' : 'opacity-0'}`} />
+              <span className="text-[15px]">Default</span>
+            </button>
+            {audioTracks.map((tr, i) => (
+              <button
+                key={tr.src}
+                type="button"
+                onClick={() => { setActiveAudio(i + 1); setVideoSettingsOpen(false); }}
+                className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+              >
+                <Check className={`h-5 w-5 text-[var(--coral)] ${activeAudio === i + 1 ? 'opacity-100' : 'opacity-0'}`} />
+                <span className="text-[15px]">{tr.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {videoSettingsPage === 'app' && (
+          <div className="pb-4">
+            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
+              <ArrowLeft className="h-4 w-4" /> Back to video settings
+            </button>
+
+            <div className="px-5 pt-2 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Appearance</div>
+            {([['system', 'Use device theme'], ['dark', 'Dark'], ['light', 'Light']] as Array<[ThemeChoice, string]>).map(([val, label]) => (
+              <button key={val} type="button" onClick={() => setPref('theme', val)} className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer">
+                <Check className={`h-5 w-5 text-[var(--coral)] ${prefs.theme === val ? 'opacity-100' : 'opacity-0'}`} />
+                <span className="text-[15px]">{label}</span>
+              </button>
+            ))}
+
+            <div className="px-5 pt-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">While watching</div>
+            <div className="divide-y divide-border/50">
+              <div className="flex items-center justify-between gap-4 px-5 py-3">
+                <div>
+                  <div className="text-[15px] font-medium">Chat pop-ups</div>
+                  <div className="text-xs text-muted-foreground">Show new messages over the film while chat is hidden</div>
+                </div>
+                <Switch checked={prefs.toasts} onCheckedChange={(v) => setPref('toasts', v)} aria-label="Chat pop-ups" />
+              </div>
+              <div className="flex items-center justify-between gap-4 px-5 py-3">
+                <div>
+                  <div className="text-[15px] font-medium">Floating reactions</div>
+                  <div className="text-xs text-muted-foreground">Show animated emoji reactions over the video</div>
+                </div>
+                <Switch checked={prefs.reactions} onCheckedChange={(v) => setPref('reactions', v)} aria-label="Floating reactions" />
+              </div>
+              <div className="flex items-center justify-between gap-4 px-5 py-3">
+                <div>
+                  <div className="text-[15px] font-medium">Reaction edge effects</div>
+                  <div className="text-xs text-muted-foreground">Subtle color glow around screen edges for ❤️ 💋 🔥 🎉</div>
+                </div>
+                <Switch checked={prefs.emojiEffects} onCheckedChange={(v) => setPref('emojiEffects', v)} aria-label="Reaction edge effects" />
+              </div>
+              <div className="flex items-center justify-between gap-4 px-5 py-3">
+                <div>
+                  <div className="text-[15px] font-medium">Cinema mode</div>
+                  <div className="text-xs text-muted-foreground">Full-width film and dimmed surroundings on desktop (t)</div>
+                </div>
+                <Switch checked={prefs.cinema} onCheckedChange={(v) => setPref('cinema', v)} aria-label="Cinema mode" />
+              </div>
+              <div className="flex items-center justify-between gap-4 px-5 py-3">
+                <div>
+                  <div className="text-[15px] font-medium">Lower film while people talk</div>
+                  <div className="text-xs text-muted-foreground">Gently lowers film volume during call speech</div>
+                </div>
+                <Switch checked={prefs.duck} onCheckedChange={(v) => setPref('duck', v)} aria-label="Lower film while people talk" />
+              </div>
+              <div className="flex items-center justify-between gap-4 px-5 py-3">
+                <div>
+                  <div className="text-[15px] font-medium">Headphones mode</div>
+                  <div className="text-xs text-muted-foreground">Turns off browser echo-cancellation to keep film sound crisp</div>
+                </div>
+                <Switch checked={prefs.headphones} onCheckedChange={(v) => setPref('headphones', v)} aria-label="Headphones mode" />
               </div>
             </div>
-          )}
-          <div className="flex justify-end px-5 pt-3">
-            <Button variant="secondary" size="sm" onClick={() => setPref('emojis', null)}>
-              Reset emojis
-            </Button>
+
+            <div className="px-5 pt-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">On-screen emoji bar</div>
+            <div className="px-5 py-2 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">Size</span>
+                <div className="flex gap-1.5">
+                  {([['sm', 'Compact'], ['md', 'Normal'], ['lg', 'Large']] as Array<[EmojiBarSize, string]>).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setPref('emojiBarSize', k)}
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                        prefs.emojiBarSize === k ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">Opacity</span>
+                <div className="flex gap-1.5">
+                  {([['subtle', 'Subtle'], ['medium', 'Medium'], ['solid', 'Solid']] as Array<[EmojiBarOpacity, string]>).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setPref('emojiBarOpacity', k)}
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                        prefs.emojiBarOpacity === k ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 pt-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Data usage</div>
+            {DATA_MODE_OPTIONS.map((opt) => (
+              <button key={opt.value} type="button" onClick={() => setPref('dataMode', opt.value)} className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer">
+                <Check className={`h-5 w-5 text-[var(--coral)] shrink-0 ${prefs.dataMode === opt.value ? 'opacity-100' : 'opacity-0'}`} />
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">{opt.label}</div>
+                  <div className="text-xs text-muted-foreground">{opt.desc(deviceSaveData())}</div>
+                </div>
+              </button>
+            ))}
+
+            <div className="px-5 pt-4 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Your reactions row</div>
+            <div className="flex flex-wrap justify-center gap-1.5 px-5 py-2">
+              {emojiRow.map((em, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setEmojiSlot(emojiSlot === i ? null : i)}
+                  className={`grid h-10 w-10 place-items-center rounded-lg text-2xl bg-[var(--chip)] cursor-pointer ${
+                    emojiSlot === i ? 'ring-2 ring-foreground' : ''
+                  }`}
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+            {emojiSlot !== null && (
+              <div className="space-y-2 px-5 pt-1">
+                <div className="grid grid-cols-8 gap-1 max-h-40 overflow-y-auto">
+                  {EMOJI_CHOICES.map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => {
+                        const next = [...emojiRow];
+                        next[emojiSlot] = ch;
+                        setPref('emojis', next);
+                        setEmojiSlot(null);
+                      }}
+                      className="grid h-9 place-items-center rounded-lg text-xl hover:bg-[var(--hover)] cursor-pointer"
+                    >
+                      {ch}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Or paste any emoji"
+                    value={customEmojiText}
+                    onChange={(e) => setCustomEmojiText(e.target.value)}
+                  />
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const valid = oneEmoji(customEmojiText);
+                      if (!valid) return toast.error('Enter a single emoji');
+                      const next = [...emojiRow];
+                      next[emojiSlot] = valid;
+                      setPref('emojis', next);
+                      setCustomEmojiText('');
+                      setEmojiSlot(null);
+                    }}
+                  >
+                    Set
+                  </Button>
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end px-5 pt-2">
+              <Button variant="secondary" size="sm" onClick={() => setPref('emojis', null)}>Reset emojis</Button>
+            </div>
           </div>
-        </div>
+        )}
       </Sheet>
 
-      {/* SHEET 5: Keyboard Shortcuts */}
+      {/* SHEET 6: Keyboard Shortcuts */}
       <Sheet open={keysOpen} onClose={() => setKeysOpen(false)} title="Keyboard shortcuts">
         <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 px-5 pb-4 text-sm">
           {[
             ['k / Space', 'Play or pause'],
             ['j / l', 'Back or forward 10 seconds'],
             ['← / →', 'Back or forward 5 seconds'],
+            ['< / >', 'Slower or faster (for everyone)'],
+            ['c', 'Captions on or off'],
             ['m', 'Mute this device'],
             ['f', 'Fullscreen'],
             ['t', 'Cinema mode'],

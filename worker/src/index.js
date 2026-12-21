@@ -77,6 +77,15 @@ async function page(env, req, file) {
 }
 
 async function auth(env, req, action) {
+  if (action.startsWith('invite/') && req.method === 'GET') {
+    const code = action.slice('invite/'.length).trim().toLowerCase();
+    if (!INVITE_CODE.test(code)) return json(200, { valid: false, reason: 'invalid', error: 'That invite link is not valid.' });
+    const row = await env.DB.prepare('SELECT code, expires_at, used_at FROM invites WHERE code = ?').bind(code).first();
+    if (!row) return json(200, { valid: false, reason: 'invalid', error: 'That invite link is not valid.' });
+    if (row.used_at) return json(200, { valid: false, reason: 'used', error: 'That invite link has already been used.' });
+    if (row.expires_at <= Date.now()) return json(200, { valid: false, reason: 'expired', error: 'That invite link has expired.' });
+    return json(200, { valid: true });
+  }
   if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
   if (action === 'logout') {
     const token = cookies(req)[COOKIE];

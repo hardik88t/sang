@@ -242,7 +242,7 @@ export class Room {
       if (yt) {
         status({ ok: true, pending: true, text: 'Checking the YouTube video…' });
         this.known.yt[yt.id] = await lookUpYouTube(yt.id);
-        this.engine.start(room, `yt:${yt.id}`, { pos: yt.start });
+        this.engine.start(room, `yt:${yt.id}`, { playing: true, pos: yt.start });
         status({ ok: true, text: `Playing "${this.known.yt[yt.id]}" for everyone.` });
         return this.engine.system(room, `${me.name} started ${this.known.yt[yt.id]} (YouTube)`);
       }
@@ -253,7 +253,7 @@ export class Room {
       if (msg.title) link.title = String(msg.title).slice(0, 120);
       const lid = crypto.randomUUID().slice(0, 8);
       this.known.links[lid] = link;
-      this.engine.start(room, `link:${lid}`);
+      this.engine.start(room, `link:${lid}`, { playing: true });
       status({ ok: true, text: `Playing "${link.title}" for everyone.` });
       return this.engine.system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);
     } catch (err) {

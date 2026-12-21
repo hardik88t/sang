@@ -118,16 +118,27 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 
   await expect(page2.getByText('Popcorn ready!')).toBeVisible({ timeout: 8000 });
-  // Verify DiceBear SVG avatar rendered in chat
-  await expect(page2.locator('ol svg').first()).toBeVisible();
+  // Verify real DiceBear avatar image rendered in chat
+  await expect(page2.locator('ol img[src^="data:image/svg+xml"]').first()).toBeVisible();
 
-  // Trigger ❤️ reaction from single chat emoji button -> verify edge FX activates on user 2
+  // Trigger ❤️ reaction twice from single chat emoji button -> verify individual floats (no ×2 batching!) & edge FX on user 2
   await page.getByRole('button', { name: 'Reactions', exact: true }).click();
   await page.getByRole('button', { name: '❤️' }).first().click();
+  await page.getByRole('button', { name: '❤️' }).first().click();
   await expect(page2.locator('.sang-fx.fx-heart')).toBeVisible({ timeout: 5000 });
+  await expect.poll(async () => page2.locator('.sang-float').count()).toBeGreaterThanOrEqual(2);
+  await expect(page2.locator('.sang-float-count')).toHaveCount(0);
+
+  // Verify Video Settings opens video playback sheet (speed, captions, picture) instead of app settings
+  await page.locator('.sang-watch-player').hover();
+  await page.getByRole('button', { name: 'Video settings' }).click();
+  await expect(page.getByText('Playback speed')).toBeVisible();
+  await expect(page.getByText('Captions')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 
   // Verify movable PiP mini player keeps playing while browsing Home
-  await page.getByRole('button', { name: 'Mini player' }).click();
+  await page.locator('.sang-watch-player').hover();
+  await page.getByRole('button', { name: 'Mini player', exact: true }).click();
   await expect(page).toHaveURL(`${baseUrl}/`);
   await expect(page.getByLabel('Mini player', { exact: true })).toBeVisible();
 

@@ -3,7 +3,7 @@ import { HardDrive, Trash2 } from 'lucide-react';
 import { formatBytes } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { Badge, Card } from '@/components/ui/primitives';
-import { deviceSaveData, effectiveDataMode, usePrefs } from '@/lib/prefs';
+import { DATA_MODE_OPTIONS, deviceSaveData, effectiveDataMode, usePrefs } from '@/lib/prefs';
 import { toast } from 'sonner';
 
 interface SavedItem {
@@ -76,28 +76,23 @@ export function SavedPage() {
       {/* Data Usage Quick Bar */}
       <Card className="p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-sm font-semibold">Data &amp; Download Mode</div>
+          <div className="text-sm font-semibold">Data &amp; Offline Saving</div>
           <Badge variant={activeMode === 'full' ? 'success' : activeMode === 'buffer' ? 'warn' : 'default'}>
-            Active: {activeMode === 'full' ? 'Full offline' : activeMode === 'buffer' ? 'Buffer 20 MiB' : 'Stream only'}
+            Active: {activeMode === 'full' ? 'Save full film' : activeMode === 'buffer' ? 'Buffer 20 MB' : 'Stream only'}
           </Badge>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {([
-            ['auto', 'Auto', deviceSaveData() ? 'Data Saver → 20 MiB' : 'Full save'],
-            ['full', 'Full offline', 'Save whole film'],
-            ['buffer', 'Buffer 20 MiB', 'Save mobile data'],
-            ['stream', 'Stream only', 'No caching'],
-          ] as const).map(([val, title, sub]) => (
+          {DATA_MODE_OPTIONS.map((opt) => (
             <button
-              key={val}
+              key={opt.value}
               type="button"
-              onClick={() => setPref('dataMode', val)}
+              onClick={() => setPref('dataMode', opt.value)}
               className={`rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
-                prefs.dataMode === val ? 'border-foreground bg-[var(--chip)]' : 'border-border hover:bg-[var(--hover)]'
+                prefs.dataMode === opt.value ? 'border-foreground bg-[var(--chip)]' : 'border-border hover:bg-[var(--hover)]'
               }`}
             >
-              <div className="text-xs font-semibold">{title}</div>
-              <div className="text-[11px] text-muted-foreground">{sub}</div>
+              <div className="text-xs font-semibold">{opt.label}</div>
+              <div className="text-[11px] text-muted-foreground line-clamp-2">{opt.desc(deviceSaveData())}</div>
             </button>
           ))}
         </div>
@@ -122,7 +117,7 @@ export function SavedPage() {
 
         {items.length === 0 && (
           <Card className="p-6 text-center text-sm text-muted-foreground">
-            No films saved on this device yet. Play a film over HTTPS and it saves automatically.
+            No films saved on this device yet. Play any film and it saves automatically.
           </Card>
         )}
       </div>

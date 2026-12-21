@@ -120,7 +120,7 @@ function CardSkeletonGrid() {
 export function HomePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { searchQuery, setNewRoomOpen, activeShow, setActiveShow } = useShell();
+  const { searchQuery, setNewRoomOpen, activeShow, setActiveShow, mini } = useShell();
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'convert'>('all');
   const [pickMovie, setPickMovie] = useState<{ path: string; title: string; pos?: number; libs?: string[] } | null>(null);
@@ -325,7 +325,7 @@ export function HomePage() {
 
   // Non-hijacking watch launch: never silently interrupts an occupied room watching something else
   const launchFilm = (path: string, title: string, pos?: number, fromLibs?: string[]) => {
-    const t = pos && pos > 30 ? String(Math.floor(pos)) : undefined;
+    const t = pos && pos > 30 ? Math.floor(pos) : undefined;
     const eligible = rooms.filter((r) => {
       if (r.locked && !r.access) return false;
       if (fromLibs?.length && r.libraries?.length) {
@@ -527,25 +527,32 @@ export function HomePage() {
               </div>
             )
           ) : (
-            <div className="sang-grid sang-rooms-grid">
+            <div className={activeShow === 'all' ? 'sang-grid sang-rooms-carousel' : 'sang-grid'}>
               {filteredRooms.map((r) => {
-                const live = r.people > 0;
+                const isMiniHere = mini?.roomId === r.id;
+                const people = Math.max(r.people || 0, isMiniHere ? 1 : 0);
+                const playing = Boolean(r.playing || (isMiniHere && mini?.playing));
+                const live = people > 0;
+                const names = r.names.length ? r.names : isMiniHere && mini?.userName ? [mini.userName] : [];
+                const effectiveRoom: RoomSummary = isMiniHere
+                  ? { ...r, people, playing, names, watching: r.watching || mini?.title || null }
+                  : r;
                 const badge = live
-                  ? r.playing
-                    ? `Live · ${r.people}`
-                    : `${r.people} here`
+                  ? playing
+                    ? `Live · ${people}`
+                    : `${people} here`
                   : 'Empty';
                 return (
                   <Link
                     key={r.id}
                     to="/r/$roomId"
                     params={{ roomId: r.id }}
-                    className="sang-card sang-room-card group"
+                    className={activeShow === 'all' ? 'sang-card sang-room-carousel-card group' : 'sang-card group'}
                   >
-                    <Thumb src={r.thumb} name={r.name} badge={badge} live={live && r.playing} />
-                    <div className="flex gap-3 min-w-0 px-0">
-                      {r.names.length > 0 ? (
-                        <Avatar name={r.names[0]!} size="md" />
+                    <Thumb src={r.thumb} name={r.name} badge={badge} live={live && playing} />
+                    <div className="flex gap-3 min-w-0 px-3 sm:px-0">
+                      {names.length > 0 ? (
+                        <Avatar name={names[0]!} size="md" />
                       ) : (
                         <span
                           className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[15px] font-semibold uppercase text-white"
@@ -559,13 +566,13 @@ export function HomePage() {
                           {r.name}
                           {r.locked && <Lock className="ml-1.5 inline h-3.5 w-3.5 text-muted-foreground" />}
                         </h3>
-                        {r.watching && (
+                        {effectiveRoom.watching && (
                           <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">
-                            {r.names.length ? r.names.join(', ') : 'Nobody here'}
+                            {names.length ? names.join(', ') : 'Nobody here'}
                           </p>
                         )}
                         <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">
-                          {describeRoom(r)}
+                          {describeRoom(effectiveRoom)}
                         </p>
                       </div>
                     </div>
@@ -835,7 +842,7 @@ export function HomePage() {
                       params: { roomId: r.id },
                       search: {
                         play: target.path,
-                        ...(target.pos && target.pos > 30 ? { t: String(Math.floor(target.pos)) } : {}),
+                        ...(target.pos && target.pos > 30 ? { t: Math.floor(target.pos) } : {}),
                       },
                     });
                   }}

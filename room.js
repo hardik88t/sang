@@ -296,7 +296,7 @@ export function createRoomEngine(hooks) {
         if (!me.call) {
           const n = inCall(room).length;
           if (n >= f.callMax) { send(conn, { type: 'call-full', max: f.callMax }); return true; }
-          system(room, n ? `${me.name} joined the call` : `${me.name} started a video call`);
+          system(room, n ? `${me.name} joined the call` : (media.cam ? `${me.name} started a video call` : `${me.name} started a call`));
         }
         me.call = media;
         broadcastState(room);

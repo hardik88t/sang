@@ -77,11 +77,14 @@ const inviteRoute = createRoute({
 const roomRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/r/$roomId',
-  validateSearch: (s: Record<string, unknown>): { play?: string; link?: string; t?: string } => ({
-    ...(typeof s.play === 'string' ? { play: s.play } : {}),
-    ...(typeof s.link === 'string' ? { link: s.link } : {}),
-    ...(typeof s.t === 'string' ? { t: s.t } : {}),
-  }),
+  validateSearch: (s: Record<string, unknown>): { play?: string; link?: string; t?: number } => {
+    const tNum = typeof s.t === 'number' ? s.t : typeof s.t === 'string' && /^\d+$/.test(s.t) ? Number(s.t) : undefined;
+    return {
+      ...(typeof s.play === 'string' ? { play: s.play } : {}),
+      ...(typeof s.link === 'string' ? { link: s.link } : {}),
+      ...(tNum !== undefined && Number.isFinite(tNum) ? { t: tNum } : {}),
+    };
+  },
   component: WatchPage,
 });
 

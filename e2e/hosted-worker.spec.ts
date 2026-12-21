@@ -162,6 +162,13 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
   await page2.getByRole('button', { name: 'Create account' }).click();
   await expect(page2).toHaveURL(`${workerUrl}/`);
 
+  // 4b. Re-visiting the used invite immediately flags it on page load without waiting for submit
+  const ctx3 = await browser.newContext();
+  const page3 = await ctx3.newPage();
+  await page3.goto(`${workerUrl}/invite/${codeText}`);
+  await expect(page3.getByText(/already been used/i)).toBeVisible({ timeout: 8000 });
+  await ctx3.close();
+
   // 5. Owner creates a room and plays a real direct MP4 video inside the DO room
   await page.goto(workerUrl);
   await page.getByTitle('Make a new room').click();
@@ -176,7 +183,7 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
   await expect(page2.getByRole('button', { name: /Hosted Party/i })).toBeVisible();
 
   // Owner pastes direct MP4 link via "Play a link" sheet -> both browsers decode real frames!
-  await page.getByRole('button', { name: 'Play a link' }).click();
+  await page.getByRole('button', { name: 'Play a link' }).first().click();
   await page.getByPlaceholder(/https:\/\/…/).fill(mediaUrl);
   await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).click();
 

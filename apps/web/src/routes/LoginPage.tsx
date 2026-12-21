@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, EyeOff } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
@@ -16,6 +16,21 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
     queryKey: ['me'],
     queryFn: () => api.me(),
   });
+
+  const { data: inviteCheck, isLoading: inviteChecking } = useQuery({
+    queryKey: ['invite-check', inviteCode],
+    queryFn: () => api.checkInvite(inviteCode),
+    enabled: Boolean(inviteCode),
+    retry: false,
+  });
+
+  const inviteInvalid = Boolean(inviteCode && !inviteChecking && inviteCheck && !inviteCheck.valid);
+  const inviteInvalidMsg =
+    inviteCheck?.reason === 'used'
+      ? 'This one-time invite link has already been used.'
+      : inviteCheck?.reason === 'expired'
+        ? 'This one-time invite link has expired.'
+        : 'This invite link is no longer valid.';
 
   const [mode, setMode] = useState<'login' | 'signup'>(inviteCode ? 'signup' : 'login');
   const [username, setUsername] = useState('');
@@ -66,16 +81,36 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
           <h1 className="text-2xl font-bold tracking-tight">
             {mode === 'signup' ? (me?.first ? 'Set up Sang' : 'Join Sang') : 'Sign in to Sang'}
           </h1>
-          {inviteCode && <Badge variant="default">One-time invite</Badge>}
+          {inviteCode && (
+            <Badge variant={inviteInvalid ? 'warn' : 'default'}>
+              {inviteInvalid ? 'Invite unavailable' : 'One-time invite'}
+            </Badge>
+          )}
           <p className="text-sm text-muted-foreground">
-            {inviteCode
-              ? 'Pick a username and password to create your account.'
-              : me?.first
-                ? 'Make the first account: it runs this Sang. You need the setup code.'
-                : 'Sign in to watch together, manage rooms and shared libraries.'}
+            {inviteInvalid
+              ? inviteInvalidMsg
+              : inviteCode
+                ? 'Pick a username and password to create your account.'
+                : me?.first
+                  ? 'Make the first account: it runs this Sang. You need the setup code.'
+                  : 'Sign in to watch together, manage rooms and shared libraries.'}
           </p>
         </div>
 
+        {inviteInvalid ? (
+          <div className="space-y-3 text-center">
+            <p className="text-xs text-muted-foreground">
+              Ask the admin for a fresh invite link, or sign in if you already have an account.
+            </p>
+            <Button
+              type="button"
+              className="w-full h-11 rounded-xl text-[15px] font-semibold"
+              onClick={() => void navigate({ to: '/login' })}
+            >
+              Sign in
+            </Button>
+          </div>
+        ) : (
         <form onSubmit={submit} className="space-y-3">
           <div className="space-y-1">
             <label htmlFor="auth-user" className="text-xs font-medium text-muted-foreground">
@@ -105,7 +140,7 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
                 id="auth-pw"
                 type={showPw ? 'text' : 'password'}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                placeholder="Password (8+ characters)"
+                placeholder={mode === 'signup' ? 'Password (8+ characters)' : 'Password'}
                 required
                 minLength={8}
                 className="pr-10"
@@ -144,10 +179,19 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
             </p>
           )}
 
-          <Button type="submit" className="w-full h-11 rounded-xl text-[15px] font-semibold" disabled={submitting}>
-            {submitting ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
+          <Button type="submit" className="w-full h-11 rounded-xl text-[15px] font-semibold" disabled={submitting || inviteChecking}>
+            {submitting ? 'Please wait…' : inviteChecking ? 'Checking invite…' : mode === 'signup' ? 'Create account' : 'Sign in'}
           </Button>
         </form>
+        )}
+
+        {inviteCode && !inviteInvalid && (
+          <div className="text-center">
+            <Link to="/login" className="text-sm font-medium text-[var(--link)] hover:underline">
+              Already have an account? Sign in
+            </Link>
+          </div>
+        )}
 
         {!inviteCode && me?.signups && !me?.first && (
           <button

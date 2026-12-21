@@ -56,6 +56,10 @@ export const api = {
     });
   },
 
+  async checkInvite(code: string): Promise<{ valid: boolean; reason?: 'invalid' | 'used' | 'expired'; error?: string }> {
+    return reqJson(`/api/auth/invite/${encodeURIComponent(code)}`);
+  },
+
   async logout(): Promise<{ ok: boolean }> {
     return reqJson('/api/auth/logout', { method: 'POST', body: '{}' });
   },

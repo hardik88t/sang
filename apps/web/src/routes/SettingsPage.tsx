@@ -2,7 +2,16 @@ import { useState } from 'react';
 import { EMOJI_CHOICES, oneEmoji } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { Card, Input, Switch } from '@/components/ui/primitives';
-import { deviceSaveData, myEmojis, usePrefs, type DataMode, type ThemeChoice } from '@/lib/prefs';
+import {
+  DATA_MODE_OPTIONS,
+  deviceSaveData,
+  myEmojis,
+  usePrefs,
+  type EmojiBarOpacity,
+  type EmojiBarSize,
+  type ThemeChoice,
+} from '@/lib/prefs';
+import { toast } from 'sonner';
 
 export function SettingsPage() {
   const [prefs, setPref] = usePrefs();
@@ -56,8 +65,9 @@ export function SettingsPage() {
         <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">While watching</h2>
         {([
           ['toasts', 'Chat pop-ups', 'Show subtle chat toasts over video while chat is closed'],
-          ['reactions', 'Floating reactions & edge FX', 'Show animated reactions and subtle edge glow effects'],
-          ['cinema', 'Cinema mode', 'Dim surrounding chrome during playback'],
+          ['reactions', 'Floating reactions', 'Show animated emoji reactions over the video'],
+          ['emojiEffects', 'Reaction edge effects', 'Subtle edge glow & sparkles for ❤️, 😘, 🔥, 😂, 🎉'],
+          ['cinema', 'Cinema mode', 'Full-width video with dimmed surroundings on desktop'],
           ['duck', 'Lower film volume while people talk', 'Gently dips film audio during active call speech'],
           ['headphones', 'Using headphones (cleaner call audio)', 'Disables browser echo-cancellation so film sound stays crisp'],
         ] as const).map(([key, title, sub]) => (
@@ -75,35 +85,74 @@ export function SettingsPage() {
       <Card className="p-4 space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Data &amp; Offline Saving</h2>
         <div className="space-y-2">
-          {([
-            ['auto', 'Auto (follows device Data Saver)', deviceSaveData() ? 'Device Data Saver detected → 20 MiB buffer' : 'Normal network → full offline save'],
-            ['full', 'Save full film', 'Download entire film in background for offline & instant seeks'],
-            ['buffer', 'Buffer ahead only (20 MiB)', 'Lower mobile data usage while preventing stalls'],
-            ['stream', 'Stream only', 'No background downloading'],
-          ] as Array<[DataMode, string, string]>).map(([val, title, sub]) => (
+          {DATA_MODE_OPTIONS.map((opt) => (
             <button
-              key={val}
+              key={opt.value}
               type="button"
-              onClick={() => setPref('dataMode', val)}
+              onClick={() => setPref('dataMode', opt.value)}
               className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                prefs.dataMode === val ? 'border-foreground bg-[var(--chip)]' : 'border-border hover:bg-[var(--hover)]'
+                prefs.dataMode === opt.value ? 'border-foreground bg-[var(--chip)]' : 'border-border hover:bg-[var(--hover)]'
               }`}
             >
-              <div className="text-sm font-semibold">{title}</div>
-              <div className="text-xs text-muted-foreground">{sub}</div>
+              <div className="text-sm font-semibold">{opt.label}</div>
+              <div className="text-xs text-muted-foreground">{opt.desc(deviceSaveData())}</div>
             </button>
           ))}
         </div>
       </Card>
 
-      {/* Custom Emoji Reactions */}
-      <Card className="p-4 space-y-3">
+      {/* Custom Emoji Reactions & On-Screen Bar */}
+      <Card className="p-4 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Your reaction row</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Select a slot, then tap any emoji below.</p>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Reaction row &amp; on-screen bar</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Select a slot, then tap any emoji. Drag the on-screen bar in watch rooms to dock it left, right, bottom, or float.
+            </p>
           </div>
           <Button size="sm" variant="secondary" onClick={() => { setPref('emojis', null); setSlot(0); }}>Reset</Button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium text-muted-foreground">Bar size</div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {([['sm', 'Compact'], ['md', 'Normal'], ['lg', 'Large']] as Array<[EmojiBarSize, string]>).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setPref('emojiBarSize', val)}
+                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium cursor-pointer ${
+                    prefs.emojiBarSize === val
+                      ? 'border-foreground bg-[var(--chip-on)] text-[var(--chip-on-text)]'
+                      : 'border-border hover:bg-[var(--hover)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium text-muted-foreground">Bar opacity</div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {([['subtle', 'Subtle'], ['medium', 'Medium'], ['solid', 'Solid']] as Array<[EmojiBarOpacity, string]>).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setPref('emojiBarOpacity', val)}
+                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium cursor-pointer ${
+                    prefs.emojiBarOpacity === val
+                      ? 'border-foreground bg-[var(--chip-on)] text-[var(--chip-on-text)]'
+                      : 'border-border hover:bg-[var(--hover)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-8 gap-1.5">
@@ -134,19 +183,37 @@ export function SettingsPage() {
           ))}
         </div>
 
-        <Input
-          placeholder="Or type / paste any custom emoji…"
-          value={customEmoji}
-          onChange={(e) => {
-            const parsed = oneEmoji(e.target.value);
-            if (parsed) {
-              pickEmoji(parsed);
-              setCustomEmoji('');
-            } else {
-              setCustomEmoji(e.target.value);
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const parsed = oneEmoji(customEmoji);
+            if (!parsed) {
+              toast.error('Please enter a single emoji');
+              return;
             }
+            pickEmoji(parsed);
+            setCustomEmoji('');
+            toast.success(`Added ${parsed} to slot ${slot + 1}`);
           }}
-        />
+          className="flex gap-2"
+        >
+          <Input
+            placeholder="Type or paste any custom emoji…"
+            value={customEmoji}
+            onChange={(e) => {
+              const parsed = oneEmoji(e.target.value);
+              if (parsed) {
+                pickEmoji(parsed);
+                setCustomEmoji('');
+              } else {
+                setCustomEmoji(e.target.value);
+              }
+            }}
+          />
+          <Button type="submit" variant="secondary" size="sm" className="shrink-0">
+            Set
+          </Button>
+        </form>
       </Card>
     </div>
   );

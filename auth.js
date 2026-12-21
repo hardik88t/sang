@@ -119,7 +119,11 @@ export function createLimiter({ free = 3, maxWaitMs = 5 * 60_000 } = {}) {
   };
 }
 
+const isLoopback = (a) => a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
 export function clientAddress(req) {
-  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return fwd || req.socket.remoteAddress || '?';
+  if (isLoopback(req.socket?.remoteAddress)) {
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (fwd) return fwd;
+  }
+  return req.socket?.remoteAddress || '?';
 }

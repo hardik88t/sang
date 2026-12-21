@@ -223,19 +223,22 @@ class RoomSocketManager {
         this.emitSnap();
         return;
       }
-      if (ev.code === 4003) {
-        this.connState = 'kicked';
+      if (ev.code === 4003 || ev.code === 4403 || ev.code === 4029) {
+        this.connState = ev.code === 4003 ? 'kicked' : 'closed';
         this.wantConnected = false;
         this.emitSnap();
         return;
       }
       if (ev.code === 4001) {
-        // Silently replaced by a newer socket for this same tab
+        // Replaced by another tab/socket sharing this clientId — mark disconnected cleanly
+        this.connState = 'closed';
+        this.wantConnected = false;
+        this.emitSnap();
         return;
       }
       this.connState = 'closed';
       this.emitSnap();
-      this.retryTimer = window.setTimeout(() => this.openSocket(), 1800);
+      this.retryTimer = window.setTimeout(() => this.openSocket(), 1800 + Math.floor(Math.random() * 600));
     };
   }
 

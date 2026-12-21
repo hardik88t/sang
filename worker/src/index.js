@@ -102,15 +102,18 @@ async function auth(env, req, action) {
   if (action === 'signup') {
     const hasUsers = await hasAnyUser(env);
     const inviteCode = String(body?.invite ?? '').trim().toLowerCase();
-    let validInvite = null;
+    let claimedInvite = null;
     if (!hasUsers) {
       if (!env.SANG_SETUP_CODE || String(body?.code ?? '') !== env.SANG_SETUP_CODE) {
         return json(403, { error: 'The first account needs the setup code' });
       }
     } else if (inviteCode) {
       if (!INVITE_CODE.test(inviteCode)) return json(403, { error: 'That invite link is not valid' });
-      validInvite = await env.DB.prepare('SELECT code, expires_at, used_at FROM invites WHERE code = ?').bind(inviteCode).first();
-      if (!validInvite || validInvite.used_at || validInvite.expires_at <= Date.now()) {
+      // M2 fix: atomically claim invite before inserting user so parallel sign-ups can't reuse a 1-time code
+      claimedInvite = await env.DB.prepare(
+        'UPDATE invites SET used_at = ? WHERE code = ? AND used_at IS NULL AND expires_at > ? RETURNING code',
+      ).bind(Date.now(), inviteCode, Date.now()).first();
+      if (!claimedInvite) {
         return json(403, { error: 'That invite link has expired or was already used' });
       }
     } else {
@@ -123,10 +126,15 @@ async function auth(env, req, action) {
     const h = await hashPassword(password);
     const row = await env.DB.prepare('INSERT INTO users (username, pass_hash, salt, iterations, role, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO NOTHING RETURNING id')
       .bind(username, h.hash, h.salt, h.iterations, !hasUsers ? 'admin' : 'user', Date.now()).first();
-    if (!row) return json(409, { error: 'That username is taken' });
+    if (!row) {
+      if (claimedInvite) {
+        await env.DB.prepare('UPDATE invites SET used_at = NULL WHERE code = ?').bind(claimedInvite.code).run().catch(() => {});
+      }
+      return json(409, { error: 'That username is taken' });
+    }
     hasAdminDb.add(env.DB);
-    if (validInvite) {
-      await env.DB.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?').bind(row.id, Date.now(), validInvite.code).run();
+    if (claimedInvite) {
+      await env.DB.prepare('UPDATE invites SET used_by = ? WHERE code = ?').bind(row.id, claimedInvite.code).run();
     }
     return json(201, { ok: true }, { 'Set-Cookie': sessionCookie(await startSession(env, row.id)) });
   }
@@ -226,6 +234,7 @@ async function rooms(env, req, user, id, action) {
   if (!action) return json(200, { id: room.id, name: room.name, locked: false, access: true, pinned: room.pinned !== 0, libraries: roomLibraries(room) });
   if (action === 'pin') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can pin or unpin it' });
     const body = await readJson(req);
     const nextPinned = body?.pinned === false ? 0 : 1;
     await env.DB.prepare('UPDATE rooms SET pinned = ? WHERE id = ?').bind(nextPinned, room.id).run().catch(() => {});

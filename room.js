@@ -198,17 +198,71 @@ export function createRoomEngine(hooks) {
     broadcastState(room);
   }
 
+  // Kick a member by id (closes socket with 4003 and cleans up boost/p2p/hold).
+  function kick(room, targetId, ms = 10 * 60_000) {
+    let found = null;
+    for (const [conn, c] of [...room.clients.entries()]) {
+      if (c.id === targetId) {
+        found = { conn, client: c };
+        break;
+      }
+    }
+    if (!found) return false;
+    const { conn, client } = found;
+    if (!room.kicked) room.kicked = new Map();
+    const until = Date.now() + Math.max(10_000, Number(ms) || 10 * 60_000);
+    if (client.account) room.kicked.set(`u:${client.account}`, until);
+    if (client.address) room.kicked.set(`ip:${client.address}`, until);
+    endBoost(room, client);
+    const wasP2pHost = Boolean(room.p2p && room.p2p.hostId === client.id);
+    update(room, () => {
+      room.clients.delete(conn);
+      if (room.hold?.id === client.id) room.hold = null;
+      if (wasP2pHost) {
+        room.p2p = null;
+        if (room.movie === `p2p:${client.id}`) {
+          room.movie = null;
+          room.playing = false;
+          room.pos = 0;
+        }
+      }
+    });
+    hooks.close?.(conn, 4003, 'Removed by admin');
+    if (client.name) system(room, `${client.name} was removed from the room`);
+    return true;
+  }
+
+  function isKicked(room, { account, address } = {}, now = Date.now()) {
+    if (!room.kicked || !room.kicked.size) return false;
+    for (const [k, until] of room.kicked) {
+      if (until <= now) room.kicked.delete(k);
+    }
+    if (account && (room.kicked.get(`u:${account}`) || 0) > now) return true;
+    if (address && (room.kicked.get(`ip:${address}`) || 0) > now) return true;
+    return false;
+  }
+
   // The messages every Sang understands. Returns false for one it doesn't
   // (the server handles those: links, the library, conversions).
   function handle(room, conn, me, msg) {
     if (msg.type === 'ping') { send(conn, { type: 'pong' }); return true; }
     if (msg.type === 'hello') {
-      const name = cleanName(msg.name) || `Guest ${me.id}`;
+      const name = cleanName(me.account || msg.name) || `Guest ${me.id}`;
       const clientId = typeof msg.clientId === 'string' && msg.clientId.trim() ? msg.clientId.trim().slice(0, 64) : '';
       let replaced = false;
       if (clientId) {
         for (const [otherConn, other] of [...room.clients.entries()]) {
           if (otherConn !== conn && other.clientId === clientId) {
+            endBoost(room, other);
+            if (room.hold?.id === other.id) room.hold = null;
+            if (room.p2p && room.p2p.hostId === other.id) {
+              room.p2p = null;
+              if (room.movie === `p2p:${other.id}`) {
+                room.movie = null;
+                room.playing = false;
+                room.pos = 0;
+              }
+            }
             room.clients.delete(otherConn);
             hooks.close?.(otherConn, 4001, 'Replaced');
             replaced = true;
@@ -432,5 +486,5 @@ export function createRoomEngine(hooks) {
     return false;
   }
 
-  return { stateMessage, broadcast, broadcastState, update, postChat, system, start, endBoost, connect, disconnect, heard, tick, applySettings, handle, features: feat };
+  return { stateMessage, broadcast, broadcastState, update, postChat, system, start, endBoost, connect, disconnect, heard, tick, applySettings, kick, isKicked, handle, features: feat };
 }

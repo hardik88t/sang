@@ -84,7 +84,7 @@ import {
   type ThemeChoice,
 } from '@/lib/prefs';
 import { createUnifiedCall, detectAudioHardware, type CallStatus } from '@/lib/call';
-import { createFilmSaver, type SaveStatus } from '@/lib/saver';
+import { createFilmSaver, findSavedFilmForMedia, listSavedFilms, primeFilm, readSavedFilmBlob, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
 import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError } from '@/lib/prepare';
 import { roomSocket } from '@/lib/roomSocket';
@@ -372,6 +372,9 @@ export function WatchPage({
   const [linkHeaders, setLinkHeaders] = useState('');
   const [videoSettingsOpen, setVideoSettingsOpen] = useState(false);
   const [videoSettingsPage, setVideoSettingsPage] = useState<'main' | 'speed' | 'cc' | 'ccSize' | 'audio' | 'app'>('main');
+  const [savedPickerOpen, setSavedPickerOpen] = useState(false);
+  const [savedFilms, setSavedFilms] = useState<SavedFilmEntry[]>([]);
+  const [localSavedMatch, setLocalSavedMatch] = useState<SavedFilmEntry | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
   const [emojiSlot, setEmojiSlot] = useState<number | null>(null);
   const [customEmojiText, setCustomEmojiText] = useState('');
@@ -607,9 +610,21 @@ export function WatchPage({
     myIdRef.current = myId;
   }, [myId]);
 
+  const myNameRef = useRef(myName);
+  useEffect(() => { myNameRef.current = myName; }, [myName]);
+
+  // Update display name without tearing down the WebSocket or active calls/P2P (M9 fix)
   useEffect(() => {
     if (!myName) return;
-    roomSocket.connect(roomId, myName);
+    if (roomSocket.getSnapshot().roomId === roomId) {
+      roomSocket.connect(roomId, myName);
+    }
+  }, [roomId, myName]);
+
+  useEffect(() => {
+    const initialName = myNameRef.current;
+    if (!initialName) return;
+    roomSocket.connect(roomId, initialName);
 
     if (roomSocket.getSnapshot().connState === 'open' && roomSocket.getSnapshot().myId !== null) {
       flushPendingLaunch();
@@ -658,7 +673,7 @@ export function WatchPage({
         roomSocket.disconnect();
       }
     };
-  }, [roomId, myName, pushReaction, flushPendingLaunch]);
+  }, [roomId, Boolean(myName), pushReaction, flushPendingLaunch]);
 
   useEffect(() => {
     if (connState === 'missing') {
@@ -834,7 +849,7 @@ export function WatchPage({
       onEnded: () => {
         if (!isYouTubeRef.current) return;
         if (syncedQueueLenRef.current > 0) {
-          send({ type: 'queue-play-next' });
+          send({ type: 'queue-play-next', after: roomStateRef.current?.movie });
           return;
         }
         send({ type: 'pause', pos: ytRef.current?.duration || durationRef.current });
@@ -905,7 +920,7 @@ export function WatchPage({
       prepAbortRef.current = ctl;
       setVideoError('');
       setPrepStatus({ step: 'checking', pct: 0 });
-      send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie, progress: 0 });
+      send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie, prep: 0 });
 
       try {
         const cached = await getPreparedFilm(key);
@@ -944,7 +959,7 @@ export function WatchPage({
             const pct = Math.round(Math.max(0, Math.min(1, frac)) * 100);
             setPrepStatus({ step, pct });
             const overall = step === 'download' ? frac * 0.55 : 0.55 + frac * 0.45;
-            send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie, progress: Number(overall.toFixed(2)) });
+            send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie, prep: Math.round(overall * 100) });
           },
           ctl.signal,
         );
@@ -1007,27 +1022,37 @@ export function WatchPage({
     }
 
     const isHls = !isP2p && (roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc));
-    if (isHls && Hls.isSupported()) {
-      const hls = new Hls({ enableWorker: true });
-      hlsRef.current = hls;
-      hls.loadSource(mediaSrc);
-      hls.attachMedia(vid);
-    } else {
-      vid.src = mediaSrc;
-      vid.load();
-    }
+    const mMeta = {
+      size: roomState?.media?.size,
+      etag: roomState?.media?.version,
+      type: roomState?.media?.type,
+    };
 
-    if (!isHls && !isP2p && roomState?.movie) {
-      void saverRef.current?.start(
-        mediaSrc,
-        { movie: roomState.movie, title },
-        {
-          size: roomState.media?.size,
-          etag: roomState.media?.version,
-          type: roomState.media?.type,
-        },
-      );
-    }
+    // Prime SangFilms cache metadata BEFORE loading <video> so sw.js serves & locks from chunk 0
+    // (prevents duplicate Google Drive fetches and Chrome mixed-source errors!).
+    let cancelled = false;
+    void (async () => {
+      if (!isHls && !isP2p && mMeta.size && mMeta.etag) {
+        await primeFilm(mediaSrc, mMeta);
+      }
+      if (cancelled || !videoRef.current || loadedSrcRef.current !== mediaSrc) return;
+      if (isHls && Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true });
+        hlsRef.current = hls;
+        hls.loadSource(mediaSrc);
+        hls.attachMedia(videoRef.current);
+      } else {
+        videoRef.current.src = mediaSrc;
+        videoRef.current.load();
+      }
+      if (!isHls && !isP2p && roomState?.movie) {
+        void saverRef.current?.start(mediaSrc, { movie: roomState.movie, title }, mMeta);
+      }
+      // Check if a complete local saved copy exists for Drive-down / offline P2P fallback
+      const hit = await findSavedFilmForMedia(mediaSrc, mMeta.etag).catch(() => null);
+      if (!cancelled) setLocalSavedMatch(hit);
+    })();
+    return () => { cancelled = true; };
   }, [
     mediaSrc,
     isYouTube,
@@ -1100,13 +1125,14 @@ export function WatchPage({
 
     const vid = videoRef.current;
     if (!vid) return;
+    const dur = vid.duration;
     if (vid.readyState >= 1 && !seeking && Math.abs(vid.currentTime - target) > 0.75) {
-      vid.currentTime = Math.min(vid.duration || target, target);
+      vid.currentTime = Number.isFinite(dur) && dur > 0 ? Math.min(dur, target) : target;
     }
     if (vid.playbackRate !== (roomState.rate || 1)) vid.playbackRate = roomState.rate || 1;
     if (roomState.running) {
       if (vid.paused) {
-        if (vid.ended) vid.currentTime = 0;
+        if (vid.ended && (!Number.isFinite(dur) || target < dur - 0.5)) vid.currentTime = Math.max(0, target);
         void vid
           .play()
           .then(() => setNeedsTap(false))
@@ -1115,7 +1141,19 @@ export function WatchPage({
     } else if (!vid.paused) {
       vid.pause();
     }
-  }, [roomState, isYouTube, ytReadyTick, isP2p, isP2pHost, seeking, prefs.audioOffsetMs]);
+
+    // Keep alternate language audio track tightly synced with <video> (H5 fix)
+    const alt = altAudioRef.current;
+    if (alt && activeAudio > 0 && alt.getAttribute('src')) {
+      if (alt.playbackRate !== vid.playbackRate) alt.playbackRate = vid.playbackRate;
+      if (Math.abs(alt.currentTime - vid.currentTime) > 0.3) alt.currentTime = vid.currentTime;
+      if (roomState.running && !vid.paused) {
+        if (alt.paused) void alt.play().catch(() => {});
+      } else if (!alt.paused) {
+        alt.pause();
+      }
+    }
+  }, [roomState, isYouTube, ytReadyTick, isP2p, isP2pHost, seeking, prefs.audioOffsetMs, activeAudio]);
 
   // Apply volume & film ducking (drives both <video> and YouTube!)
   useEffect(() => {
@@ -1319,7 +1357,7 @@ export function WatchPage({
     toast.success(`Downloading "${title}" for offline watching`);
   }, [mediaSrc, isYouTube, isP2p, duration]);
 
-  const startLocalP2pFile = useCallback((file: File) => {
+  const startLocalP2pBlob = useCallback((blob: Blob, title: string) => {
     const vid = videoRef.current;
     if (!vid) return;
     const peersNow = Math.max(0, (roomStateRef.current?.users.length ?? 1) - 1);
@@ -1327,23 +1365,44 @@ export function WatchPage({
       toast.warning(`Sharing to ${peersNow} peers directly from your device may strain upload bandwidth.`);
     }
     if (p2pBlobUrlRef.current) URL.revokeObjectURL(p2pBlobUrlRef.current);
-    const blobUrl = URL.createObjectURL(file);
+    const blobUrl = URL.createObjectURL(blob);
     p2pBlobUrlRef.current = blobUrl;
     setP2pLocalSrc(blobUrl);
     loadedSrcRef.current = blobUrl;
     setVideoError('');
+    setPrepStatus(null);
     vid.srcObject = null;
     vid.src = blobUrl;
-    const title = file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Local video';
+    const cleanTitle = title.replace(/\.[^.]+$/, '').slice(0, 120) || 'Local video';
     const onReady = () => {
       vid.removeEventListener('canplay', onReady);
       void vid.play().then(() => {
-        const ok = p2pRef.current?.startHosting(vid, title, vid.duration);
-        if (ok) toast.success(`Sharing "${title}" directly peer-to-peer (0 server bandwidth)`);
+        const ok = p2pRef.current?.startHosting(vid, cleanTitle, vid.duration);
+        if (ok) toast.success(`Sharing "${cleanTitle}" peer-to-peer`);
       }).catch(() => toast.error('Tap play to start P2P sharing'));
     };
     vid.addEventListener('canplay', onReady);
     vid.load();
+  }, []);
+
+  const startLocalP2pFile = useCallback((file: File) => {
+    startLocalP2pBlob(file, file.name);
+  }, [startLocalP2pBlob]);
+
+  const startSavedP2p = useCallback(async (entry: SavedFilmEntry) => {
+    setSavedPickerOpen(false);
+    const blob = await readSavedFilmBlob(entry);
+    if (!blob) {
+      toast.error('That saved download isn’t complete yet (needs 100% downloaded to stream P2P).');
+      return;
+    }
+    startLocalP2pBlob(blob, entry.title);
+  }, [startLocalP2pBlob]);
+
+  const openSavedPicker = useCallback(async () => {
+    const list = await listSavedFilms().catch(() => []);
+    setSavedFilms(list);
+    setSavedPickerOpen(true);
   }, []);
 
   const selectMovie = (m: MovieItem) => {
@@ -2320,8 +2379,8 @@ export function WatchPage({
                     const ct = res.headers.get('Content-Type') || '';
                     if (res.ok && (/^video\//i.test(ct) || /octet-stream/i.test(ct) || /matroska/i.test(ct))) {
                       const mNow = roomStateRef.current?.media;
-                      if (mNow?.kind === 'drive' && !prepBlobUrlRef.current && mNow.url) {
-                        void runDrivePrepare(mNow.url, mNow.version || roomStateRef.current?.movie || srcNow, roomStateRef.current?.movie || '');
+                      if (mNow?.kind === 'drive' && !prepBlobUrlRef.current && mNow.src) {
+                        void runDrivePrepare(mNow.src, mNow.version || roomStateRef.current?.movie || srcNow, mNow.title || roomStateRef.current?.movie || '', mNow.size);
                         return;
                       }
                       setVideoError('This browser can’t decode this video format (e.g. MKV or unsupported codec). Try Chrome/Vivaldi or convert it on PC.');
@@ -2344,7 +2403,7 @@ export function WatchPage({
             onEnded={() => {
               if (isYouTubeRef.current) return;
               if (syncedQueue.length > 0 && !isP2p) {
-                send({ type: 'queue-play-next' });
+                send({ type: 'queue-play-next', after: roomStateRef.current?.movie });
                 return;
               }
               send({ type: 'pause', pos: videoRef.current?.duration ?? duration });
@@ -2468,12 +2527,17 @@ export function WatchPage({
             </div>
           )}
 
-          {/* Graceful error banner (works for both HTML5 video & YouTube!) */}
+          {/* Graceful error banner (works for both HTML5 video & YouTube, with offline/saved P2P fallback!) */}
           {videoError && mediaSrc && (
             <div className="absolute inset-0 z-25 flex flex-col items-center justify-center gap-3 bg-black/85 p-5 text-center text-white">
               <AlertTriangle className="h-7 w-7 text-[var(--warn)]" />
               <p className="max-w-md text-sm leading-snug">{videoError}</p>
               <div className="flex flex-wrap items-center justify-center gap-2">
+                {localSavedMatch && (
+                  <Button size="sm" onClick={() => void startSavedP2p(localSavedMatch)}>
+                    <Radio className="h-3.5 w-3.5" /> Stream my saved copy (P2P)
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="secondary"
@@ -2481,12 +2545,15 @@ export function WatchPage({
                     setVideoError('');
                     const mNow = roomStateRef.current?.media;
                     if (isYouTube && ytId) void ytRef.current?.load(ytId, getActiveTime());
-                    else if (mNow?.kind === 'drive' && mNow.prepare && mNow.url) {
-                      void runDrivePrepare(mNow.url, mNow.version || roomStateRef.current?.movie || mNow.url, roomStateRef.current?.movie || '');
+                    else if (mNow?.kind === 'drive' && mNow.prepare && mNow.src) {
+                      void runDrivePrepare(mNow.src, mNow.version || roomStateRef.current?.movie || mNow.src, mNow.title || roomStateRef.current?.movie || '', mNow.size);
                     } else videoRef.current?.load();
                   }}
                 >
                   Retry
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => void openSavedPicker()}>
+                  Saved films (P2P)
                 </Button>
                 <Button
                   size="sm"
@@ -2504,33 +2571,6 @@ export function WatchPage({
                   Pick another video
                 </Button>
               </div>
-            </div>
-          )}
-
-          {/* Direct P2P live badge */}
-          {isP2p && (
-            <div className="absolute left-3 top-14 z-25 flex items-center gap-2 rounded-full bg-black/75 px-3 py-1 text-xs font-medium text-white backdrop-blur-md border border-white/15">
-              <Radio className="h-3.5 w-3.5 text-[var(--ok)] animate-pulse" />
-              <span>
-                {isP2pHost
-                  ? `P2P Live · ${p2pState.peerCount} viewer${p2pState.peerCount === 1 ? '' : 's'}`
-                  : p2pState.connecting
-                    ? `Connecting P2P to ${roomState?.p2p?.hostName || 'host'}…`
-                    : `P2P from ${roomState?.p2p?.hostName || 'host'}`}
-              </span>
-              {isP2pHost && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    p2pRef.current?.stopHosting(true);
-                    setP2pLocalSrc(null);
-                  }}
-                  className="ml-1 rounded-full bg-[var(--destructive-bg)] px-2 py-0.5 text-[11px] font-semibold text-white cursor-pointer"
-                >
-                  Stop
-                </button>
-              )}
             </div>
           )}
 
@@ -2850,6 +2890,34 @@ export function WatchPage({
                   >
                     Reset {videoScale.toFixed(1)}×
                   </button>
+                )}
+                {/* Subtle P2P indicator (fades with controls — never permanently stuck over the movie!) */}
+                {isP2p && (
+                  <span
+                    title={
+                      isP2pHost
+                        ? `Peer-to-peer · ${p2pState.peerCount} viewer${p2pState.peerCount === 1 ? '' : 's'}`
+                        : `Peer-to-peer from ${roomState?.p2p?.hostName || 'host'}`
+                    }
+                    className="inline-flex h-7 items-center gap-1 rounded-full bg-black/50 px-2 text-[11px] font-medium text-white/90"
+                  >
+                    <Radio className="h-3 w-3 text-[var(--ok)]" />
+                    <span>P2P</span>
+                    {isP2pHost && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          p2pRef.current?.stopHosting(true);
+                          setP2pLocalSrc(null);
+                        }}
+                        title="Stop P2P share"
+                        aria-label="Stop P2P share"
+                        className="ml-0.5 grid h-4 w-4 place-items-center rounded-full hover:bg-white/20 cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </span>
                 )}
                 {!isP2p && !isYouTube && saveStatus?.state !== 'saved' && (
                   <button
@@ -4189,6 +4257,14 @@ export function WatchPage({
             </span>
           </button>
 
+          <button type="button" onClick={() => { setMenuOpen(false); void openSavedPicker(); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
+            <Radio className="h-5 w-5 shrink-0" />
+            <span>
+              <b className="block text-[15px] font-medium">Share saved film (P2P)</b>
+              <small className="block text-xs text-muted-foreground">Stream a film already downloaded on this device (works even if Drive is down)</small>
+            </span>
+          </button>
+
           <button type="button" onClick={() => { setMenuOpen(false); p2pFileInputRef.current?.click(); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
             <HardDriveUpload className="h-5 w-5 shrink-0" />
             <span>
@@ -4763,7 +4839,35 @@ export function WatchPage({
         )}
       </Sheet>
 
-      {/* SHEET 6: Keyboard Shortcuts */}
+      {/* SHEET 6: Saved Films P2P Picker (stream downloaded films even when Drive is down!) */}
+      <Sheet open={savedPickerOpen} onClose={() => setSavedPickerOpen(false)} title="Share saved film (P2P)" subtitle="Streams straight from this device to everyone in the room.">
+        <div className="space-y-2 px-4 pb-4 max-h-[60vh] overflow-y-auto">
+          {savedFilms.length === 0 ? (
+            <div className="py-6 text-center text-sm text-muted-foreground space-y-3">
+              <p>No downloaded films on this device yet.</p>
+              <Button size="sm" variant="secondary" onClick={() => { setSavedPickerOpen(false); p2pFileInputRef.current?.click(); }}>
+                <HardDriveUpload className="h-4 w-4" /> Pick a file from device
+              </Button>
+            </div>
+          ) : (
+            savedFilms.map((sf) => (
+              <div key={sf.name} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium">{sf.title}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {sf.pct >= 100 ? 'Ready offline' : `${sf.pct}% downloaded`}
+                  </div>
+                </div>
+                <Button size="sm" disabled={sf.pct < 100} onClick={() => void startSavedP2p(sf)}>
+                  <Radio className="h-3.5 w-3.5" /> Stream P2P
+                </Button>
+              </div>
+            ))
+          )}
+        </div>
+      </Sheet>
+
+      {/* SHEET 7: Keyboard Shortcuts */}
       <Sheet open={keysOpen} onClose={() => setKeysOpen(false)} title="Keyboard shortcuts">
         <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 px-5 pb-4 text-sm">
           {[

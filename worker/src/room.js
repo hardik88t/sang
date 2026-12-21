@@ -101,25 +101,28 @@ export class Room {
     if (this.room) { if (name) this.room.name = name; return; }
     const saved = (await this.state.storage.get('room')) || {};
     this.room = makeRoom({ id: id || saved.id || 'room', name: name || saved.name || id || 'room' });
+    const savedPlaying = Boolean(saved.playing && saved.movie);
+    const savedAt = typeof saved.at === 'number' && Number.isFinite(saved.at) ? saved.at : Date.now();
     Object.assign(this.room, {
       movie: saved.movie || null,
       pos: saved.pos || 0,
       rate: saved.rate || 1,
       chat: saved.chat || [],
       queue: Array.isArray(saved.queue) ? saved.queue : [],
-      playing: false,
-      at: Date.now(),
+      playing: savedPlaying,
+      at: savedPlaying ? savedAt : Date.now(),
     });
     if (saved.known) this.known = saved.known;
     // Rehydrate any hibernated WebSockets after a DO wake-up.
     if (typeof this.state.getWebSockets === 'function') {
       for (const ws of this.state.getWebSockets()) {
         const meta = ws.deserializeAttachment?.() || {};
-        const me = { id: meta.id || this.nextId++, address: meta.address || '', kind: 'internet', name: meta.name || null, clientId: meta.clientId || '' };
+        const me = { id: meta.id || this.nextId++, address: meta.address || '', kind: 'internet', account: meta.account || null, name: meta.name || meta.account || null, clientId: meta.clientId || '' };
         if (me.id >= this.nextId) this.nextId = me.id + 1;
         this.room.clients.set(ws, { ...me, loading: false, seen: Date.now(), voice: false, call: null });
       }
     }
+    if (!this.room.clients.size) this.room.playing = false;
   }
 
   save() {
@@ -130,6 +133,7 @@ export class Room {
       if (!r) return;
       await this.state.storage.put('room', {
         id: r.id, name: r.name, movie: r.movie, pos: position(r), rate: r.rate,
+        playing: r.playing, at: Date.now(),
         chat: r.chat.slice(-100), queue: (r.queue || []).slice(0, 50), known: this.known,
       });
     }, 1000);
@@ -169,12 +173,15 @@ export class Room {
       ws.serializeAttachment({
         id: me.id,
         address: me.address,
-        name: String(msg.name || me.name || '').slice(0, 24),
+        account: me.account || null,
+        name: String(me.account || msg.name || me.name || '').slice(0, 24),
         clientId: typeof msg.clientId === 'string' ? msg.clientId.slice(0, 64) : '',
       });
     }
     // Support popping & playing the next explicit queued item (library Drive, YouTube, or URL)
     if (msg.type === 'queue-play-next' && me.name) {
+      // H4 fix: ignore duplicate queue-play-next from multiple viewers when movie already advanced
+      if (typeof msg.after === 'string' && room.movie !== msg.after) return;
       const next = Array.isArray(room.queue) ? room.queue.shift() : null;
       if (!next) return;
       this.save();
@@ -261,14 +268,18 @@ export class Room {
     }
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
 
-    const { 0: client, 1: ws } = new WebSocketPair();
     const account = req.headers.get('X-Sang-User') || null;
-    const me = { id: this.nextId++, address: req.headers.get('CF-Connecting-IP') || '', kind: 'internet', account };
+    const address = req.headers.get('CF-Connecting-IP') || '';
+    if (this.engine.isKicked(room, { account, address })) {
+      return new Response('You were removed from this room', { status: 403 });
+    }
+    const { 0: client, 1: ws } = new WebSocketPair();
+    const me = { id: this.nextId++, address, kind: 'internet', account };
     this.lastActivity = Date.now();
 
     if (typeof this.state.acceptWebSocket === 'function') {
       this.state.acceptWebSocket(ws);
-      ws.serializeAttachment?.({ id: me.id, address: me.address, name: account });
+      ws.serializeAttachment?.({ id: me.id, address: me.address, account, name: account });
     } else {
       ws.accept();
       ws.addEventListener('message', (ev) => this.webSocketMessage(ws, ev.data));

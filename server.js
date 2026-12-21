@@ -55,6 +55,8 @@ const MIME = {
   '.opus': 'audio/ogg',
 };
 const AUDIO_EXT = new Set(['.m4a', '.aac', '.mp3', '.opus']);
+const MEDIA_EXT = new Set([...VIDEO_EXT, '.vtt', ...AUDIO_EXT]);
+const hasDotSegment = (p) => String(p || '').split(/[\\/]/).some((s) => s.startsWith('.'));
 
 // "WEBVTT English" names the track in its first line.
 function vttLabel(file) {
@@ -293,8 +295,9 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/media/')) {
     let key;
     try { key = decodeURIComponent(url.pathname.slice('/media/'.length)); } catch { return notFound(res); }
+    if (hasDotSegment(key)) return notFound(res);
     const file = resolveKey(key);
-    if (!file) return notFound(res);
+    if (!file || !MEDIA_EXT.has(path.extname(file).toLowerCase())) return notFound(res);
     return sendFile(req, res, file, 'private, max-age=0');
   }
 
@@ -424,8 +427,9 @@ function copyFor(full) {
 // SANG_DIR), or is the whole disk or the home folder.
 function folderProblem(dir) {
   if (!dir || dir === path.parse(dir).root || dir === os.homedir()) return 'Pick a folder inside your home folder or a disk, not all of it';
-  // System folders never hold films, and serving them helps nobody.
+  // System and hidden folders (~/.ssh, ~/.config, ~/.gnupg, etc.) never hold films.
   if (/^\/(etc|proc|sys|dev|usr|boot|bin|sbin|lib|lib64|var|root|srv|opt)(\/|$)/.test(dir)) return 'That’s a system folder; pick one with films in it';
+  if (dir.split(path.sep).some((s) => s.startsWith('.'))) return 'Hidden folders can’t be added to the library';
   let st;
   try { st = fs.statSync(dir); } catch { return 'That folder isn’t there'; }
   if (!st.isDirectory()) return 'That isn’t a folder';
@@ -818,10 +822,12 @@ const engine = createRoomEngine({
     if (movie.startsWith('link:')) return Boolean(getLink(movie.slice(5)));
     if (ytKey(movie)) return true;
     if (driveKey(movie)) return drive.known(driveKey(movie));
+    if (hasDotSegment(movie)) return false;
     const file = resolveKey(movie);
+    if (!file || !VIDEO_EXT.has(path.extname(file).toLowerCase())) return false;
     // A room that uses some libraries plays only their films.
     if (room?.libraries && !libraries().some((l) => room.libraries.includes(l.id) && l.sources.some((src) => src.folder === rootIdOf(movie)))) return false;
-    return Boolean(file && fs.existsSync(file));
+    return fs.existsSync(file);
   },
   remember,
 });
@@ -1207,6 +1213,8 @@ async function handle(room, ws, me, msg) {
       return;
     }
     case 'queue-play-next': {
+      // H4 fix: ignore duplicate queue-play-next from multiple viewers when movie already advanced
+      if (typeof msg.after === 'string' && room.movie !== msg.after) return;
       const next = Array.isArray(room.queue) ? room.queue.shift() : null;
       if (!next) return;
       broadcastState(room);
@@ -1236,6 +1244,14 @@ async function handle(room, ws, me, msg) {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
 
 wss.on('connection', (ws, req) => {
+  // H2 fix: refuse cross-origin browser WebSocket upgrades
+  if (req.headers.origin) {
+    try {
+      if (new URL(req.headers.origin).host !== req.headers.host) return ws.close(4403, 'Cross-origin WebSocket refused');
+    } catch {
+      return ws.close(4403, 'Invalid origin');
+    }
+  }
   const why = gate.refusal(req);
   if (why) return ws.close(4403, why);
   const id = new URL(req.url, 'http://x').searchParams.get('room') || '';

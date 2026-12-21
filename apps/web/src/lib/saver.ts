@@ -1,9 +1,11 @@
-// Chunked background film saver using SangFilms (filmstore.js) + Cache Storage.
-// - Never auto-deletes past downloaded chunks/films during playback.
-// - Smart bitrate + network-speed ahead buffer in 'buffer' mode (no rigid 20 MB cap!).
-// - Explicit downloadFullFilm() lets users pin/download any video even in Buffer or Stream mode.
-// - Optional 7-day cleanup via cleanupOldDownloads(days).
+// Chunked background film saver using SangFilms (filmstore.js) + Cache Storage + OPFS.
+// - Google Drive videos ALWAYS enforce full single-stream download (1 HTTP request instead of
+//   repeated range bursts that trip Drive rate limits) and share Web Locks + BroadcastChannel
+//   with sw.js so player and saver never download the same bytes twice.
+// - Any saved/downloaded film (Cache Storage OR OPFS-prepared MKV->MP4) can be read directly
+//   as a local Blob so you can play or P2P-stream it to a room even when Google Drive is down!
 import { deviceSaveData, effectiveDataMode } from './prefs';
+import { deletePreparedFilm, getPreparedFilm, listPreparedFilms } from './prepare';
 
 export interface SangFilmMeta {
   size: number;
@@ -24,6 +26,7 @@ interface SangFilmsGlobal {
   writeMeta: (cache: Cache, meta: SangFilmMeta) => Promise<SangFilmMeta>;
   fromResponse: (res: Response, prev?: SangFilmMeta) => SangFilmMeta | null;
   adopt: (cache: Cache, meta: SangFilmMeta) => Promise<SangFilmMeta>;
+  prime: (key: string, meta: SangFilmMeta) => Promise<SangFilmMeta>;
   putChunk: (cache: Cache, n: number, blob: Blob) => Promise<void>;
   list: () => Promise<Array<{ name: string; path: string; meta: SangFilmMeta | null }>>;
   count: (cache: Cache) => Promise<number>;
@@ -51,8 +54,10 @@ export interface SavedFilmEntry {
   size: number;
   pct: number;
   used: number;
+  source: 'cache' | 'opfs';
   movie?: string;
   duration?: number;
+  type?: string;
 }
 
 export function canSaveFilms(): boolean {
@@ -65,7 +70,36 @@ export function canSaveFilms(): boolean {
   );
 }
 
-/** Smart lookahead chunk count based on video bitrate, duration, & connection speed (never a dumb 20 MB cap!). */
+export function filmKeyOf(src: string): string {
+  const u = new URL(src, location.href);
+  return u.origin === location.origin ? u.pathname : u.href;
+}
+
+export function isDriveUrl(src: string): boolean {
+  try {
+    return new URL(src, location.href).origin === 'https://www.googleapis.com';
+  } catch {
+    return false;
+  }
+}
+
+/** Prime film metadata in Cache Storage BEFORE setting <video src> so sw.js serves & locks from chunk 0. */
+export async function primeFilm(
+  src: string,
+  meta: { size?: number; etag?: string; type?: string },
+): Promise<void> {
+  const F = window.SangFilms;
+  if (!canSaveFilms() || !F || !meta.size || meta.size <= 0 || !meta.etag) return;
+  try {
+    await F.prime(filmKeyOf(src), {
+      size: meta.size,
+      etag: meta.etag,
+      type: meta.type || 'video/mp4',
+    });
+  } catch { /* ignore */ }
+}
+
+/** Smart lookahead chunk count based on video bitrate, duration, & connection speed. */
 export function computeSmartBufferChunks(
   fileSizeBytes: number,
   chunkSizeBytes: number,
@@ -76,20 +110,17 @@ export function computeSmartBufferChunks(
   const saveData = deviceSaveData();
   const downlinkMbps = nav.connection?.downlink || 10;
 
-  // Target 4 min ahead on normal links, 2.5 min on Data Saver / slow links, 5 min on very fast links
   const targetSec = saveData ? 150 : downlinkMbps >= 20 ? 300 : 240;
 
-  // Estimate bitrate from actual size/duration when known; otherwise adapt gently from file size
-  let bytesPerSec = 1_400_000; // ~11 Mbps default fallback (handles 1080p cleanly)
+  let bytesPerSec = 1_400_000;
   if (durationSec && durationSec > 10 && fileSizeBytes > 0) {
     bytesPerSec = fileSizeBytes / durationSec;
   } else if (fileSizeBytes > 2_500_000_000) {
-    bytesPerSec = 2_800_000; // Large HD/4K movie
+    bytesPerSec = 2_800_000;
   } else if (fileSizeBytes > 0 && fileSizeBytes < 120_000_000) {
-    bytesPerSec = 500_000; // Short clip / low bitrate
+    bytesPerSec = 500_000;
   }
 
-  // If real throughput is noticeably slower than bitrate, buffer slightly further ahead to prevent stalls
   const slowBoost = measuredBps && measuredBps < bytesPerSec * 1.3 ? 1.35 : 1;
   const targetBytes = bytesPerSec * targetSec * slowBoost;
   const rawChunks = Math.ceil(targetBytes / Math.max(chunkSizeBytes, 262_144));
@@ -98,31 +129,91 @@ export function computeSmartBufferChunks(
   return { chunks: clamped, aheadMin: actualMin };
 }
 
-/** List all valid cached films (filters out empty 0-byte / broken cache artifacts). */
+/** List all saved/downloaded films (both Cache Storage chunks AND OPFS-prepared MKV->MP4 files). */
 export async function listSavedFilms(): Promise<SavedFilmEntry[]> {
-  const F = window.SangFilms;
-  if (!F || !window.caches) return [];
-  const list = await F.list();
   const out: SavedFilmEntry[] = [];
-  for (const f of list) {
-    if (!f.meta || !f.meta.size || f.meta.size <= 0) continue;
-    const cache = await caches.open(f.name);
-    const count = await F.count(cache);
-    if (count <= 0) continue;
-    const total = F.chunks(f.meta);
-    const info = f.meta.info as { title?: string; movie?: string; duration?: number } | undefined;
+  const F = window.SangFilms;
+  if (F && window.caches) {
+    const list = await F.list();
+    for (const f of list) {
+      if (!f.meta || !f.meta.size || f.meta.size <= 0) continue;
+      const cache = await caches.open(f.name);
+      const count = await F.count(cache);
+      if (count <= 0) continue;
+      const total = F.chunks(f.meta);
+      const info = f.meta.info as { title?: string; movie?: string; duration?: number } | undefined;
+      out.push({
+        name: f.name,
+        path: f.path,
+        title: info?.title || decodeURIComponent(f.path.split('/').pop() || 'Saved film'),
+        size: f.meta.size,
+        pct: total ? Math.min(100, Math.round((count / total) * 100)) : 0,
+        used: f.meta.used || 0,
+        source: 'cache',
+        movie: info?.movie,
+        duration: info?.duration || f.meta.duration,
+        type: f.meta.type || 'video/mp4',
+      });
+    }
+  }
+  const opfsList = await listPreparedFilms().catch(() => []);
+  for (const pf of opfsList) {
     out.push({
-      name: f.name,
-      path: f.path,
-      title: info?.title || decodeURIComponent(f.path.split('/').pop() || 'Saved film'),
-      size: f.meta.size,
-      pct: total ? Math.min(100, Math.round((count / total) * 100)) : 0,
-      used: f.meta.used || 0,
-      movie: info?.movie,
-      duration: info?.duration || f.meta.duration,
+      name: `opfs:${pf.key}`,
+      path: pf.key,
+      title: pf.title,
+      size: pf.size,
+      pct: 100,
+      used: pf.at,
+      source: 'opfs',
+      movie: pf.key,
+      type: 'video/mp4',
     });
   }
   return out.sort((a, b) => b.used - a.used);
+}
+
+/** Assemble a playable local Blob/File from a saved Cache Storage or OPFS film (works 100% offline / when Drive is down!). */
+export async function readSavedFilmBlob(entry: SavedFilmEntry): Promise<Blob | null> {
+  if (entry.source === 'opfs') {
+    return getPreparedFilm(entry.path);
+  }
+  const F = window.SangFilms;
+  if (!F || !window.caches) return null;
+  const cache = await caches.open(entry.name);
+  const meta = await F.readMeta(cache);
+  if (!meta) return null;
+  const total = F.chunks(meta);
+  const parts: Blob[] = [];
+  for (let i = 0; i < total; i++) {
+    const res = await cache.match(F.chunkKey(i));
+    if (!res) return null; // Incomplete download
+    parts.push(await res.blob());
+  }
+  return new Blob(parts, { type: meta.type || 'video/mp4' });
+}
+
+/** Find a fully saved local copy matching the current media URL or version key (for Drive-down local/P2P fallback). */
+export async function findSavedFilmForMedia(src?: string | null, version?: string | null): Promise<SavedFilmEntry | null> {
+  const all = await listSavedFilms();
+  if (version) {
+    const opfsHit = all.find((x) => x.source === 'opfs' && x.path === version && x.pct >= 100);
+    if (opfsHit) return opfsHit;
+  }
+  if (src) {
+    const key = filmKeyOf(src);
+    const cacheHit = all.find((x) => x.source === 'cache' && x.path === key && x.pct >= 100);
+    if (cacheHit) return cacheHit;
+  }
+  return null;
+}
+
+export async function removeSavedFilm(entry: SavedFilmEntry): Promise<void> {
+  if (entry.source === 'opfs') {
+    await deletePreparedFilm(entry.path);
+  } else if (window.caches) {
+    await caches.delete(entry.name);
+  }
 }
 
 /** Delete downloaded films not played within the last `maxAgeDays` days. Returns deleted count. */
@@ -133,7 +224,7 @@ export async function cleanupOldDownloads(maxAgeDays = 7): Promise<number> {
   let removed = 0;
   for (const it of list) {
     if (it.used > 0 && it.used < cutoff) {
-      await caches.delete(it.name);
+      await removeSavedFilm(it);
       removed++;
     }
   }
@@ -147,6 +238,23 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
   let nextChunk = 0;
   let knownDuration = 0;
   let forceFull = false;
+  let haveRef: Set<number> | null = null;
+  let reportRef: (() => void) | null = null;
+
+  const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sang-films') : null;
+  if (channel) {
+    channel.onmessage = (e) => {
+      const m = e.data as { key?: string; reading?: number; stored?: number } | null;
+      if (!m || !activeKey || m.key !== activeKey) return;
+      if (Number.isInteger(m.reading)) {
+        nextChunk = Math.max(0, m.reading!);
+      }
+      if (Number.isInteger(m.stored) && haveRef) {
+        haveRef.add(m.stored!);
+        reportRef?.();
+      }
+    };
+  }
 
   function stop() {
     stopped = true;
@@ -154,6 +262,8 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     abort?.abort();
     abort = null;
     activeKey = null;
+    haveRef = null;
+    reportRef = null;
     onChange(null);
   }
 
@@ -164,7 +274,9 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
   ) {
     stop();
     const F = window.SangFilms;
-    forceFull = Boolean(opts?.forceFull);
+    const isDrive = isDriveUrl(src);
+    // Google Drive struggles with repeated streaming range requests — ALWAYS enforce full single-stream download!
+    forceFull = Boolean(opts?.forceFull) || isDrive;
     const mode = forceFull ? 'full' : effectiveDataMode();
     if (!canSaveFilms() || !F || mode === 'stream') {
       onChange({ state: 'off', pct: 0, mode });
@@ -172,8 +284,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     }
     stopped = false;
     knownDuration = info?.duration || 0;
-    const u = new URL(src, location.href);
-    const key = u.origin === location.origin ? u.pathname : u.href;
+    const key = filmKeyOf(src);
     activeKey = key;
 
     try {
@@ -204,10 +315,11 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         const m = /\/__sang\/c\/(\d+)$/.exec(new URL(req.url).pathname);
         if (m) have.add(Number(m[1]));
       }
+      haveRef = have;
       let measuredBps = 0;
       let rateLimitHits = 0;
 
-      const currentMode = (): 'full' | 'buffer' | 'stream' => (forceFull ? 'full' : effectiveDataMode());
+      const currentMode = (): 'full' | 'buffer' | 'stream' => (forceFull || isDrive ? 'full' : effectiveDataMode());
 
       const report = (state: SaveStatus['state'], aheadMin?: number) => {
         if (!stopped && activeKey === key) {
@@ -219,6 +331,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
           });
         }
       };
+      reportRef = () => report(have.size >= total ? 'saved' : 'saving');
 
       const findFirstMissing = (limit: number, mNow: 'full' | 'buffer' | 'stream'): number => {
         for (let i = Math.min(nextChunk, total); i < limit; i++) {
@@ -232,8 +345,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         return -1;
       };
 
-      // Single continuous streaming request from the first missing piece (1 HTTP call instead of 500+
-      // so Google Drive API rate limits are never tripped!).
+      // Single continuous streaming request from the first missing piece (1 HTTP call total!).
       while (!stopped && activeKey === key) {
         const mNow = currentMode();
         if (mNow === 'stream') {
@@ -252,7 +364,14 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         }
         report('saving', smart.aheadMin);
         let release = await F.tryLock(F.lockName(key, n));
-        if (!release) { await new Promise((r) => setTimeout(r, 500)); continue; }
+        if (!release) { await new Promise((r) => setTimeout(r, 400)); continue; }
+        // Re-check after acquiring lock in case sw.js just stored piece n!
+        if (await cache.match(F.chunkKey(n))) {
+          have.add(n);
+          release();
+          report('saving', smart.aheadMin);
+          continue;
+        }
         let hitRateLimit = false;
         let savedAny = false;
         const ctl = new AbortController();
@@ -332,7 +451,6 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
           if ((err as Error)?.name !== 'AbortError' && !savedAny) {
             report('error');
             if (hitRateLimit && rateLimitHits >= 2) {
-              // Yield to foreground <video> playback instead of tripping Drive rate limits further
               return;
             }
             const waitMs = hitRateLimit ? 30_000 * rateLimitHits : 3000;

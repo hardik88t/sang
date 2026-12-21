@@ -5,7 +5,7 @@ import { formatBytes } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, Switch } from '@/components/ui/primitives';
 import { DATA_MODE_OPTIONS, deviceSaveData, effectiveDataMode, usePrefs } from '@/lib/prefs';
-import { cleanupOldDownloads, listSavedFilms, type SavedFilmEntry } from '@/lib/saver';
+import { cleanupOldDownloads, listSavedFilms, removeSavedFilm, type SavedFilmEntry } from '@/lib/saver';
 import { toast } from 'sonner';
 
 export function SavedPage() {
@@ -28,13 +28,13 @@ export function SavedPage() {
 
   useEffect(() => { void load(); }, []);
 
-  const remove = async (cacheName: string) => {
-    if (armed !== cacheName) {
-      setArmed(cacheName);
-      setTimeout(() => setArmed((v) => (v === cacheName ? null : v)), 3500);
+  const remove = async (entry: SavedFilmEntry) => {
+    if (armed !== entry.name) {
+      setArmed(entry.name);
+      setTimeout(() => setArmed((v) => (v === entry.name ? null : v)), 3500);
       return;
     }
-    await caches.delete(cacheName);
+    await removeSavedFilm(entry);
     setArmed(null);
     toast.success('Removed saved copy');
     void load();
@@ -140,7 +140,7 @@ export function SavedPage() {
               >
                 <Play className="h-3.5 w-3.5" /> Play
               </Button>
-              <Button size="sm" variant="destructive" onClick={() => void remove(it.name)}>
+              <Button size="sm" variant="destructive" onClick={() => void remove(it)}>
                 <Trash2 className="h-3.5 w-3.5" />
                 {armed === it.name ? 'Sure?' : 'Delete'}
               </Button>

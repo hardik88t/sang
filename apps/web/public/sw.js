@@ -1,7 +1,12 @@
-// Sang PWA Service Worker: offline app shell + chunked saved film serving.
+// Sang PWA Service Worker: offline app shell + full locked/teed saved film serving.
+// Restores 9b8017d's rock-solid serveFilm pipeline:
+// - Every <video> piece goes through SangFilms Web Locks + Cache Storage so player and
+//   background saver NEVER download the same bytes twice from Google Drive.
+// - Every piece is returned consistently (re-wrapped on direct fallback) so Chrome never
+//   raises false "data source / codec not supported" errors from mixed SW/network responses.
 importScripts('/filmstore.js');
 const F = self.SangFilms;
-const CACHE = 'sang-spa-v8';
+const CACHE = 'sang-spa-v9';
 const films = new BroadcastChannel('sang-films');
 
 self.addEventListener('install', (e) => {
@@ -28,7 +33,9 @@ function filmKey(req, url) {
   if (req.destination !== 'video' && req.destination !== 'audio') return null;
   if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') return null;
   if (url.origin === location.origin && url.pathname.startsWith('/media/')) return url.pathname;
-  if (url.origin === 'https://www.googleapis.com' && /^\/drive\/v3\/files\/[\w-]+$/.test(url.pathname) && url.searchParams.get('alt') === 'media') return url.href;
+  if (url.origin === 'https://www.googleapis.com' && /^\/drive\/v3\/files\/[\w-]+$/.test(url.pathname) && url.searchParams.get('alt') === 'media') {
+    return url.href;
+  }
   return null;
 }
 
@@ -44,7 +51,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     try {
       const res = await fetch(e.request);
-      if (res.ok && (url.pathname.startsWith('/assets/') || url.pathname === '/' || url.pathname === '/index.html')) {
+      if (res.ok && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/vendor/') || url.pathname === '/' || url.pathname === '/index.html')) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
       }
@@ -58,35 +65,179 @@ self.addEventListener('fetch', (e) => {
   })());
 });
 
-async function serveFilm(req, key) {
-  try {
-    const cache = await caches.open(F.cacheName(key));
-    const meta = await F.readMeta(cache);
-    const range = req.headers.get('Range');
-    if (!meta || !range) return fetch(req);
-    const m = /^bytes=(\d+)-(\d*)$/.exec(range);
-    if (!m) return fetch(req);
-    const start = Number(m[1]);
-    const n = Math.floor(start / F.CHUNK);
-    films.postMessage({ key, reading: n });
-    const end = m[2] ? Math.min(Number(m[2]), meta.size - 1) : Math.min((n + 1) * F.CHUNK - 1, meta.size - 1);
-    if (Math.floor(end / F.CHUNK) === n) {
-      const cached = await cache.match(F.chunkKey(n));
-      if (cached) {
-        const buf = await cached.arrayBuffer();
-        const off = start - n * F.CHUNK;
-        const slice = buf.slice(off, off + (end - start + 1));
-        return new Response(slice, {
-          status: 206,
-          headers: {
-            'Content-Type': meta.type || 'video/mp4',
-            'Content-Range': `bytes ${start}-${end}/${meta.size}`,
-            'Content-Length': String(slice.byteLength),
-            'Accept-Ranges': 'bytes',
-          },
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+class Fatal extends Error {}
+
+// One piece from Cache Storage or network (under Web Lock so player & saver never double-fetch!).
+function pieceOnce(key, cache, meta, n) {
+  return new Promise((resolve, reject) => {
+    F.withLock(F.lockName(key, n), async () => {
+      try {
+        const hit = await cache.match(F.chunkKey(n));
+        if (hit) {
+          const fresh = (await F.readMeta(cache)) || meta;
+          if (!fresh) throw new Fatal('missing meta');
+          resolve({ meta: fresh, body: hit.body });
+          return;
+        }
+        const from = n * F.CHUNK;
+        const to = meta ? Math.min(from + F.CHUNK - 1, meta.size - 1) : from + F.CHUNK - 1;
+        const ctl = new AbortController();
+        const dog = F.watchdog(ctl);
+        const res = await fetch(key, {
+          headers: { Range: `bytes=${from}-${to}` },
+          signal: ctl.signal,
+          cache: 'no-store',
         });
+        dog.poke();
+        if (res.status === 403 || res.status === 404 || res.status === 410 || res.status === 416 || res.status === 429) {
+          dog.stop();
+          throw new Fatal(`HTTP ${res.status}`);
+        }
+        if (res.status !== 206 && res.status !== 200) {
+          dog.stop();
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const got = F.fromResponse(res, meta);
+        if (!got) {
+          dog.stop();
+          throw new Fatal('no size or ETag');
+        }
+        if (!meta || meta.etag !== got.etag) meta = await F.adopt(cache, got);
+        if (!res.body) {
+          dog.stop();
+          throw new Fatal('empty body');
+        }
+        const [player, store] = res.body.tee();
+        resolve({ meta, body: player });
+        const parts = [];
+        const reader = store.getReader();
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            dog.poke();
+            parts.push(value);
+          }
+        } finally {
+          dog.stop();
+        }
+        const bytes = await new Blob(parts).arrayBuffer();
+        if (bytes.byteLength === F.chunkLen(meta, n)) {
+          await F.putChunk(cache, n, bytes);
+          films.postMessage({ key, stored: n });
+        }
+      } catch (err) {
+        reject(err);
       }
+    }).catch(reject);
+  });
+}
+
+async function piece(key, cache, meta, n, alive, tries = Infinity) {
+  for (let i = 0; ; i++) {
+    try {
+      return await pieceOnce(key, cache, meta, n);
+    } catch (err) {
+      if (err instanceof Fatal || i + 1 >= tries || !alive()) throw err;
+      await sleep(Math.min(500 * 2 ** i, 5000));
+      meta = (await F.readMeta(cache)) || meta;
     }
-  } catch { /* fall back to network */ }
-  return fetch(req);
+  }
+}
+
+// Re-wrap direct network responses so Chrome never mixes SW and raw-network responses.
+async function direct(req) {
+  const res = await fetch(req);
+  const headers = new Headers();
+  for (const h of ['content-type', 'content-range', 'content-length', 'accept-ranges', 'etag']) {
+    if (res.headers.has(h)) headers.set(h, res.headers.get(h));
+  }
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+async function serveFilm(req, key) {
+  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('Range') || 'bytes=0-');
+  if (!range) return direct(req);
+  let cache;
+  let first;
+  let meta;
+  let pos = Number(range[1]);
+  try {
+    cache = await caches.open(F.cacheName(key));
+    meta = await F.readMeta(cache);
+    if (meta && pos >= meta.size) {
+      return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${meta.size}` } });
+    }
+    first = await piece(key, cache, meta, Math.floor(pos / F.CHUNK), () => true, 3);
+    meta = first.meta;
+  } catch {
+    return direct(req);
+  }
+  if (pos >= meta.size) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${meta.size}` } });
+  }
+  const end = range[2] === '' ? meta.size - 1 : Math.min(Number(range[2]), meta.size - 1);
+  const from = pos;
+
+  let closed = false;
+  let reader = first.body.getReader();
+  let skip = pos - Math.floor(pos / F.CHUNK) * F.CHUNK;
+  films.postMessage({ key, reading: Math.floor(pos / F.CHUNK) });
+
+  const body = new ReadableStream({
+    async pull(ctrl) {
+      for (;;) {
+        if (pos > end) {
+          reader?.cancel().catch(() => {});
+          return ctrl.close();
+        }
+        if (!reader) {
+          const n = Math.floor(pos / F.CHUNK);
+          skip = pos - n * F.CHUNK;
+          films.postMessage({ key, reading: n });
+          const p = await piece(key, cache, meta, n, () => !closed);
+          if (p.meta.etag !== meta.etag) throw new Error('The file changed while playing');
+          reader = p.body.getReader();
+        }
+        let r;
+        try {
+          r = await reader.read();
+        } catch {
+          reader = null;
+          await sleep(500);
+          continue;
+        }
+        if (r.done) {
+          reader = null;
+          continue;
+        }
+        let v = r.value;
+        if (skip) {
+          if (v.byteLength <= skip) {
+            skip -= v.byteLength;
+            continue;
+          }
+          v = v.subarray(skip);
+          skip = 0;
+        }
+        if (v.byteLength > end - pos + 1) v = v.subarray(0, end - pos + 1);
+        pos += v.byteLength;
+        return ctrl.enqueue(v);
+      }
+    },
+    cancel() {
+      closed = true;
+      reader?.cancel().catch(() => {});
+    },
+  });
+
+  const headers = {
+    'Content-Type': meta.type || 'video/mp4',
+    'Content-Length': String(end - from + 1),
+    'Accept-Ranges': 'bytes',
+  };
+  if (!req.headers.has('Range')) return new Response(body, { status: 200, headers });
+  headers['Content-Range'] = `bytes ${from}-${end}/${meta.size}`;
+  return new Response(body, { status: 206, headers });
 }

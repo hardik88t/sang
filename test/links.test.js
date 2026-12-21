@@ -49,7 +49,7 @@ before(async () => {
   hostUrl = `http://127.0.0.1:${host.address().port}`;
   proc = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-sang-')), MOVIES_DIR: dir, XDG_STATE_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-state-')), SANG_SETTINGS_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wp-conf-')), 'settings.json') },
+    env: { ...process.env, SANG_ALLOW_LOCAL_LINKS: '1', PORT: String(PORT), HOST: '127.0.0.1', SANG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-sang-')), MOVIES_DIR: dir, XDG_STATE_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-state-')), SANG_SETTINGS_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wp-conf-')), 'settings.json') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve) => proc.stdout.once('data', resolve));

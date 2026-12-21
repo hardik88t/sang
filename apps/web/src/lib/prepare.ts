@@ -108,6 +108,43 @@ function fileName(key: string): string {
   return key.replace(/[^\w-]+/g, '_').slice(0, 120);
 }
 
+export interface PreparedFilmEntry {
+  key: string;
+  title: string;
+  size: number;
+  at: number;
+}
+
+export async function listPreparedFilms(): Promise<PreparedFilmEntry[]> {
+  const idx = readIndex();
+  const dir = await getFolder();
+  if (!dir) return [];
+  const out: PreparedFilmEntry[] = [];
+  for (const [key, entry] of Object.entries(idx)) {
+    try {
+      const fh = await dir.getFileHandle(`${fileName(key)}.mp4`);
+      const file = await fh.getFile();
+      if (file.size > 0) {
+        out.push({
+          key,
+          title: entry.title || key,
+          size: file.size,
+          at: entry.at || 0,
+        });
+      }
+    } catch { /* pruned or missing */ }
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
+
+export async function deletePreparedFilm(key: string): Promise<void> {
+  const idx = readIndex();
+  delete idx[key];
+  saveIndex(idx);
+  const dir = await getFolder();
+  if (dir) await dir.removeEntry(`${fileName(key)}.mp4`).catch(() => {});
+}
+
 export async function getPreparedFilm(key: string): Promise<File | null> {
   const idx = readIndex();
   const had = idx[key];
@@ -145,6 +182,8 @@ async function tidy(dir: FileSystemDirectoryHandle | null, keep: string): Promis
   }
 }
 
+const MAX_MEM_PREPARE_BYTES = 400 * 1024 * 1024;
+
 async function downloadSource(
   src: string,
   expectedSize: number,
@@ -153,6 +192,9 @@ async function downloadSource(
   onProgress: (frac: number) => void,
   signal: AbortSignal,
 ): Promise<Blob | File> {
+  if (!dir && expectedSize > MAX_MEM_PREPARE_BYTES) {
+    throw new PrepareError('This browser lacks private disk storage (OPFS) for files over 400 MB. Try Chrome or download on PC.');
+  }
   const handle = dir ? await dir.getFileHandle(name, { create: true }) : null;
   const out = handle ? await handle.createWritable() : null;
   const parts: Uint8Array<ArrayBuffer>[] = [];
@@ -168,9 +210,11 @@ async function downloadSource(
           const data = await res.json().catch(() => ({}));
           const reason = data?.error?.errors?.[0]?.reason || '';
           throw new PrepareError(
-            /downloadQuotaExceeded|rateLimit|userRateLimit/.test(reason) || res.status === 429
-              ? 'Google is limiting downloads of that file for now (too many requests). Try again in a moment.'
-              : `Drive refused the download (${res.status}${reason ? `, ${reason}` : ''}).`,
+            reason === 'downloadQuotaExceeded'
+              ? 'Google Drive hit this file’s 24-hour download limit. Make a copy in Drive or play a saved copy over P2P.'
+              : /rateLimit|userRateLimit/.test(reason) || res.status === 429
+                ? 'Google Drive briefly rate-limited requests — wait ~1–2 minutes and tap Retry.'
+                : `Drive refused the download (${res.status}${reason ? `, ${reason}` : ''}).`,
           );
         }
         if (res.status !== 206 && res.status !== 200) throw new Error(`HTTP ${res.status}`);

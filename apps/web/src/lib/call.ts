@@ -18,7 +18,7 @@ const SPEAKING_HOLD_MS = 450;
 
 function iceServers(): RTCIceServer[] {
   const h = location.hostname;
-  if (h === 'localhost' || h.startsWith('127.') || /\.ts\.net$/i.test(h)) return [];
+  if (h === 'localhost' || h.startsWith('127.')) return [];
   return [{ urls: 'stun:stun.cloudflare.com:3478' }];
 }
 
@@ -114,6 +114,7 @@ export function createUnifiedCall(opts: {
   let users: RoomUser[] = [];
   let joined = false;
   let joining = false;
+  let gen = 0;
   let rawAudioTrack: MediaStreamTrack | null = null;
   let filteredAudioTrack: MediaStreamTrack | null = null;
   let videoTrack: MediaStreamTrack | null = null;
@@ -434,12 +435,18 @@ export function createUnifiedCall(opts: {
 
     async toggleVoice() {
       if (joining) return;
+      const g = gen;
       if (!joined) {
         joining = true;
         error = '';
         changed();
         const ok = await acquireAudioTrack();
         joining = false;
+        if (g !== gen) {
+          stopStreams();
+          changed();
+          return;
+        }
         if (!ok) {
           changed();
           return;
@@ -472,6 +479,11 @@ export function createUnifiedCall(opts: {
       changed();
       const ok = await acquireAudioTrack();
       joining = false;
+      if (g !== gen) {
+        stopStreams();
+        changed();
+        return;
+      }
       if (ok) {
         voice = true;
         focus = false;
@@ -482,12 +494,18 @@ export function createUnifiedCall(opts: {
 
     async toggleVideo() {
       if (joining) return;
+      const g = gen;
       if (!joined) {
         joining = true;
         error = '';
         changed();
         const ok = await acquireVideoTrack();
         joining = false;
+        if (g !== gen) {
+          stopStreams();
+          changed();
+          return;
+        }
         if (!ok) {
           changed();
           return;
@@ -519,6 +537,11 @@ export function createUnifiedCall(opts: {
       changed();
       const ok = await acquireVideoTrack();
       joining = false;
+      if (g !== gen) {
+        stopStreams();
+        changed();
+        return;
+      }
       if (ok) {
         cam = true;
         tell();
@@ -527,14 +550,16 @@ export function createUnifiedCall(opts: {
     },
 
     leave(quiet = false) {
-      if (!joined) return;
+      gen++;
+      const wasJoined = joined;
+      joining = false;
       joined = false;
       voice = false;
       cam = false;
       focus = false;
       for (const pid of [...peers.keys()]) dropPeer(pid);
       stopStreams();
-      if (!quiet) opts.send({ type: 'call', on: false });
+      if (wasJoined && !quiet) opts.send({ type: 'call', on: false });
       error = '';
       reconcile();
     },

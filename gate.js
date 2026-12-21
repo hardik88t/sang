@@ -23,8 +23,9 @@ const SCOPE = '*site*';      // signs like a room no room can be
 
 const loopback = (a) => a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
 export function visitorKind(req) {
+  if (!loopback(req.socket?.remoteAddress)) return 'network';
   if (req.headers['x-forwarded-for']) return req.headers['tailscale-user-login'] ? 'tailnet' : 'internet';
-  return loopback(req.socket?.remoteAddress) ? 'pc' : 'network';
+  return 'pc';
 }
 
 export function createGate({ stateDir, secret, settings = () => ({}) }) {

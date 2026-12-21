@@ -5,7 +5,7 @@ import type { RoomUser } from '@sang/core';
 
 function iceServers(): RTCIceServer[] {
   const h = location.hostname;
-  if (h === 'localhost' || h.startsWith('127.') || /\.ts\.net$/i.test(h)) return [];
+  if (h === 'localhost' || h.startsWith('127.')) return [];
   return [{ urls: 'stun:stun.cloudflare.com:3478' }];
 }
 

@@ -36,10 +36,62 @@ async function reqJson<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+const CACHE_ME_KEY = 'sang-cache-me';
+const CACHE_MOVIES_KEY = 'sang-cache-movies';
+const PENDING_PROGRESS_KEY = 'sang-pending-progress';
+
+function readCache<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key: string, val: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch { /* quota */ }
+}
+
+function queueOfflineProgress(entry: { movie: string; title?: string; pos: number; duration?: number }) {
+  const list = readCache<Array<{ movie: string; title?: string; pos: number; duration?: number }>>(PENDING_PROGRESS_KEY) || [];
+  const next = [entry, ...list.filter((x) => x.movie !== entry.movie)].slice(0, 20);
+  writeCache(PENDING_PROGRESS_KEY, next);
+}
+
+export async function flushOfflineProgress(): Promise<void> {
+  if (!navigator.onLine) return;
+  const list = readCache<Array<{ movie: string; title?: string; pos: number; duration?: number }>>(PENDING_PROGRESS_KEY);
+  if (!list?.length) return;
+  writeCache(PENDING_PROGRESS_KEY, []);
+  for (const item of list) {
+    try {
+      await reqJson('/api/progress', { method: 'POST', body: JSON.stringify(item) });
+    } catch {
+      queueOfflineProgress(item);
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => { void flushOfflineProgress(); });
+}
+
 export const api = {
   async me(): Promise<MeResponse> {
-    const raw = await reqJson<unknown>('/api/me');
-    return MeSchema.parse(raw);
+    try {
+      const raw = await reqJson<unknown>('/api/me');
+      const parsed = MeSchema.parse(raw);
+      writeCache(CACHE_ME_KEY, parsed);
+      return parsed;
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      const cached = readCache<MeResponse>(CACHE_ME_KEY);
+      if (cached) return cached;
+      return { hosted: true, accountOnly: false, user: null };
+    }
   },
 
   async login(username: string, password: string): Promise<{ ok: boolean }> {
@@ -65,19 +117,47 @@ export const api = {
   },
 
   async rooms(): Promise<RoomSummary[]> {
-    const raw = await reqJson<unknown>('/api/rooms');
-    return RoomsResponseSchema.parse(raw).rooms;
+    try {
+      const raw = await reqJson<unknown>('/api/rooms');
+      return RoomsResponseSchema.parse(raw).rooms;
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      return [];
+    }
   },
 
   async room(id: string): Promise<RoomSummary> {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}`);
   },
 
-  async createRoom(input: { name: string; password?: string; libraries?: string[] }): Promise<{ id: string; name: string; locked: boolean }> {
+  async createRoom(input: { name: string; password?: string; libraries?: string[]; ephemeral?: boolean }): Promise<{ id: string; name: string; locked: boolean; pinned?: boolean }> {
     return reqJson('/api/rooms', {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  },
+
+  async pinRoom(id: string, pinned: boolean): Promise<{ ok: boolean; pinned: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/pin`, {
+      method: 'POST',
+      body: JSON.stringify({ pinned }),
+    });
+  },
+
+  async saveProgress(input: { movie: string; title?: string; pos: number; duration?: number }): Promise<{ ok: boolean }> {
+    if (!navigator.onLine) {
+      queueOfflineProgress(input);
+      return { ok: true };
+    }
+    try {
+      return await reqJson('/api/progress', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+    } catch {
+      queueOfflineProgress(input);
+      return { ok: false };
+    }
   },
 
   async deleteRoom(id: string): Promise<{ ok: boolean }> {
@@ -118,8 +198,17 @@ export const api = {
     if (params?.room) q.set('room', params.room);
     if (params?.library) q.set('library', params.library);
     const suffix = q.size ? `?${q.toString()}` : '';
-    const raw = await reqJson<unknown>(`/api/movies${suffix}`);
-    return MoviesResponseSchema.parse(raw);
+    try {
+      const raw = await reqJson<unknown>(`/api/movies${suffix}`);
+      const parsed = MoviesResponseSchema.parse(raw);
+      if (!suffix) writeCache(CACHE_MOVIES_KEY, parsed);
+      return parsed;
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      const cached = readCache<MoviesResponse>(CACHE_MOVIES_KEY);
+      if (cached) return cached;
+      return { libraries: [], movies: [], recent: [] };
+    }
   },
 
   async libraries(): Promise<LibrariesResponse> {

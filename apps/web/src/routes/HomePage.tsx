@@ -1,18 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Check,
   Cloud,
+  Download,
   Film,
   Folder,
   Link2,
+  ListPlus,
   Lock,
   Play,
   Plus,
   RefreshCw,
   Tv,
+  User,
   Users,
   Wand2,
+  WifiOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -25,10 +30,12 @@ import {
   type RoomSummary,
 } from '@sang/core';
 import { api } from '@/lib/api';
+import { roomSocket } from '@/lib/roomSocket';
+import { listSavedFilms, type SavedFilmEntry } from '@/lib/saver';
 import { useShell } from '@/components/ShellContext';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
-import { Sheet } from '@/components/ui/primitives';
+import { Banner, Sheet } from '@/components/ui/primitives';
 
 interface ParsedFilm {
   movie: MovieItem;
@@ -125,6 +132,33 @@ export function HomePage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'convert'>('all');
   const [pickMovie, setPickMovie] = useState<{ path: string; title: string; pos?: number; libs?: string[] } | null>(null);
   const [showSheet, setShowSheet] = useState<{ name: string; episodes: ParsedFilm[]; next: ParsedFilm } | null>(null);
+  const [savedList, setSavedList] = useState<SavedFilmEntry[]>([]);
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+
+  useEffect(() => {
+    void listSavedFilms().then(setSavedList).catch(() => {});
+    const onNet = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', onNet);
+    window.addEventListener('offline', onNet);
+    return () => {
+      window.removeEventListener('online', onNet);
+      window.removeEventListener('offline', onNet);
+    };
+  }, []);
+
+  const savedByKey = useMemo(() => {
+    const map = new Map<string, SavedFilmEntry>();
+    for (const s of savedList) {
+      if (s.movie) map.set(s.movie, s);
+      map.set(s.path, s);
+    }
+    return map;
+  }, [savedList]);
+
+  const savedEntryFor = (path: string | null) => {
+    if (!path) return undefined;
+    return savedByKey.get(path) || savedList.find((s) => s.path.includes(encodeURIComponent(path)));
+  };
 
   const { data: rooms = [], isLoading: roomsLoading } = useQuery({
     queryKey: ['rooms'],
@@ -323,21 +357,45 @@ export function HomePage() {
     return out;
   }, [recent, parsedItems, q]);
 
-  // Non-hijacking watch launch: never silently interrupts an occupied room watching something else
+  // Context-Aware Play Rule + Ephemeral Watch-on-Play + Offline Solo launch!
+  const startEphemeralWatch = async (path: string, title: string, t?: number) => {
+    try {
+      const created = await api.createRoom({ name: title.slice(0, 40) || 'Watch party', ephemeral: true });
+      void qc.invalidateQueries({ queryKey: ['rooms'] });
+      void navigate({
+        to: '/r/$roomId',
+        params: { roomId: created.id },
+        search: { play: path, ...(t ? { t } : {}) },
+      });
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
   const launchFilm = (path: string, title: string, pos?: number, fromLibs?: string[]) => {
     const t = pos && pos > 30 ? Math.floor(pos) : undefined;
-    const eligible = rooms.filter((r) => {
-      if (r.locked && !r.access) return false;
-      if (fromLibs?.length && r.libraries?.length) {
-        return r.libraries.some((id) => fromLibs.includes(id));
-      }
-      return true;
-    });
+    const saved = savedEntryFor(path);
 
-    if (eligible.length === 0) {
-      setNewRoomOpen(true);
+    // 100% Offline: play cached copy directly in Solo Player with zero WebSocket!
+    if (offline) {
+      if (saved) {
+        void navigate({ to: '/solo', search: { src: saved.path, movie: path, title, ...(t ? { t } : {}) } });
+      } else {
+        toast.info('You are offline — only saved films can play right now.');
+      }
       return;
     }
+
+    // Context-aware when minimized inside an active Watch -> NEVER hijack! Offer '+ Add to Up Next' first!
+    if (mini) {
+      setPickMovie({ path, title, pos, libs: fromLibs });
+      return;
+    }
+
+    const eligible = rooms.filter((r) => {
+      if (r.locked && !r.access) return false;
+      return true;
+    });
 
     const lastId = localStorage.getItem('wp-last-room');
     const candidate = eligible.find((r) => r.id === lastId) || (eligible.length === 1 ? eligible[0] : null);
@@ -353,6 +411,12 @@ export function HomePage() {
       });
       return;
     }
+
+    if (eligible.length === 0) {
+      void startEphemeralWatch(path, title, t);
+      return;
+    }
+
     setPickMovie({ path, title, pos, libs: fromLibs });
   };
 
@@ -379,6 +443,23 @@ export function HomePage() {
 
   return (
     <div className="px-0 sm:px-3 md:px-6 pb-8">
+      {offline && (
+        <div className="mx-3 sm:mx-0 mt-2">
+          <Banner
+            tone="warn"
+            action={
+              <Link to="/saved" className="rounded-full bg-[var(--chip-on)] px-3 py-1 text-xs font-semibold text-[var(--chip-on-text)]">
+                Open Saved ({savedList.length})
+              </Link>
+            }
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <WifiOff className="h-3.5 w-3.5" /> You’re offline — saved films play directly on this device.
+            </span>
+          </Banner>
+        </div>
+      )}
+
       {/* Sticky Filter Chips bar — smart non-duplicating filters (mobile section pills + desktop library/status filters) */}
       <div className="sticky top-14 z-20 flex gap-2.5 overflow-x-auto no-scrollbar bg-background px-3 md:px-0 py-3">
         {/* Mobile-only quick section tabs (since desktop already has the left guide sidebar) */}
@@ -454,8 +535,9 @@ export function HomePage() {
           )}
         </div>
 
-        {/* Library quick-filter pills (both mobile & desktop) */}
-        {libraries.map((lib) => {
+        {/* Library quick-filter pills (skip single default "Films" library to avoid duplicating the Films tab) */}
+        {(libraries.length > 1 || (libraries.length === 1 && libraries[0]!.name.trim().toLowerCase() !== 'films')) &&
+          libraries.map((lib) => {
           const isDrive = Array.isArray(lib.sources) && lib.sources.some((s) => s.type === 'drive' || s.drive);
           const Icon = isDrive ? Cloud : Folder;
           const active = activeShow === `lib:${lib.id}`;
@@ -551,16 +633,7 @@ export function HomePage() {
                   >
                     <Thumb src={r.thumb} name={r.name} badge={badge} live={live && playing} />
                     <div className="flex gap-3 min-w-0 px-3 sm:px-0">
-                      {names.length > 0 ? (
-                        <Avatar name={names[0]!} size="md" />
-                      ) : (
-                        <span
-                          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[15px] font-semibold uppercase text-white"
-                          style={{ background: `hsl(${nameHue(r.name)} 45% 42%)` }}
-                        >
-                          {[...(r.name || '?').trim()][0] || '?'}
-                        </span>
-                      )}
+                      <Avatar kind="room" name={r.name} size="md" />
                       <div className="min-w-0 flex-1">
                         <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">
                           {r.name}
@@ -710,7 +783,13 @@ export function HomePage() {
                     <Thumb
                       src={it.movie.thumb || `/thumb/${encodeURIComponent(it.movie.path)}`}
                       name={it.title}
-                      badge={it.movie.duration ? formatClock(it.movie.duration) : ''}
+                      badge={
+                        savedEntryFor(it.playPath || it.movie.path)?.pct === 100
+                          ? `✓ Saved${it.movie.duration ? ` · ${formatClock(it.movie.duration)}` : ''}`
+                          : it.movie.duration
+                            ? formatClock(it.movie.duration)
+                            : ''
+                      }
                       pct={progressOf(it)}
                     />
                     <div className="flex gap-3 min-w-0 px-3 sm:px-0">
@@ -819,65 +898,156 @@ export function HomePage() {
         )}
       </Sheet>
 
-      {/* Non-Hijacking Room Picker Sheet */}
+      {/* Context-Aware Watch / Room Picker Sheet (Safe '+ Add to Up Next' default when minimized!) */}
       <Sheet
         open={Boolean(pickMovie)}
         onClose={() => setPickMovie(null)}
-        title="Watch it in which room?"
+        title={mini ? `Currently in ${mini.roomName}` : 'How would you like to watch?'}
         subtitle={pickMovie?.title}
       >
         {pickMovie && (
-          <div className="pb-2">
-            {rooms
-              .filter((r) => !r.locked || r.access)
-              .map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
+          <div className="space-y-2 px-5 pb-4">
+            {mini ? (
+              <>
+                <Button
+                  className="w-full justify-start"
+                  onClick={() => {
+                    roomSocket.send({
+                      type: 'queue-add',
+                      movie: pickMovie.path,
+                      title: pickMovie.title,
+                    });
+                    toast.success(`Added "${pickMovie.title}" to Up Next in ${mini.roomName}`);
+                    setPickMovie(null);
+                  }}
+                >
+                  <ListPlus className="h-4 w-4" />
+                  Add to Up Next (doesn’t interrupt friends)
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full justify-start"
                   onClick={() => {
                     const target = pickMovie;
+                    const rid = mini.roomId;
                     setPickMovie(null);
                     void navigate({
                       to: '/r/$roomId',
-                      params: { roomId: r.id },
+                      params: { roomId: rid },
                       search: {
                         play: target.path,
                         ...(target.pos && target.pos > 30 ? { t: Math.floor(target.pos) } : {}),
                       },
                     });
                   }}
+                >
+                  <Play className="h-4 w-4" />
+                  Play now for everyone in {mini.roomName}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="w-full justify-start"
+                  onClick={() => {
+                    const target = pickMovie;
+                    setPickMovie(null);
+                    void startEphemeralWatch(
+                      target.path,
+                      target.title,
+                      target.pos && target.pos > 30 ? Math.floor(target.pos) : undefined,
+                    );
+                  }}
+                >
+                  <Plus className="h-4 w-4" />
+                  Start a separate Watch
+                </Button>
+              </>
+            ) : (
+              <div className="-mx-5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = pickMovie;
+                    setPickMovie(null);
+                    void startEphemeralWatch(
+                      target.path,
+                      target.title,
+                      target.pos && target.pos > 30 ? Math.floor(target.pos) : undefined,
+                    );
+                  }}
                   className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
                 >
-                  <span
-                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-semibold uppercase text-white"
-                    style={{ background: `hsl(${nameHue(r.name)} 45% 42%)` }}
-                  >
-                    {[...(r.name || '?').trim()][0] || '?'}
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--chip-on)] text-[var(--chip-on-text)]">
+                    <Play className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[15px] font-medium">{r.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">{describeRoom(r)}</div>
+                    <div className="text-[15px] font-medium">Start new Watch Together</div>
+                    <div className="text-xs text-muted-foreground">Instant live watch — auto-clears when empty</div>
                   </div>
-                  {r.people > 0 && (
-                    <span className="rounded bg-[var(--live)] px-1.5 py-0.5 text-[11px] font-medium text-white">
-                      {r.people} live
-                    </span>
-                  )}
                 </button>
-              ))}
-            <button
-              type="button"
-              onClick={() => {
-                setPickMovie(null);
-                setNewRoomOpen(true);
-              }}
-              className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-            >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--chip)]">
-                <Plus className="h-5 w-5" />
-              </span>
-              <span className="text-[15px] font-medium">A new room</span>
-            </button>
+
+                {savedEntryFor(pickMovie.path) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = pickMovie;
+                      const sv = savedEntryFor(target.path)!;
+                      setPickMovie(null);
+                      void navigate({
+                        to: '/solo',
+                        search: {
+                          src: sv.path,
+                          movie: target.path,
+                          title: target.title,
+                          ...(target.pos && target.pos > 30 ? { t: Math.floor(target.pos) } : {}),
+                        },
+                      });
+                    }}
+                    className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
+                  >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--ok-soft)] text-[var(--ok)]">
+                      <User className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[15px] font-medium">Watch solo (saved offline)</div>
+                      <div className="text-xs text-muted-foreground">Instant local playback · no room needed</div>
+                    </div>
+                  </button>
+                )}
+
+                {rooms
+                  .filter((r) => !r.locked || r.access)
+                  .map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => {
+                        const target = pickMovie;
+                        setPickMovie(null);
+                        void navigate({
+                          to: '/r/$roomId',
+                          params: { roomId: r.id },
+                          search: {
+                            play: target.path,
+                            ...(target.pos && target.pos > 30 ? { t: Math.floor(target.pos) } : {}),
+                          },
+                        });
+                      }}
+                      className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
+                    >
+                      <Avatar kind="room" name={r.name} size="md" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[15px] font-medium">{r.name}</div>
+                        <div className="truncate text-xs text-muted-foreground">{describeRoom(r)}</div>
+                      </div>
+                      {r.people > 0 && (
+                        <span className="rounded bg-[var(--live)] px-1.5 py-0.5 text-[11px] font-medium text-white">
+                          {r.people} live
+                        </span>
+                      )}
+                    </button>
+                  ))}
+              </div>
+            )}
           </div>
         )}
       </Sheet>

@@ -1,45 +1,23 @@
 import { useEffect, useState } from 'react';
-import { HardDrive, Trash2 } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { HardDrive, Play, Sparkles, Trash2 } from 'lucide-react';
 import { formatBytes } from '@sang/core';
 import { Button } from '@/components/ui/button';
-import { Badge, Card } from '@/components/ui/primitives';
+import { Badge, Card, Switch } from '@/components/ui/primitives';
 import { DATA_MODE_OPTIONS, deviceSaveData, effectiveDataMode, usePrefs } from '@/lib/prefs';
+import { cleanupOldDownloads, listSavedFilms, type SavedFilmEntry } from '@/lib/saver';
 import { toast } from 'sonner';
 
-interface SavedItem {
-  name: string;
-  path: string;
-  title: string;
-  size: number;
-  pct: number;
-}
-
 export function SavedPage() {
+  const navigate = useNavigate();
   const [prefs, setPref] = usePrefs();
-  const [items, setItems] = useState<SavedItem[]>([]);
+  const [items, setItems] = useState<SavedFilmEntry[]>([]);
   const [quota, setQuota] = useState<{ usage: number; quota: number } | null>(null);
   const [armed, setArmed] = useState<string | null>(null);
+  const [cleaning, setCleaning] = useState(false);
 
   const load = async () => {
-    const F = window.SangFilms;
-    if (F && window.caches) {
-      const list = await F.list();
-      const out: SavedItem[] = [];
-      for (const f of list) {
-        const cache = await caches.open(f.name);
-        const count = await F.count(cache);
-        const total = f.meta ? F.chunks(f.meta) : 0;
-        const info = f.meta?.info as { title?: string } | undefined;
-        out.push({
-          name: f.name,
-          path: f.path,
-          title: info?.title || decodeURIComponent(f.path.split('/').pop() || 'Saved film'),
-          size: f.meta?.size || 0,
-          pct: total ? Math.round((count / total) * 100) : 0,
-        });
-      }
-      setItems(out);
-    }
+    setItems(await listSavedFilms());
     if (navigator.storage?.estimate) {
       const est = await navigator.storage.estimate().catch(() => null);
       if (est && est.usage != null && est.quota != null) {
@@ -62,6 +40,21 @@ export function SavedPage() {
     void load();
   };
 
+  const handleCleanupOld = async () => {
+    setCleaning(true);
+    try {
+      const removed = await cleanupOldDownloads(7);
+      if (removed > 0) {
+        toast.success(`Cleaned up ${removed} download${removed === 1 ? '' : 's'} older than 7 days`);
+        await load();
+      } else {
+        toast.info('No downloads older than 7 days to clean up');
+      }
+    } finally {
+      setCleaning(false);
+    }
+  };
+
   const activeMode = effectiveDataMode(prefs);
 
   return (
@@ -69,16 +62,16 @@ export function SavedPage() {
       <div>
         <h1 className="text-lg font-bold tracking-tight">Saved on this device</h1>
         <p className="text-xs text-muted-foreground">
-          Films cached in chunks while you watch — instant seeking and offline playback.
+          Videos cached while you watch or explicitly downloaded — instant seeking and 100% offline solo playback. Past downloads are always kept unless you clean them up.
         </p>
       </div>
 
-      {/* Data Usage Quick Bar */}
+      {/* Data & Smart Buffer Mode */}
       <Card className="p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="text-sm font-semibold">Data &amp; Offline Saving</div>
           <Badge variant={activeMode === 'full' ? 'success' : activeMode === 'buffer' ? 'warn' : 'default'}>
-            Active: {activeMode === 'full' ? 'Save full film' : activeMode === 'buffer' ? 'Buffer 20 MB' : 'Stream only'}
+            Active: {activeMode === 'full' ? 'Save full film' : activeMode === 'buffer' ? 'Smart buffer' : 'Stream only'}
           </Badge>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -87,14 +80,40 @@ export function SavedPage() {
               key={opt.value}
               type="button"
               onClick={() => setPref('dataMode', opt.value)}
-              className={`rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
+              className={`rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${
                 prefs.dataMode === opt.value ? 'border-foreground bg-[var(--chip)]' : 'border-border hover:bg-[var(--hover)]'
               }`}
             >
               <div className="text-xs font-semibold">{opt.label}</div>
-              <div className="text-[11px] text-muted-foreground line-clamp-2">{opt.desc(deviceSaveData())}</div>
+              <div className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5">{opt.desc(deviceSaveData())}</div>
             </button>
           ))}
+        </div>
+      </Card>
+
+      {/* Space Cleanup Controls */}
+      <Card className="p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold">Storage cleanup</div>
+            <div className="text-xs text-muted-foreground">
+              Free space from videos you haven’t watched in over 7 days.
+            </div>
+          </div>
+          <Button size="sm" variant="secondary" disabled={cleaning} onClick={() => void handleCleanupOld()}>
+            <Sparkles className="h-3.5 w-3.5" /> Clean up 7+ day old
+          </Button>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+          <div>
+            <div className="text-xs font-semibold">Auto-clean 7+ day old downloads</div>
+            <div className="text-[11px] text-muted-foreground">Off by default so past downloads stay saved</div>
+          </div>
+          <Switch
+            aria-label="Auto-clean 7+ day old downloads"
+            checked={prefs.autoCleanDownloads}
+            onCheckedChange={(on) => setPref('autoCleanDownloads', on)}
+          />
         </div>
       </Card>
 
@@ -105,19 +124,33 @@ export function SavedPage() {
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold">{it.title}</div>
               <div className="text-xs text-muted-foreground">
-                {formatBytes(it.size)} · {it.pct >= 100 ? '✓ Saved' : `${it.pct}% saved`}
+                {formatBytes(it.size)} · {it.pct >= 100 ? '✓ Saved offline' : `${it.pct}% saved`}
               </div>
             </div>
-            <Button size="sm" variant="destructive" onClick={() => void remove(it.name)}>
-              <Trash2 className="h-3.5 w-3.5" />
-              {armed === it.name ? 'Sure?' : 'Delete'}
-            </Button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void navigate({
+                    to: '/solo',
+                    search: { src: it.path, movie: it.movie || it.path, title: it.title },
+                  })
+                }
+              >
+                <Play className="h-3.5 w-3.5" /> Play
+              </Button>
+              <Button size="sm" variant="destructive" onClick={() => void remove(it.name)}>
+                <Trash2 className="h-3.5 w-3.5" />
+                {armed === it.name ? 'Sure?' : 'Delete'}
+              </Button>
+            </div>
           </Card>
         ))}
 
         {items.length === 0 && (
           <Card className="p-6 text-center text-sm text-muted-foreground">
-            No films saved on this device yet. Play any film and it saves automatically.
+            No films saved on this device yet. Play any film or tap Download inside a watch room and it saves automatically.
           </Card>
         )}
       </div>

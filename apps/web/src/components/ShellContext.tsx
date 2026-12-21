@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useState } from 'react';
+import { roomSocket } from '@/lib/roomSocket';
 
 export interface MiniPlayerState {
   roomId: string;
@@ -8,6 +9,7 @@ export interface MiniPlayerState {
   src: string;
   currentTime: number;
   playing: boolean;
+  peopleCount: number;
 }
 
 interface ShellContextValue {
@@ -17,6 +19,7 @@ interface ShellContextValue {
   setNewRoomOpen: (open: boolean) => void;
   mini: MiniPlayerState | null;
   setMini: (m: MiniPlayerState | null) => void;
+  closeMini: () => void;
   activeShow: string;
   setActiveShow: (s: string) => void;
 }
@@ -29,26 +32,11 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [mini, setMini] = useState<MiniPlayerState | null>(null);
   const [activeShow, setActiveShow] = useState('all');
 
-  // Keep room WebSocket presence alive while user browses Home/Libraries in Mini Player!
-  useEffect(() => {
-    if (!mini?.roomId || !mini.userName) return;
-    let closed = false;
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${location.host}/ws?room=${encodeURIComponent(mini.roomId)}`);
-    let pingTimer = 0;
-    ws.onopen = () => {
-      if (closed) return;
-      ws.send(JSON.stringify({ type: 'hello', name: mini.userName }));
-      pingTimer = window.setInterval(() => {
-        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
-      }, 5000);
-    };
-    return () => {
-      closed = true;
-      clearInterval(pingTimer);
-      try { ws.close(1001, 'Leaving mini player'); } catch {}
-    };
-  }, [mini?.roomId, mini?.userName]);
+  // Closing the Mini Player explicitly leaves the Watch and closes the shared single WS!
+  const closeMini = () => {
+    setMini(null);
+    roomSocket.disconnect();
+  };
 
   return (
     <ShellContext.Provider
@@ -59,6 +47,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
         setNewRoomOpen,
         mini,
         setMini,
+        closeMini,
         activeShow,
         setActiveShow,
       }}

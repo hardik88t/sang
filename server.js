@@ -213,6 +213,15 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/admin/')) return adminApi(req, res, url);
   const why = gate.refusal(req);
   if (why) return askSitePassword(req, res, url, why);
+  if (url.pathname === '/api/progress' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (body && typeof body.movie === 'string' && !body.movie.startsWith('p2p:')) {
+      const entry = { movie: body.movie, pos: Math.max(0, Math.floor(Number(body.pos) || 0)), at: Date.now() };
+      recent = [entry, ...recent.filter((r) => r.movie !== entry.movie)].slice(0, 12);
+      saveRecent();
+    }
+    return sendJson(res, 200, { ok: true });
+  }
   if (url.pathname.startsWith('/api/rooms')) return roomsApi(req, res, url);
   if (url.pathname.startsWith('/api/libraries') && req.method === 'POST') return librariesApi(req, res, url);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -749,6 +758,15 @@ function thumbUrl(key) {
 // What the players should load for the current pick.
 function mediaFor(key) {
   if (!key) return null;
+  if (key.startsWith('p2p:')) {
+    const hostId = Number(key.slice(4));
+    for (const r of rooms.values()) {
+      if (r.p2p && r.p2p.hostId === hostId) {
+        return { kind: 'p2p', title: r.p2p.title, hostId: r.p2p.hostId, hostName: r.p2p.hostName };
+      }
+    }
+    return null;
+  }
   if (key.startsWith('link:')) {
     const link = getLink(key.slice(5));
     return link ? linkInfo(link) : null;
@@ -1186,6 +1204,14 @@ async function handle(room, ws, me, msg) {
       }
       if (msg.type === 'cancel-convert') return converter.cancel(rel);
       if (converter.start(rel, full, { keep: msg.keep === true })) system(room, `${me.name} started converting ${path.basename(rel, path.extname(rel))}`);
+      return;
+    }
+    case 'queue-play-next': {
+      const next = Array.isArray(room.queue) ? room.queue.shift() : null;
+      if (!next) return;
+      broadcastState(room);
+      if (next.movie && engine.handle(room, ws, me, { type: 'select', movie: next.movie, play: true })) return;
+      if (next.url) return handle(room, ws, me, { type: 'link', url: next.url, title: next.title });
       return;
     }
     // Recently played is shared by every room: take one off, or put it back (undo).

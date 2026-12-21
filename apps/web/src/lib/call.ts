@@ -22,12 +22,44 @@ function iceServers(): RTCIceServer[] {
   return [{ urls: 'stun:stun.cloudflare.com:3478' }];
 }
 
-function audioConstraints(headphones: boolean): MediaTrackConstraints {
+async function audioConstraints(headphones: boolean, avoidBluetoothMic: boolean): Promise<MediaTrackConstraints> {
+  let deviceId: ConstrainDOMString | undefined;
+  if (avoidBluetoothMic && navigator.mediaDevices?.enumerateDevices) {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const mics = devices.filter((d) => d.kind === 'audioinput');
+      const hasBt = mics.some((d) => /bluetooth|hands-free|hfp|sco|buds|airpods/i.test(d.label));
+      if (hasBt) {
+        const builtin = mics.find(
+          (d) =>
+            d.deviceId !== 'default' &&
+            d.deviceId !== 'communications' &&
+            !/bluetooth|hands-free|hfp|sco|buds|airpods/i.test(d.label) &&
+            /speakerphone|built-in|internal|microphone|bottom|top|phone/i.test(d.label),
+        ) || mics.find((d) => d.deviceId !== 'default' && !/bluetooth|hands-free|hfp|sco|buds|airpods/i.test(d.label));
+        if (builtin?.deviceId) deviceId = { ideal: builtin.deviceId };
+      }
+    } catch { /* ignore */ }
+  }
   return {
+    ...(deviceId ? { deviceId } : {}),
     echoCancellation: !headphones,
     noiseSuppression: true,
     autoGainControl: !headphones,
   };
+}
+
+export async function detectAudioHardware(): Promise<{ hasBluetoothMic: boolean; hasWiredHeadset: boolean }> {
+  if (!navigator.mediaDevices?.enumerateDevices) return { hasBluetoothMic: false, hasWiredHeadset: false };
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const mics = devices.filter((d) => d.kind === 'audioinput');
+    const hasBluetoothMic = mics.some((d) => /bluetooth|hands-free|hfp|sco|buds|airpods/i.test(d.label));
+    const hasWiredHeadset = mics.some((d) => /headset earpiece|wired headset|headphones/i.test(d.label));
+    return { hasBluetoothMic, hasWiredHeadset };
+  } catch {
+    return { hasBluetoothMic: false, hasWiredHeadset: false };
+  }
 }
 
 export interface RemotePeerView {
@@ -73,6 +105,7 @@ export function createUnifiedCall(opts: {
   send: (msg: Record<string, unknown>) => void;
   onChange: (st: CallStatus) => void;
   getHeadphones: () => boolean;
+  getAvoidBluetoothMic?: () => boolean;
 }) {
   const peers = new Map<number, PeerEntry>();
   let myId: number | null = null;
@@ -307,7 +340,7 @@ export function createUnifiedCall(opts: {
       }
       joining = true;
       changed();
-      const audio = audioConstraints(opts.getHeadphones());
+      const audio = await audioConstraints(opts.getHeadphones(), opts.getAvoidBluetoothMic?.() ?? false);
       try {
         if (withCam) {
           try {
@@ -396,7 +429,8 @@ export function createUnifiedCall(opts: {
         for (const t of stream?.getAudioTracks() || []) { t.stop(); stream?.removeTrack(t); }
       } else {
         try {
-          const micStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(opts.getHeadphones()) });
+          const audio = await audioConstraints(opts.getHeadphones(), opts.getAvoidBluetoothMic?.() ?? false);
+          const micStream = await navigator.mediaDevices.getUserMedia({ audio });
           const rt = micStream.getAudioTracks()[0];
           if (rt) {
             if (!rawStream) rawStream = new MediaStream();

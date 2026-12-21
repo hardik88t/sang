@@ -153,3 +153,27 @@ test('admin API: non-admin forbidden, admin manages users, switches & live rooms
   assert.equal(kick.status, 200);
   assert.ok(roomCalls.includes('/kick'));
 });
+
+test('ephemeral watches, pin toggle, zero-DO home rooms & cross-device watch_progress', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  // Ephemeral watch starts unpinned; hidden when active_people = 0, visible once pinned.
+  const wRes = await call('/api/rooms', { name: 'Quick Watch', ephemeral: true });
+  assert.equal(wRes.status, 201);
+  const w = await wRes.json();
+  assert.equal(w.pinned, false);
+
+  const before = await (await call('/api/rooms', undefined)).json();
+  assert.equal(before.rooms.some((x) => x.id === w.id), false);
+
+  const pinRes = await call(`/api/rooms/${w.id}/pin`, { pinned: true });
+  assert.equal(pinRes.status, 200);
+  const after = await (await call('/api/rooms', undefined)).json();
+  assert.equal(after.rooms.some((x) => x.id === w.id && x.pinned === true), true);
+
+  // Per-user watch_progress persists and is returned in /api/movies recent.
+  const progRes = await call('/api/progress', { movie: 'drive:abc123456789012345678', title: 'Sintel', pos: 420, duration: 900 });
+  assert.equal(progRes.status, 200);
+  const mov = await (await call('/api/movies', undefined)).json();
+  assert.equal(mov.recent.length, 1);
+  assert.equal(mov.recent[0].movie, 'drive:abc123456789012345678');
+  assert.equal(mov.recent[0].pos, 420);
+});

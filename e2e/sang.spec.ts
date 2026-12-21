@@ -136,11 +136,17 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   await expect(page.getByText('Captions')).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 
-  // Verify movable PiP mini player keeps playing while browsing Home
+  // Verify movable PiP mini player keeps playing while browsing Home & causes ZERO ghost peers!
   await page.locator('.sang-watch-player').hover();
   await page.getByRole('button', { name: 'Mini player', exact: true }).click();
   await expect(page).toHaveURL(`${baseUrl}/`);
   await expect(page.getByLabel('Mini player', { exact: true })).toBeVisible();
+  // User 2 should still see exactly 2 watching (ZERO ghost peers leaked!)
+  await expect(page2.getByText('2 watching')).toBeVisible({ timeout: 5000 });
+  // Expand back from Mini Player -> still exactly 2 watching!
+  await page.getByLabel('Mini player', { exact: true }).click();
+  await expect(page).toHaveURL(/\/r\/movie-night/);
+  await expect(page2.getByText('2 watching')).toBeVisible({ timeout: 5000 });
 
   await ctx2.close();
 

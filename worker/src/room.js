@@ -63,11 +63,15 @@ export class Room {
       title: (key) => this.media(key)?.title || 'a film',
       canSelect: () => false,
       changed: () => this.save(),
+      presence: () => this.syncRoomRow(),
     });
   }
 
   media(key) {
     if (!key) return null;
+    if (key.startsWith('p2p:') && this.room?.p2p) {
+      return { kind: 'p2p', title: this.room.p2p.title, hostId: this.room.p2p.hostId, hostName: this.room.p2p.hostName };
+    }
     if (key.startsWith('drive:')) { const id = key.slice(6); return driveMedia(id, this.known.drive[id], this.env.SANG_DRIVE_KEY || ''); }
     if (key.startsWith('yt:')) { const id = key.slice(3); return youTubeMedia(id, this.known.yt[id]); }
     if (key.startsWith('link:')) {
@@ -77,17 +81,41 @@ export class Room {
     return null;
   }
 
+  syncRoomRow() {
+    const r = this.room;
+    if (!r || !this.env?.DB) return;
+    const list = people(r);
+    const media = this.media(r.movie);
+    const thumb = /^yt:[\w-]{11}$/.test(r.movie || '') ? `https://i.ytimg.com/vi/${r.movie.slice(3)}/mqdefault.jpg`
+      : /^drive:[\w-]{20,}$/.test(r.movie || '') ? driveThumb(r.movie.slice(6)) : null;
+    const names = JSON.stringify(list.map((c) => c.name));
+    const watching = media ? media.title : null;
+    const playingFlag = running(r) ? 1 : 0;
+    const task = this.env.DB.prepare(
+      'UPDATE rooms SET active_people = ?, active_names = ?, watching = ?, watching_thumb = ?, playing = ?, last_used_at = ? WHERE id = ?',
+    ).bind(list.length, names, watching, thumb, playingFlag, Date.now(), r.id).run().catch(() => {});
+    this.state?.waitUntil?.(task);
+  }
+
   async load(id, name) {
     if (this.room) { if (name) this.room.name = name; return; }
     const saved = (await this.state.storage.get('room')) || {};
     this.room = makeRoom({ id: id || saved.id || 'room', name: name || saved.name || id || 'room' });
-    Object.assign(this.room, { movie: saved.movie || null, pos: saved.pos || 0, rate: saved.rate || 1, chat: saved.chat || [], playing: false, at: Date.now() });
+    Object.assign(this.room, {
+      movie: saved.movie || null,
+      pos: saved.pos || 0,
+      rate: saved.rate || 1,
+      chat: saved.chat || [],
+      queue: Array.isArray(saved.queue) ? saved.queue : [],
+      playing: false,
+      at: Date.now(),
+    });
     if (saved.known) this.known = saved.known;
     // Rehydrate any hibernated WebSockets after a DO wake-up.
     if (typeof this.state.getWebSockets === 'function') {
       for (const ws of this.state.getWebSockets()) {
         const meta = ws.deserializeAttachment?.() || {};
-        const me = { id: meta.id || this.nextId++, address: meta.address || '', kind: 'internet', name: meta.name || null };
+        const me = { id: meta.id || this.nextId++, address: meta.address || '', kind: 'internet', name: meta.name || null, clientId: meta.clientId || '' };
         if (me.id >= this.nextId) this.nextId = me.id + 1;
         this.room.clients.set(ws, { ...me, loading: false, seen: Date.now(), voice: false, call: null });
       }
@@ -100,7 +128,10 @@ export class Room {
       this.saving = null;
       const r = this.room;
       if (!r) return;
-      await this.state.storage.put('room', { id: r.id, name: r.name, movie: r.movie, pos: position(r), rate: r.rate, chat: r.chat.slice(-100), known: this.known });
+      await this.state.storage.put('room', {
+        id: r.id, name: r.name, movie: r.movie, pos: position(r), rate: r.rate,
+        chat: r.chat.slice(-100), queue: (r.queue || []).slice(0, 50), known: this.known,
+      });
     }, 1000);
   }
 
@@ -135,7 +166,25 @@ export class Room {
     try { msg = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw)); } catch { return; }
     if (!msg || typeof msg.type !== 'string') return;
     if (msg.type === 'hello' && ws.serializeAttachment) {
-      ws.serializeAttachment({ id: me.id, address: me.address, name: String(msg.name || me.name || '').slice(0, 24) });
+      ws.serializeAttachment({
+        id: me.id,
+        address: me.address,
+        name: String(msg.name || me.name || '').slice(0, 24),
+        clientId: typeof msg.clientId === 'string' ? msg.clientId.slice(0, 64) : '',
+      });
+    }
+    // Support popping & playing the next explicit queued item (library Drive or URL)
+    if (msg.type === 'queue-play-next' && me.name) {
+      const next = Array.isArray(room.queue) ? room.queue.shift() : null;
+      if (!next) return;
+      this.save();
+      this.engine.broadcastState(room);
+      if (next.movie && next.movie.startsWith('drive:')) {
+        await this.link(ws, me, { url: `https://drive.google.com/file/d/${next.movie.slice(6)}/view`, title: next.title });
+      } else if (next.url) {
+        await this.link(ws, me, { url: next.url, title: next.title });
+      }
+      return;
     }
     // Support selecting a Drive library film directly via { type: 'select', movie: 'drive:<id>' }
     if (msg.type === 'select' && typeof msg.movie === 'string' && msg.movie.startsWith('drive:') && me.name) {

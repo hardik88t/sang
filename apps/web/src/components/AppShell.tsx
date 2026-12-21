@@ -7,12 +7,10 @@ import {
   Download,
   Film,
   Folder,
-  GripHorizontal,
   History,
   Home,
   Library,
   LogOut,
-  Maximize2,
   Menu,
   Pause,
   Play,
@@ -26,22 +24,32 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { usePrefs } from '@/lib/prefs';
+import { roomSocket } from '@/lib/roomSocket';
+import { cleanupOldDownloads } from '@/lib/saver';
 import { Avatar } from './Avatar';
 import { InstallButton } from './InstallButton';
 import { useShell } from './ShellContext';
 import { Button } from './ui/button';
 import { Input, Sheet } from './ui/primitives';
 
+const TRANSPARENT_POSTER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+/** YouTube-Android-inspired sleek video-only floating movable PiP mini-player. */
 function MovablePiPBox() {
-  const { mini, setMini } = useShell();
+  const { mini, setMini, closeMini } = useShell();
   const navigate = useNavigate();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(mini?.playing ?? true);
   const [pct, setPct] = useState(0);
-  const [pos, setPos] = useState<{ x: number; y: number }>(() => ({
-    x: typeof window !== 'undefined' ? Math.max(12, window.innerWidth - 332) : 12,
-    y: typeof window !== 'undefined' ? Math.max(68, window.innerHeight - 252) : 68,
-  }));
+  const [pos, setPos] = useState<{ x: number; y: number }>(() => {
+    const w = typeof window !== 'undefined' ? window.innerWidth : 400;
+    const h = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const boxW = w < 640 ? Math.min(248, Math.round(w * 0.62)) : 300;
+    const boxH = Math.round((boxW * 9) / 16);
+    const bottomPad = w < 768 ? 76 : 18;
+    return { x: Math.max(12, w - boxW - 12), y: Math.max(64, h - boxH - bottomPad) };
+  });
   const dragRef = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
 
   useEffect(() => {
@@ -53,7 +61,34 @@ function MovablePiPBox() {
     setPlaying(mini.playing);
   }, [mini?.roomId, mini?.src]);
 
+  // Keep minimized PiP synced with live room state (play/pause/seek from peers)
+  useEffect(() => {
+    if (!mini) return;
+    const unsub = roomSocket.subscribe(() => {
+      const v = videoRef.current;
+      const st = roomSocket.getSnapshot().roomState;
+      if (!v || !st) return;
+      const elapsed = st.running ? Math.max(0, (Date.now() - st.at) / 1000) * (st.rate || 1) : 0;
+      const target = Math.max(0, (st.pos || 0) + elapsed);
+      if (v.readyState >= 1 && Math.abs(v.currentTime - target) > 1.25) {
+        v.currentTime = Math.min(v.duration || target, target);
+      }
+      if (st.running && v.paused) {
+        void v.play().catch(() => {});
+        setPlaying(true);
+      } else if (!st.running && !v.paused) {
+        v.pause();
+        setPlaying(false);
+      }
+    });
+    return unsub;
+  }, [mini?.roomId]);
+
   if (!mini) return null;
+
+  const boxWidth = typeof window !== 'undefined' && window.innerWidth < 640
+    ? Math.min(248, Math.round(window.innerWidth * 0.62))
+    : 300;
 
   const expand = () => {
     const t = Math.floor(videoRef.current?.currentTime ?? mini.currentTime);
@@ -66,7 +101,6 @@ function MovablePiPBox() {
     });
   };
 
-  // Entire PiP box (video AND "Drag to move" footer!) is draggable; only icon transport buttons opt out
   const onPointerDown = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('[data-pip-btn]')) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -80,11 +114,11 @@ function MovablePiPBox() {
     const dy = e.clientY - d.sy;
     if (Math.abs(dx) > 5 || Math.abs(dy) > 5) d.moved = true;
     if (!d.moved) return;
-    const boxW = Math.min(320, window.innerWidth - 24);
-    const boxH = Math.round((boxW * 9) / 16) + 56;
+    const boxH = Math.round((boxWidth * 9) / 16);
+    const bottomPad = window.innerWidth < 768 ? 72 : 12;
     setPos({
-      x: Math.max(12, Math.min(window.innerWidth - boxW - 12, d.ox + dx)),
-      y: Math.max(64, Math.min(window.innerHeight - boxH - 12, d.oy + dy)),
+      x: Math.max(10, Math.min(window.innerWidth - boxWidth - 10, d.ox + dx)),
+      y: Math.max(60, Math.min(window.innerHeight - boxH - bottomPad, d.oy + dy)),
     });
   };
 
@@ -93,10 +127,10 @@ function MovablePiPBox() {
     dragRef.current = null;
     if (!d) return;
     if (d.moved) {
-      const boxW = Math.min(320, window.innerWidth - 24);
-      const boxH = Math.round((boxW * 9) / 16) + 56;
-      const snapX = pos.x + boxW / 2 < window.innerWidth / 2 ? 12 : Math.max(12, window.innerWidth - boxW - 12);
-      const snapY = Math.max(64, Math.min(window.innerHeight - boxH - 12, pos.y));
+      const boxH = Math.round((boxWidth * 9) / 16);
+      const bottomPad = window.innerWidth < 768 ? 72 : 12;
+      const snapX = pos.x + boxWidth / 2 < window.innerWidth / 2 ? 12 : Math.max(12, window.innerWidth - boxWidth - 12);
+      const snapY = Math.max(60, Math.min(window.innerHeight - boxH - bottomPad, pos.y));
       setPos({ x: snapX, y: snapY });
     } else {
       expand();
@@ -109,25 +143,29 @@ function MovablePiPBox() {
     if (v.paused || v.ended) {
       if (v.ended) v.currentTime = 0;
       void v.play().catch(() => {});
+      roomSocket.send({ type: 'play', pos: v.currentTime });
       setPlaying(true);
     } else {
       v.pause();
+      roomSocket.send({ type: 'pause', pos: v.currentTime });
       setPlaying(false);
     }
   };
 
   return (
     <div
-      style={{ left: pos.x, top: pos.y, width: 'min(320px, calc(100vw - 24px))' }}
+      role="region"
+      style={{ left: pos.x, top: pos.y, width: boxWidth }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      className="fixed z-50 overflow-hidden rounded-xl bg-card border border-border shadow-2xl touch-none select-none cursor-grab active:cursor-grabbing"
+      className="fixed z-50 overflow-hidden rounded-2xl bg-black ring-1 ring-white/15 shadow-[var(--shadow)] touch-none select-none cursor-grab active:cursor-grabbing group"
       aria-label="Mini player"
     >
       <div className="relative aspect-video w-full bg-black">
         <video
           ref={videoRef}
+          poster={TRANSPARENT_POSTER}
           playsInline
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
@@ -138,45 +176,37 @@ function MovablePiPBox() {
           }}
           className="h-full w-full object-contain pointer-events-none"
         />
-        <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/20">
-          <div className="h-full bg-[var(--bar)]" style={{ width: `${pct}%` }} />
-        </div>
-      </div>
-      <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-card">
-        <GripHorizontal className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div className="min-w-0 flex-1 text-left">
-          <div className="truncate text-[13px] font-medium leading-tight">{mini.title}</div>
-          <div className="truncate text-[11px] text-muted-foreground">{mini.roomName} · Drag to move</div>
-        </div>
+
+        {/* Sleek YT-style overlaid Play/Pause (top-left) & Close (top-right) */}
         <button
           type="button"
           data-pip-btn
           onClick={togglePlay}
-          className="sang-icon-btn !w-8 !h-8"
+          className="absolute left-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-black/60 text-white backdrop-blur-sm hover:bg-black/80 cursor-pointer"
           aria-label={playing ? 'Pause' : 'Play'}
         >
-          {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ml-0.5" />}
         </button>
+
         <button
           type="button"
           data-pip-btn
-          onClick={expand}
-          className="sang-icon-btn !w-8 !h-8"
-          title="Back to room"
-          aria-label="Back to room"
-        >
-          <Maximize2 className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          data-pip-btn
-          onClick={() => setMini(null)}
-          className="sang-icon-btn !w-8 !h-8"
-          title="Close mini player"
+          onClick={closeMini}
+          className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-black/60 text-white backdrop-blur-sm hover:bg-black/80 cursor-pointer"
+          title="Leave watch & close mini player"
           aria-label="Close mini player"
         >
           <X className="h-4 w-4" />
         </button>
+
+        {/* Subtle bottom-left title + live room chip */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent px-2.5 pb-2 pt-5">
+          <div className="truncate text-[11px] font-medium text-white drop-shadow">{mini.title}</div>
+        </div>
+
+        <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/25">
+          <div className="h-full bg-[var(--bar)]" style={{ width: `${pct}%` }} />
+        </div>
       </div>
     </div>
   );
@@ -186,7 +216,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { searchQuery, setSearchQuery, newRoomOpen, setNewRoomOpen, activeShow, setActiveShow } = useShell();
+  const [prefs] = usePrefs();
+  const { searchQuery, setSearchQuery, newRoomOpen, setNewRoomOpen, mini, activeShow, setActiveShow } = useShell();
 
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideMini, setGuideMini] = useState(false);
@@ -199,7 +230,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [selectedLibs, setSelectedLibs] = useState<string[] | null>(null);
 
   const isAuthPage = pathname === '/login' || pathname.startsWith('/invite/');
-  const isWatchPage = pathname.startsWith('/r/');
+  const isWatchPage = pathname.startsWith('/r/') || pathname === '/solo';
+
+  // Run optional 7-day download cleanup once per session ONLY if user explicitly enabled it
+  useEffect(() => {
+    if (prefs.autoCleanDownloads) {
+      void cleanupOldDownloads(7);
+    }
+  }, [prefs.autoCleanDownloads]);
 
   const { data: me } = useQuery({
     queryKey: ['me'],
@@ -232,6 +270,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // Paste-anywhere URL handler right from the top Search bar!
+  const handleSearchSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = searchQuery.trim();
+    if (/^https?:\/\/\S+/i.test(raw)) {
+      setSearchQuery('');
+      setMobileSearch(false);
+      if (mini) {
+        roomSocket.send({ type: 'queue-add', url: raw, title: raw.replace(/^https?:\/\//, '').slice(0, 60) });
+        toast.success(`Added link to Up Next in ${mini.roomName}`);
+        return;
+      }
+      try {
+        const room = await api.createRoom({ name: 'Quick Watch', ephemeral: true });
+        void qc.invalidateQueries({ queryKey: ['rooms'] });
+        void navigate({ to: '/r/$roomId', params: { roomId: room.id }, search: { link: raw } });
+      } catch (err) {
+        toast.error((err as Error).message);
+      }
+      return;
+    }
+    if (pathname !== '/') void navigate({ to: '/' });
+  };
+
   useEffect(() => {
     if (isAuthPage || isWatchPage) return;
     const onKey = (e: KeyboardEvent) => {
@@ -254,7 +316,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [isAuthPage, isWatchPage, accountOpen, guideOpen, mobileSearch, searchQuery, setSearchQuery]);
 
-  if (isAuthPage || isWatchPage) return <>{children}</>;
+  const hideChrome = isAuthPage || isWatchPage;
 
   const handleToggleGuide = () => {
     if (window.innerWidth >= 1312) setGuideMini((v) => !v);
@@ -289,16 +351,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isExpandedDesktop = !guideMini;
 
+  // IMPORTANT: Keep ONE consistent outer tree around {children} so route transitions
+  // between WatchPage and Home/Settings NEVER unmount & remount <Outlet /> mid-navigation!
   return (
-    <div className="min-h-dvh bg-background text-foreground">
-      {/* Top bar — exact pre-prototype 56px YouTube-clean bar */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 bg-background px-3 md:px-4">
+    <div className={hideChrome ? undefined : 'min-h-dvh bg-background text-foreground'}>
+      {!hideChrome && (
+        <>
+          {/* Top bar — YT Android minimal on mobile (no hamburger!), YT desktop rail toggle on md+ */}
+          <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 bg-background px-3 md:px-4">
         {!mobileSearch && (
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleToggleGuide}
-              className="sang-icon-btn"
+              className="hidden md:inline-grid sang-icon-btn"
               aria-label="Menu"
               aria-expanded={guideOpen}
             >
@@ -316,12 +382,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Centered pill search bar */}
+        {/* Unified Search + Paste Link bar */}
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (pathname !== '/') void navigate({ to: '/' });
-          }}
+          onSubmit={(e) => void handleSearchSubmit(e)}
           role="search"
           className={`${mobileSearch ? 'flex flex-1' : 'hidden sm:flex flex-initial w-full max-w-[600px]'} items-center mx-auto min-w-0`}
         >
@@ -344,16 +407,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
-              if (pathname !== '/') void navigate({ to: '/' });
+              if (!/^https?:\/\//i.test(e.target.value) && pathname !== '/') void navigate({ to: '/' });
             }}
-            placeholder="Search films and rooms"
-            aria-label="Search films and rooms"
+            placeholder="Search films & rooms, or paste a video link"
+            aria-label="Search films and rooms or paste a video link"
             className="h-10 min-w-0 flex-1 rounded-l-full border border-r-0 border-[var(--input-line)] bg-[var(--input)] px-4 text-[15px] text-foreground placeholder:text-muted-foreground outline-none focus:border-[var(--link)]"
           />
           <button
             type="submit"
             aria-label="Search"
-            title="Search (/)"
+            title="Search or open pasted link (/)"
             className="grid h-10 w-14 shrink-0 place-items-center rounded-r-full border border-[var(--input-line)] bg-[var(--chip)] text-foreground hover:bg-[var(--chip-hover)] cursor-pointer"
           >
             <Search className="h-4 w-4" />
@@ -407,7 +470,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {accountOpen && me?.user && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setAccountOpen(false)} />
-                <div className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-xl border border-border bg-popover py-1.5 shadow-2xl">
+                <div className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-2xl border border-border bg-popover py-1.5 shadow-[var(--shadow)]">
                   <div className="flex items-center gap-2.5 border-b border-border px-3.5 py-2.5">
                     <Avatar name={me.user.name} size="sm" />
                     <div className="min-w-0">
@@ -445,21 +508,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </header>
 
-      {/* Mobile / tablet scrim */}
+      {/* Tablet drawer scrim */}
       {guideOpen && (
         <div
-          className="fixed inset-0 z-35 bg-black/50 xl:hidden"
+          className="fixed inset-0 z-35 bg-[var(--overlay-scrim)] xl:hidden"
           onClick={() => setGuideOpen(false)}
         />
       )}
 
-      {/* Left Guide Sidebar */}
+      {/* Desktop Left Guide Sidebar (md+) */}
       <nav
         aria-label="Menu"
-        className={`fixed left-0 z-40 overflow-y-auto overscroll-contain bg-background transition-transform duration-200 ${
+        className={`hidden md:block fixed left-0 z-40 overflow-y-auto overscroll-contain bg-background transition-transform duration-200 ${
           guideOpen
-            ? 'top-0 bottom-0 w-60 bg-popover px-3 py-3 shadow-2xl translate-x-0'
-            : `top-14 bottom-0 -translate-x-full md:translate-x-0 ${
+            ? 'top-0 bottom-0 w-60 bg-popover px-3 py-3 shadow-[var(--shadow)] translate-x-0'
+            : `top-14 bottom-0 translate-x-0 ${
                 isExpandedDesktop ? 'md:w-[72px] md:px-1 xl:w-60 xl:px-3' : 'md:w-[72px] md:px-1'
               } py-2`
         }`}
@@ -516,7 +579,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <>
               <hr className="my-3 border-border" />
               <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Shared libraries
+                Sources
               </div>
               {libraries.map((lib) => {
                 const isDrive = Array.isArray(lib.sources) && lib.sources.some((s) => s.type === 'drive' || s.drive);
@@ -577,21 +640,84 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
 
           <p className="px-3 pt-4 text-xs text-muted-foreground">
-            Sang: watch together. Press <kbd className="rounded border border-border px-1 py-0.5 text-[11px]">/</kbd> to search.
+            Sang: watch together. Press <kbd className="rounded border border-border px-1 py-0.5 text-[11px]">/</kbd> to search or paste a link.
           </p>
         </div>
       </nav>
+        </>
+      )}
 
-      {/* Main Content */}
+      {/* Main Content (bottom padding on mobile clears YT bottom bar; wrapper stays mounted across transitions) */}
       <main
-        className={`pb-12 transition-[margin] duration-150 ${
-          isExpandedDesktop ? 'md:ml-[72px] xl:ml-60' : 'md:ml-[72px]'
-        }`}
+        className={
+          hideChrome
+            ? undefined
+            : `pb-20 md:pb-12 transition-[margin] duration-150 ${
+                isExpandedDesktop ? 'md:ml-[72px] xl:ml-60' : 'md:ml-[72px]'
+              }`
+        }
       >
         {children}
       </main>
 
-      {/* Persistent Movable PiP Mini Player */}
+      {!hideChrome && (
+        <>
+          {/* YouTube-Android-style Mobile Bottom Navigation (Home/Browse screens ONLY — hidden inside Watch!) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-30 flex md:hidden items-center justify-around border-t border-border bg-background/95 backdrop-blur-md px-1 pt-1"
+        style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}
+      >
+        <button
+          type="button"
+          onClick={() => goSection('all')}
+          className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium cursor-pointer ${
+            pathname === '/' && activeShow !== 'rooms' ? 'text-foreground' : 'text-muted-foreground'
+          }`}
+        >
+          <Home className="h-5 w-5" />
+          <span>Home</span>
+        </button>
+        <Link
+          to="/libraries"
+          className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${
+            pathname === '/libraries' ? 'text-foreground' : 'text-muted-foreground'
+          }`}
+        >
+          <Library className="h-5 w-5" />
+          <span>Sources</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setNewRoomOpen(true)}
+          aria-label="New room"
+          className="flex flex-1 flex-col items-center justify-center py-0.5 cursor-pointer"
+        >
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--chip)] text-foreground">
+            <Plus className="h-5 w-5" />
+          </span>
+        </button>
+        <Link
+          to="/saved"
+          className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${
+            pathname === '/saved' ? 'text-foreground' : 'text-muted-foreground'
+          }`}
+        >
+          <Download className="h-5 w-5" />
+          <span>Saved</span>
+        </Link>
+        <Link
+          to="/settings"
+          className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${
+            pathname === '/settings' ? 'text-foreground' : 'text-muted-foreground'
+          }`}
+        >
+          <Settings className="h-5 w-5" />
+          <span>You</span>
+        </Link>
+      </nav>
+
+      {/* Persistent Sleek Movable PiP Mini Player */}
       <MovablePiPBox />
 
       {/* New Room Dialog */}
@@ -635,35 +761,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {libraries.length > 1 && (
-            <div className="space-y-1.5">
-              <div className="text-sm font-medium">Films from</div>
-              <div className="space-y-1">
-                {libraries.map((lib) => {
-                  const checked = selectedLibs === null || selectedLibs.includes(lib.id);
-                  return (
-                    <label key={lib.id} className="flex items-center gap-2.5 py-1 text-sm cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) => {
-                          const allIds = libraries.map((l) => l.id);
-                          const base = selectedLibs ?? allIds;
-                          const next = e.target.checked
-                            ? [...new Set([...base, lib.id])]
-                            : base.filter((id) => id !== lib.id);
-                          setSelectedLibs(next.length === allIds.length ? null : next);
-                        }}
-                        className="h-4 w-4 accent-[var(--link)]"
-                      />
-                      <span>{lib.name}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setNewRoomOpen(false)}>
               Cancel
@@ -674,6 +771,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </form>
       </Sheet>
+        </>
+      )}
     </div>
   );
 }

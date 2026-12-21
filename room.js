@@ -22,7 +22,9 @@ export function makeRoom({ id, name, pass = null, version = 1, created = Date.no
     id, name, pass, version, created, ...rest,
     movie: null, playing: false, pos: 0, at: Date.now(), hold: null, rate: 1,
     boost: null,                    // someone holding the video for 2×: { id, name, prev }
-    clients: new Map(),             // connection -> { id, name, loading, voice, call, seen, quiet }
+    queue: [],                      // explicit Up Next queue: [{ id, movie, url, title, kind, addedBy }]
+    p2p: null,                      // direct P2P local file stream: { hostId, hostName, title, duration }
+    clients: new Map(),             // connection -> { id, name, clientId, loading, voice, call, seen, quiet }
     dropped: new Map(),             // name -> when we last heard from someone whose connection broke
     chat: [],                       // recent chat, replayed to newcomers
   };
@@ -89,6 +91,8 @@ export function createRoomEngine(hooks) {
       // Who is still making their own MP4 of the film (a Drive MKV), and how far along.
       preparing: people(room).filter((c) => c.loading && c.prep !== null && c.prep !== undefined && !c.quiet).map((c) => ({ name: c.name, pct: c.prep })),
       users: people(room).map((c) => ({ id: c.id, name: c.name, voice: c.voice, call: c.call })),
+      queue: room.queue || [],
+      p2p: room.p2p || null,
       callMax: f.callMax,
       features: f,
     };
@@ -103,6 +107,7 @@ export function createRoomEngine(hooks) {
     change();
     room.at = Date.now();
     hooks.changed?.(room);
+    hooks.presence?.(room);
     broadcastState(room);
   }
 
@@ -117,7 +122,7 @@ export function createRoomEngine(hooks) {
   // Start something new for everyone (a pick, a link, a file from a phone).
   function start(room, movie, { playing = false, pos = 0 } = {}) {
     for (const c of room.clients.values()) { c.loading = false; c.prep = null; }
-    update(room, () => Object.assign(room, { movie, playing, pos, hold: null }));
+    update(room, () => Object.assign(room, { movie, playing, pos, hold: null, p2p: null }));
     hooks.remember?.(room);
   }
 
@@ -141,7 +146,18 @@ export function createRoomEngine(hooks) {
     if (!me) return;
     if (me.name && code !== 1001 && !people(room).some((c) => c !== me && c.name === me.name)) room.dropped.set(me.name, me.seen);
     endBoost(room, me);
-    update(room, () => room.clients.delete(conn));
+    const wasP2pHost = Boolean(room.p2p && room.p2p.hostId === me.id);
+    update(room, () => {
+      room.clients.delete(conn);
+      if (wasP2pHost) {
+        room.p2p = null;
+        if (room.movie === `p2p:${me.id}`) {
+          room.movie = null;
+          room.playing = false;
+          room.pos = 0;
+        }
+      }
+    });
     if (me.name) system(room, `${me.name} left` + (me.call ? (inCall(room).length ? ' (and the call)' : ', which ended the call') : ''));
   }
 
@@ -188,8 +204,19 @@ export function createRoomEngine(hooks) {
     if (msg.type === 'ping') { send(conn, { type: 'pong' }); return true; }
     if (msg.type === 'hello') {
       const name = cleanName(msg.name) || `Guest ${me.id}`;
+      const clientId = typeof msg.clientId === 'string' && msg.clientId.trim() ? msg.clientId.trim().slice(0, 64) : '';
+      let replaced = false;
+      if (clientId) {
+        for (const [otherConn, other] of [...room.clients.entries()]) {
+          if (otherConn !== conn && other.clientId === clientId) {
+            room.clients.delete(otherConn);
+            hooks.close?.(otherConn, 4001, 'Replaced');
+            replaced = true;
+          }
+        }
+      }
       const f = feat();
-      if (!me.name && people(room).length >= f.maxPeople) {
+      if (!me.name && !replaced && people(room).length >= f.maxPeople) {
         send(conn, { type: 'error', text: `This room is full (${f.maxPeople} people at most).` });
         hooks.close?.(conn, 4029, 'The room is full');
         return true;
@@ -197,12 +224,14 @@ export function createRoomEngine(hooks) {
       room.dropped.delete(name);                // back in time: nothing to pause for
       const old = me.name;
       me.name = name;
+      if (clientId) me.clientId = clientId;
       if (!old) {
         send(conn, { type: 'welcome', id: me.id, chat: room.chat });
-        system(room, `${name} joined`);
+        if (!replaced) system(room, `${name} joined`);
       } else if (old !== name) {
         system(room, `${old} is now ${name}`);
       }
+      hooks.presence?.(room);
       broadcastState(room);
       return true;
     }
@@ -318,6 +347,85 @@ export function createRoomEngine(hooks) {
         if (!f.chat) { send(conn, { type: 'error', text: 'Chat is off in this Sang.' }); return true; }
         const text = String(msg.text ?? '').trim().slice(0, 1000);
         if (text) postChat(room, { from: me.name, fromId: me.id, text, ts: Date.now() });
+        return true;
+      }
+      // Explicit Up Next queue synced for everyone in the Watch
+      case 'queue-add': {
+        const movie = typeof msg.movie === 'string' ? msg.movie.trim().slice(0, 500) : '';
+        const url = typeof msg.url === 'string' ? msg.url.trim().slice(0, 2000) : '';
+        const title = String(msg.title ?? '').trim().slice(0, 140) || movie || url;
+        if (!movie && !url) return true;
+        const kind = typeof msg.kind === 'string' ? msg.kind.slice(0, 24) : (url ? 'link' : 'library');
+        const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+        if (!Array.isArray(room.queue)) room.queue = [];
+        if (room.queue.length >= 50) {
+          send(conn, { type: 'error', text: 'Up Next queue is full (50 items max).' });
+          return true;
+        }
+        update(room, () => {
+          room.queue.push({ id, movie: movie || null, url: url || null, title, kind, addedBy: me.name });
+        });
+        system(room, `${me.name} added ${title} to Up Next`);
+        return true;
+      }
+      case 'queue-move': {
+        const from = Number(msg.from);
+        const to = Number(msg.to);
+        if (!Array.isArray(room.queue) || !Number.isInteger(from) || !Number.isInteger(to)) return true;
+        if (from < 0 || to < 0 || from >= room.queue.length || to >= room.queue.length || from === to) return true;
+        update(room, () => {
+          const [moved] = room.queue.splice(from, 1);
+          if (moved) room.queue.splice(to, 0, moved);
+        });
+        return true;
+      }
+      case 'queue-remove': {
+        const id = String(msg.id ?? '');
+        if (!Array.isArray(room.queue) || !id) return true;
+        const idx = room.queue.findIndex((x) => x.id === id);
+        if (idx === -1) return true;
+        update(room, () => { room.queue.splice(idx, 1); });
+        return true;
+      }
+      case 'queue-clear': {
+        if (!Array.isArray(room.queue) || room.queue.length === 0) return true;
+        update(room, () => { room.queue = []; });
+        system(room, `${me.name} cleared Up Next`);
+        return true;
+      }
+      // Direct peer-to-peer local video file streaming (0 server media egress)
+      case 'p2p-start': {
+        const title = String(msg.title ?? 'Local video').trim().slice(0, 140) || 'Local video';
+        const duration = Number.isFinite(msg.duration) && msg.duration > 0 ? Number(msg.duration) : null;
+        for (const c of room.clients.values()) { c.loading = false; c.prep = null; }
+        update(room, () => {
+          room.p2p = { hostId: me.id, hostName: me.name, title, duration };
+          room.movie = `p2p:${me.id}`;
+          room.playing = true;
+          room.pos = 0;
+          room.hold = null;
+        });
+        system(room, `${me.name} is sharing "${title}" peer-to-peer from their device`);
+        return true;
+      }
+      case 'p2p-stop': {
+        if (!room.p2p || room.p2p.hostId !== me.id) return true;
+        const title = room.p2p.title;
+        update(room, () => {
+          room.p2p = null;
+          if (room.movie === `p2p:${me.id}`) {
+            room.movie = null;
+            room.playing = false;
+            room.pos = 0;
+          }
+        });
+        system(room, `${me.name} stopped sharing "${title}"`);
+        return true;
+      }
+      case 'p2p-rtc': {
+        if (!room.p2p || !msg.data || typeof msg.data !== 'object') return true;
+        const to = [...room.clients].find(([, c]) => c.id === msg.to && c.name);
+        if (to && to[1] !== me) send(to[0], { type: 'p2p-rtc', from: me.id, data: msg.data });
         return true;
       }
     }

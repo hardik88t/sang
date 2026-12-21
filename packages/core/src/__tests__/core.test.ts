@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { avatarSvg, EMOJI_FX, epLabel, formatClock, MeSchema, oneEmoji, parseItem } from '../index.js';
+import {
+  avatarDataUri,
+  avatarSvg,
+  EMOJI_FX,
+  epLabel,
+  formatClock,
+  MeSchema,
+  oneEmoji,
+  parseItem,
+  roomAvatarDataUri,
+  roomAvatarSvg,
+} from '../index.js';
 
 describe('@sang/core', () => {
   it('parses series/episodes and movie titles cleanly', () => {
@@ -20,13 +31,22 @@ describe('@sang/core', () => {
     expect(formatClock(3665)).toBe('1:01:05');
   });
 
-  it('generates deterministic offline SVG avatars', () => {
+  it('generates deterministic offline SVG avatars for users and rooms', () => {
     const a1 = avatarSvg('Asha');
     const a2 = avatarSvg('asha ');
     const b = avatarSvg('Ravi');
     expect(a1).toBe(a2);
     expect(a1).not.toBe(b);
     expect(a1.startsWith('<svg ')).toBe(true);
+    expect(avatarDataUri('Asha').startsWith('data:image/svg+xml')).toBe(true);
+
+    const r1 = roomAvatarSvg('Movie night');
+    const r2 = roomAvatarSvg('movie night ');
+    const r3 = roomAvatarSvg('Weekend Show');
+    expect(r1).toBe(r2);
+    expect(r1).not.toBe(r3);
+    expect(r1.startsWith('<svg ')).toBe(true);
+    expect(roomAvatarDataUri('Movie night').startsWith('data:image/svg+xml')).toBe(true);
   });
 
   it('validates single emojis and special FX mapping', () => {

@@ -11,8 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@dicebear/collection": "^9.4.3",
-    "@dicebear/core": "^9.4.3",
+    "@dicebear/core": "^10.7.2",
+    "@dicebear/styles": "^10.6.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {

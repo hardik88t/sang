@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { EMOJI_CHOICES, oneEmoji } from '@sang/core';
 import { Button } from '@/components/ui/button';
-import { Card, Input, Switch } from '@/components/ui/primitives';
+import { Card, Input, SegmentedControl, Switch } from '@/components/ui/primitives';
 import {
   DATA_MODE_OPTIONS,
   deviceSaveData,
@@ -9,6 +9,7 @@ import {
   usePrefs,
   type EmojiBarOpacity,
   type EmojiBarSize,
+  type EmojiBarStyle,
   type ThemeChoice,
 } from '@/lib/prefs';
 import { toast } from 'sonner';
@@ -38,26 +39,15 @@ export function SettingsPage() {
       {/* Appearance */}
       <Card className="p-4 space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Appearance</h2>
-        <div className="grid grid-cols-3 gap-2">
-          {([
-            ['system', 'System'],
-            ['dark', 'Dark'],
-            ['light', 'Light'],
-          ] as Array<[ThemeChoice, string]>).map(([val, label]) => (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setPref('theme', val)}
-              className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
-                prefs.theme === val
-                  ? 'border-foreground bg-[var(--chip-on)] text-[var(--chip-on-text)]'
-                  : 'border-border hover:bg-[var(--hover)]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl<ThemeChoice>
+          value={prefs.theme}
+          onChange={(v) => setPref('theme', v)}
+          options={[
+            { value: 'system', label: 'System' },
+            { value: 'dark', label: 'Dark' },
+            { value: 'light', label: 'Light' },
+          ]}
+        />
       </Card>
 
       {/* While watching */}
@@ -69,7 +59,8 @@ export function SettingsPage() {
           ['emojiEffects', 'Reaction edge effects', 'Subtle edge glow & sparkles for ❤️, 😘, 🔥, 😂, 🎉'],
           ['cinema', 'Cinema mode', 'Full-width video with dimmed surroundings on desktop'],
           ['duck', 'Lower film volume while people talk', 'Gently dips film audio during active call speech'],
-          ['headphones', 'Using headphones (cleaner call audio)', 'Disables browser echo-cancellation so film sound stays crisp'],
+          ['headphones', 'Wired headphones mode', 'Disables browser echo-cancellation so wired stereo film audio stays crisp (Bluetooth buds still switch to mono if using the buds’ mic)'],
+          ['avoidBluetoothMic', 'Keep Bluetooth stereo (use device mic)', 'Uses your phone or laptop mic instead of Bluetooth headset mic so film audio stays stereo'],
         ] as const).map(([key, title, sub]) => (
           <div key={key} className="flex items-center justify-between gap-3">
             <div>
@@ -90,7 +81,7 @@ export function SettingsPage() {
               key={opt.value}
               type="button"
               onClick={() => setPref('dataMode', opt.value)}
-              className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer ${
+              className={`w-full rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                 prefs.dataMode === opt.value ? 'border-foreground bg-[var(--chip)]' : 'border-border hover:bg-[var(--hover)]'
               }`}
             >
@@ -98,6 +89,17 @@ export function SettingsPage() {
               <div className="text-xs text-muted-foreground">{opt.desc(deviceSaveData())}</div>
             </button>
           ))}
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+          <div>
+            <div className="text-sm font-semibold">Auto-clean 7+ day old downloads</div>
+            <div className="text-xs text-muted-foreground">Off by default — past downloads are kept until you delete them</div>
+          </div>
+          <Switch
+            aria-label="Auto-clean 7+ day old downloads"
+            checked={prefs.autoCleanDownloads}
+            onCheckedChange={(on) => setPref('autoCleanDownloads', on)}
+          />
         </div>
       </Card>
 
@@ -107,50 +109,50 @@ export function SettingsPage() {
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Reaction row &amp; on-screen bar</h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Select a slot, then tap any emoji. Drag the on-screen bar in watch rooms to dock it left, right, bottom, or float.
+              Select a slot, then tap any emoji. Drag the on-screen bar near any edge to attach it, or slide across to see more emojis.
             </p>
           </div>
           <Button size="sm" variant="secondary" onClick={() => { setPref('emojis', null); setSlot(0); }}>Reset</Button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-3">
           <div className="space-y-1.5">
-            <div className="text-xs font-medium text-muted-foreground">Bar size</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {([['sm', 'Compact'], ['md', 'Normal'], ['lg', 'Large']] as Array<[EmojiBarSize, string]>).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setPref('emojiBarSize', val)}
-                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium cursor-pointer ${
-                    prefs.emojiBarSize === val
-                      ? 'border-foreground bg-[var(--chip-on)] text-[var(--chip-on-text)]'
-                      : 'border-border hover:bg-[var(--hover)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <div className="text-xs font-medium text-muted-foreground">On-screen style (when chat is closed)</div>
+            <SegmentedControl<EmojiBarStyle>
+              value={prefs.emojiBarStyle}
+              onChange={(v) => setPref('emojiBarStyle', v)}
+              options={[
+                { value: 'compact', label: 'Compact button' },
+                { value: 'expanded', label: 'Always expanded' },
+              ]}
+            />
           </div>
 
-          <div className="space-y-1.5">
-            <div className="text-xs font-medium text-muted-foreground">Bar opacity</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {([['subtle', 'Subtle'], ['medium', 'Medium'], ['solid', 'Solid']] as Array<[EmojiBarOpacity, string]>).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setPref('emojiBarOpacity', val)}
-                  className={`rounded-lg border px-2 py-1.5 text-xs font-medium cursor-pointer ${
-                    prefs.emojiBarOpacity === val
-                      ? 'border-foreground bg-[var(--chip-on)] text-[var(--chip-on-text)]'
-                      : 'border-border hover:bg-[var(--hover)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <div className="text-xs font-medium text-muted-foreground">Bar size</div>
+              <SegmentedControl<EmojiBarSize>
+                value={prefs.emojiBarSize}
+                onChange={(v) => setPref('emojiBarSize', v)}
+                options={[
+                  { value: 'sm', label: 'Compact' },
+                  { value: 'md', label: 'Normal' },
+                  { value: 'lg', label: 'Large' },
+                ]}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-xs font-medium text-muted-foreground">Docked opacity</div>
+              <SegmentedControl<EmojiBarOpacity>
+                value={prefs.emojiBarOpacity}
+                onChange={(v) => setPref('emojiBarOpacity', v)}
+                options={[
+                  { value: 'subtle', label: 'Subtle' },
+                  { value: 'medium', label: 'Medium' },
+                  { value: 'solid', label: 'Solid' },
+                ]}
+              />
             </div>
           </div>
         </div>
@@ -161,7 +163,7 @@ export function SettingsPage() {
               key={i}
               type="button"
               onClick={() => setSlot(i)}
-              className={`h-10 rounded-lg border text-xl flex items-center justify-center cursor-pointer ${
+              className={`h-10 rounded-xl border text-xl flex items-center justify-center cursor-pointer ${
                 slot === i ? 'border-foreground bg-[var(--chip)] ring-2 ring-foreground/25' : 'border-border bg-transparent hover:bg-[var(--hover)]'
               }`}
             >
@@ -176,7 +178,7 @@ export function SettingsPage() {
               key={e}
               type="button"
               onClick={() => pickEmoji(e)}
-              className="h-9 rounded-md text-lg hover:bg-accent flex items-center justify-center cursor-pointer"
+              className="h-9 rounded-lg text-lg hover:bg-accent flex items-center justify-center cursor-pointer"
             >
               {e}
             </button>

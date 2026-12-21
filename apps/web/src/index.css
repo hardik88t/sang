@@ -35,51 +35,65 @@
 .dark,
 [data-theme="dark"] {
   --bg: #0f0f0f;
-  --raised: #212121;
-  --menu: #282828;
+  --raised: #1a1a1a;
+  --menu: #242424;
   --chip: rgba(255, 255, 255, 0.1);
-  --chip-hover: rgba(255, 255, 255, 0.2);
+  --chip-hover: rgba(255, 255, 255, 0.18);
   --chip-on: #f1f1f1;
   --chip-on-text: #0f0f0f;
-  --hover: rgba(255, 255, 255, 0.1);
-  --line: rgba(255, 255, 255, 0.14);
+  --hover: rgba(255, 255, 255, 0.09);
+  --line: rgba(255, 255, 255, 0.13);
   --text: #f1f1f1;
   --muted: #aaaaaa;
   --input: #121212;
   --input-line: #303030;
+  --switch-knob: #cccccc;
   --coral: #ff7a59;
   --bar: #ff4e45;
   --link: #3ea6ff;
   --ok: #2ba640;
+  --ok-soft: rgba(43, 166, 64, 0.16);
   --warn: #ffb020;
-  --bad: #ff8f8f;
+  --warn-soft: rgba(255, 176, 32, 0.16);
+  --bad: #ff8a80;
+  --bad-soft: rgba(255, 138, 128, 0.16);
+  --destructive-bg: #c62828;
+  --destructive-hover: #d93025;
   --live: #e3261b;
-  --shadow: 0 4px 32px rgba(0, 0, 0, 0.5);
+  --overlay-scrim: rgba(0, 0, 0, 0.62);
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.52);
   color-scheme: dark;
 }
 
 [data-theme="light"] {
   --bg: #ffffff;
-  --raised: #ffffff;
+  --raised: #fafafa;
   --menu: #ffffff;
-  --chip: rgba(0, 0, 0, 0.05);
-  --chip-hover: rgba(0, 0, 0, 0.1);
+  --chip: rgba(0, 0, 0, 0.06);
+  --chip-hover: rgba(0, 0, 0, 0.11);
   --chip-on: #0f0f0f;
   --chip-on-text: #ffffff;
   --hover: rgba(0, 0, 0, 0.05);
-  --line: rgba(0, 0, 0, 0.1);
+  --line: rgba(0, 0, 0, 0.11);
   --text: #0f0f0f;
   --muted: #606060;
   --input: #ffffff;
-  --input-line: #cccccc;
+  --input-line: #d4d4d4;
+  --switch-knob: #ffffff;
   --coral: #d9481f;
   --bar: #e52d27;
   --link: #065fd4;
   --ok: #1e7d32;
-  --warn: #a35f00;
+  --ok-soft: rgba(30, 125, 50, 0.12);
+  --warn: #9a5700;
+  --warn-soft: rgba(154, 87, 0, 0.12);
   --bad: #c62828;
+  --bad-soft: rgba(198, 40, 40, 0.11);
+  --destructive-bg: #c62828;
+  --destructive-hover: #b71c1c;
   --live: #e3261b;
-  --shadow: 0 4px 32px rgba(0, 0, 0, 0.18);
+  --overlay-scrim: rgba(0, 0, 0, 0.45);
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.16);
   color-scheme: light;
 }
 
@@ -176,6 +190,67 @@ body {
     width: 36px;
     padding: 0;
   }
+
+  /* Unified Design System Toasts (Sonner) */
+  .sang-toast {
+    background: var(--menu) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--shadow) !important;
+    font-family: inherit !important;
+    font-size: 13px !important;
+    padding: 10px 14px !important;
+  }
+  .sang-toast[data-type="success"] {
+    border-color: color-mix(in srgb, var(--ok) 45%, var(--line)) !important;
+  }
+  .sang-toast[data-type="error"] {
+    border-color: color-mix(in srgb, var(--bad) 50%, var(--line)) !important;
+  }
+  .sang-toast[data-type="warning"] {
+    border-color: color-mix(in srgb, var(--warn) 45%, var(--line)) !important;
+  }
+  .sang-toast-title {
+    color: var(--text) !important;
+    font-weight: 500 !important;
+  }
+  .sang-toast-desc {
+    color: var(--muted) !important;
+    font-size: 12px !important;
+  }
+  .sang-toast-action {
+    background: var(--chip-on) !important;
+    color: var(--chip-on-text) !important;
+    border-radius: 999px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    padding: 4px 12px !important;
+  }
+  .sang-toast-cancel,
+  .sang-toast-close {
+    background: var(--chip) !important;
+    color: var(--text) !important;
+    border-color: var(--line) !important;
+  }
+
+  /* Emoji edge-snap drop target while dragging */
+  .sang-snap-zone {
+    pointer-events: none;
+    position: absolute;
+    z-index: 25;
+    border: 1.5px dashed rgba(255, 255, 255, 0.55);
+    background: rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(4px);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.92);
+    transition: opacity 120ms ease-out, transform 120ms ease-out;
+  }
 }
 
 /* --------------------------------------------------------------- Home grid & cards */
@@ -227,6 +302,7 @@ body {
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 12px;
+  border: 1px solid var(--line);
   background: linear-gradient(135deg, hsl(var(--h, 220) 35% 26%), hsl(calc(var(--h, 220) + 40) 40% 14%));
   transition: border-radius 0.2s ease-out, transform 0.12s ease-out;
 }

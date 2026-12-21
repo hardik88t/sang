@@ -10,7 +10,19 @@ export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInp
   return (
     <input
       className={cn(
-        'flex h-10 w-full rounded-lg border border-[var(--input-line)] bg-[var(--input)] px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-[var(--link)] disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-10 w-full rounded-xl border border-[var(--input-line)] bg-[var(--input)] px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:outline-none focus-visible:border-[var(--link)] disabled:cursor-not-allowed disabled:opacity-50',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      className={cn(
+        'flex min-h-[38px] w-full rounded-xl border border-[var(--input-line)] bg-[var(--input)] px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:outline-none focus-visible:border-[var(--link)] disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}
       {...props}
@@ -22,19 +34,94 @@ export function Badge({
   className,
   variant = 'default',
   ...props
-}: React.HTMLAttributes<HTMLSpanElement> & { variant?: 'default' | 'primary' | 'success' | 'danger' | 'warn' }) {
+}: React.HTMLAttributes<HTMLSpanElement> & { variant?: 'default' | 'primary' | 'success' | 'danger' | 'warn' | 'info' }) {
   const styles = {
     default: 'bg-[var(--chip)] text-foreground border-transparent',
     primary: 'bg-[var(--chip-on)] text-[var(--chip-on-text)] border-transparent',
-    success: 'bg-[#2ba640]/15 text-[#2ba640] border-[#2ba640]/30',
-    danger: 'bg-[#e3261b] text-white border-transparent',
-    warn: 'bg-[#ffb020]/15 text-[#ffb020] border-[#ffb020]/30',
+    success: 'bg-[var(--ok-soft)] text-[var(--ok)] border-[var(--ok)]/25',
+    danger: 'bg-[var(--live)] text-white border-transparent',
+    warn: 'bg-[var(--warn-soft)] text-[var(--warn)] border-[var(--warn)]/25',
+    info: 'bg-[var(--link)]/15 text-[var(--link)] border-[var(--link)]/25',
   }[variant];
   return (
     <span
-      className={cn('inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium', styles, className)}
+      className={cn('inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium', styles, className)}
       {...props}
     />
+  );
+}
+
+export function Banner({
+  className,
+  tone = 'info',
+  children,
+  action,
+}: {
+  className?: string;
+  tone?: 'info' | 'warn' | 'danger' | 'success';
+  children: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  const toneCls = {
+    info: 'bg-[var(--chip)] text-foreground border-border',
+    warn: 'bg-[var(--warn-soft)] text-[var(--warn)] border-[var(--warn)]/30',
+    danger: 'bg-[var(--bad-soft)] text-[var(--bad)] border-[var(--bad)]/30',
+    success: 'bg-[var(--ok-soft)] text-[var(--ok)] border-[var(--ok)]/30',
+  }[tone];
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium',
+        toneCls,
+        className,
+      )}
+    >
+      <div className="min-w-0 flex-1">{children}</div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+}
+
+export function SegmentedControl<T extends string>({
+  value,
+  onChange,
+  options,
+  className,
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  className?: string;
+}) {
+  return (
+    <div
+      role="group"
+      className={cn(
+        'inline-grid w-full gap-1 rounded-xl bg-[var(--chip)] p-1',
+        className,
+      )}
+      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+    >
+      {options.map((opt) => {
+        const active = value === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(opt.value)}
+            className={cn(
+              'h-8 rounded-lg px-2.5 text-xs font-medium transition-all cursor-pointer',
+              active
+                ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)] shadow-xs'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -65,14 +152,14 @@ export function Switch({
       <span
         className={cn(
           'pointer-events-none block h-5 w-5 rounded-full shadow-sm transition-transform',
-          checked ? 'translate-x-5 bg-[var(--link)]' : 'translate-x-0 bg-[#cccccc]',
+          checked ? 'translate-x-5 bg-[var(--link)]' : 'translate-x-0 bg-[var(--switch-knob)]',
         )}
       />
     </button>
   );
 }
 
-/** Clean bottom sheet on phones, centered modal on desktop — exact pre-prototype .sheet parity. */
+/** Clean bottom sheet on phones, centered modal on desktop — consistent top-right × everywhere. */
 export function Sheet({
   open,
   onClose,
@@ -100,7 +187,7 @@ export function Sheet({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/55"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[var(--overlay-scrim)] backdrop-blur-[2px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -108,7 +195,7 @@ export function Sheet({
       <div
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'w-full md:w-[min(560px,calc(100vw-24px))] bg-popover text-popover-foreground rounded-t-2xl md:rounded-xl shadow-2xl border border-border/60 flex flex-col overflow-hidden',
+          'w-full md:w-[min(560px,calc(100vw-24px))] bg-popover text-popover-foreground rounded-t-2xl md:rounded-2xl shadow-[var(--shadow)] border border-border flex flex-col overflow-hidden',
           tall ? 'h-[85dvh]' : 'max-h-[85dvh]',
         )}
         style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}

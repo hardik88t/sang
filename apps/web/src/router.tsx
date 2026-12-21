@@ -18,6 +18,7 @@ import { LibrariesPage } from '@/routes/LibrariesPage';
 import { SavedPage } from '@/routes/SavedPage';
 import { AdminPage } from '@/routes/AdminPage';
 import { SettingsPage } from '@/routes/SettingsPage';
+import { SoloPlayerPage } from '@/routes/SoloPlayerPage';
 
 function RootComponent() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -28,13 +29,15 @@ function RootComponent() {
     staleTime: 30_000,
   });
 
-  // Enforce account-only login redirect cleanly on the client too.
+  // Enforce account-only login redirect cleanly on the client too (offline-safe & preserves /invite notice).
   useEffect(() => {
     if (!isFetched || !me?.hosted) return;
-    const isAuthPage = pathname === '/login' || pathname.startsWith('/invite/');
-    if (!me.user && !isAuthPage) {
+    if (!navigator.onLine) return;
+    const isLogin = pathname === '/login';
+    const isInvite = pathname.startsWith('/invite/');
+    if (!me.user && !isLogin && !isInvite) {
       void navigate({ to: '/login', search: { next: pathname } });
-    } else if (me.user && isAuthPage) {
+    } else if (me.user && isLogin) {
       void navigate({ to: '/' });
     }
   }, [isFetched, me, pathname, navigate]);
@@ -112,6 +115,21 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const soloRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/solo',
+  validateSearch: (s: Record<string, unknown>): { src?: string; movie?: string; title?: string; t?: number } => {
+    const tNum = typeof s.t === 'number' ? s.t : typeof s.t === 'string' && /^\d+$/.test(s.t) ? Number(s.t) : undefined;
+    return {
+      ...(typeof s.src === 'string' ? { src: s.src } : {}),
+      ...(typeof s.movie === 'string' ? { movie: s.movie } : {}),
+      ...(typeof s.title === 'string' ? { title: s.title } : {}),
+      ...(tNum !== undefined && Number.isFinite(tNum) ? { t: tNum } : {}),
+    };
+  },
+  component: SoloPlayerPage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
@@ -121,6 +139,7 @@ const routeTree = rootRoute.addChildren([
   savedRoute,
   adminRoute,
   settingsRoute,
+  soloRoute,
 ]);
 
 export const router = createRouter({ routeTree });

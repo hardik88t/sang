@@ -1,7 +1,7 @@
 // Sang PWA Service Worker: offline app shell + chunked saved film serving.
 importScripts('/filmstore.js');
 const F = self.SangFilms;
-const CACHE = 'sang-spa-v3';
+const CACHE = 'sang-spa-v4';
 const films = new BroadcastChannel('sang-films');
 
 self.addEventListener('install', (e) => {
@@ -10,6 +10,10 @@ self.addEventListener('install', (e) => {
       .then((c) => c.addAll(['/', '/index.html', '/manifest.webmanifest', '/filmstore.js', '/icons/icon.svg', '/icons/icon-192.png']))
       .then(() => self.skipWaiting()),
   );
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {

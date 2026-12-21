@@ -73,31 +73,62 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
     }
   };
 
+  const signedInAsInvite = Boolean(inviteCode && me?.user);
+
+  const signOutForInvite = async () => {
+    await api.logout().catch(() => {});
+    await qc.invalidateQueries({ queryKey: ['me'] });
+  };
+
   return (
     <div className="flex min-h-dvh flex-col overflow-y-auto bg-background px-5 py-6 text-foreground">
       <div className="my-auto mx-auto w-full max-w-[340px] space-y-5">
         <div className="flex flex-col items-center text-center gap-2">
           <img src="/icons/icon.svg" alt="Sang" className="h-16 w-16 rounded-2xl" />
           <h1 className="text-2xl font-bold tracking-tight">
-            {mode === 'signup' ? (me?.first ? 'Set up Sang' : 'Join Sang') : 'Sign in to Sang'}
+            {signedInAsInvite
+              ? 'Already signed in'
+              : mode === 'signup'
+                ? (me?.first ? 'Set up Sang' : 'Join Sang')
+                : 'Sign in to Sang'}
           </h1>
-          {inviteCode && (
+          {inviteCode && !signedInAsInvite && (
             <Badge variant={inviteInvalid ? 'warn' : 'default'}>
               {inviteInvalid ? 'Invite unavailable' : 'One-time invite'}
             </Badge>
           )}
           <p className="text-sm text-muted-foreground">
-            {inviteInvalid
-              ? inviteInvalidMsg
-              : inviteCode
-                ? 'Pick a username and password to create your account.'
-                : me?.first
-                  ? 'Make the first account: it runs this Sang. You need the setup code.'
-                  : 'Sign in to watch together, manage rooms and shared libraries.'}
+            {signedInAsInvite
+              ? `You’re currently signed in as ${me?.user?.name}. Sign out first to create a new account with this invite link.`
+              : inviteInvalid
+                ? inviteInvalidMsg
+                : inviteCode
+                  ? 'Pick a username and password to create your account.'
+                  : me?.first
+                    ? 'Make the first account: it runs this Sang. You need the setup code.'
+                    : 'Sign in to watch together, manage rooms and shared libraries.'}
           </p>
         </div>
 
-        {inviteInvalid ? (
+        {signedInAsInvite ? (
+          <div className="space-y-2.5">
+            <Button
+              type="button"
+              className="w-full h-11 rounded-xl text-[15px] font-semibold"
+              onClick={() => void navigate({ to: '/' })}
+            >
+              Continue as {me?.user?.name}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full h-11 rounded-xl text-[15px] font-semibold"
+              onClick={() => void signOutForInvite()}
+            >
+              Sign out &amp; redeem invite
+            </Button>
+          </div>
+        ) : inviteInvalid ? (
           <div className="space-y-3 text-center">
             <p className="text-xs text-muted-foreground">
               Ask the admin for a fresh invite link, or sign in if you already have an account.
@@ -185,7 +216,7 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
         </form>
         )}
 
-        {inviteCode && !inviteInvalid && (
+        {inviteCode && !inviteInvalid && !signedInAsInvite && (
           <div className="text-center">
             <Link to="/login" className="text-sm font-medium text-[var(--link)] hover:underline">
               Already have an account? Sign in

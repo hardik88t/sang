@@ -1,33 +1,56 @@
-// Deterministic offline DiceBear ('micah') SVG avatars from a username.
-// Zero network requests, works offline in PWA mode, never leaks usernames,
-// and served via data URI so multiple avatars never collide on SVG DOM ids.
-import { createAvatar } from '@dicebear/core';
-import { micah } from '@dicebear/collection';
+// Deterministic offline DiceBear SVG avatars:
+// - Users: DiceBear 'glyphs' style (clean geometric glyphs)
+// - Rooms: Geometric pattern style (room-pfp.json)
+// Zero network requests, works 100% offline in PWA mode, served as Data URIs
+// so multiple instances on a page never collide on SVG DOM ids.
+import { Avatar, Style, type StyleDefinition } from '@dicebear/core';
+import glyphsStyle from '@dicebear/styles/glyphs.json';
+import roomPfpStyle from './room-pfp.json';
 
-const BG_COLORS = ['b6e3f4', 'c0aede', 'd1d4f9', 'ffd5dc', 'ffdfbf', 'c7f0db', 'fde68a', 'fbcfe8'];
+const userStyleInstance = new Style(glyphsStyle as unknown as StyleDefinition);
+const roomStyleInstance = new Style(roomPfpStyle as unknown as StyleDefinition);
 
-const svgCache = new Map<string, string>();
-const uriCache = new Map<string, string>();
+const userSvgCache = new Map<string, string>();
+const userUriCache = new Map<string, string>();
+const roomSvgCache = new Map<string, string>();
+const roomUriCache = new Map<string, string>();
+
+function normalizeSeed(name: string, fallback: string): string {
+  return String(name || '').trim().toLowerCase() || fallback;
+}
 
 export function avatarSvg(name: string): string {
-  const seed = String(name || '?').trim().toLowerCase() || '?';
-  const hit = svgCache.get(seed);
+  const seed = normalizeSeed(name, 'user');
+  const hit = userSvgCache.get(seed);
   if (hit) return hit;
-  const svg = createAvatar(micah, {
-    seed,
-    size: 64,
-    radius: 50,
-    backgroundColor: BG_COLORS,
-  }).toString();
-  svgCache.set(seed, svg);
+  const svg = new Avatar(userStyleInstance, { seed }).toString();
+  userSvgCache.set(seed, svg);
   return svg;
 }
 
 export function avatarDataUri(name: string): string {
-  const seed = String(name || '?').trim().toLowerCase() || '?';
-  const hit = uriCache.get(seed);
+  const seed = normalizeSeed(name, 'user');
+  const hit = userUriCache.get(seed);
   if (hit) return hit;
-  const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(avatarSvg(seed))}`;
-  uriCache.set(seed, uri);
+  const uri = new Avatar(userStyleInstance, { seed }).toDataUri();
+  userUriCache.set(seed, uri);
+  return uri;
+}
+
+export function roomAvatarSvg(name: string): string {
+  const seed = normalizeSeed(name, 'room');
+  const hit = roomSvgCache.get(seed);
+  if (hit) return hit;
+  const svg = new Avatar(roomStyleInstance, { seed }).toString();
+  roomSvgCache.set(seed, svg);
+  return svg;
+}
+
+export function roomAvatarDataUri(name: string): string {
+  const seed = normalizeSeed(name, 'room');
+  const hit = roomUriCache.get(seed);
+  if (hit) return hit;
+  const uri = new Avatar(roomStyleInstance, { seed }).toDataUri();
+  roomUriCache.set(seed, uri);
   return uri;
 }

@@ -150,20 +150,53 @@ async function rooms(env, req, user, id, action) {
   if (!user) return json(401, { error: 'Sign in to use rooms' });
   if (!id) {
     if (req.method === 'GET') {
-      const { results } = await env.DB.prepare('SELECT id, name, created_at, libraries FROM rooms ORDER BY last_used_at DESC LIMIT 30').all();
-      const list = await Promise.all(results.map(async (r) => {
-        let live = {};
-        try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
-        return { id: r.id, name: r.name, locked: false, access: true, people: 0, names: [], watching: null, playing: false, position: null, rate: 1, ...live, created: r.created_at, libraries: roomLibraries(r) };
-      }));
-      list.sort((a, b) => b.people - a.people);
-      return json(200, { rooms: list });
+      // Read live room summaries directly from D1 (0 Durable Object wakeups on Home load!)
+      // and prune stale empty ephemeral watches (> 15 min idle).
+      try {
+        await env.DB.prepare('DELETE FROM rooms WHERE pinned = 0 AND active_people = 0 AND last_used_at < ?')
+          .bind(Date.now() - 15 * 60_000).run().catch(() => {});
+        const { results } = await env.DB.prepare(
+          'SELECT id, name, created_at, libraries, pinned, active_people, active_names, watching, watching_thumb, playing FROM rooms WHERE active_people > 0 OR pinned = 1 ORDER BY active_people DESC, last_used_at DESC LIMIT 30',
+        ).all();
+        const list = results.map((r) => {
+          let names = [];
+          try { names = JSON.parse(r.active_names || '[]'); } catch { names = []; }
+          return {
+            id: r.id,
+            name: r.name,
+            locked: false,
+            access: true,
+            pinned: r.pinned !== 0,
+            people: Number(r.active_people || 0),
+            names: Array.isArray(names) ? names : [],
+            watching: r.watching || null,
+            thumb: r.watching_thumb || null,
+            playing: Boolean(r.playing),
+            position: null,
+            rate: 1,
+            created: r.created_at,
+            libraries: roomLibraries(r),
+          };
+        });
+        return json(200, { rooms: list });
+      } catch {
+        // Fallback for environments before migration 0004_watches.sql
+        const { results } = await env.DB.prepare('SELECT id, name, created_at, libraries FROM rooms ORDER BY last_used_at DESC LIMIT 30').all();
+        const list = await Promise.all(results.map(async (r) => {
+          let live = {};
+          try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
+          return { id: r.id, name: r.name, locked: false, access: true, pinned: true, people: 0, names: [], watching: null, playing: false, position: null, rate: 1, ...live, created: r.created_at, libraries: roomLibraries(r) };
+        }));
+        list.sort((a, b) => b.people - a.people);
+        return json(200, { rooms: list });
+      }
     }
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
     const body = await readJson(req);
     const name = String(body?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return json(400, { error: 'Give the room a name' });
     if (body?.password) return json(400, { error: 'Rooms here don’t have passwords: accounts control access' });
+    const ephemeral = Boolean(body?.ephemeral);
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM rooms WHERE owner_id = ?').bind(user.id).first();
     if (n >= 30) return json(400, { error: 'That’s a lot of rooms: delete one first' });
     const rid = newRoomId(name);
@@ -172,15 +205,32 @@ async function rooms(env, req, user, id, action) {
       const { results: have } = await env.DB.prepare('SELECT id FROM libraries').all();
       libs = body.libraries.filter((l) => have.some((h) => h.id === l));
     }
-    await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null).run();
-    return json(201, { id: rid, name, locked: false });
+    try {
+      await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries, pinned) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null, ephemeral ? 0 : 1).run();
+    } catch {
+      await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null).run();
+    }
+    return json(201, { id: rid, name, locked: false, pinned: !ephemeral });
   }
 
   if (!ROOM_ID.test(id)) return json(404, { error: 'There’s no room by that name' });
-  const room = await env.DB.prepare('SELECT id, name, owner_id, libraries FROM rooms WHERE id = ?').bind(id).first();
+  let room;
+  try {
+    room = await env.DB.prepare('SELECT id, name, owner_id, libraries, pinned FROM rooms WHERE id = ?').bind(id).first();
+  } catch {
+    room = await env.DB.prepare('SELECT id, name, owner_id, libraries FROM rooms WHERE id = ?').bind(id).first();
+  }
   if (!room) return json(404, { error: 'There’s no room by that name any more' });
-  if (!action) return json(200, { id: room.id, name: room.name, locked: false, access: true, libraries: roomLibraries(room) });
+  if (!action) return json(200, { id: room.id, name: room.name, locked: false, access: true, pinned: room.pinned !== 0, libraries: roomLibraries(room) });
+  if (action === 'pin') {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    const body = await readJson(req);
+    const nextPinned = body?.pinned === false ? 0 : 1;
+    await env.DB.prepare('UPDATE rooms SET pinned = ? WHERE id = ?').bind(nextPinned, room.id).run().catch(() => {});
+    return json(200, { ok: true, pinned: Boolean(nextPinned) });
+  }
   if (action === 'libraries') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
     if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room chooses its libraries' });
@@ -344,6 +394,20 @@ export default {
       if (extra !== undefined) return json(404, { error: 'Not found' });
       return rooms(env, req, user, id, action);
     }
+    if (p === '/api/progress') {
+      if (!user) return json(401, { error: 'Sign in first' });
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const body = await readJson(req);
+      const mediaKey = String(body?.movie ?? '').trim().slice(0, 500);
+      const title = String(body?.title ?? '').trim().slice(0, 140) || mediaKey;
+      const pos = Math.max(0, Math.floor(Number(body?.pos) || 0));
+      const dur = Number.isFinite(body?.duration) && Number(body.duration) > 0 ? Math.floor(Number(body.duration)) : null;
+      if (!mediaKey || mediaKey.startsWith('p2p:')) return json(200, { ok: true });
+      await env.DB.prepare(
+        'INSERT INTO watch_progress (user_id, media_key, title, position, duration, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, media_key) DO UPDATE SET title = excluded.title, position = excluded.position, duration = COALESCE(excluded.duration, watch_progress.duration), updated_at = excluded.updated_at',
+      ).bind(user.id, mediaKey, title, pos, dur, Date.now()).run().catch(() => {});
+      return json(200, { ok: true });
+    }
     if (p === '/api/movies') {
       if (!user) return json(401, { error: 'Sign in to browse films' });
       let only = null, room = null;
@@ -355,8 +419,15 @@ export default {
       }
       if (url.searchParams.get('library')) only = [url.searchParams.get('library')];
       const found = await libraryMovies(env, ctx, only);
+      let recent = [];
+      try {
+        const r = await env.DB.prepare(
+          'SELECT media_key AS movie, title, position AS pos, duration, updated_at AS at FROM watch_progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 20',
+        ).bind(user.id).all();
+        recent = r.results || [];
+      } catch { /* before migration 0004 */ }
       return json(200, {
-        hosted: true, dir: '', folders: [], recent: [], ...found,
+        hosted: true, dir: '', folders: [], recent, ...found,
         ...(room ? { roomLibraries: only, canManage: Boolean(user.id === room.owner_id || user.role === 'admin') } : { canManage: true }),
       });
     }
@@ -392,7 +463,6 @@ export default {
       return Response.redirect(new URL('/?' + new URLSearchParams({ share: q.toString() }), url), 303);
     }
     if (p.startsWith('/invite/')) {
-      if (user) return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/index.html');
     }
     if (p === '/login') {

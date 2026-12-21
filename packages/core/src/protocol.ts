@@ -20,6 +20,7 @@ export const RoomSummarySchema = z.object({
   name: z.string(),
   locked: z.boolean().default(false),
   access: z.boolean().default(true),
+  pinned: z.boolean().default(true),
   people: z.number().default(0),
   names: z.array(z.string()).default([]),
   watching: z.string().nullable().default(null),
@@ -155,13 +156,31 @@ export interface RoomUser {
   progress?: number | null;
 }
 
+export interface QueueItem {
+  id: string;
+  movie: string | null;
+  url: string | null;
+  title: string;
+  kind?: string;
+  addedBy?: string;
+}
+
+export interface P2pShareState {
+  hostId: number;
+  hostName: string;
+  title: string;
+  duration?: number | null;
+}
+
 export interface RoomMedia {
-  kind?: 'file' | 'drive' | 'yt' | 'hls' | 'direct';
+  kind?: 'file' | 'drive' | 'yt' | 'hls' | 'direct' | 'p2p';
   title?: string;
   src?: string;
   url?: string;
   id?: string;
   size?: number;
+  hostId?: number;
+  hostName?: string;
   playable?: boolean;
   remux?: boolean;
   subtitles?: string | null;
@@ -180,6 +199,8 @@ export interface RoomState {
   at: number;
   users: RoomUser[];
   waiting: string[];
+  queue?: QueueItem[];
+  p2p?: P2pShareState | null;
   holding?: string | null;
   pausedFor?: string | null;
   features?: { calls: boolean; voice: boolean; chat: boolean; uploads: boolean };

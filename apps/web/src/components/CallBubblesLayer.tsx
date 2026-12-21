@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MicOff, MoveDiagonal2 } from 'lucide-react';
+import { MoveDiagonal2 } from 'lucide-react';
 import type { RoomUser } from '@sang/core';
 import type { CallStatus } from '@/lib/call';
 import { Avatar } from '@/components/Avatar';
@@ -279,7 +279,6 @@ export function CallBubblesLayer({
         // Movie-audio-only (focus) OR local voice off mutes incoming call audio!
         const muteIncoming = !item.isMe && (callState.focus || !callState.voice);
         const videoMuted = item.isMe || muteIncoming;
-        const effectiveMicOff = !item.micOn || muteIncoming;
         const dimmed = overVideo && !isDragging && !isResizing && !isSelected;
 
         return (
@@ -374,14 +373,6 @@ export function CallBubblesLayer({
                 <div className="pointer-events-none absolute inset-0 grid place-items-center">
                   <Avatar name={item.name} size="lg" className="h-full w-full" />
                 </div>
-              )}
-              {effectiveMicOff && (
-                <span
-                  className="pointer-events-none absolute bottom-[6%] left-1/2 -translate-x-1/2 grid place-items-center rounded-full bg-[#c62828] text-white shadow"
-                  style={{ width: Math.max(18, Math.round(d * 0.27)), height: Math.max(18, Math.round(d * 0.27)) }}
-                >
-                  <MicOff className="h-[60%] w-[60%]" />
-                </span>
               )}
             </div>
 

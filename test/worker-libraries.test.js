@@ -77,13 +77,14 @@ test('hosted libraries: Drive folders, each room its own', { skip: !sqlite && 'n
   assert.equal((await get('/api/libraries', otherCookie)).libraries[0].mine, false);
   assert.equal((await call(`/api/libraries/${lib.id}`, { name: 'Mine now' }, otherCookie)).status, 403);
 
-  // A room that uses it: its films, for anyone with the room's link.
+  // A room that uses it: signed-in users see its films; signed-out requests get 401 (account-only).
   res = await call('/api/rooms', { name: 'Film club', libraries: [lib.id, 'nope'] });
   const room = await res.json();
   assert.deepEqual((await get(`/api/rooms/${room.id}`)).libraries, [lib.id]);
-  const data = await get(`/api/movies?room=${room.id}`, '');
+  assert.equal((await call(`/api/movies?room=${room.id}`, undefined, '')).status, 401, 'account-only');
+  const data = await get(`/api/movies?room=${room.id}`, otherCookie);
   assert.deepEqual(data.roomLibraries, [lib.id]);
-  assert.equal(data.canManage, false, 'a guest doesn’t choose the libraries');
+  assert.equal(data.canManage, false, 'non-owner doesn’t choose the room’s libraries');
   assert.deepEqual(data.movies.map((m) => [m.path, m.name, m.playable, m.in[0].rel]), [[`drive:${FILM}`, 'Moon Walk (2001)', true, 'Moon Walk (2001).mp4']]);
 
   // Hide a film; only its maker (or the admin) chooses the room's libraries.

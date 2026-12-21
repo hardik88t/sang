@@ -81,7 +81,9 @@ export function createVoice({ send, onChange }) {
   const signal = (to, data) => send({ type: 'rtc', to, data });
 
   function addPeer(id) {
-    const pc = new RTCPeerConnection({ iceServers: [] });
+    const h = location.hostname;
+    const servers = (h === 'localhost' || h.startsWith('127.') || /\.ts\.net$/i.test(h)) ? [] : [{ urls: 'stun:stun.cloudflare.com:3478' }];
+    const pc = new RTCPeerConnection({ iceServers: servers });
     const p = { id, pc, polite: myId > id, makingOffer: false, ignoreOffer: false, sender: null, audio: null, meter: null };
     peers.set(id, p);
     pc.onicecandidate = ({ candidate }) => { if (candidate) signal(id, { candidate: candidate.toJSON() }); };

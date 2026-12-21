@@ -17,9 +17,11 @@
 // piece it has from the device, so when the last one is saved, playback is
 // already entirely local.
 import './filmstore.js';
+import { effectiveDataMode } from './prefs.js';
 
 const F = self.SangFilms;
 const SPARE = 500 * 1024 * 1024;       // room to leave free on the device
+const BUFFER_AHEAD_CHUNKS = 20;        // ~20 MiB ahead in 'buffer' / Data Saver mode
 
 export const prime = (src, info) => F.prime(keyOf(src), info);
 const keyOf = (src) => {
@@ -44,10 +46,17 @@ export function createSaver(onChange) {
   return {
     // `info`: what playing it later without the server takes (see saved.js).
     start(src, info = null) {
+      const mode = effectiveDataMode();
+      if (mode === 'stream') {
+        job?.stop();
+        job = null;
+        onChange({ state: 'off', pct: 0, mode });
+        return;
+      }
       const k = keyOf(src);
-      if (job?.key === k) return;
+      if (job?.key === k && job.mode === mode) return;
       job?.stop();
-      job = new Job(k, onChange, info);
+      job = new Job(k, onChange, info, mode);
     },
     stop() {
       job?.stop();
@@ -65,9 +74,10 @@ export function createSaver(onChange) {
 }
 
 class Job {
-  constructor(key, onChange, info) {
+  constructor(key, onChange, info, mode = 'full') {
     this.key = key;
     this.info = info;
+    this.mode = mode;
     this.onChange = onChange;
     this.have = new Set();
     this.busy = new Map();             // piece → when another fetcher had it
@@ -101,6 +111,7 @@ class Job {
   reading(n) {
     if (this.meta && n >= F.chunks(this.meta) - 2 && n > 0) return;   // a look at the file's tail
     this.next = n;
+    this.wake();
     if (this.receiving !== undefined && this.firstMissing() !== this.receiving) this.abort?.abort();
   }
 
@@ -113,8 +124,11 @@ class Job {
     const total = F.chunks(this.meta);
     const now = Date.now();
     const free = (i) => !this.have.has(i) && !(this.busy.get(i) > now - 5000);
-    for (let i = Math.min(this.next, total); i < total; i++) if (free(i)) return i;
-    for (let i = 0; i < Math.min(this.next, total); i++) if (free(i)) return i;
+    const start = Math.min(this.next, total);
+    const limit = this.mode === 'buffer' ? Math.min(total, start + BUFFER_AHEAD_CHUNKS) : total;
+    for (let i = start; i < limit; i++) if (free(i)) return i;
+    if (this.mode === 'buffer') return -2;   // buffer window full: wait until playhead advances
+    for (let i = 0; i < start; i++) if (free(i)) return i;
     for (let i = 0; i < total; i++) if (!this.have.has(i)) return i;   // only busy ones left
     return -1;
   }
@@ -152,7 +166,12 @@ class Job {
 
     for (let fails = 0; !this.stopped;) {
       const start = this.firstMissing();
-      if (start < 0) return this.set('saved');
+      if (start === -1) return this.set('saved');
+      if (start === -2) {
+        this.set('buffered');
+        await this.nap(15_000);
+        continue;
+      }
       this.set('saving');
       try {
         if (await this.pull(start)) fails = 0;

@@ -45,6 +45,7 @@
     <a class="g-item" href="#sec-shows" data-show="shows"><span data-icon="tv"></span><span>Shows</span></a>
     <a class="g-item" href="#home-saved" data-show="saved"><span data-icon="install"></span><span>Saved</span></a>
     <a class="g-item" href="#sec-libraries" data-show="libraries"><span data-icon="library"></span><span>Libraries</span></a>
+    <a class="g-item" id="g-admin" href="#sec-admin" data-show="admin" hidden><span data-icon="settings"></span><span>Admin</span></a>
     <div id="g-folders" class="g-more"></div>
     <hr>
     <button type="button" class="g-item g-more" id="g-settings"><span data-icon="settings"></span><span>Settings</span></button>
@@ -105,6 +106,11 @@
     <section id="home-saved" class="shelf home-saved" data-kind="saved" hidden>
       <div class="shelf-head"><h2 id="home-saved-title">Saved on this device</h2></div>
       <div id="home-saved-list" class="lib-list"></div>
+    </section>
+
+    <section id="sec-admin" class="shelf" data-kind="admin" hidden>
+      <div class="shelf-head"><h2>Admin</h2><small>Hosted Sang</small></div>
+      <div id="admin-root" class="adm-wrap"></div>
     </section>
 
     <div id="no-results" class="empty-state" hidden><p>Nothing matches “<span id="no-results-q"></span>”.</p></div>

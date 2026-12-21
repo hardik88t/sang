@@ -406,10 +406,16 @@ body.watch { height: 100dvh; height: var(--app-h, 100dvh); min-height: 0; overfl
   }
 }
 @media (orientation: portrait) {
-  .stage:fullscreen { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "player" "chat"; }
+  .stage:fullscreen {
+    padding-top: env(safe-area-inset-top);
+    background: #000;
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "player" "chat";
+  }
   .stage:fullscreen.chat-on .player { height: min(calc(100vw * 9 / 16), 60dvh); }
   .stage:fullscreen:not(.chat-on) { grid-template-rows: minmax(0, 1fr); grid-template-areas: "player"; }
   .stage:fullscreen:not(.chat-on) .chat { display: none; }
+  /* In portrait, emoji trigger lives in the chat bar (avoid duplicate button). */
+  #react-btn { display: none; }
 }
 .stage.dragging-chat .chat { opacity: .9; }
 .stage.dock-hint .chat { outline: 2px solid var(--accent); }
@@ -417,8 +423,9 @@ body.watch { height: 100dvh; height: var(--app-h, 100dvh); min-height: 0; overfl
 /* Cinema: everything but the film fades back; it comes back under the pointer. */
 .watch.cinema { --dim: .35; }
 .watch.cinema, .watch.cinema .topbar { background: #000; }
-.watch.cinema :is(.topbar, .info, .chat) { transition: opacity .3s; }
-.watch.cinema:has(.stage.idle) :is(.topbar, .info, .chat) { opacity: var(--dim); }
+.watch.cinema :is(.topbar, .info, .chat) { transition: opacity .25s; }
+.watch.cinema:has(.stage.idle) :is(.topbar, .info) { opacity: var(--dim); }
+.watch.cinema:has(.stage.idle) .chat { opacity: .78; }
 .watch.cinema :is(.topbar, .info, .chat):is(:hover, :focus-within) { opacity: 1 !important; }
 .watch.cinema .chat { background: #0b0b0b; }
 
@@ -450,9 +457,10 @@ video.cc-huge::cue { font-size: 175%; }
   background:
     linear-gradient(to top, rgba(0,0,0,.72), rgba(0,0,0,.25) 90px, transparent 160px),
     linear-gradient(to bottom, rgba(0,0,0,.5), transparent 80px);
-  transition: opacity .25s ease-out, visibility 0s;
+  will-change: opacity;
+  transition: opacity .18s ease-out, visibility 0s;
 }
-.stage.idle .controls { opacity: 0; visibility: hidden; transition: opacity .25s ease-out, visibility 0s .25s; }
+.stage.idle .controls { opacity: 0; visibility: hidden; transition: opacity .18s ease-out, visibility 0s .18s; }
 .stage:not(.has-movie) .controls { display: none; }
 @media (pointer: coarse) { .controls { background: rgba(0,0,0,.42); } }
 
@@ -540,11 +548,25 @@ video.cc-huge::cue { font-size: 175%; }
    above them when they show. */
 .react-pop {
   position: absolute; left: 50%; translate: -50% 0; bottom: 12px; z-index: 7;
-  display: flex; align-items: center; gap: 0; padding: 3px 4px; border-radius: 22px;
-  max-width: calc(100% - 16px);
-  background: rgba(15,15,15,.72); backdrop-filter: blur(8px); box-shadow: 0 2px 12px rgba(0,0,0,.35);
-  animation: pop .15s ease-out; transition: bottom .2s ease-out;
+  display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-radius: 22px;
+  max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: center;
+  background: rgba(15,15,20,.74); border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 6px 20px rgba(0,0,0,.42);
+  touch-action: none; cursor: grab;
+  animation: pop .14s ease-out; transition: bottom .18s ease-out;
 }
+.stage:fullscreen .react-pop.dock-right {
+  left: auto; right: 10px; top: 50%; bottom: auto; translate: 0 -50%;
+  flex-direction: column; max-height: calc(100% - 24px); overflow-y: auto; scrollbar-width: none;
+}
+.stage:fullscreen .react-pop.dock-left {
+  left: 10px; right: auto; top: 50%; bottom: auto; translate: 0 -50%;
+  flex-direction: column; max-height: calc(100% - 24px); overflow-y: auto; scrollbar-width: none;
+}
+.stage:fullscreen .react-pop.floating {
+  right: auto; bottom: auto; translate: none; cursor: grabbing;
+}
+.react-pop .react-more { font-size: 16px; font-weight: 700; color: rgba(255,255,255,.85); }
 .stage:not(.idle) .react-pop { bottom: 64px; }
 .react-pop[hidden] { display: none; }
 .react-pop .emoji { width: 36px; height: 36px; font-size: 21px; padding: 0; display: grid; place-items: center; }
@@ -623,19 +645,40 @@ video.cc-huge::cue { font-size: 175%; }
 
 /* Floating reactions: see-through, so the film shows through them. */
 .reactions { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.react-fx {
+  position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: 0;
+  transition: opacity .35s ease-out; will-change: opacity;
+}
+.react-fx.on { opacity: 1; }
+.react-fx.fx-heart { box-shadow: inset 0 0 64px 12px rgba(255, 92, 152, .34); }
+.react-fx.fx-kiss { box-shadow: inset 0 0 72px 14px rgba(244, 114, 182, .36), inset 0 0 24px 4px rgba(251, 191, 36, .18); }
+.react-fx.fx-fire { box-shadow: inset 0 0 68px 12px rgba(255, 132, 36, .34); }
+.react-fx.fx-party { box-shadow: inset 0 0 64px 10px rgba(255, 185, 56, .32); }
+
 .float {
-  position: absolute; bottom: 14%; translate: -50% 0;
+  position: absolute; bottom: 10%; translate: -50% 0;
   display: flex; flex-direction: column; align-items: center;
-  opacity: .7; animation: rise 3s ease-out forwards;
+  will-change: transform, opacity;
+  animation: rise 2.8s cubic-bezier(.2, .85, .35, 1) forwards;
 }
-.float .e { font-size: clamp(1.6rem, 4.5vw, 2.6rem); filter: drop-shadow(0 2px 6px rgba(0,0,0,.4)); }
-.float .who { font-size: 11px; color: #fff; text-shadow: 0 1px 3px #000; }
+.float .e { font-size: clamp(1.7rem, 4.8vw, 2.7rem); line-height: 1.05; }
+.float.fx-heart .e { animation: fx-pulse .75s ease-in-out infinite; }
+.float.fx-kiss .e { animation: fx-wiggle .7s ease-in-out infinite; }
+.float.fx-party .e { animation: fx-wiggle .55s ease-in-out infinite; }
+.float .who { font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000; }
+.float .combo {
+  margin-top: 2px; padding: 1px 6px; border-radius: 99px;
+  background: rgba(255,185,56,.92); color: #141218; font-size: 10px; font-weight: 800;
+}
 @keyframes rise {
-  0%   { transform: translate(0, 0) scale(.6); opacity: 0; }
-  12%  { transform: translate(0, -20px) scale(1.05); opacity: .72; }
-  75%  { opacity: .62; }
-  100% { transform: translate(var(--drift), var(--rise, -45vh)) scale(1); opacity: 0; }
+  0%   { transform: translate3d(0, 12px, 0) scale(.55); opacity: 0; }
+  12%  { transform: translate3d(calc(var(--drift) * .35), -26px, 0) scale(1.14); opacity: .9; }
+  24%  { transform: translate3d(calc(var(--drift) * -.3), calc(var(--rise, -42vh) * .28), 0) scale(1); opacity: .88; }
+  62%  { transform: translate3d(calc(var(--drift) * .75), calc(var(--rise, -42vh) * .72), 0) scale(1.03); opacity: .78; }
+  100% { transform: translate3d(var(--drift), var(--rise, -42vh), 0) scale(.92); opacity: 0; }
 }
+@keyframes fx-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@keyframes fx-wiggle { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
 .no-reactions .reactions { display: none; }
 @keyframes react-still { 0% { opacity: 0; } 12% { opacity: .75; } 75% { opacity: .65; } 100% { opacity: 0; } }
 
@@ -1125,14 +1168,59 @@ body.mini .mini-row { display: flex; align-items: center; gap: 2px; padding: 6px
 .mini-text small { font-size: 12px; color: var(--muted); }
 #player { transition: transform .15s ease-out; }
 @media (max-width: 599px), (orientation: portrait) and (max-width: 899px) {
+  /* Movable PiP box on mobile (snaps to screen corners). */
   body.mini #stage {
-    inset: auto 0 0 0; width: 100%; border-radius: 0; flex-direction: row; align-items: stretch;
-    height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
-    box-shadow: 0 -1px 0 var(--line), 0 -6px 20px rgba(0,0,0,.3);
+    width: min(216px, 56vw); border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.55);
+    border: 1px solid rgba(255,255,255,.14);
   }
-  body.mini #player { width: 114px !important; height: 64px !important; aspect-ratio: auto; }
-  body.mini .mini-row { flex: 1; padding: 0 4px 0 12px; }
+  body.mini .mini-row { padding: 4px 6px 5px 8px; }
+  body.mini .mini-text b { font-size: 12px; }
+  body.mini .mini-text small { font-size: 10px; }
   body.mini #mini-open { display: none; }
-  .embed .browse { padding-bottom: 80px; }
 }
-@media (prefers-reduced-motion: reduce) { body.mini #stage { animation: none; } #player { transition: none; } }
+body.mini #stage[data-pip-corner="tl"] { inset: calc(12px + env(safe-area-inset-top)) auto auto 12px; }
+body.mini #stage[data-pip-corner="tr"] { inset: calc(12px + env(safe-area-inset-top)) 12px auto auto; }
+body.mini #stage[data-pip-corner="bl"] { inset: auto auto calc(14px + env(safe-area-inset-bottom)) 12px; }
+body.mini #stage[data-pip-corner="br"] { inset: auto 12px calc(14px + env(safe-area-inset-bottom)) auto; }
+
+/* DiceBear-style SVG avatars */
+.avatar.avatar-svg { background: none; padding: 0; overflow: hidden; }
+.avatar.avatar-svg svg { width: 100%; height: 100%; display: block; }
+
+/* Mobile room badge clickable + action bar scroll fade */
+#room-badge { cursor: pointer; }
+.info-row .actions { mask-image: linear-gradient(to right, #000 92%, transparent); -webkit-mask-image: linear-gradient(to right, #000 92%, transparent); }
+
+/* Seek hover timestamp & local cached preview */
+.ctl-bar { position: relative; }
+.seek-tip {
+  position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 4px 7px; border-radius: 8px; background: rgba(12,12,16,.9);
+  border: 1px solid rgba(255,255,255,.14); color: #fff; font-size: 11px; font-weight: 600;
+  font-variant-numeric: tabular-nums; pointer-events: none; z-index: 8;
+}
+.seek-tip canvas { border-radius: 5px; display: block; background: #000; }
+
+/* Auto-growing chat composer */
+#chat-input { max-height: 84px; overflow-y: auto; }
+
+/* Mobile Admin Console */
+.adm-wrap { display: flex; flex-direction: column; gap: 12px; max-width: 680px; }
+.adm-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.adm-stat { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 12px 8px; text-align: center; }
+.adm-stat b { display: block; font-size: 20px; }
+.adm-stat span { font-size: 12px; color: var(--muted); }
+.adm-card { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.adm-card h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.adm-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.adm-row > span:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.adm-row small { color: var(--muted); font-size: 12px; }
+.adm-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.adm-code { font-family: ui-monospace, monospace; font-size: 12px; }
+.adm-form { display: flex; gap: 6px; flex-wrap: wrap; }
+.adm-form input { flex: 1 1 120px; min-width: 0; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--input-line); background: var(--input); }
+.pill.danger { color: var(--bad); }
+
+@media (prefers-reduced-motion: reduce) { body.mini #stage { animation: none; } #player { transition: none; } .react-fx { display: none; } }

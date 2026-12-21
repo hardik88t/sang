@@ -13,6 +13,7 @@ import { tidy, parseItem, folderOf, epLabel, minutes, hue } from './names.js';
 import { pref, setPref, onPrefs, prefRows, myEmojis, oneEmoji, EMOJI_CHOICES } from './prefs.js';
 import { setupShell } from './shell.js';
 import { savedFilms, renderSaved as renderSavedList, canList, soloPosition, setSoloPosition } from './saved.js';
+import { setAvatar } from './avatar.js';
 
 const $ = (s) => document.querySelector(s);
 const videoEl = $('#video');
@@ -66,10 +67,7 @@ function avatar(name, cls = '') {
   return el;
 }
 function paintAvatar(el, name) {
-  let h = 0;
-  for (const c of name || '?') h = (h * 31 + c.codePointAt(0)) % 360;
-  el.style.setProperty('--av', `hsl(${h} 45% 42%)`);
-  el.textContent = [...(name || '?').trim()][0] || '?';
+  setAvatar(el, name);
 }
 
 const fmt = (s) => {
@@ -854,17 +852,55 @@ function reactionLane() {
   return LANES[i];
 }
 
+const FX_MAP = {
+  '❤️': 'fx-heart', '😍': 'fx-heart', '🥰': 'fx-heart', '🫶': 'fx-heart',
+  '😘': 'fx-kiss', '💋': 'fx-kiss',
+  '🔥': 'fx-fire', '🤯': 'fx-fire',
+  '🎉': 'fx-party', '👏': 'fx-party', '🥳': 'fx-party',
+};
+let fxTimer = 0;
+function triggerEmojiFx(emoji) {
+  const cls = FX_MAP[emoji];
+  const fx = $('#react-fx');
+  if (!cls || !fx || !pref('reactions')) return;
+  fx.className = 'react-fx ' + cls;
+  // Restart edge glow cleanly without stacking multiple layers during spam.
+  void fx.offsetWidth;
+  fx.classList.add('on');
+  clearTimeout(fxTimer);
+  fxTimer = setTimeout(() => { fx.classList.remove('on'); }, 1500);
+}
+
+const recentFloat = new Map();
+const MAX_FLOATS = 14;
 function floatEmoji(emoji, from) {
+  const box = $('#reactions');
+  const key = `${from}:${emoji}`;
+  const now = performance.now();
+  const prev = recentFloat.get(key);
+  if (prev && now - prev.at < 650 && prev.el.isConnected) {
+    prev.count++;
+    prev.at = now;
+    let badge = prev.el.querySelector('.combo');
+    if (!badge) { badge = document.createElement('span'); badge.className = 'combo'; prev.el.append(badge); }
+    badge.textContent = `×${prev.count}`;
+    triggerEmojiFx(emoji);
+    return;
+  }
+  while (box.children.length >= MAX_FLOATS) box.firstChild.remove();
   const el = document.createElement('div');
-  el.className = 'float';
+  const animKind = FX_MAP[emoji] ? ' ' + FX_MAP[emoji] : '';
+  el.className = 'float' + animKind;
   el.style.left = (reactionLane() * 100).toFixed(1) + '%';
-  el.style.setProperty('--drift', (Math.random() * 16 - 8).toFixed(0) + 'px');
+  el.style.setProperty('--drift', (Math.random() * 28 - 14).toFixed(0) + 'px');
   el.style.setProperty('--rise', -Math.round(player.clientHeight * RISE) + 'px');
   el.innerHTML = '<span class="e"></span><span class="who"></span>';
   el.querySelector('.e').textContent = emoji;
   el.querySelector('.who').textContent = from;
   el.addEventListener('animationend', () => el.remove());
-  $('#reactions').append(el);
+  box.append(el);
+  recentFloat.set(key, { el, count: 1, at: now });
+  triggerEmojiFx(emoji);
 }
 
 function addMessage(m, live) {
@@ -1434,8 +1470,17 @@ $('#room-signout').onclick = async () => {
   await postJson(`/api/rooms/${ROOM}/leave`).catch(() => {});
   location.href = '/';
 };
+let deleteRoomArmed = 0;
 $('#room-delete').onclick = async () => {
-  if (!confirm(`Delete “${roomInfo?.name || ROOM}”? Everyone in it goes back to the room list.`)) return;
+  const btn = $('#room-delete');
+  const title = btn.querySelector('b');
+  if (!deleteRoomArmed || Date.now() > deleteRoomArmed) {
+    deleteRoomArmed = Date.now() + 4000;
+    if (title) title.textContent = 'Tap again to delete this room';
+    setTimeout(() => { if (Date.now() >= deleteRoomArmed && title) title.textContent = 'Delete this room'; }, 4100);
+    return;
+  }
+  deleteRoomArmed = 0;
   const r = await postJson(`/api/rooms/${ROOM}/delete`).catch(() => ({}));
   if (r.ok) location.href = '/';
 };
@@ -1510,7 +1555,7 @@ $('#voice-btn').onclick = async () => {
   await voice.join();
   if (voice.status().joined && !localStorage.getItem('wp-voice-tip')) {
     localStorage.setItem('wp-voice-tip', '1');
-    addMessage({ system: true, text: 'Voice is on. Headphones keep the film’s sound out of your mic; the film also gets quieter while someone talks.' }, false);
+    addMessage({ system: true, text: 'Voice is on. Headphones keep the film’s sound out of your mic; you can turn on film ducking in Settings.' }, false);
   }
 };
 $('#voice-mode').onclick = () => voice.setMode(voice.status().mode === 'ptt' ? 'open' : 'ptt');
@@ -1546,7 +1591,7 @@ document.addEventListener('pointerdown', () => voice.resume(), { capture: true }
 // The Call button under the film starts, joins or leaves the call; while
 // you're out of a call that's going, a small "Join" chip shows over the film
 // too, so it can be joined in fullscreen.
-const call = createCall({ send, onChange: renderCall });
+const call = createCall({ send, onChange: renderCall, getHeadphones: () => pref('headphones') });
 if (localStorage.getItem('wp-debug')) window.wpCall = call;
 const callBox = $('#call-bubbles');
 const callLayer = $('#call-layer');
@@ -1769,13 +1814,14 @@ function renderCall(st = call.status()) {
       b.video.srcObject = x.stream || null;
       if (x.stream) b.video.play().catch(() => { if (!x.me) callNote('Tap anywhere to hear the call'); });
     }
-    if (!x.me) b.video.muted = b.mute;
+    if (!x.me) b.video.muted = b.mute || st.focus;
     paintAvatar(b.av, x.name);
     const camOn = !b.hide && Boolean(x.media?.cam && x.stream?.getVideoTracks().some((t) => t.readyState === 'live'));
     b.el.classList.toggle('cam-off', !camOn);
     b.el.classList.toggle('me', Boolean(x.me));
     b.el.classList.toggle('connecting', !x.me && x.state !== 'connected');
-    b.el.classList.toggle('mic-off', x.media?.mic === false || b.mute);
+    b.el.classList.toggle('speaking', Boolean(st.speaking?.has(x.id)));
+    b.el.classList.toggle('mic-off', x.media?.mic === false || b.mute || st.focus);
     b.el.title = x.me ? 'You' : x.name;
     if (b.stream && b.video.paused) b.video.play().catch(() => {});
   }
@@ -1788,10 +1834,23 @@ function renderCall(st = call.status()) {
   join.title = `Join the video call (${count} of ${max} in it)`;
   join.setAttribute('aria-label', join.title);
 
+  const focusBtn = $('#focus-audio-btn');
+  if (focusBtn) {
+    focusBtn.hidden = !st.joined;
+    focusBtn.classList.toggle('on', st.focus);
+    focusBtn.setAttribute('aria-pressed', String(st.focus));
+    focusBtn.querySelector('span:last-child').textContent = st.focus ? 'Film only: On' : 'Film only';
+  }
+  if (st.joined && st.focus && st.othersTalking) {
+    const names = [...st.speaking].map((id) => inCall.find((u) => u.id === id)?.name).filter(Boolean);
+    if (names.length) callNote(`${names.join(', ')} talking (Film-only audio on)`);
+  }
   if (st.error) callNote(st.error);
   callBox.hidden = join.hidden && $('#call-note').hidden;
   renderMicButtons();
 }
+
+$('#focus-audio-btn')?.addEventListener('click', () => call.toggleFocus());
 
 function callNote(text) {
   const n = $('#call-note');
@@ -2733,19 +2792,39 @@ reactEdit.title = 'Choose your reactions';
 reactEdit.setAttribute('aria-label', 'Choose your reactions');
 reactEdit.onclick = (ev) => { ev.stopPropagation(); openEmojiPicker(); };
 // Your own eight, in the bar over the film and in the chat.
+const EXTRA_EMOJIS = ['😘', '💋', '🤯', '🥳', '💀', '👀', '🫶', '🎉'];
+let reactMoreOpen = false;
 function drawReactions() {
   const button = (e, i) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'emoji';
     b.textContent = e;
-    b.title = `Send ${e} (Shift ${i + 1})`;
+    b.title = i != null ? `Send ${e} (Shift ${i + 1}) · Hold to customize` : `Send ${e}`;
     b.setAttribute('aria-label', `Send ${e}`);
-    b.onclick = (ev) => { ev.stopPropagation(); react(e); };
+    let hold = 0;
+    b.addEventListener('pointerdown', () => {
+      hold = setTimeout(() => { hold = -1; openEmojiPicker(); }, 550);
+    });
+    const clearHold = () => { if (hold > 0) clearTimeout(hold); };
+    b.addEventListener('pointerup', clearHold);
+    b.addEventListener('pointerleave', clearHold);
+    b.addEventListener('pointercancel', clearHold);
+    b.onclick = (ev) => { ev.stopPropagation(); if (hold === -1) { hold = 0; return; } react(e); };
     return b;
   };
-  $('#react-pop').replaceChildren(...myEmojis().map(button), reactEdit, reactClose);
-  $('#emojis').replaceChildren(...myEmojis().map(button));
+  const moreBtn = document.createElement('button');
+  moreBtn.type = 'button';
+  moreBtn.className = 'emoji react-more';
+  moreBtn.textContent = reactMoreOpen ? '−' : '+';
+  moreBtn.title = reactMoreOpen ? 'Less emojis' : 'More emojis (hold any emoji to customize)';
+  moreBtn.setAttribute('aria-expanded', String(reactMoreOpen));
+  moreBtn.onclick = (ev) => { ev.stopPropagation(); reactMoreOpen = !reactMoreOpen; drawReactions(); };
+  const extras = reactMoreOpen ? EXTRA_EMOJIS.filter((e) => !myEmojis().includes(e)).map((e) => button(e, null)) : [];
+  $('#react-pop').replaceChildren(...myEmojis().map(button), ...extras, moreBtn);
+  $('#emojis').replaceChildren(...myEmojis().map(button), moreBtn.cloneNode(true));
+  const chatMore = $('#emojis').querySelector('.react-more');
+  if (chatMore) chatMore.onclick = (ev) => { ev.stopPropagation(); openEmojiPicker(); };
 }
 drawReactions();
 onPrefs(drawReactions);
@@ -2858,7 +2937,7 @@ $('#cinema-btn').onclick = () => setPref('cinema', !pref('cinema'));
 // focus on a control. A class flips only when it changes, so nothing flickers.
 let idleTimer = null;
 let overBar = false;
-const IDLE_MS = 3000;
+const IDLE_MS = matchMedia('(pointer: coarse)').matches ? 1800 : 2200;
 function busy() {
   return !state?.playing || seeking || overBar
     || Boolean(document.querySelector('dialog[open]')) || Boolean($('#controls').querySelector(':focus-visible'));
@@ -2937,6 +3016,169 @@ if (savedParam !== null) {
 // With the server down or slow, offer Saved films after a few seconds.
 offlineTimer = setTimeout(goneOffline, 4000);
 const moviesLoaded = loadMovies();
+// Mobile room badge opens the room menu (topbar is hidden <600px).
+const roomBadgeBtn = $('#room-badge');
+if (roomBadgeBtn) {
+  roomBadgeBtn.setAttribute('role', 'button');
+  roomBadgeBtn.tabIndex = 0;
+  roomBadgeBtn.title = 'Room menu';
+  roomBadgeBtn.onclick = () => $('#menu-open')?.click();
+}
+
+// Auto-grow chat input up to 3 lines instead of horizontal clipping.
+$('#chat-input')?.addEventListener('input', (e) => {
+  const ta = e.target;
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 84) + 'px';
+});
+
+// Draggable emoji bar in fullscreen (default side-docked right; drag to left
+// edge or float anywhere).
+{
+  const pop = $('#react-pop');
+  let drag = null;
+  let popPos = null;
+  try { popPos = JSON.parse(localStorage.getItem('wp-react-pos')); } catch {}
+  const applyPop = () => {
+    pop.classList.remove('dock-left', 'dock-right', 'floating');
+    pop.style.left = pop.style.top = '';
+    if (!isFull()) return;
+    if (!popPos || popPos.side === 'right') pop.classList.add('dock-right');
+    else if (popPos.side === 'left') pop.classList.add('dock-left');
+    else {
+      pop.classList.add('floating');
+      pop.style.left = Math.max(8, Math.min(player.clientWidth - pop.offsetWidth - 8, popPos.x * player.clientWidth)) + 'px';
+      pop.style.top = Math.max(8, Math.min(player.clientHeight - pop.offsetHeight - 8, popPos.y * player.clientHeight)) + 'px';
+    }
+  };
+  document.addEventListener('fullscreenchange', applyPop);
+  pop.addEventListener('pointerdown', (e) => {
+    if (!isFull()) return;
+    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, rect: pop.getBoundingClientRect() };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 12) return;
+    drag.moved = true;
+    const pr = player.getBoundingClientRect();
+    const x = Math.max(8, Math.min(pr.width - drag.rect.width - 8, drag.rect.left - pr.left + dx));
+    const y = Math.max(8, Math.min(pr.height - drag.rect.height - 8, drag.rect.top - pr.top + dy));
+    pop.classList.remove('dock-left', 'dock-right');
+    pop.classList.add('floating');
+    pop.style.left = x + 'px';
+    pop.style.top = y + 'px';
+  });
+  const endPopDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.moved) {
+      const pr = player.getBoundingClientRect();
+      const r = pop.getBoundingClientRect();
+      const cx = (r.left - pr.left + r.width / 2) / Math.max(1, pr.width);
+      if (cx < 0.16) popPos = { side: 'left' };
+      else if (cx > 0.84) popPos = { side: 'right' };
+      else popPos = { side: 'float', x: (r.left - pr.left) / Math.max(1, pr.width), y: (r.top - pr.top) / Math.max(1, pr.height) };
+      localStorage.setItem('wp-react-pos', JSON.stringify(popPos));
+      applyPop();
+    }
+    drag = null;
+  };
+  window.addEventListener('pointerup', endPopDrag);
+  window.addEventListener('pointercancel', endPopDrag);
+}
+
+// Local-only seek hover preview: shows timestamp always, plus a 144x81 canvas
+// frame ONLY when the video is already saved/buffered locally (zero server load).
+{
+  const seekEl = $('#seek');
+  const tip = $('#seek-tip');
+  const canvas = $('#seek-canvas');
+  const timeEl = $('#seek-time');
+  let thumbVid = null;
+  let lastThumbAt = -1;
+  const isBuffered = (t) => {
+    if (ytOn || !videoEl.buffered?.length) return false;
+    for (let i = 0; i < videoEl.buffered.length; i++) {
+      if (t >= videoEl.buffered.start(i) && t <= videoEl.buffered.end(i)) return true;
+    }
+    return saver?.status?.state === 'saved';
+  };
+  const showTip = (clientX) => {
+    const dur = Number(seekEl.max);
+    if (!dur || !Number.isFinite(dur)) return;
+    const r = seekEl.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+    const sec = frac * dur;
+    tip.hidden = false;
+    timeEl.textContent = fmt(sec);
+    const half = (tip.offsetWidth || 60) / 2;
+    tip.style.left = Math.max(half + 6, Math.min(r.width - half - 6, frac * r.width)) + 'px';
+    if (isBuffered(sec) && videoEl.currentSrc && !ytOn) {
+      if (!thumbVid || thumbVid.src !== videoEl.currentSrc) {
+        thumbVid = document.createElement('video');
+        thumbVid.muted = true;
+        thumbVid.preload = 'metadata';
+        thumbVid.crossOrigin = 'anonymous';
+        thumbVid.src = videoEl.currentSrc;
+      }
+      if (Math.abs(sec - lastThumbAt) > 1.5 && thumbVid.readyState >= 1) {
+        lastThumbAt = sec;
+        thumbVid.currentTime = sec;
+        thumbVid.onseeked = () => {
+          try {
+            const c = canvas.getContext('2d');
+            c.drawImage(thumbVid, 0, 0, canvas.width, canvas.height);
+            canvas.hidden = false;
+          } catch { canvas.hidden = true; }
+        };
+      }
+    } else {
+      canvas.hidden = true;
+    }
+  };
+  seekEl.addEventListener('pointermove', (e) => showTip(e.clientX));
+  seekEl.addEventListener('pointerleave', () => { tip.hidden = true; });
+  seekEl.addEventListener('pointerup', () => { tip.hidden = true; });
+}
+
+// Draggable PiP mini-player (snaps to screen corners).
+{
+  let md = null;
+  const corner = (x, y) => {
+    const right = x > innerWidth / 2;
+    const bottom = y > innerHeight / 2;
+    stage.dataset.pipCorner = `${bottom ? 'b' : 't'}${right ? 'r' : 'l'}`;
+    stage.style.transform = '';
+    localStorage.setItem('wp-pip-corner', stage.dataset.pipCorner);
+  };
+  stage.dataset.pipCorner = localStorage.getItem('wp-pip-corner') || 'br';
+  $('#mini-hit')?.addEventListener('pointerdown', (e) => {
+    if (!document.body.classList.contains('mini')) return;
+    md = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!md || e.pointerId !== md.id) return;
+    const dx = e.clientX - md.sx, dy = e.clientY - md.sy;
+    if (!md.moved && Math.hypot(dx, dy) < 10) return;
+    md.moved = true;
+    stage.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+  });
+  const endMini = (e) => {
+    if (!md || e.pointerId !== md.id) return;
+    if (md.moved) {
+      e.preventDefault();
+      corner(e.clientX, e.clientY);
+    }
+    md = null;
+  };
+  window.addEventListener('pointerup', endMini);
+  window.addEventListener('pointercancel', endMini);
+}
+
+// Auto-fill username from signed-in hosted account (no guest name prompt).
+const meRes = await fetch('/api/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+if (meRes?.user?.name) localStorage.setItem('wp-name', meRes.user.name);
+
 if (await checkRoom()) connect();
 await moviesLoaded;
 if (state?.movie && !currentMovie) loadMovie(state.movie, state.media);

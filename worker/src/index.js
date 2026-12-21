@@ -1,24 +1,50 @@
 // Sang, hosted: the same page as the PC's Sang, served by a Cloudflare Worker,
 // with each room in a Durable Object (./room.js) and accounts in D1.
 //
-// - Signed-in people see the rooms and make new ones.
-// - Anyone with a room's link can join it with just a name: the link is the
-//   invite (room ids end in random letters, and only signed-in people see the list).
+// - Account-only: signed-in users see rooms, join rooms, and manage libraries.
+//   New users join via a 1-time invite link from the admin (or open sign-ups).
 // - Films come from links (Drive, YouTube, direct) and from libraries of shared
 //   Drive folders (./libraries.js); nothing streams through here.
 //
 // Bindings (see wrangler.example.jsonc): DB (D1), ROOMS (the Room class),
 // ASSETS (Sang's public/ folder). Settings: SANG_PUBLIC_URL, SANG_SWITCHES,
 // SANG_SIGNUPS ("open" or "closed"). Secrets: SANG_DRIVE_KEY, SANG_SETUP_CODE.
-import { Room } from './room.js';
-import { currentUser, startSession, hashPassword, checkPassword, sha256, cookies, sessionCookie, COOKIE, loginWait, loginFailed, loginOk } from './auth.js';
+import { Room, siteSwitches } from './room.js';
+import { currentUser, startSession, hashPassword, checkPassword, sha256, newToken, cookies, sessionCookie, COOKIE, loginWait, loginFailed, loginOk } from './auth.js';
 import { LOGIN_PAGE } from './pages.js';
 import { librariesApi, libraryMovies, roomLibraries } from './libraries.js';
+import { SCHEMA, checkValue } from '../../switches.js';
 
 export { Room };
 
 const json = (status, body, headers = {}) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 const ROOM_ID = /^[a-z0-9-]{1,60}$/;
+const INVITE_CODE = /^[a-f0-9]{16,32}$/;
+const INVITE_TTL_MS = 24 * 60 * 60_000;
+
+// Cache "at least one user exists" per DB handle so unauthenticated hits to /
+// and /login don't run COUNT(*) on D1 on every request.
+const hasAdminDb = new WeakSet();
+async function hasAnyUser(env) {
+  if (hasAdminDb.has(env.DB)) return true;
+  const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first();
+  if (row?.n > 0) { hasAdminDb.add(env.DB); return true; }
+  return false;
+}
+
+async function getSiteConfig(env) {
+  let signups = env.SANG_SIGNUPS === 'open' ? 'open' : 'closed';
+  let rawSwitches = env.SANG_SWITCHES || '{}';
+  try {
+    const { results } = await env.DB.prepare('SELECT key, value FROM site_settings').all();
+    for (const r of results || []) {
+      if (r.key === 'signups' && (r.value === 'open' || r.value === 'closed')) signups = r.value;
+      if (r.key === 'switches') rawSwitches = r.value;
+    }
+  } catch { /* before 0003_admin migration */ }
+  const switches = siteSwitches({ SANG_SWITCHES: rawSwitches });
+  return { signups, switches, rawSwitches: JSON.stringify(switches) };
+}
 
 async function readJson(req) {
   try { return await req.json(); } catch { return null; }
@@ -27,18 +53,18 @@ async function readJson(req) {
 function slug(name) {
   return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
 }
-// The invite is the link, so the id ends in letters nobody could guess.
 function newRoomId(name) {
   const tail = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
   return `${slug(name) || 'room'}-${tail}`;
 }
 
-const roomStub = (env, id, name) => {
+const roomStub = (env, id, name, extraHeaders = {}) => {
   const stub = env.ROOMS.get(env.ROOMS.idFromName(id));
   return (path, init = {}) => {
     const headers = new Headers(init.headers);
     headers.set('X-Sang-Room', id);
     headers.set('X-Sang-Room-Name', encodeURIComponent(name));
+    for (const [k, v] of Object.entries(extraHeaders)) if (v != null) headers.set(k, String(v));
     return stub.fetch(new Request(`https://room${path}`, { ...init, headers }));
   };
 };
@@ -65,18 +91,34 @@ async function auth(env, req, action) {
   const ip = req.headers.get('CF-Connecting-IP') || '';
 
   if (action === 'signup') {
-    const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first();
-    // The first account is the admin, and needs the setup code. After that,
-    // sign-ups are open only if SANG_SIGNUPS is "open".
-    if (n === 0) {
-      if (!env.SANG_SETUP_CODE || String(body?.code ?? '') !== env.SANG_SETUP_CODE) return json(403, { error: 'The first account needs the setup code' });
-    } else if (env.SANG_SIGNUPS !== 'open') {
-      return json(403, { error: 'Sign-ups are closed. Ask whoever runs this Sang for an account, or join a room from its link.' });
+    const hasUsers = await hasAnyUser(env);
+    const inviteCode = String(body?.invite ?? '').trim().toLowerCase();
+    let validInvite = null;
+    if (!hasUsers) {
+      if (!env.SANG_SETUP_CODE || String(body?.code ?? '') !== env.SANG_SETUP_CODE) {
+        return json(403, { error: 'The first account needs the setup code' });
+      }
+    } else if (inviteCode) {
+      if (!INVITE_CODE.test(inviteCode)) return json(403, { error: 'That invite link is not valid' });
+      validInvite = await env.DB.prepare('SELECT code, expires_at, used_at FROM invites WHERE code = ?').bind(inviteCode).first();
+      if (!validInvite || validInvite.used_at || validInvite.expires_at <= Date.now()) {
+        return json(403, { error: 'That invite link has expired or was already used' });
+      }
+    } else {
+      const cfg = await getSiteConfig(env);
+      if (cfg.signups !== 'open') {
+        return json(403, { error: 'Sign-ups are closed. Ask the admin for an invite link.' });
+      }
     }
+
     const h = await hashPassword(password);
     const row = await env.DB.prepare('INSERT INTO users (username, pass_hash, salt, iterations, role, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO NOTHING RETURNING id')
-      .bind(username, h.hash, h.salt, h.iterations, n === 0 ? 'admin' : 'user', Date.now()).first();
+      .bind(username, h.hash, h.salt, h.iterations, !hasUsers ? 'admin' : 'user', Date.now()).first();
     if (!row) return json(409, { error: 'That username is taken' });
+    hasAdminDb.add(env.DB);
+    if (validInvite) {
+      await env.DB.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?').bind(row.id, Date.now(), validInvite.code).run();
+    }
     return json(201, { ok: true }, { 'Set-Cookie': sessionCookie(await startSession(env, row.id)) });
   }
 
@@ -96,8 +138,8 @@ async function auth(env, req, action) {
 }
 
 async function rooms(env, req, user, id, action) {
+  if (!user) return json(401, { error: 'Sign in to use rooms' });
   if (!id) {
-    if (!user) return json(401, { error: 'Sign in to see the rooms' });
     if (req.method === 'GET') {
       const { results } = await env.DB.prepare('SELECT id, name, created_at, libraries FROM rooms ORDER BY last_used_at DESC LIMIT 30').all();
       const list = await Promise.all(results.map(async (r) => {
@@ -112,7 +154,7 @@ async function rooms(env, req, user, id, action) {
     const body = await readJson(req);
     const name = String(body?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return json(400, { error: 'Give the room a name' });
-    if (body?.password) return json(400, { error: 'Rooms here don’t have passwords: the link is the invite' });
+    if (body?.password) return json(400, { error: 'Rooms here don’t have passwords: accounts control access' });
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM rooms WHERE owner_id = ?').bind(user.id).first();
     if (n >= 30) return json(400, { error: 'That’s a lot of rooms: delete one first' });
     const rid = newRoomId(name);
@@ -130,10 +172,9 @@ async function rooms(env, req, user, id, action) {
   const room = await env.DB.prepare('SELECT id, name, owner_id, libraries FROM rooms WHERE id = ?').bind(id).first();
   if (!room) return json(404, { error: 'There’s no room by that name any more' });
   if (!action) return json(200, { id: room.id, name: room.name, locked: false, access: true, libraries: roomLibraries(room) });
-  // Which libraries the room's films come from (null: all): whoever made the room, or the admin.
   if (action === 'libraries') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
-    if (!user || (user.id !== room.owner_id && user.role !== 'admin')) return json(403, { error: 'Only whoever made the room chooses its libraries' });
+    if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room chooses its libraries' });
     const body = await readJson(req);
     const want = body?.libraries;
     if (want !== null && !Array.isArray(want)) return json(400, { error: 'Say which libraries (a list), or null for all' });
@@ -144,15 +185,127 @@ async function rooms(env, req, user, id, action) {
     return json(200, { ok: true, libraries: ids?.length ? ids : null });
   }
   if (action === 'join' || action === 'leave') return json(200, { ok: true });
-  if (action === 'password') return json(400, { error: 'Rooms here don’t have passwords: the link is the invite' });
+  if (action === 'password') return json(400, { error: 'Rooms here don’t have passwords: accounts control access' });
   if (action === 'upload') return json(403, { error: 'Playing from a phone needs a PC running Sang' });
   if (action === 'delete') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
-    if (!user || (user.id !== room.owner_id && user.role !== 'admin')) return json(403, { error: 'Only whoever made the room can delete it' });
+    if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can delete it' });
     await roomStub(env, room.id, room.name)('/close');
     await env.DB.prepare('DELETE FROM rooms WHERE id = ?').bind(room.id).run();
     return json(200, { ok: true });
   }
+  return json(404, { error: 'Not found' });
+}
+
+// Admin-only management API (/api/admin/*). Strictly enforced on the server.
+async function adminApi(env, req, user, segs) {
+  if (!user) return json(401, { error: 'Sign in first' });
+  if (user.role !== 'admin') return json(403, { error: 'Admin only' });
+  const [section, target, sub] = segs;
+
+  if (section === 'overview' && !target && req.method === 'GET') {
+    const cfg = await getSiteConfig(env);
+    const { results: users } = await env.DB.prepare(
+      'SELECT u.id, u.username, u.role, u.created_at, (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS sessions FROM users u ORDER BY u.id',
+    ).bind(Date.now()).all();
+    let invites = [];
+    try {
+      const r = await env.DB.prepare('SELECT code, created_at, expires_at, used_at FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 20').bind(Date.now()).all();
+      invites = r.results || [];
+    } catch { /* before migration */ }
+    const { results: roomRows } = await env.DB.prepare('SELECT id, name, owner_id, created_at FROM rooms ORDER BY last_used_at DESC LIMIT 30').all();
+    const liveRooms = await Promise.all(roomRows.map(async (r) => {
+      let live = {};
+      try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
+      return { id: r.id, name: r.name, people: 0, names: [], members: [], watching: null, playing: false, position: null, ...live };
+    }));
+    const { n: libraries } = await env.DB.prepare('SELECT COUNT(*) AS n FROM libraries').first();
+    return json(200, {
+      users, invites, rooms: liveRooms, libraries,
+      signups: cfg.signups, switches: cfg.switches,
+      driveKey: Boolean(env.SANG_DRIVE_KEY),
+    });
+  }
+
+  if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+
+  if (section === 'users') {
+    if (!target) {
+      const body = await readJson(req);
+      const username = String(body?.username ?? '').trim().toLowerCase();
+      const password = String(body?.password ?? '');
+      const role = body?.role === 'admin' ? 'admin' : 'user';
+      if (!/^[a-z0-9_.-]{2,24}$/.test(username)) return json(400, { error: 'A username is 2 to 24 letters, numbers, dots, dashes or underscores' });
+      if (password.length < 8 || password.length > 200) return json(400, { error: 'A password is 8 characters or more' });
+      const h = await hashPassword(password);
+      const row = await env.DB.prepare('INSERT INTO users (username, pass_hash, salt, iterations, role, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO NOTHING RETURNING id')
+        .bind(username, h.hash, h.salt, h.iterations, role, Date.now()).first();
+      if (!row) return json(409, { error: 'That username is taken' });
+      return json(201, { ok: true, id: row.id, username, role });
+    }
+    const uid = Number(target);
+    if (!Number.isInteger(uid) || uid <= 0) return json(400, { error: 'Invalid user id' });
+    if (sub === 'revoke') {
+      await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid).run();
+      return json(200, { ok: true });
+    }
+    if (sub === 'delete') {
+      if (uid === user.id) return json(400, { error: 'You can’t delete your own account' });
+      await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid).run();
+      return json(200, { ok: true });
+    }
+  }
+
+  if (section === 'invites') {
+    if (!target) {
+      const code = newToken().slice(0, 20);
+      const now = Date.now();
+      const expiresAt = now + INVITE_TTL_MS;
+      await env.DB.prepare('INSERT INTO invites (code, created_by, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(code, user.id, now, expiresAt).run();
+      const base = (env.SANG_PUBLIC_URL || new URL(req.url).origin).replace(/\/$/, '');
+      return json(201, { code, url: `${base}/invite/${code}`, expires_at: expiresAt });
+    }
+    if (sub === 'delete' && INVITE_CODE.test(target)) {
+      await env.DB.prepare('DELETE FROM invites WHERE code = ?').bind(target).run();
+      return json(200, { ok: true });
+    }
+  }
+
+  if (section === 'settings' && !target) {
+    const body = await readJson(req);
+    const cfg = await getSiteConfig(env);
+    if (body?.signups !== undefined) {
+      if (body.signups !== 'open' && body.signups !== 'closed') return json(400, { error: 'signups must be open or closed' });
+      await env.DB.prepare('INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+        .bind('signups', body.signups).run();
+    }
+    if (body?.switches && typeof body.switches === 'object') {
+      const next = { ...cfg.switches };
+      for (const [k, v] of Object.entries(body.switches)) {
+        if (!(k in SCHEMA)) return json(400, { error: `Unknown switch: ${k}` });
+        try { next[k] = checkValue(k, v); } catch (err) { return json(400, { error: err.message }); }
+      }
+      next.uploads = false;
+      await env.DB.prepare('INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+        .bind('switches', JSON.stringify(next)).run();
+    }
+    const updated = await getSiteConfig(env);
+    return json(200, { ok: true, signups: updated.signups, switches: updated.switches });
+  }
+
+  if (section === 'rooms' && target && sub === 'kick') {
+    if (!ROOM_ID.test(target)) return json(404, { error: 'There’s no room by that name' });
+    const room = await env.DB.prepare('SELECT id, name FROM rooms WHERE id = ?').bind(target).first();
+    if (!room) return json(404, { error: 'There’s no room by that name any more' });
+    const body = await readJson(req);
+    const res = await roomStub(env, room.id, room.name)('/kick', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: body?.id, minutes: body?.minutes ?? 10 }),
+    });
+    return json(res.status, await res.json().catch(() => ({ ok: res.ok })));
+  }
+
   return json(404, { error: 'Not found' });
 }
 
@@ -164,29 +317,36 @@ export default {
 
     if (p.startsWith('/api/auth/')) return auth(env, req, p.slice('/api/auth/'.length));
     if (p === '/api/me') {
-      return json(200, { hosted: true, user: user ? { name: user.username, admin: user.role === 'admin' } : null, signups: env.SANG_SIGNUPS === 'open' });
+      const cfg = await getSiteConfig(env);
+      return json(200, {
+        hosted: true,
+        accountOnly: true,
+        user: user ? { name: user.username, admin: user.role === 'admin' } : null,
+        signups: cfg.signups === 'open',
+      });
+    }
+    if (p.startsWith('/api/admin/')) {
+      return adminApi(env, req, user, p.slice('/api/admin/'.length).split('/').filter(Boolean));
     }
     if (p.startsWith('/api/rooms')) {
       const [, , , id, action, extra] = p.split('/');
       if (extra !== undefined) return json(404, { error: 'Not found' });
       return rooms(env, req, user, id, action);
     }
-    // Libraries of shared Drive folders: a room's (anyone with its link), or all (signed in).
     if (p === '/api/movies') {
+      if (!user) return json(401, { error: 'Sign in to browse films' });
       let only = null, room = null;
       const rid = url.searchParams.get('room');
       if (rid) {
         room = ROOM_ID.test(rid) ? await env.DB.prepare('SELECT id, owner_id, libraries FROM rooms WHERE id = ?').bind(rid).first() : null;
         if (!room) return json(404, { error: 'There’s no room by that name any more' });
         only = roomLibraries(room);
-      } else if (!user) {
-        return json(200, { hosted: true, dir: '', folders: [], libraries: [], movies: [], recent: [] });
       }
       if (url.searchParams.get('library')) only = [url.searchParams.get('library')];
       const found = await libraryMovies(env, ctx, only);
       return json(200, {
         hosted: true, dir: '', folders: [], recent: [], ...found,
-        ...(room ? { roomLibraries: only, canManage: Boolean(user && (user.id === room.owner_id || user.role === 'admin')) } : { canManage: Boolean(user) }),
+        ...(room ? { roomLibraries: only, canManage: Boolean(user.id === room.owner_id || user.role === 'admin') } : { canManage: true }),
       });
     }
     if (p.startsWith('/api/libraries')) {
@@ -197,18 +357,22 @@ export default {
     if (p.startsWith('/api/')) return json(404, { error: 'Not on the hosted Sang' });
 
     if (p === '/ws') {
+      if (!user) return new Response('Sign in to join a room', { status: 401 });
       const id = url.searchParams.get('room') || '';
       if (!ROOM_ID.test(id) || req.headers.get('Upgrade') !== 'websocket') return new Response('Not found', { status: 404 });
       const room = await env.DB.prepare('SELECT id, name FROM rooms WHERE id = ?').bind(id).first();
       if (!room) {
-        // Close with Sang's "no such room" code, so the page says so instead of retrying.
         const { 0: client, 1: ws } = new WebSocketPair();
         ws.accept();
         ws.close(4404, 'There’s no room by that name any more');
         return new Response(null, { status: 101, webSocket: client });
       }
+      const cfg = await getSiteConfig(env);
       await env.DB.prepare('UPDATE rooms SET last_used_at = ? WHERE id = ?').bind(Date.now(), id).run();
-      return roomStub(env, room.id, room.name)('/ws', { headers: req.headers });
+      return roomStub(env, room.id, room.name, {
+        'X-Sang-User': user.username,
+        'X-Sang-Switches': cfg.rawSwitches,
+      })('/ws', { headers: req.headers });
     }
 
     if (p === '/share') {
@@ -216,16 +380,28 @@ export default {
       for (const k of ['title', 'text', 'url']) if (url.searchParams.get(k)) q.set(k, url.searchParams.get(k));
       return Response.redirect(new URL('/?' + new URLSearchParams({ share: q.toString() }), url), 303);
     }
+    if (p.startsWith('/invite/')) {
+      if (user) return Response.redirect(new URL('/', url), 303);
+      const code = p.slice('/invite/'.length).replace(/\/$/, '').toLowerCase();
+      return new Response(LOGIN_PAGE({ invite: INVITE_CODE.test(code) ? code : '', next: url.searchParams.get('next') || '' }), {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
     if (p === '/' || p === '/login') {
       if (!user) {
-        const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first();
-        return new Response(LOGIN_PAGE({ first: n === 0, signups: env.SANG_SIGNUPS === 'open' }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+        const hasUsers = await hasAnyUser(env);
+        const cfg = await getSiteConfig(env);
+        return new Response(LOGIN_PAGE({ first: !hasUsers, signups: cfg.signups === 'open', next: url.searchParams.get('next') || '' }), {
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
       }
       if (p === '/login') return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/home.html');
     }
-    if (/^\/r\/[a-z0-9-]+\/?$/.test(p)) return page(env, req, '/index.html');
+    if (/^\/r\/[a-z0-9-]+\/?$/.test(p)) {
+      if (!user) return Response.redirect(new URL(`/login?next=${encodeURIComponent(p + url.search)}`, url), 303);
+      return page(env, req, '/index.html');
+    }
     return env.ASSETS.fetch(req);
   },
 };
-

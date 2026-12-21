@@ -77,14 +77,20 @@ export const LOGIN_PAGE = `<!DOCTYPE html>
 <title>Sang</title>
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <style>
-  :root { color-scheme: dark; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0e0d12; color: #eee; font: 16px system-ui, sans-serif; }
-  form { width: min(320px, 86vw); display: grid; gap: 12px; text-align: center; }
-  img { width: 64px; height: 64px; margin: 0 auto 4px; }
+  :root { color-scheme: dark light; --bg: #0b0b0f; --card: #16161f; --line: rgba(255,255,255,.14); --text: #f4f4f5; --dim: #a1a1aa; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f8f8fa; --card: #fff; --line: rgba(0,0,0,.14); --text: #111116; --dim: #52525b; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 16px system-ui, sans-serif; padding: 20px; }
+  form { width: min(320px, 100%); display: grid; gap: 12px; text-align: center; }
+  img { width: 60px; height: 60px; margin: 0 auto 4px; border-radius: 14px; }
   h1 { margin: 0; font-size: 22px; }
-  p { margin: 0; color: #aaa; font-size: 14px; }
-  input, button { font: inherit; padding: 12px 14px; border-radius: 12px; border: 1px solid #333; background: #1b1922; color: inherit; }
-  button { background: #ffb938; color: #15131a; border: 0; font-weight: 600; }
+  p { margin: 0; color: var(--dim); font-size: 14px; }
+  .pw-wrap { position: relative; display: grid; }
+  input, button { font: inherit; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: inherit; }
+  .pw-wrap input { padding-right: 44px; }
+  .pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; padding: 0; border: 0; background: none; color: var(--dim); cursor: pointer; }
+  #go { background: #ffb938; color: #15131a; border: 0; font-weight: 700; cursor: pointer; }
+  #go:disabled { opacity: .6; cursor: default; }
   #err { color: #ff7a7a; min-height: 1.2em; }
 </style>
 </head>
@@ -93,20 +99,30 @@ export const LOGIN_PAGE = `<!DOCTYPE html>
   <img src="/icons/icon.svg" alt="">
   <h1>Sang</h1>
   <p>Type Sang's password to join.</p>
-  <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required autofocus>
-  <button>Join</button>
+  <div class="pw-wrap">
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required autofocus>
+    <button type="button" class="pw-eye" id="eye" aria-label="Show password">👁</button>
+  </div>
+  <button id="go">Join</button>
   <p id="err"></p>
 </form>
 <script>
+document.getElementById('eye').onclick = () => {
+  const pw = document.getElementById('pw');
+  pw.type = pw.type === 'password' ? 'text' : 'password';
+};
 document.getElementById('f').onsubmit = async (e) => {
   e.preventDefault();
   const err = document.getElementById('err');
+  const go = document.getElementById('go');
   err.textContent = '';
+  go.disabled = true;
   try {
     const res = await fetch('/api/site/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
     if (res.ok) return location.reload();
     err.textContent = (await res.json().catch(() => ({}))).error || 'That didn’t work';
   } catch { err.textContent = 'Can’t reach Sang'; }
+  finally { go.disabled = false; }
 };
 </script>
 </body>

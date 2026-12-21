@@ -58,6 +58,7 @@
         <button type="button" id="empty-library" class="chip-btn"><span data-icon="library"></span><span>Open the library</span></button>
       </div>
       <div id="reactions" class="reactions" aria-hidden="true"></div>
+      <div id="react-fx" class="react-fx" aria-hidden="true"></div>
       <div id="ripple" class="ripple" aria-hidden="true"><span class="arrows"></span><span class="amount"></span></div>
       <div id="flash" class="flash" aria-hidden="true"></div>
       <div id="pill" class="pill-float" hidden></div>
@@ -85,6 +86,7 @@
           <button id="fwd" class="ctl skip" title="Forward 10 s (l)" aria-label="Forward 10 seconds"></button>
         </div>
         <div id="ctl-bar" class="ctl-bar">
+          <div id="seek-tip" class="seek-tip" hidden><canvas id="seek-canvas" width="144" height="81" hidden></canvas><span id="seek-time">0:00</span></div>
           <input id="seek" class="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek">
           <div class="ctl-row">
             <button id="play-bar" class="ctl" title="Play (k)" aria-label="Play"></button>
@@ -126,11 +128,17 @@
           <button type="button" id="act-share" class="chip-btn"><span data-icon="share"></span><span>Share</span></button>
           <button type="button" id="call-btn" class="chip-btn"><span id="call-btn-icon"></span><span id="call-btn-label">Call</span><span id="call-count" class="call-count" hidden></span></button>
           <button type="button" id="voice-btn" class="chip-btn"><span id="voice-btn-icon"></span><span id="voice-btn-label">Voice</span></button>
+          <button type="button" id="focus-audio-btn" class="chip-btn" hidden title="Film audio only: mute call voices & restore full film sound"><span data-icon="volume"></span><span>Film only</span></button>
           <button type="button" id="act-library" class="chip-btn"><span data-icon="library"></span><span>Library</span></button>
           <button type="button" id="act-link" class="chip-btn"><span data-icon="link"></span><span>Play a link</span></button>
           <button type="button" id="convert-chip" class="chip-btn" title="Converting: open the library" hidden></button>
           <button type="button" id="act-more" class="chip-btn icon-only" title="More" aria-label="More: people, saved films, room settings"><span data-icon="moreH"></span></button>
         </div>
+      </div>
+      <div id="upload" class="upload" hidden>
+        <span id="upload-text" class="upload-text"></span>
+        <progress id="upload-progress" max="1" value="0"></progress>
+        <button type="button" id="upload-cancel" class="pill small">Cancel</button>
       </div>
       <div id="desc" class="desc">
         <p class="desc-line"><b id="desc-what"></b> <span id="desc-where" class="desc-where"></span></p>
@@ -152,11 +160,6 @@
         <span class="spacer"></span>
         <button id="voice-mode" class="voice-mode" hidden></button>
         <button id="voice-talk" class="talk"></button>
-      </div>
-      <div id="upload" class="upload" hidden>
-        <span id="upload-text" class="upload-text"></span>
-        <progress id="upload-progress" max="1" value="0"></progress>
-        <button type="button" id="upload-cancel" class="pill small">Cancel</button>
       </div>
       <ol id="messages" class="messages"></ol>
       <div id="emojis" class="emojis" hidden></div>

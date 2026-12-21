@@ -16,6 +16,7 @@ import { icon } from './icons.js';
 import { parseItem, folderOf, epLabel, clock, hue, tidy } from './names.js';
 import { prefRows } from './prefs.js';
 import { setupShell } from './shell.js';
+import { mountAdmin } from './admin.js';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -268,7 +269,8 @@ function watch(path, title, pos, from = null) {
   const last = localStorage.getItem('wp-last-room');
   const usable = list.filter((r) => !r.locked || r.access);
   const target = usable.find((r) => r.id === last) || (usable.length === 1 ? usable[0] : null);
-  if (target) { go(roomUrl(target.id, pending)); return; }
+  const occupied = target && target.people > 0 && target.watching && target.watching !== title;
+  if (target && !occupied) { go(roomUrl(target.id, pending)); return; }
   if (!list.length) { openNew(); return; }
   $('#pick-what').textContent = title;
   $('#pick-list').replaceChildren(...list.map((r) => {
@@ -746,7 +748,7 @@ if (gone !== null) note('That room isn’t there any more. Pick another, or make
 else if (share !== null) note('Pick the room to play the link you shared in.');
 installButton($('#install'));
 render();
-loadSaved().then(() => Promise.all([loadRooms(), loadMovies(), loadLibraries()]));
+Promise.all([loadSaved(), loadRooms(), loadMovies(), loadLibraries()]);
 setInterval(() => { if (!document.hidden) loadRooms(); }, 5000);
 setInterval(() => { if (!document.hidden) { loadMovies(); loadLibraries(); } }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadRooms(); loadMovies(); loadLibraries(); loadSaved(); } });
@@ -764,5 +766,12 @@ fetch('/api/me', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).th
     out.hidden = false;
     out.title = `Signed in as ${me.user.name}`;
     out.onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.reload(); };
+    if (me.user.admin) {
+      const admNav = $('#g-admin');
+      if (admNav) admNav.hidden = false;
+      const adm = mountAdmin($('#admin-root'), { onToast: (msg) => note(msg) });
+      adm?.load();
+      admNav?.addEventListener('click', () => adm?.load());
+    }
   }
 }).catch(() => {});

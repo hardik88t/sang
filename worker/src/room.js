@@ -2,14 +2,16 @@
 // server (../../room.js), with films from links only: Google Drive, YouTube
 // or a direct video link. Every browser loads the film straight from its
 // source; only small messages pass through here.
+//
+// Uses Cloudflare's WebSocket Hibernation API (state.acceptWebSocket + alarm)
+// so idle or empty rooms hibernate at near-$0 DO duration cost.
 import { createRoomEngine, makeRoom, people, running, position, TIMING } from '../../room.js';
 import { parseDrive, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 
-const TICK_MS = 5_000;
+const TICK_MS = 10_000;
+const IDLE_CLOSE_MS = 30 * 60_000;
 
-// The site's switches: defaults, then SANG_SWITCHES (JSON) from the Worker's
-// settings. Uploads need a PC to receive them, so they're always off here.
 export function siteSwitches(env) {
   const out = Object.fromEntries(Object.entries(SCHEMA).map(([k, [, d]]) => [k, d]));
   let extra = {};
@@ -19,8 +21,6 @@ export function siteSwitches(env) {
   return out;
 }
 
-// A direct link: an MP4/WebM file or an HLS playlist that a browser can load
-// from anywhere (no Referer or cookies needed).
 async function checkLink(url) {
   let u;
   try { u = new URL(url); } catch { throw new DriveError('That isn’t a link.'); }
@@ -48,19 +48,20 @@ export class Room {
     this.state = state;
     this.env = env;
     this.room = null;
-    this.known = { drive: {}, yt: {}, links: {} };   // titles and details of what's been played here
+    this.known = { drive: {}, yt: {}, links: {} };
+    this.switchesOverride = null;
     this.nextId = 1;
-    this.timer = null;
+    this.lastActivity = Date.now();
     this.saving = null;
 
     const send = (ws, msg) => { try { ws.send(JSON.stringify(msg)); } catch { /* gone */ } };
     this.engine = createRoomEngine({
       send,
       close: (ws, code, why) => { try { ws.close(code, why); } catch { /* gone */ } },
-      settings: () => siteSwitches(env),
+      settings: () => this.switchesOverride || siteSwitches(env),
       media: (key) => this.media(key),
       title: (key) => this.media(key)?.title || 'a film',
-      canSelect: () => false,              // no library here, only links
+      canSelect: () => false,
       changed: () => this.save(),
     });
   }
@@ -79,10 +80,18 @@ export class Room {
   async load(id, name) {
     if (this.room) { if (name) this.room.name = name; return; }
     const saved = (await this.state.storage.get('room')) || {};
-    this.room = makeRoom({ id, name: name || saved.name || id });
-    // After a restart the film is where it was, paused: nobody is connected yet.
+    this.room = makeRoom({ id: id || saved.id || 'room', name: name || saved.name || id || 'room' });
     Object.assign(this.room, { movie: saved.movie || null, pos: saved.pos || 0, rate: saved.rate || 1, chat: saved.chat || [], playing: false, at: Date.now() });
     if (saved.known) this.known = saved.known;
+    // Rehydrate any hibernated WebSockets after a DO wake-up.
+    if (typeof this.state.getWebSockets === 'function') {
+      for (const ws of this.state.getWebSockets()) {
+        const meta = ws.deserializeAttachment?.() || {};
+        const me = { id: meta.id || this.nextId++, address: meta.address || '', kind: 'internet', name: meta.name || null };
+        if (me.id >= this.nextId) this.nextId = me.id + 1;
+        this.room.clients.set(ws, { ...me, loading: false, seen: Date.now(), voice: false, call: null });
+      }
+    }
   }
 
   save() {
@@ -91,30 +100,76 @@ export class Room {
       this.saving = null;
       const r = this.room;
       if (!r) return;
-      await this.state.storage.put('room', { name: r.name, movie: r.movie, pos: position(r), rate: r.rate, chat: r.chat.slice(-100), known: this.known });
+      await this.state.storage.put('room', { id: r.id, name: r.name, movie: r.movie, pos: position(r), rate: r.rate, chat: r.chat.slice(-100), known: this.known });
     }, 1000);
   }
 
-  ticking() {
-    if (this.timer || !this.room) return;
-    this.timer = setInterval(() => {
-      if (!this.room.clients.size) { clearInterval(this.timer); this.timer = null; return; }
-      for (const ws of this.engine.tick(this.room, Date.now(), TIMING)) { try { ws.close(4000, 'No answer'); } catch { /* gone */ } this.engine.disconnect(this.room, ws, 1006); }
-    }, TICK_MS);
+  async scheduleAlarm() {
+    if (!this.room?.clients.size) return;
+    if (typeof this.state.storage?.setAlarm === 'function') {
+      await this.state.storage.setAlarm(Date.now() + TICK_MS).catch(() => {});
+    }
+  }
+
+  async alarm() {
+    await this.load();
+    if (!this.room || !this.room.clients.size) return;
+    const now = Date.now();
+    // If paused and completely idle for 30 min, let the DO hibernate without waking again.
+    if (!running(this.room) && now - this.lastActivity > IDLE_CLOSE_MS) return;
+    for (const ws of this.engine.tick(this.room, now, TIMING)) {
+      try { ws.close(4000, 'No answer'); } catch { /* gone */ }
+      this.engine.disconnect(this.room, ws, 1006);
+    }
+    if (this.room.clients.size) await this.scheduleAlarm();
+  }
+
+  async webSocketMessage(ws, raw) {
+    await this.load();
+    const room = this.room;
+    const me = room.clients.get(ws);
+    if (!me) return;
+    this.lastActivity = Date.now();
+    this.engine.heard(room, me);
+    let msg;
+    try { msg = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw)); } catch { return; }
+    if (!msg || typeof msg.type !== 'string') return;
+    if (msg.type === 'hello' && ws.serializeAttachment) {
+      ws.serializeAttachment({ id: me.id, address: me.address, name: String(msg.name || me.name || '').slice(0, 24) });
+    }
+    if (this.engine.handle(room, ws, me, msg)) {
+      if (running(room)) await this.scheduleAlarm();
+      return;
+    }
+    if (msg.type === 'link' && me.name) await this.link(ws, me, msg);
+  }
+
+  async webSocketClose(ws, code) {
+    await this.load();
+    if (this.room) this.engine.disconnect(this.room, ws, code ?? 1006);
+  }
+
+  async webSocketError(ws) {
+    await this.load();
+    if (this.room) this.engine.disconnect(this.room, ws, 1006);
   }
 
   async fetch(req) {
     const url = new URL(req.url);
     const id = req.headers.get('X-Sang-Room');
     const name = decodeURIComponent(req.headers.get('X-Sang-Room-Name') || '');
+    const sw = req.headers.get('X-Sang-Switches');
+    if (sw) this.switchesOverride = siteSwitches({ SANG_SWITCHES: sw });
     await this.load(id, name);
     const room = this.room;
 
     if (url.pathname === '/info') {
       const media = this.media(room.movie);
+      const list = people(room);
       return Response.json({
-        people: people(room).length,
-        names: people(room).map((c) => c.name),
+        people: list.length,
+        names: list.map((c) => c.name),
+        members: list.map((c) => ({ id: c.id, name: c.name })),
         watching: media ? media.title : null,
         thumb: /^yt:[\w-]{11}$/.test(room.movie || '') ? `https://i.ytimg.com/vi/${room.movie.slice(3)}/mqdefault.jpg`
           : /^drive:[\w-]{20,}$/.test(room.movie || '') ? driveThumb(room.movie.slice(6)) : null,
@@ -123,14 +178,21 @@ export class Room {
         rate: room.rate,
       });
     }
-    // Its libraries changed: the pages in it list them again.
     if (url.pathname === '/library') {
       this.engine.broadcast(room, { type: 'library' });
       return new Response('ok');
     }
+    if (url.pathname === '/kick') {
+      const body = await req.json().catch(() => ({}));
+      const targetId = Number(body?.id);
+      const mins = Math.max(1, Math.min(120, Number(body?.minutes) || 10));
+      const ok = this.engine.kick(room, targetId, mins * 60_000);
+      return Response.json({ ok }, { status: ok ? 200 : 404 });
+    }
     if (url.pathname === '/close') {
       for (const ws of room.clients.keys()) { try { ws.close(4404, 'This room was deleted'); } catch { /* gone */ } }
       room.clients.clear();
+      await this.state.storage.deleteAlarm?.().catch(() => {});
       await this.state.storage.deleteAll();
       this.room = null;
       return new Response('closed');
@@ -138,25 +200,24 @@ export class Room {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
 
     const { 0: client, 1: ws } = new WebSocketPair();
-    ws.accept();
-    const me = { id: this.nextId++, address: req.headers.get('CF-Connecting-IP') || '', kind: 'internet' };
-    ws.addEventListener('message', async (ev) => {
-      this.engine.heard(room, me);
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch { return; }
-      if (!msg || typeof msg.type !== 'string') return;
-      if (this.engine.handle(room, ws, me, msg)) return;
-      if (msg.type === 'link' && me.name) await this.link(ws, me, msg);
-    });
-    const gone = (ev) => this.engine.disconnect(room, ws, ev?.code ?? 1006);
-    ws.addEventListener('close', gone);
-    ws.addEventListener('error', () => gone());
+    const account = req.headers.get('X-Sang-User') || null;
+    const me = { id: this.nextId++, address: req.headers.get('CF-Connecting-IP') || '', kind: 'internet', account };
+    this.lastActivity = Date.now();
+
+    if (typeof this.state.acceptWebSocket === 'function') {
+      this.state.acceptWebSocket(ws);
+      ws.serializeAttachment?.({ id: me.id, address: me.address, name: account });
+    } else {
+      ws.accept();
+      ws.addEventListener('message', (ev) => this.webSocketMessage(ws, ev.data));
+      ws.addEventListener('close', (ev) => this.webSocketClose(ws, ev?.code));
+      ws.addEventListener('error', () => this.webSocketError(ws));
+    }
     this.engine.connect(room, ws, me);
-    this.ticking();
+    await this.scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  // A pasted link: a Drive file, a YouTube video or a direct video link.
   async link(ws, me, msg) {
     const room = this.room;
     const status = (m) => { try { ws.send(JSON.stringify({ type: 'link-status', ...m })); } catch { /* gone */ } };

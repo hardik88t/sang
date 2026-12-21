@@ -1,0 +1,141 @@
+// Tests for hosted Sang Phase 1: account-only enforcement, 1-time invite links,
+// live D1 site settings, and admin-only management API.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const sqlite = await import('node:sqlite').catch(() => null);
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const worker = (await import('../worker/src/index.js')).default;
+
+function d1(db) {
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => { db.prepare(sql).run(...args); return { success: true }; },
+  });
+  return { prepare: (sql) => stmt(sql), batch: async (list) => Promise.all(list.map((s) => s.run())) };
+}
+
+let env, adminCookie = '', userCookie = '';
+const roomCalls = [];
+
+before(async () => {
+  if (!sqlite) return;
+  const db = new sqlite.DatabaseSync(':memory:');
+  for (const f of fs.readdirSync(path.join(root, 'worker', 'migrations')).sort()) {
+    db.exec(fs.readFileSync(path.join(root, 'worker', 'migrations', f), 'utf8'));
+  }
+  env = {
+    DB: d1(db),
+    ROOMS: {
+      idFromName: (n) => n,
+      get: () => ({
+        fetch: async (r) => {
+          const p = new URL(r.url).pathname;
+          roomCalls.push(p);
+          if (p === '/info') return Response.json({ people: 1, names: ['ravi'], members: [{ id: 1, name: 'ravi' }] });
+          if (p === '/kick') return Response.json({ ok: true });
+          return new Response('ok');
+        },
+      }),
+    },
+    ASSETS: { fetch: async (r) => new Response(`asset:${new URL(r.url).pathname}`, { status: 200 }) },
+    SANG_SETUP_CODE: 'first-secret',
+    SANG_SIGNUPS: 'closed',
+    SANG_PUBLIC_URL: 'https://sang.example',
+  };
+  const res = await call('/api/auth/signup', { username: 'owner', password: 'owner-password', code: 'first-secret' }, '');
+  assert.equal(res.status, 201);
+  adminCookie = res.headers.get('set-cookie').split(';')[0];
+});
+
+function call(p, body, as = adminCookie) {
+  const init = body === undefined
+    ? { headers: as ? { cookie: as } : {} }
+    : { method: 'POST', headers: { ...(as ? { cookie: as } : {}), 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  return worker.fetch(new Request(`https://sang.example${p}`, init), env, { waitUntil: () => {} });
+}
+
+test('account-only enforcement: signed-out requests cannot open rooms, ws, or APIs', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  const rPage = await call('/r/movie-night-1234', undefined, '');
+  assert.equal(rPage.status, 303);
+  assert.equal(rPage.headers.get('location'), 'https://sang.example/login?next=%2Fr%2Fmovie-night-1234');
+
+  assert.equal((await call('/ws?room=movie-night-1234', undefined, '')).status, 401);
+  assert.equal((await call('/api/rooms', undefined, '')).status, 401);
+  assert.equal((await call('/api/movies', undefined, '')).status, 401);
+  assert.equal((await call('/api/admin/overview', undefined, '')).status, 401);
+
+  const me = await (await call('/api/me', undefined, '')).json();
+  assert.equal(me.accountOnly, true);
+  assert.equal(me.signups, false);
+});
+
+test('1-time invite links: works with signups closed, fails on reuse', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  // Public signup blocked when closed.
+  const blocked = await call('/api/auth/signup', { username: 'stranger', password: 'long-password' }, '');
+  assert.equal(blocked.status, 403);
+
+  // Admin creates 1-time invite.
+  const invRes = await call('/api/admin/invites', {});
+  assert.equal(invRes.status, 201);
+  const inv = await invRes.json();
+  assert.ok(inv.url.startsWith('https://sang.example/invite/'));
+
+  // Invite page renders for signed-out visitor.
+  const pageRes = await call(`/invite/${inv.code}`, undefined, '');
+  assert.equal(pageRes.status, 200);
+  const html = await pageRes.text();
+  assert.ok(html.includes('One-time invite'));
+
+  // Redeem invite -> creates user account.
+  const joinRes = await call('/api/auth/signup', { username: 'friend1', password: 'friend-password', invite: inv.code }, '');
+  assert.equal(joinRes.status, 201);
+  userCookie = joinRes.headers.get('set-cookie').split(';')[0];
+
+  // Reusing same invite fails.
+  const reuse = await call('/api/auth/signup', { username: 'friend2', password: 'friend-password', invite: inv.code }, '');
+  assert.equal(reuse.status, 403);
+});
+
+test('admin API: non-admin forbidden, admin manages users, switches & live rooms', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  // Non-admin rejected everywhere in /api/admin/*.
+  assert.equal((await call('/api/admin/overview', undefined, userCookie)).status, 403);
+  assert.equal((await call('/api/admin/invites', {}, userCookie)).status, 403);
+  assert.equal((await call('/api/admin/settings', { signups: 'open' }, userCookie)).status, 403);
+
+  // Admin creates user directly.
+  const add = await call('/api/admin/users', { username: 'friend2', password: 'another-password' });
+  assert.equal(add.status, 201);
+  const created = await add.json();
+
+  // Admin updates live site switches & signups in D1.
+  const setRes = await call('/api/admin/settings', { signups: 'open', switches: { videoCalls: false, maxPeople: 6 } });
+  assert.equal(setRes.status, 200);
+  const setBody = await setRes.json();
+  assert.equal(setBody.signups, 'open');
+  assert.equal(setBody.switches.videoCalls, false);
+  assert.equal(setBody.switches.maxPeople, 6);
+  assert.equal(setBody.switches.uploads, false);
+
+  // Admin overview includes users, rooms, switches.
+  const ov = await (await call('/api/admin/overview', undefined)).json();
+  assert.equal(ov.users.length, 3);
+  assert.equal(ov.signups, 'open');
+
+  // Admin cannot delete self, can revoke & delete other user.
+  const selfId = ov.users.find((u) => u.username === 'owner').id;
+  assert.equal((await call(`/api/admin/users/${selfId}/delete`, {})).status, 400);
+  assert.equal((await call(`/api/admin/users/${created.id}/revoke`, {})).status, 200);
+  assert.equal((await call(`/api/admin/users/${created.id}/delete`, {})).status, 200);
+
+  // Admin can kick from a live room.
+  const r = await (await call('/api/rooms', { name: 'Watch' })).json();
+  const kick = await call(`/api/admin/rooms/${r.id}/kick`, { id: 1, minutes: 10 });
+  assert.equal(kick.status, 200);
+  assert.ok(roomCalls.includes('/kick'));
+});

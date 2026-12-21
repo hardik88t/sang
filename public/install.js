@@ -47,15 +47,17 @@ function hint(html) {
   if (!d.open) d.showModal();
 }
 
+const tailnetHost = () => /\.ts\.net$/i.test(location.hostname);
+
 async function install() {
-  if (android) {
-    hint(ANDROID_STEPS);
-  } else if (prompt) {
+  if (prompt && !(android && tailnetHost())) {
     const p = prompt;
     prompt = null;            // a prompt can be shown once
     p.prompt();
     try { await p.userChoice; } catch {}
     update();
+  } else if (android) {
+    hint(ANDROID_STEPS);
   } else if (ios) {
     hint(IOS_STEPS);
   }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { HardDrive, Play, Sparkles, Trash2 } from 'lucide-react';
+import { Eraser, HardDrive, Play, Trash2 } from 'lucide-react';
 import { formatBytes, formatClock, nameHue } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { Card, Switch } from '@/components/ui/primitives';
@@ -102,7 +102,7 @@ export function SavedPage() {
         >
           <Play className="h-3.5 w-3.5" /> Play
         </Button>
-        <Button size="sm" variant="destructive" onClick={() => void remove(it)} aria-label={`Remove ${it.title} from this device`}>
+        <Button size="sm" variant="ghost" className="text-[var(--bad)]" onClick={() => void remove(it)} aria-label={`Remove ${it.title} from this device`}>
           <Trash2 className="h-3.5 w-3.5" />
           {armed === it.name ? 'Sure?' : ''}
         </Button>
@@ -145,7 +145,7 @@ export function SavedPage() {
           </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" disabled={cleaning} onClick={() => void handleCleanupOld()}>
-              <Sparkles className="h-3.5 w-3.5" /> Now
+              <Eraser className="h-3.5 w-3.5" /> Now
             </Button>
             <Switch
               aria-label="Remove films not watched in 7 days, every time"

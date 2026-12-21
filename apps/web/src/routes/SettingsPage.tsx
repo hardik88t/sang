@@ -108,14 +108,14 @@ export function SettingsPage() {
 
       {/* Custom Emoji Reactions & On-Screen Bar */}
       <Card className="p-4 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Reaction row &amp; on-screen bar</h2>
             <p className="text-xs text-muted-foreground mt-0.5">
               Select a slot, then tap any emoji. Drag the on-screen bar near any edge to attach it, or slide across to see more emojis.
             </p>
           </div>
-          <Button size="sm" variant="secondary" onClick={() => { setPref('emojis', null); setSlot(0); }}>Reset</Button>
+          <Button size="sm" variant="secondary" className="shrink-0" onClick={() => { setPref('emojis', null); setSlot(0); }}>Reset</Button>
         </div>
 
         <div className="space-y-3">
@@ -203,7 +203,7 @@ export function SettingsPage() {
               }
             }}
           />
-          <Button type="submit" variant="secondary" size="sm" className="shrink-0">
+          <Button type="submit" variant="secondary" className="h-10 shrink-0">
             Set
           </Button>
         </form>

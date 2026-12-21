@@ -190,6 +190,11 @@ body {
     width: 36px;
     padding: 0;
   }
+  .sang-icon-btn:disabled,
+  .sang-chip-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
 
   /* Unified Design System Toasts (Sonner) */
   .sang-toast {
@@ -481,6 +486,34 @@ video.cc-huge::cue {
   /* Cinema mode: full-width film on black */
   .sang-watch-root.cinema:not(.is-minimized) {
     background: #000000;
+    color: var(--text);
+    --bg: #000000;
+    --text: #f1f1f1;
+    --muted: #aaaaaa;
+    --line: rgba(255, 255, 255, 0.13);
+    --chip: rgba(255, 255, 255, 0.1);
+    --chip-hover: rgba(255, 255, 255, 0.18);
+    --raised: #1a1a1a;
+    --menu: #242424;
+    --chip-on: #f1f1f1;
+    --chip-on-text: #0f0f0f;
+    --hover: rgba(255, 255, 255, 0.09);
+    --input: #121212;
+    --input-line: #303030;
+    --switch-knob: #cccccc;
+    --coral: #ff7a59;
+    --bar: #ff4e45;
+    --link: #3ea6ff;
+    --ok: #2ba640;
+    --ok-soft: rgba(43, 166, 64, 0.16);
+    --warn: #ffb020;
+    --warn-soft: rgba(255, 176, 32, 0.16);
+    --bad: #ff8a80;
+    --bad-soft: rgba(255, 138, 128, 0.16);
+    --destructive-hover: #d93025;
+    --overlay-scrim: rgba(0, 0, 0, 0.62);
+    --shadow: 0 8px 32px rgba(0, 0, 0, 0.52);
+    color-scheme: dark;
   }
   .sang-watch-root.cinema:not(.is-minimized) .sang-watch-topbar {
     background: #000000;
@@ -568,6 +601,27 @@ video.cc-huge::cue {
   --line: rgba(255, 255, 255, 0.14);
   --chip: rgba(255, 255, 255, 0.1);
   --chip-hover: rgba(255, 255, 255, 0.2);
+  --raised: #1a1a1a;
+  --menu: #242424;
+  --chip-on: #f1f1f1;
+  --chip-on-text: #0f0f0f;
+  --hover: rgba(255, 255, 255, 0.09);
+  --input: #121212;
+  --input-line: #303030;
+  --switch-knob: #cccccc;
+  --coral: #ff7a59;
+  --bar: #ff4e45;
+  --link: #3ea6ff;
+  --ok: #2ba640;
+  --ok-soft: rgba(43, 166, 64, 0.16);
+  --warn: #ffb020;
+  --warn-soft: rgba(255, 176, 32, 0.16);
+  --bad: #ff8a80;
+  --bad-soft: rgba(255, 138, 128, 0.16);
+  --destructive-hover: #d93025;
+  --overlay-scrim: rgba(0, 0, 0, 0.62);
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.52);
+  color-scheme: dark;
 }
 .sang-watch-stage.is-vertical-fs {
   position: fixed;

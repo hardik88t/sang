@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { MonitorDown } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -70,7 +70,7 @@ export function InstallButton({ asRow = false }: { asRow?: boolean }) {
         onClick={handleInstall}
         className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
       >
-        <Download className="h-5 w-5 shrink-0" />
+        <MonitorDown className="h-5 w-5 shrink-0" />
         <span className="min-w-0 flex-1">
           <b className="block text-[15px] font-medium">Install Sang</b>
           <small className="block text-xs text-muted-foreground">As an app on this device, with its own icon</small>
@@ -87,7 +87,7 @@ export function InstallButton({ asRow = false }: { asRow?: boolean }) {
       title="Install Sang as an app"
       aria-label="Install Sang"
     >
-      <Download className="h-5 w-5" />
+      <MonitorDown className="h-5 w-5" />
     </button>
   );
 }

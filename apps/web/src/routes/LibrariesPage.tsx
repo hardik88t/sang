@@ -142,7 +142,7 @@ export function LibrariesPage() {
                 />
               )}
               <span className="flex-1" />
-              <Button type="submit" size="sm" disabled={!canAdd || addMut.isPending}>
+              <Button type="submit" disabled={!canAdd || addMut.isPending}>
                 <Plus className="h-4 w-4" /> {addMut.isPending ? 'Adding…' : 'Add'}
               </Button>
             </div>
@@ -219,7 +219,7 @@ export function LibrariesPage() {
                   <span className="truncate">{lib.name}</span>
                   <span className="font-normal text-muted-foreground">· {items.length} {items.length === 1 ? 'item' : 'items'}</span>
                   {lib.mine && (
-                    <button type="button" onClick={() => setRenaming({ id: lib.id, name: lib.name })} aria-label={`Rename ${lib.name}`} className="sang-icon-btn !h-7 !w-7 text-muted-foreground">
+                    <button type="button" onClick={() => setRenaming({ id: lib.id, name: lib.name })} aria-label={`Rename ${lib.name}`} className="sang-icon-btn !h-8 !w-8 text-muted-foreground">
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                   )}

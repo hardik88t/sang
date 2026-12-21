@@ -3,6 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Hls from 'hls.js';
 import {
+  ALargeSmall,
   AlertTriangle,
   ArrowLeft,
   ArrowUp,
@@ -23,6 +24,7 @@ import {
   Keyboard,
   Library,
   Link2,
+  ListPlus,
   ListVideo,
   Lock,
   LogOut,
@@ -30,6 +32,7 @@ import {
   Maximize2,
   Menu,
   MessageSquare,
+  Mic,
   MicOff,
   Minimize,
   Moon,
@@ -38,11 +41,10 @@ import {
   Pin,
   PinOff,
   Play,
-  Plus,
   Radio,
+  RefreshCw,
   RectangleHorizontal,
   RotateCcw,
-  RotateCw,
   Search,
   Settings,
   Share2,
@@ -2529,7 +2531,7 @@ export function WatchPage({
           {accountOpen && me?.user && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setAccountOpen(false)} />
-              <div className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-xl border border-border bg-popover py-1.5 shadow-2xl">
+              <div className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-2xl border border-border bg-popover py-1.5 shadow-[var(--shadow)]">
                 <div className="flex items-center gap-2.5 border-b border-border px-3.5 py-2.5">
                   <Avatar name={me.user.name} size="sm" />
                   <div className="min-w-0">
@@ -2558,8 +2560,8 @@ export function WatchPage({
       {/* Slide-over Watch Guide Drawer */}
       {!minimized && guideOpen && (
         <>
-          <div className="fixed inset-0 z-35 bg-black/50" onClick={() => setGuideOpen(false)} />
-          <nav className="fixed left-0 top-0 bottom-0 z-40 w-60 overflow-y-auto bg-popover p-3 shadow-2xl">
+          <div className="fixed inset-0 z-35 bg-[var(--overlay-scrim)]" onClick={() => setGuideOpen(false)} />
+          <nav className="fixed left-0 top-0 bottom-0 z-40 w-60 overflow-y-auto bg-popover p-3 shadow-[var(--shadow)]">
             <div className="mb-2 flex h-11 items-center gap-2 px-1">
               <button type="button" onClick={() => setGuideOpen(false)} className="sang-icon-btn" aria-label="Close">
                 <Menu className="h-5 w-5" />
@@ -2582,7 +2584,7 @@ export function WatchPage({
               <Link2 className="h-5 w-5" /> Play a link
             </button>
             <hr className="my-3 border-border" />
-            <div className="px-3 py-1 text-sm font-semibold">Rooms</div>
+            <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Rooms</div>
             {allRooms.map((r) => (
               <Link
                 key={r.id}
@@ -2908,7 +2910,7 @@ export function WatchPage({
             <>
           {/* Drive MKV on-device MP4 preparation progress overlay */}
           {prepStatus && !videoError && (
-            <div className="absolute inset-0 z-25 flex flex-col items-center justify-center gap-3 bg-black/85 p-5 text-center text-white">
+            <div data-theme="dark" className="absolute inset-0 z-25 flex flex-col items-center justify-center gap-3 bg-black/85 p-5 text-center text-white">
               <div className="text-sm font-medium">
                 {prepStatus.step === 'checking'
                   ? 'Checking video format…'
@@ -2941,7 +2943,7 @@ export function WatchPage({
 
           {/* Graceful error banner (works for both HTML5 video & YouTube, with offline/saved P2P fallback!) */}
           {videoError && mediaSrc && (
-            <div className="absolute inset-0 z-25 flex flex-col items-center justify-center gap-3 bg-black/85 p-5 text-center text-white">
+            <div data-theme="dark" className="absolute inset-0 z-25 flex flex-col items-center justify-center gap-3 bg-black/85 p-5 text-center text-white">
               <AlertTriangle className="h-7 w-7 text-[var(--warn)]" />
               <p className="max-w-md text-sm leading-snug">{videoError}</p>
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -3089,7 +3091,7 @@ export function WatchPage({
                 setUnlockHint(false);
                 wakeControls();
               }}
-              className="absolute bottom-14 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-sm font-medium text-white shadow-xl cursor-pointer"
+              className="absolute bottom-14 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full bg-black/75 px-4 py-2 text-sm font-medium text-white shadow-xl cursor-pointer"
             >
               <Unlock className="h-4 w-4" /> Tap to unlock
             </button>
@@ -3097,7 +3099,7 @@ export function WatchPage({
 
           {/* Buffering / Waiting Banner (positioned top-left away from call avatars; hidden when solo!) */}
           {peopleCount > 1 && (roomState?.waiting?.length ?? 0) > 0 && !videoError && (
-            <div className="absolute left-3 top-14 z-20 flex items-center gap-2 rounded-xl bg-black/80 px-3 py-1.5 text-xs text-white backdrop-blur-md border border-white/10">
+            <div className="absolute left-3 top-14 z-20 flex items-center gap-2 rounded-full bg-black/75 py-1.5 pl-3 pr-1.5 text-xs text-white backdrop-blur-md border border-white/10">
               <span>Waiting for {roomState!.waiting.join(', ')}…</span>
               <button
                 type="button"
@@ -3105,7 +3107,7 @@ export function WatchPage({
                   e.stopPropagation();
                   send({ type: 'force' });
                 }}
-                className="rounded-lg bg-white/15 px-2.5 py-1 font-semibold text-[#ffb39e] hover:bg-white/25 cursor-pointer"
+                className="rounded-full bg-white/15 px-2.5 py-1 font-semibold text-[#ffb39e] hover:bg-white/25 cursor-pointer"
               >
                 Play anyway
               </button>
@@ -3114,15 +3116,15 @@ export function WatchPage({
 
           {/* 2x Hold Boost Badge */}
           {(holding2x || roomState?.boost) && (
-            <div className="absolute left-1/2 top-3 z-20 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-white">
+            <div className="absolute left-1/2 top-3 z-20 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-black/75 px-3 py-1 text-xs font-semibold text-white">
               <FastForward className="h-3.5 w-3.5" /> 2×
             </div>
           )}
 
           {/* Call Muted Speaking Alert */}
           {talkingNames && (
-            <div className="absolute left-3 top-3 z-20 rounded-full bg-black/80 px-3 py-1 text-xs font-medium text-emerald-300 border border-emerald-400/35">
-              🎙 {talkingNames} talking (Call muted)
+            <div className="absolute left-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-3 py-1 text-xs font-medium text-emerald-300 border border-emerald-400/35">
+              <Mic className="h-3.5 w-3.5" /> {talkingNames} talking (Call muted)
             </div>
           )}
 
@@ -3192,7 +3194,7 @@ export function WatchPage({
                     setChatOpen(true);
                     setUnread(0);
                   }}
-                  className="pointer-events-auto flex items-center gap-2 rounded-full bg-[#0f0f0f]/80 px-2.5 py-1.5 text-xs text-white backdrop-blur-md cursor-pointer"
+                  className="pointer-events-auto flex items-center gap-2 rounded-full bg-black/75 px-2.5 py-1.5 text-xs text-white backdrop-blur-md cursor-pointer"
                 >
                   <Avatar name={ct.from} size="xs" />
                   <span className="truncate">
@@ -3324,7 +3326,7 @@ export function WatchPage({
                         }}
                         title="Stop P2P share"
                         aria-label="Stop P2P share"
-                        className="ml-0.5 grid h-4 w-4 place-items-center rounded-full hover:bg-white/20 cursor-pointer"
+                        className="-mr-1.5 grid h-6 w-6 place-items-center rounded-full hover:bg-white/20 cursor-pointer"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -3356,7 +3358,7 @@ export function WatchPage({
                   </button>
                 )}
                 {!isYouTube && saveStatus?.state === 'saved' && (
-                  <span className="inline-flex h-8 items-center gap-1 rounded-full bg-black/55 px-2.5 text-xs font-medium text-[#8f8]">
+                  <span className="inline-flex h-8 items-center gap-1 rounded-full bg-black/55 px-2.5 text-xs font-medium text-[#2ba640]">
                     <Check className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Saved</span>
                   </span>
@@ -3367,7 +3369,7 @@ export function WatchPage({
                   onClick={() => { setVideoSettingsPage('main'); setVideoSettingsOpen(true); }}
                   title="Video settings (speed, captions, picture)"
                   aria-label="Video settings"
-                  className="grid h-9 w-9 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
+                  className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
                 >
                   <Settings className="h-5 w-5" />
                 </button>
@@ -3936,9 +3938,9 @@ export function WatchPage({
                                     send({ type: 'queue-add', url: sharedUrl, title: sharedUrl.replace(/^https?:\/\//, '').slice(0, 60) });
                                     toast.success('Added link to Up Next');
                                   }}
-                                  className="rounded-full bg-[var(--chip)] px-2 py-0.5 font-medium hover:bg-[var(--chip-hover)] cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded-full bg-[var(--chip)] px-2 py-0.5 font-medium hover:bg-[var(--chip-hover)] cursor-pointer"
                                 >
-                                  + Up Next
+                                  <ListPlus className="h-3 w-3" /> Up Next
                                 </button>
                                 <button
                                   type="button"
@@ -4101,7 +4103,7 @@ export function WatchPage({
                           type="button"
                           onClick={() => send({ type: 'queue-remove', id: qItem.id })}
                           aria-label="Remove from queue"
-                          className="sang-icon-btn !w-7 !h-7 text-muted-foreground hover:text-[var(--bad)]"
+                          className="sang-icon-btn !w-8 !h-8 text-muted-foreground hover:text-[var(--bad)]"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -4171,7 +4173,8 @@ export function WatchPage({
                   value={libQuery}
                   onChange={(e) => setLibQuery(e.target.value)}
                   placeholder="Search library…"
-                  className="h-9 min-w-0 flex-1 rounded-full border border-[var(--input-line)] bg-[var(--input)] px-3.5 text-sm outline-none focus:border-[var(--link)]"
+                  aria-label="Search library"
+                  className="h-10 min-w-0 flex-1 rounded-full border border-[var(--input-line)] bg-[var(--input)] px-3.5 text-sm outline-none placeholder:text-muted-foreground focus:border-[var(--link)]"
                 />
                 <button
                   type="button"
@@ -4180,7 +4183,7 @@ export function WatchPage({
                   title="Refresh library"
                   aria-label="Refresh library"
                 >
-                  <RotateCw className="h-4 w-4" />
+                  <RefreshCw className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
@@ -4223,15 +4226,17 @@ export function WatchPage({
                           </div>
                         </div>
                         <Button
-                          size="sm"
+                          size="icon"
                           variant="secondary"
+                          className="h-8 w-8"
                           onClick={() => {
                             send({ type: 'queue-add', ...(m.path.startsWith('url:') ? { url: m.link || m.path.slice(4) } : { movie: m.path }), title: tidyTitle(m.name) });
                             toast.success(`Added ${tidyTitle(m.name)} to Up Next`);
                           }}
                           title="Add to Up Next queue"
+                          aria-label="Add to Up Next"
                         >
-                          <Plus className="h-3.5 w-3.5" />
+                          <ListPlus className="h-3.5 w-3.5" />
                         </Button>
                         <Button size="sm" variant={isNow ? 'secondary' : 'default'} onClick={() => selectMovie(m)}>
                           {isNow ? 'Restart' : 'Play'}
@@ -4268,7 +4273,8 @@ export function WatchPage({
               value={libQuery}
               onChange={(e) => setLibQuery(e.target.value)}
               placeholder="Search library…"
-              className="h-10 flex-1 rounded-full border border-[var(--input-line)] bg-[var(--input)] px-4 text-sm outline-none focus:border-[var(--link)]"
+              aria-label="Search library"
+              className="h-10 flex-1 rounded-full border border-[var(--input-line)] bg-[var(--input)] px-4 text-sm outline-none placeholder:text-muted-foreground focus:border-[var(--link)]"
             />
             <button
               type="button"
@@ -4277,7 +4283,7 @@ export function WatchPage({
               title="Refresh"
               aria-label="Refresh library"
             >
-              <RotateCw className="h-4 w-4" />
+              <RefreshCw className="h-4 w-4" />
             </button>
             <button type="button" onClick={() => setLibOpen(false)} className="sang-icon-btn !w-9 !h-9" aria-label="Close">
               <X className="h-5 w-5" />
@@ -4289,7 +4295,7 @@ export function WatchPage({
               type="button"
               onClick={() => setLibTab('library')}
               className={`h-8 rounded-lg px-3 text-xs font-medium cursor-pointer ${
-                libTab === 'library' ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)]'
+                libTab === 'library' ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)] hover:bg-[var(--chip-hover)]'
               }`}
             >
               Library ({filteredMovies.length})
@@ -4298,7 +4304,7 @@ export function WatchPage({
               type="button"
               onClick={() => setLibTab('queue')}
               className={`h-8 rounded-lg px-3 text-xs font-medium cursor-pointer ${
-                libTab === 'queue' ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)]'
+                libTab === 'queue' ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)] hover:bg-[var(--chip-hover)]'
               }`}
             >
               Up Next{syncedQueue.length > 0 ? ` (${syncedQueue.length})` : ''}
@@ -4348,15 +4354,17 @@ export function WatchPage({
                         </div>
                       </div>
                       <Button
-                        size="sm"
+                        size="icon"
                         variant="secondary"
+                        className="h-8 w-8"
                         onClick={() => {
                           send({ type: 'queue-add', ...(m.path.startsWith('url:') ? { url: m.link || m.path.slice(4) } : { movie: m.path }), title: tidyTitle(m.name) });
                           toast.success(`Added ${tidyTitle(m.name)} to Up Next`);
                         }}
                         title="Add to Up Next queue"
+                        aria-label="Add to Up Next"
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <ListPlus className="h-3.5 w-3.5" />
                       </Button>
                       <Button size="sm" variant={isNow ? 'secondary' : 'default'} onClick={() => selectMovie(m)}>
                         {isNow ? 'Restart' : 'Play'}
@@ -4438,7 +4446,7 @@ export function WatchPage({
                             type="button"
                             onClick={() => send({ type: 'queue-remove', id: qItem.id })}
                             aria-label="Remove from queue"
-                            className="sang-icon-btn !w-7 !h-7 text-muted-foreground hover:text-[var(--bad)]"
+                            className="sang-icon-btn !w-8 !h-8 text-muted-foreground hover:text-[var(--bad)]"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -4520,6 +4528,7 @@ export function WatchPage({
             <Button
               type="button"
               variant="secondary"
+              className="h-10 shrink-0"
               onClick={async () => {
                 try {
                   const t = await navigator.clipboard.readText();
@@ -4561,6 +4570,7 @@ export function WatchPage({
             <Input readOnly value={shareUrl} onFocus={(e) => e.currentTarget.select()} />
             <Button
               type="button"
+              className="h-10 shrink-0"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(shareUrl);
@@ -4585,7 +4595,7 @@ export function WatchPage({
               <Home className="h-3.5 w-3.5" /> All rooms
             </Link>
             <button type="button" onClick={() => void shareRoom()} className="sang-chip-btn !h-8 !text-xs">
-              {copiedShare ? <Check className="h-3.5 w-3.5 text-[#2ba640]" /> : <Share2 className="h-3.5 w-3.5" />}
+              {copiedShare ? <Check className="h-3.5 w-3.5 text-[var(--ok)]" /> : <Share2 className="h-3.5 w-3.5" />}
               {copiedShare ? 'Copied' : 'Share link'}
             </button>
           </div>
@@ -4778,7 +4788,7 @@ export function WatchPage({
               onClick={() => setVideoSettingsPage('ccSize')}
               className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
             >
-              <span className="grid h-5 w-5 shrink-0 place-items-center text-xs font-bold">Aa</span>
+              <ALargeSmall className="h-5 w-5 shrink-0" />
               <span className="flex-1 text-[15px] font-medium">Caption size</span>
               <span className="text-sm text-muted-foreground">{CC_LABELS[prefs.ccSize]}</span>
               <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -5173,7 +5183,7 @@ export function WatchPage({
                     onChange={(e) => setCustomEmojiText(e.target.value)}
                   />
                   <Button
-                    size="sm"
+                    className="h-10 shrink-0"
                     onClick={() => {
                       const valid = oneEmoji(customEmojiText);
                       if (!valid) return toast.error('Enter a single emoji');

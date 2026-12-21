@@ -532,7 +532,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               }`}
             >
               <Library className="h-5 w-5" />
-              <span>Sources</span>
+              <span>Libraries</span>
             </Link>
             <button
               type="button"

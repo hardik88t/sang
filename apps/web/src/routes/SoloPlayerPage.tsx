@@ -223,7 +223,7 @@ export function SoloPlayerPage() {
         </video>
 
         {videoErr && (
-          <div className="absolute inset-0 z-20 grid place-items-center bg-black/85 p-6 text-center">
+          <div data-theme="dark" className="absolute inset-0 z-20 grid place-items-center bg-black/85 p-6 text-center">
             <div className="max-w-sm space-y-3">
               <p className="text-sm font-medium">{videoErr}</p>
               <Button variant="secondary" onClick={() => void navigate({ to: '/saved' })}>Back to Saved</Button>
@@ -294,7 +294,7 @@ export function SoloPlayerPage() {
                 <RotateCcw className="h-6 w-6" />
               </button>
               <button type="button" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'} className="grid h-16 w-16 place-items-center rounded-full bg-black/55 hover:bg-black/75 cursor-pointer">
-                {playing ? <Pause className="h-8 w-8" /> : <Play className="h-8 w-8 ml-1" />}
+                {playing ? <Pause className="h-8 w-8" fill="currentColor" /> : <Play className="h-8 w-8 ml-1" fill="currentColor" />}
               </button>
               <button type="button" onClick={() => skip(10)} aria-label="Forward 10s" className="grid h-12 w-12 place-items-center rounded-full bg-black/45 hover:bg-black/65 cursor-pointer">
                 <RotateCw className="h-6 w-6" />
@@ -305,13 +305,13 @@ export function SoloPlayerPage() {
             <div className="px-3 pb-3 space-y-1" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
               <div className="flex items-center justify-between text-xs tabular-nums">
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Unmute' : 'Mute'} className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/15 cursor-pointer">
-                    {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                  <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Unmute' : 'Mute'} className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/15 cursor-pointer">
+                    {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
                   </button>
                   <span>{formatClock(curTime)} / {formatClock(duration)}</span>
                 </div>
-                <button type="button" onClick={() => void toggleFs()} aria-label="Fullscreen" className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/15 cursor-pointer">
-                  {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+                <button type="button" onClick={() => void toggleFs()} aria-label="Fullscreen" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/15 cursor-pointer">
+                  {isFullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
                 </button>
               </div>
               <input

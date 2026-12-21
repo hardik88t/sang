@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Copy, KeyRound, Plus, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
+import { Copy, LogOut, Plus, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
@@ -121,7 +121,7 @@ export function AdminPage() {
           <Badge variant="primary"><ShieldCheck className="h-3 w-3" /> Owner</Badge>
         </div>
         <Button size="sm" onClick={() => inviteMut.mutate()} disabled={inviteMut.isPending}>
-          <Plus className="h-4 w-4" /> 1-Time Invite
+          <Plus className="h-3.5 w-3.5" /> 1-Time Invite
         </Button>
       </div>
 
@@ -243,7 +243,7 @@ export function AdminPage() {
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <Button size="sm" variant="secondary" onClick={() => revokeUserMut.mutate(u.id)}>
-                  <KeyRound className="h-3.5 w-3.5" /> Sign out
+                  <LogOut className="h-3.5 w-3.5" /> Sign out
                 </Button>
                 {u.role !== 'admin' && (
                   <Button size="sm" variant="destructive" onClick={() => confirmTap(`u:${u.id}`, () => deleteUserMut.mutate(u.id))}>

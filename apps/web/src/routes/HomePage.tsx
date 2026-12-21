@@ -125,7 +125,7 @@ function CardSkeletonGrid() {
     <div className="sang-grid">
       {Array.from({ length: 4 }).map((_, i) => (
         <div key={i} className="space-y-3 animate-pulse">
-          <div className="aspect-video rounded-xl bg-[var(--chip)]" />
+          <div className="aspect-video rounded-[12px] max-[520px]:rounded-none bg-[var(--chip)]" />
           <div className="flex gap-3 px-3 sm:px-0">
             <div className="h-9 w-9 shrink-0 rounded-full bg-[var(--chip)]" />
             <div className="flex-1 space-y-2 py-0.5">
@@ -502,7 +502,7 @@ export function HomePage() {
               key={k}
               type="button"
               onClick={() => setActiveShow(k!)}
-              aria-selected={activeShow === k}
+              aria-pressed={activeShow === k}
               className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
                 activeShow === k
                   ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'
@@ -522,7 +522,7 @@ export function HomePage() {
               setActiveShow('all');
               setStatusFilter('all');
             }}
-            aria-selected={activeShow === 'all' && statusFilter === 'all'}
+            aria-pressed={activeShow === 'all' && statusFilter === 'all'}
             className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
               activeShow === 'all' && statusFilter === 'all'
                 ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'
@@ -537,7 +537,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => setStatusFilter((s) => (s === 'ready' ? 'all' : 'ready'))}
-                aria-selected={statusFilter === 'ready'}
+                aria-pressed={statusFilter === 'ready'}
                 className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
                   statusFilter === 'ready'
                     ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'
@@ -549,7 +549,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => setStatusFilter((s) => (s === 'convert' ? 'all' : 'convert'))}
-                aria-selected={statusFilter === 'convert'}
+                aria-pressed={statusFilter === 'convert'}
                 className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
                   statusFilter === 'convert'
                     ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'
@@ -573,7 +573,7 @@ export function HomePage() {
               key={lib.id}
               type="button"
               onClick={() => setActiveShow(active ? 'all' : `lib:${lib.id}`)}
-              aria-selected={active}
+              aria-pressed={active}
               className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
                 active
                   ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'
@@ -916,7 +916,7 @@ export function HomePage() {
                       launchFilm(p, `${showSheet.name} · ${epTag(ep, showSheet.episodes.indexOf(ep))}`, posOf(p)?.pos, ep.libs);
                     }}
                     className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer ${
-                      isNext ? 'bg-[var(--chip)]/60' : ''
+                      isNext ? 'bg-[var(--chip)]' : ''
                     }`}
                   >
                     <div className="min-w-0">

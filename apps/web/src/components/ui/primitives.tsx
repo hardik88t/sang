@@ -145,7 +145,7 @@ export function Switch({
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        'relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45',
+        'relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors after:absolute after:-inset-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45',
         checked ? 'bg-[var(--link)]/50' : 'bg-[var(--chip-hover)]',
       )}
     >
@@ -211,7 +211,7 @@ export function Sheet({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="sang-icon-btn !w-8 !h-8 -mr-2 -mt-1 shrink-0"
+              className="sang-icon-btn !w-9 !h-9 -mr-2.5 -mt-1.5 -mb-0.5 shrink-0"
             >
               <X className="h-4 w-4" />
             </button>

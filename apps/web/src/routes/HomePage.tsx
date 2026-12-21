@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -19,6 +19,7 @@ import {
   Users,
   Wand2,
   WifiOff,
+  X,
   Youtube,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -36,6 +37,8 @@ import { api } from '@/lib/api';
 import { useMyMedia } from '@/lib/media';
 import { roomSocket } from '@/lib/roomSocket';
 import { listSavedFilms, type SavedFilmEntry } from '@/lib/saver';
+import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDownloads, type DownloadJob } from '@/lib/downloads';
+import { DownloadButton } from '@/components/DownloadButton';
 import { useShell } from '@/components/ShellContext';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
@@ -75,12 +78,14 @@ function Thumb({
   badge,
   live,
   pct,
+  overlay,
 }: {
   src?: string | null;
   name: string;
   badge?: string;
   live?: boolean;
   pct?: number;
+  overlay?: ReactNode;
 }) {
   const [imgErr, setImgErr] = useState(false);
   const h = nameHue(name);
@@ -116,6 +121,7 @@ function Thumb({
           <div className="h-full bg-[var(--bar)]" style={{ width: `${Math.min(100, Math.max(3, pct * 100))}%` }} />
         </div>
       ) : null}
+      {overlay}
     </div>
   );
 }
@@ -150,9 +156,14 @@ export function HomePage() {
   const [showSheet, setShowSheet] = useState<{ name: string; episodes: ParsedFilm[]; next: ParsedFilm } | null>(null);
   const [savedList, setSavedList] = useState<SavedFilmEntry[]>([]);
   const [offline, setOffline] = useState(() => !navigator.onLine);
+  const downloads = useDownloads();
 
+  // Listed again each time a download finishes, so its card shows Saved.
   useEffect(() => {
     void listSavedFilms().then(setSavedList).catch(() => {});
+  }, [downloads.finished]);
+
+  useEffect(() => {
     const onNet = () => setOffline(!navigator.onLine);
     window.addEventListener('online', onNet);
     window.addEventListener('offline', onNet);
@@ -174,6 +185,51 @@ export function HomePage() {
   const savedEntryFor = (path: string | null) => {
     if (!path) return undefined;
     return savedByKey.get(path) || savedList.find((s) => s.path.includes(encodeURIComponent(path)));
+  };
+  const savedPctOf = (job: DownloadJob | null) => (job ? savedEntryFor(job.movie)?.pct ?? 0 : 0);
+
+  // "Download all" for a library or a folder: every film that can be saved and isn't yet.
+  const downloadJobs = (films: ParsedFilm[]) => {
+    const seen = new Set<string>();
+    const out: DownloadJob[] = [];
+    for (const f of films) {
+      const job = downloadJobFor(f.movie, f.title);
+      if (!job || seen.has(job.movie) || savedPctOf(job) >= 100) continue;
+      seen.add(job.movie);
+      out.push(job);
+    }
+    return out;
+  };
+  const downloadAllButton = (films: ParsedFilm[], label: string) => {
+    const jobs = downloadJobs(films);
+    const active = films
+      .map((f) => downloadJobFor(f.movie, f.title)?.movie)
+      .filter((m): m is string => Boolean(m) && ['queued', 'downloading'].includes(downloads.items.get(m!)?.state || ''));
+    if (!downloadsSupported() || (!jobs.length && !active.length)) return null;
+    if (active.length) {
+      return (
+        <button
+          type="button"
+          onClick={() => cancelDownloads(active)}
+          title={`Stop the ${active.length} ${active.length === 1 ? 'download' : 'downloads'} from ${label} (what’s saved stays)`}
+          className="sang-chip-btn !h-8 !text-[13px]"
+        >
+          <X className="h-4 w-4" />
+          <span>Cancel downloads ({active.length})</span>
+        </button>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => void downloadAll(jobs, label)}
+        title={`Save ${jobs.length} ${jobs.length === 1 ? 'film' : 'films'} on this device, one at a time, to watch offline`}
+        className="sang-chip-btn !h-8 !text-[13px]"
+      >
+        <Download className="h-4 w-4" />
+        <span>Download all</span>
+      </button>
+    );
   };
 
   const { data: rooms = [], isLoading: roomsLoading } = useQuery({
@@ -348,7 +404,7 @@ export function HomePage() {
       byPath.set(it.movie.path, it);
       if (it.playPath) byPath.set(it.playPath, it);
     }
-    const out: Array<{ key: string; path: string; title: string; thumb: string | null; badge: string; pct: number; sub: string; isShow: boolean; pos: number; libs?: string[] }> = [];
+    const out: Array<{ key: string; path: string; title: string; thumb: string | null; badge: string; pct: number; sub: string; isShow: boolean; pos: number; libs?: string[]; job: DownloadJob | null }> = [];
     for (const r of recent) {
       if (out.length >= 8) break;
       const it = byPath.get(r.movie);
@@ -368,6 +424,7 @@ export function HomePage() {
           isShow: Boolean(it.show),
           pos: r.pos,
           libs: it.libs,
+          job: downloadJobFor(it.movie, title),
         });
       } else if (/^(yt|drive):/.test(r.movie) && r.title) {
         if (q && !r.title.toLowerCase().includes(q)) continue;
@@ -382,6 +439,7 @@ export function HomePage() {
           sub: yt ? 'YouTube' : 'Google Drive',
           isShow: false,
           pos: r.pos,
+          job: yt ? null : { movie: r.movie, title: r.title },
         });
       }
     }
@@ -608,6 +666,10 @@ export function HomePage() {
                 <span>Refresh</span>
               </button>
             )}
+            {downloadAllButton(
+              (visibleShelves[0]?.cards || []).flatMap((cd) => (cd.kind === 'col' ? cd.eps : [cd.film])),
+              activeLib.name,
+            )}
             <Link to="/libraries" className="sang-chip-btn !h-8 !text-[13px]">
               Manage libraries
             </Link>
@@ -718,7 +780,13 @@ export function HomePage() {
                 }}
                 className="sang-card group"
               >
-                <Thumb src={c.thumb} name={c.title} badge={c.badge} pct={c.pct} />
+                <Thumb
+                  src={c.thumb}
+                  name={c.title}
+                  badge={savedPctOf(c.job) >= 100 ? `✓ Saved${c.badge ? ` · ${c.badge}` : ''}` : c.badge}
+                  pct={c.pct}
+                  overlay={<DownloadButton job={c.job} savedPct={savedPctOf(c.job)} />}
+                />
                 <div className="flex gap-3 min-w-0 px-3 sm:px-0">
                   <span
                     className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white"
@@ -802,6 +870,7 @@ export function HomePage() {
                 else convertMut.mutate(it.movie.path);
               };
               const Icon = it.movie.yt ? Youtube : it.movie.link ? Link2 : it.movie.drive ? Cloud : Film;
+              const dlJob = downloadJobFor(it.movie, it.title);
               return (
                 <div
                   key={cd.key}
@@ -827,6 +896,7 @@ export function HomePage() {
                           : ''
                     }
                     pct={progressOf(it)}
+                    overlay={<DownloadButton job={dlJob} savedPct={savedPctOf(dlJob)} />}
                   />
                   <div className="flex gap-3 min-w-0 px-3 sm:px-0">
                     <span
@@ -890,6 +960,10 @@ export function HomePage() {
       >
         {showSheet && (
           <div className="space-y-3 px-5 pb-4">
+            {(() => {
+              const all = downloadAllButton(showSheet.episodes, showSheet.name);
+              return all && <div className="flex justify-end">{all}</div>;
+            })()}
             <Button
               className="w-full"
               onClick={() => {
@@ -907,31 +981,32 @@ export function HomePage() {
               {showSheet.episodes.map((ep) => {
                 const p = ep.playPath || ep.movie.path;
                 const isNext = p === (showSheet.next.playPath || showSheet.next.movie.path);
+                const epJob = downloadJobFor(ep.movie, ep.title);
                 return (
-                  <button
-                    key={ep.movie.path}
-                    type="button"
-                    onClick={() => {
-                      setShowSheet(null);
-                      launchFilm(p, `${showSheet.name} · ${epTag(ep, showSheet.episodes.indexOf(ep))}`, posOf(p)?.pos, ep.libs);
-                    }}
-                    className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer ${
-                      isNext ? 'bg-[var(--chip)]' : ''
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium">
-                        <span className="mr-2 font-mono text-xs text-muted-foreground">
-                          {epTag(ep, showSheet.episodes.indexOf(ep))}
-                        </span>
-                        {ep.title}
+                  <div key={ep.movie.path} className={`flex items-center pr-2 ${isNext ? 'bg-[var(--chip)]' : ''}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSheet(null);
+                        launchFilm(p, `${showSheet.name} · ${epTag(ep, showSheet.episodes.indexOf(ep))}`, posOf(p)?.pos, ep.libs);
+                      }}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium">
+                          <span className="mr-2 font-mono text-xs text-muted-foreground">
+                            {epTag(ep, showSheet.episodes.indexOf(ep))}
+                          </span>
+                          {ep.title}
+                        </div>
+                        {ep.movie.duration ? (
+                          <div className="text-xs text-muted-foreground">{formatClock(ep.movie.duration)}</div>
+                        ) : null}
                       </div>
-                      {ep.movie.duration ? (
-                        <div className="text-xs text-muted-foreground">{formatClock(ep.movie.duration)}</div>
-                      ) : null}
-                    </div>
-                    <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  </button>
+                      <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    </button>
+                    <DownloadButton job={epJob} savedPct={savedPctOf(epJob)} variant="row" />
+                  </div>
                 );
               })}
             </div>

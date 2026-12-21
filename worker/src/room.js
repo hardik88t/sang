@@ -146,6 +146,12 @@ export class Room {
       at: savedPlaying ? savedAt : Date.now(),
     });
     if (saved.known) this.known = saved.known;
+    // The admin's switches as this room last heard them, so a room woken from
+    // hibernation keeps them instead of falling back to SANG_SWITCHES.
+    if (!this.switchesOverride) {
+      const sw = await this.state.storage.get('switches');
+      if (typeof sw === 'string') this.switchesOverride = siteSwitches({ SANG_SWITCHES: sw });
+    }
     // Bans from a kick, kept in storage so they outlast the object being evicted.
     const kicked = await this.state.storage.get('kicked');
     if (kicked && typeof kicked === 'object') {
@@ -230,6 +236,19 @@ export class Room {
       try { ws.close(4008, 'Too many messages'); } catch { /* gone */ }
       this.engine.disconnect(this.room, ws, 1006);
     }
+    return true;
+  }
+
+  // New switches from the Worker (on each join, and when the admin changes
+  // them): kept in storage, and if they differ, everyone in the room gets the
+  // new state at once (calls or voice turned off end for those in them).
+  async setSwitches(raw) {
+    const next = siteSwitches({ SANG_SWITCHES: raw });
+    const before = JSON.stringify(this.switchesOverride);
+    this.switchesOverride = next;
+    if (JSON.stringify(next) === before) return false;
+    await this.state.storage.put('switches', JSON.stringify(next));
+    if (this.room?.clients.size) this.engine.applySettings(this.room);
     return true;
   }
 
@@ -346,9 +365,11 @@ export class Room {
     const id = req.headers.get('X-Sang-Room');
     const name = decodeURIComponent(req.headers.get('X-Sang-Room-Name') || '');
     const sw = req.headers.get('X-Sang-Switches');
-    if (sw) this.switchesOverride = siteSwitches({ SANG_SWITCHES: sw });
     await this.load(id, name);
     const room = this.room;
+    const changed = sw ? await this.setSwitches(sw) : false;
+
+    if (url.pathname === '/switches') return Response.json({ ok: true, changed });
 
     if (url.pathname === '/info') {
       const media = this.media(room.movie);
@@ -392,6 +413,7 @@ export class Room {
       await this.state.storage.deleteAlarm?.().catch(() => {});
       await this.state.storage.deleteAll();
       this.room = null;
+      this.switchesOverride = null;
       return new Response('closed');
     }
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });

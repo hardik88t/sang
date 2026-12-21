@@ -22,6 +22,7 @@ function d1(db) {
 
 let env, adminCookie = '', userCookie = '';
 const roomCalls = [];
+const switchPushes = [];
 
 before(async () => {
   if (!sqlite) return;
@@ -37,6 +38,7 @@ before(async () => {
         fetch: async (r) => {
           const p = new URL(r.url).pathname;
           roomCalls.push(p);
+          if (p === '/switches') switchPushes.push({ room: r.headers.get('X-Sang-Room'), switches: JSON.parse(r.headers.get('X-Sang-Switches')) });
           if (p === '/info') return Response.json({ people: 1, names: ['ravi'], members: [{ id: 1, name: 'ravi' }] });
           if (p === '/kick') return Response.json({ ok: true });
           return new Response('ok');
@@ -176,4 +178,31 @@ test('ephemeral watches, pin toggle, zero-DO home rooms & cross-device watch_pro
   assert.equal(mov.recent.length, 1);
   assert.equal(mov.recent[0].movie, 'drive:abc123456789012345678');
   assert.equal(mov.recent[0].pos, 420);
+});
+
+test('admin number switches: limits in overview, checked on the server, pushed to rooms people are in', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  const ov = await (await call('/api/admin/overview', undefined)).json();
+  assert.deepEqual(ov.limits.maxPeople, { min: 2, max: 50 });
+  assert.deepEqual(ov.limits.callMax, { min: 2, max: 8 });
+
+  assert.equal((await call('/api/admin/settings', { switches: { maxPeople: 51 } })).status, 400);
+  assert.equal((await call('/api/admin/settings', { switches: { callMax: 1 } })).status, 400);
+  assert.equal((await call('/api/admin/settings', { switches: { chat: 'yes' } })).status, 400);
+
+  const busy = await (await call('/api/rooms', { name: 'Busy' })).json();
+  const quiet = await (await call('/api/rooms', { name: 'Quiet' })).json();
+  await env.DB.prepare('UPDATE rooms SET active_people = 2 WHERE id = ?').bind(busy.id).run();
+  switchPushes.length = 0;
+  const res = await call('/api/admin/settings', { switches: { callMax: 3, chat: false } });
+  assert.equal(res.status, 200);
+  assert.equal(switchPushes.length, 1);
+  assert.equal(switchPushes[0].room, busy.id);
+  assert.equal(switchPushes[0].switches.callMax, 3);
+  assert.equal(switchPushes[0].switches.chat, false);
+  assert.ok(!switchPushes.some((x) => x.room === quiet.id));
+
+  // The same values again change nothing, so no room is woken.
+  switchPushes.length = 0;
+  await call('/api/admin/settings', { switches: { callMax: 3 } });
+  assert.equal(switchPushes.length, 0);
 });

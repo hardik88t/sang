@@ -17,6 +17,7 @@ import {
   FastForward,
   Film,
   Gauge,
+  GripHorizontal,
   GripVertical,
   HardDriveUpload,
   Headphones,
@@ -62,7 +63,6 @@ import { toast } from 'sonner';
 import {
   EMOJI_CHOICES,
   EMOJI_FX,
-  EXTRA_EMOJIS,
   formatClock,
   oneEmoji,
   parseItem,
@@ -73,8 +73,11 @@ import {
 import { api } from '@/lib/api';
 import {
   DATA_MODE_OPTIONS,
+  allEmojiSlots,
   deviceSaveData,
   myEmojis,
+  railEmojis,
+  saveEmojiSlot,
   usePrefs,
   type CaptionSize,
   type EmojiBarOpacity,
@@ -115,6 +118,23 @@ const CC_LABELS: Record<CaptionSize, string> = {
   huge: 'Extra large',
 };
 const ANIM_CLASSES = ['', 'anim-bounce', 'anim-arc', 'anim-wiggle'] as const;
+// Touch: hold the emoji bar's handle this long before it drags, so a quick tap never moves it.
+const RAIL_HOLD_MS = 280;
+
+// Keeps children mounted for a short exit animation after `show` turns false.
+function Presence({ show, ms = 160, children }: { show: boolean; ms?: number; children: (leaving: boolean) => React.ReactNode }) {
+  const [mounted, setMounted] = useState(show);
+  useEffect(() => {
+    if (show) {
+      setMounted(true);
+      return;
+    }
+    const t = window.setTimeout(() => setMounted(false), ms);
+    return () => window.clearTimeout(t);
+  }, [show, ms]);
+  if (!show && !mounted) return null;
+  return <>{children(!show)}</>;
+}
 
 function extractVideoUrl(text: string): string | null {
   const m = text.match(/https?:\/\/[^\s"'<>]+/i);
@@ -408,7 +428,17 @@ export function WatchPage({
     } catch {}
     return { side: 'right', x: 16, y: 120 };
   });
-  const railDragRef = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const railDragRef = useRef<{
+    sx: number;
+    sy: number;
+    ox: number;
+    oy: number;
+    moved: boolean;
+    armed: boolean;
+    timer: number | null;
+  } | null>(null);
+  // True while the emoji bar is held/dragged by its handle (lifts the bar).
+  const [railLifted, setRailLifted] = useState(false);
 
   // Individual floating reactions (NO x5 batching!) & edge FX
   const [floats, setFloats] = useState<FloatingReaction[]>([]);
@@ -2035,24 +2065,52 @@ export function WatchPage({
   };
 
   // Draggable & Attachable Full On-Screen Emoji Bar (ONLY when Chat is CLOSED in fullscreen/desktop!)
-  const dragRailStart = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button[data-emoji-item]')) return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  // Only the handle drags: mouse drags straight away, touch after a short hold.
+  const dragRailStart = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const rail = e.currentTarget.closest<HTMLElement>('.sang-emoji-rail');
+    if (!rail) return;
+    e.stopPropagation();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+    const rect = rail.getBoundingClientRect();
     const pRect = playerRef.current?.getBoundingClientRect();
-    railDragRef.current = {
+    const d = {
       sx: e.clientX,
       sy: e.clientY,
       ox: rect.left - (pRect?.left || 0),
       oy: rect.top - (pRect?.top || 0),
       moved: false,
+      armed: e.pointerType === 'mouse',
+      timer: null as number | null,
     };
+    if (!d.armed) {
+      d.timer = window.setTimeout(() => {
+        d.timer = null;
+        if (railDragRef.current !== d) return;
+        d.armed = true;
+        setRailLifted(true);
+        try { navigator.vibrate?.(8); } catch {}
+      }, RAIL_HOLD_MS);
+    }
+    railDragRef.current = d;
   };
   const dragRailMove = (e: React.PointerEvent) => {
     const d = railDragRef.current;
     const pRect = playerRef.current?.getBoundingClientRect();
     if (!d || !pRect) return;
-    if (Math.abs(e.clientX - d.sx) > 6 || Math.abs(e.clientY - d.sy) > 6) d.moved = true;
+    const far = Math.abs(e.clientX - d.sx) > 6 || Math.abs(e.clientY - d.sy) > 6;
+    if (!d.armed) {
+      // Finger moved before the hold finished: not a drag.
+      if (far) {
+        if (d.timer) window.clearTimeout(d.timer);
+        railDragRef.current = null;
+      }
+      return;
+    }
+    if (far && !d.moved) {
+      d.moved = true;
+      setRailLifted(true);
+    }
     if (!d.moved) return;
     const nx = Math.max(8, Math.min(pRect.width - 56, d.ox + (e.clientX - d.sx)));
     const ny = Math.max(8, Math.min(pRect.height - 56, d.oy + (e.clientY - d.sy)));
@@ -2065,6 +2123,8 @@ export function WatchPage({
   const dragRailEnd = () => {
     const d = railDragRef.current;
     railDragRef.current = null;
+    if (d?.timer) window.clearTimeout(d.timer);
+    setRailLifted(false);
     const preview = snapPreview;
     setSnapPreview(null);
     const pRect = playerRef.current?.getBoundingClientRect();
@@ -2495,15 +2555,14 @@ export function WatchPage({
   const showOnScreenEmojiBar = Boolean(screenEmojiOpen && !isVerticalSmall && !sideChatVisible);
   const showVideoEmojiBtn = Boolean(!isVerticalSmall && !sideChatVisible);
   // Plain value, not useMemo: hooks can't follow the `needsName` early return above.
-  const allRailEmojis = [...emojiRow, ...EXTRA_EMOJIS.filter((x) => !emojiRow.includes(x))];
+  const allRailEmojis = railEmojis(prefs);
+  // Same backing docked or floating; even "Subtle" stays readable over a bright film.
   const railOpacityCls =
-    railPos.side === 'float'
-      ? 'bg-black/30 opacity-65 hover:opacity-100 focus-within:opacity-100 transition-opacity'
+    prefs.emojiBarOpacity === 'solid'
+      ? 'bg-[#181818]/95'
       : prefs.emojiBarOpacity === 'subtle'
-        ? 'bg-black/40 opacity-80 hover:opacity-100 transition-opacity'
-        : prefs.emojiBarOpacity === 'solid'
-          ? 'bg-[#181818]/92'
-          : 'bg-black/62';
+        ? 'bg-black/55 opacity-90 hover:opacity-100 focus-within:opacity-100'
+        : 'bg-black/72';
   const railBtnSizeCls =
     prefs.emojiBarSize === 'sm'
       ? 'h-8 w-8 text-lg'
@@ -3282,14 +3341,12 @@ export function WatchPage({
           )}
 
           {/* Movable, Attachable, Swipeable Full On-Screen Emoji Bar — NEVER shown in vertical portrait mode or when side chat is open! */}
-          {showOnScreenEmojiBar && !screenLocked && (
+          <Presence show={showOnScreenEmojiBar && !screenLocked}>
+            {(leaving) => (
             <div
               onClick={(e) => e.stopPropagation()}
-              onPointerDown={dragRailStart}
-              onPointerMove={dragRailMove}
-              onPointerUp={dragRailEnd}
               style={railPos.side === 'float' ? { left: railPos.x, top: railPos.y } : undefined}
-              className={`sang-emoji-rail absolute z-30 ${railOpacityCls} backdrop-blur-md rounded-2xl border border-white/15 p-1 shadow-xl touch-none cursor-grab active:cursor-grabbing ${
+              className={`sang-emoji-rail absolute z-30 ${railOpacityCls} ${leaving ? 'is-leaving' : ''} ${railLifted ? 'is-lifted' : ''} backdrop-blur-md rounded-2xl border border-white/15 p-1 shadow-xl touch-none ${
                 railPos.side === 'right'
                   ? 'right-2.5 top-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 max-h-[70%]'
                   : railPos.side === 'left'
@@ -3298,11 +3355,25 @@ export function WatchPage({
                       ? `left-1/2 -translate-x-1/2 ${controlsShown ? 'bottom-16' : 'bottom-3'} flex items-center gap-0.5 max-w-[90%]`
                       : 'flex items-center gap-0.5 max-w-[min(320px,84vw)]'
               }`}
-              title="Drag near any edge to attach · Slide to see more emojis"
             >
-              <span className="grid h-6 w-6 shrink-0 place-items-center text-white/50 pointer-events-none" aria-hidden="true">
-                <GripVertical className="h-3.5 w-3.5" />
-              </span>
+              <div
+                aria-hidden="true"
+                onPointerDown={dragRailStart}
+                onPointerMove={dragRailMove}
+                onPointerUp={dragRailEnd}
+                onPointerCancel={dragRailEnd}
+                onContextMenu={(e) => e.preventDefault()}
+                title="Hold and drag to move · Drop near an edge to attach"
+                className={`sang-rail-handle grid shrink-0 place-items-center rounded-full touch-none select-none transition-colors ${railBtnSizeCls} ${
+                  railLifted ? 'bg-white/20 text-white cursor-grabbing' : 'text-white/70 hover:bg-white/10 hover:text-white cursor-grab'
+                }`}
+              >
+                {railPos.side === 'left' || railPos.side === 'right' ? (
+                  <GripHorizontal className="h-5 w-5" />
+                ) : (
+                  <GripVertical className="h-5 w-5" />
+                )}
+              </div>
               <div
                 className={`flex gap-0.5 no-scrollbar touch-pan-x touch-pan-y ${
                   railPos.side === 'left' || railPos.side === 'right'
@@ -3329,7 +3400,8 @@ export function WatchPage({
                 ))}
               </div>
             </div>
-          )}
+            )}
+          </Presence>
 
           {/* Smooth GPU Controls Overlay — works over HTML5 video AND synced YouTube! */}
           {mediaSrc && !screenLocked && !videoError && !prepStatus && (
@@ -3816,11 +3888,17 @@ export function WatchPage({
               <button
                 type="button"
                 onClick={() => {
-                  setPanelTab('library');
-                  setChatOpen(true);
+                  // Same as Chat: a second press closes the panel on desktop.
+                  if (panelTab === 'library' && chatOpen && isDesktop) {
+                    setChatOpen(false);
+                  } else {
+                    setPanelTab('library');
+                    setChatOpen(true);
+                  }
                 }}
                 title="Library"
                 aria-label="Library"
+                aria-pressed={panelTab === 'library' && chatOpen}
                 className="sang-chip-btn icon-only !h-9 !w-9"
               >
                 {panelTab === 'library' && chatOpen ? <LibraryFilled className="h-4 w-4" /> : <Library className="h-4 w-4" />}
@@ -3829,11 +3907,16 @@ export function WatchPage({
               <button
                 type="button"
                 onClick={() => {
-                  setPanelTab('queue');
-                  setChatOpen(true);
+                  if (panelTab === 'queue' && chatOpen && isDesktop) {
+                    setChatOpen(false);
+                  } else {
+                    setPanelTab('queue');
+                    setChatOpen(true);
+                  }
                 }}
                 title="Up Next queue"
                 aria-label="Up Next"
+                aria-pressed={panelTab === 'queue' && chatOpen}
                 className="relative sang-chip-btn icon-only !h-9 !w-9"
               >
                 {panelTab === 'queue' && chatOpen ? <ListVideoFilled className="h-4 w-4" /> : <ListVideo className="h-4 w-4" />}
@@ -3857,6 +3940,7 @@ export function WatchPage({
                 }}
                 title="Chat"
                 aria-label="Chat"
+                aria-pressed={panelTab === 'chat' && chatOpen}
                 className="relative sang-chip-btn icon-only !h-9 !w-9"
               >
                 {panelTab === 'chat' && chatOpen ? <MessageSquareFilled className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
@@ -5200,21 +5284,36 @@ export function WatchPage({
               </button>
             ))}
 
-            <div className="px-5 pt-4 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Your reactions row</div>
-            <div className="flex flex-wrap justify-center gap-1.5 px-5 py-2">
-              {emojiRow.map((em, i) => (
+            {(() => {
+              // Every emoji slot can be changed: the reaction row and the rest of the on-screen bar.
+              const slots = allEmojiSlots(prefs);
+              const slotBtn = (em: string, i: number) => (
                 <button
                   key={i}
                   type="button"
                   onClick={() => setEmojiSlot(emojiSlot === i ? null : i)}
+                  aria-label={`Slot ${i + 1}: ${em}`}
+                  aria-pressed={emojiSlot === i}
                   className={`grid h-10 w-10 place-items-center rounded-lg text-2xl bg-[var(--chip)] cursor-pointer ${
                     emojiSlot === i ? 'ring-2 ring-foreground' : ''
                   }`}
                 >
                   {em}
                 </button>
-              ))}
-            </div>
+              );
+              return (
+                <>
+                  <div className="px-5 pt-4 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Your reactions row</div>
+                  <div className="flex flex-wrap justify-center gap-1.5 px-5 py-2">
+                    {slots.slice(0, emojiRow.length).map((em, i) => slotBtn(em, i))}
+                  </div>
+                  <div className="px-5 pt-2 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">More on the on-screen bar</div>
+                  <div className="flex flex-wrap justify-center gap-1.5 px-5 py-2">
+                    {slots.slice(emojiRow.length).map((em, i) => slotBtn(em, emojiRow.length + i))}
+                  </div>
+                </>
+              );
+            })()}
             {emojiSlot !== null && (
               <div className="space-y-2 px-5 pt-1">
                 <div className="grid grid-cols-8 gap-1 max-h-40 overflow-y-auto">
@@ -5223,9 +5322,7 @@ export function WatchPage({
                       key={ch}
                       type="button"
                       onClick={() => {
-                        const next = [...emojiRow];
-                        next[emojiSlot] = ch;
-                        setPref('emojis', next);
+                        saveEmojiSlot(emojiSlot, ch);
                         setEmojiSlot(null);
                       }}
                       className="grid h-9 place-items-center rounded-lg text-xl hover:bg-[var(--hover)] cursor-pointer"
@@ -5245,9 +5342,7 @@ export function WatchPage({
                     onClick={() => {
                       const valid = oneEmoji(customEmojiText);
                       if (!valid) return toast.error('Enter a single emoji');
-                      const next = [...emojiRow];
-                      next[emojiSlot] = valid;
-                      setPref('emojis', next);
+                      saveEmojiSlot(emojiSlot, valid);
                       setCustomEmojiText('');
                       setEmojiSlot(null);
                     }}
@@ -5258,7 +5353,7 @@ export function WatchPage({
               </div>
             )}
             <div className="flex justify-end px-5 pt-2">
-              <Button variant="secondary" size="sm" onClick={() => setPref('emojis', null)}>Reset emojis</Button>
+              <Button variant="secondary" size="sm" onClick={() => { setPref('emojis', null); setPref('extraEmojis', null); setEmojiSlot(null); }}>Reset emojis</Button>
             </div>
           </div>
         )}

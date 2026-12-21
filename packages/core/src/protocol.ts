@@ -164,6 +164,8 @@ export const AdminOverviewSchema = z.object({
     maxPeople: z.number(),
     callMax: z.number(),
   }),
+  // The number switches' limits (from switches.js), for the steppers.
+  limits: z.record(z.string(), z.object({ min: z.number(), max: z.number() })).default({}),
   driveKey: z.boolean(),
 });
 export type AdminOverview = z.infer<typeof AdminOverviewSchema>;

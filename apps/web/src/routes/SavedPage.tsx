@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Eraser, HardDrive, Play, Trash2 } from 'lucide-react';
+import { Eraser, HardDrive, Play, Trash2, X } from 'lucide-react';
 import { formatBytes, formatClock, nameHue } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { Card, Switch } from '@/components/ui/primitives';
 import { DATA_MODE_OPTIONS, effectiveDataMode, usePrefs } from '@/lib/prefs';
 import { cleanupOldDownloads, listSavedFilms, removeSavedFilm, type SavedFilmEntry } from '@/lib/saver';
+import { cancelDownload, useDownloads, type DownloadJob } from '@/lib/downloads';
+import { DownloadButton } from '@/components/DownloadButton';
 import { toast } from 'sonner';
 
 // A picture for a saved film: Drive's thumbnail, or the PC's frame.
@@ -44,6 +46,7 @@ export function SavedPage() {
   const [quota, setQuota] = useState<{ usage: number; quota: number } | null>(null);
   const [armed, setArmed] = useState<string | null>(null);
   const [cleaning, setCleaning] = useState(false);
+  const downloads = useDownloads();
 
   const load = async () => {
     setItems(await listSavedFilms());
@@ -51,7 +54,8 @@ export function SavedPage() {
     if (est && est.usage != null && est.quota != null) setQuota({ usage: est.usage, quota: est.quota });
   };
 
-  useEffect(() => { void load(); }, []);
+  // Listed again whenever a download finishes.
+  useEffect(() => { void load(); }, [downloads.finished]);
 
   const remove = async (entry: SavedFilmEntry) => {
     if (armed !== entry.name) {
@@ -84,6 +88,11 @@ export function SavedPage() {
   const ready = items.filter((i) => i.pct >= 100);
   const partial = items.filter((i) => i.pct < 100);
   const usedPct = quota && quota.quota > 0 ? Math.min(100, (quota.usage / quota.quota) * 100) : 0;
+  // Downloads waiting, running or failed (a film shows below too once its first piece is saved).
+  const pending = [...downloads.items.values()].filter((d) => d.state !== 'done');
+  // A partly saved film carries on from its saved address and version.
+  const resumeJob = (it: SavedFilmEntry): DownloadJob | null =>
+    it.source === 'cache' ? { movie: it.movie || it.path, title: it.title, src: it.path, ...(it.duration ? { duration: it.duration } : {}) } : null;
 
   const row = (it: SavedFilmEntry) => (
     <div key={it.name} className="flex items-center gap-3 px-3 py-2.5">
@@ -102,6 +111,7 @@ export function SavedPage() {
         >
           <Play className="h-3.5 w-3.5" /> Play
         </Button>
+        {it.pct < 100 && <DownloadButton job={resumeJob(it)} savedPct={it.pct} variant="row" />}
         <Button size="sm" variant="ghost" className="text-[var(--bad)]" onClick={() => void remove(it)} aria-label={`Remove ${it.title} from this device`}>
           <Trash2 className="h-3.5 w-3.5" />
           {armed === it.name ? 'Sure?' : ''}
@@ -156,6 +166,30 @@ export function SavedPage() {
         </div>
       </Card>
 
+      {pending.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">Downloads <span className="font-normal text-muted-foreground">· {pending.length}</span></h2>
+          <Card className="divide-y divide-border">
+            {pending.map((d) => (
+              <div key={d.movie} className="flex items-center gap-3 px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{d.title}</div>
+                  <div className={`text-xs ${d.state === 'error' ? 'text-[var(--warn)]' : 'text-muted-foreground'}`}>
+                    {d.state === 'queued' ? 'Waiting' : d.state === 'downloading' ? `Downloading · ${d.pct}%` : d.error || 'Failed'}
+                  </div>
+                </div>
+                <DownloadButton job={d.job} variant="row" />
+                {d.state === 'error' && (
+                  <button type="button" onClick={() => cancelDownload(d.movie)} aria-label={`Dismiss ${d.title}`} title="Dismiss" className="sang-icon-btn !h-8 !w-8 text-muted-foreground">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </Card>
+        </section>
+      )}
+
       {ready.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">Ready offline <span className="font-normal text-muted-foreground">· {ready.length}</span></h2>
@@ -166,14 +200,14 @@ export function SavedPage() {
       {partial.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">Partly saved <span className="font-normal text-muted-foreground">· {partial.length}</span></h2>
-          <p className="text-xs text-muted-foreground">These finish saving the next time you watch them.</p>
+          <p className="text-xs text-muted-foreground">Tap download to finish one now, or it finishes the next time you watch it.</p>
           <Card className="divide-y divide-border">{partial.map(row)}</Card>
         </section>
       )}
 
       {items.length === 0 && (
         <Card className="p-6 text-center text-sm text-muted-foreground">
-          Nothing saved on this device yet. Films save while you watch, or tap Download in a room.
+          Nothing saved on this device yet. Films save while you watch, or tap Download on a film.
         </Card>
       )}
     </div>

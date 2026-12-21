@@ -47,6 +47,8 @@ export interface SaveStatus {
   pct: number;
   mode: 'full' | 'buffer' | 'stream';
   aheadMin?: number;
+  /** Why saving stopped, with state 'error': storage full, Drive refused (403), Drive limited (429) or another failure. */
+  reason?: 'quota' | 'refused' | 'limited' | 'failed';
 }
 
 export interface SavedFilmEntry {
@@ -85,12 +87,43 @@ export function isDriveUrl(src: string): boolean {
   }
 }
 
+// The Drive API key comes to the page only inside a room's Drive film address.
+// Remember the last one this device saw, so a film can be downloaded from Home
+// with the very same address (the saved copy is keyed by it) that a room uses.
+const DRIVE_KEY_STORE = 'sang-drive-key';
+
+export function rememberDriveSource(src: string): void {
+  try {
+    const u = new URL(src, location.href);
+    const key = u.origin === 'https://www.googleapis.com' ? u.searchParams.get('key') : null;
+    if (key && localStorage.getItem(DRIVE_KEY_STORE) !== key) localStorage.setItem(DRIVE_KEY_STORE, key);
+  } catch { /* ignore */ }
+}
+
+/** A Drive film's address exactly as the servers build it (sources.js driveMedia), or null if no key is known yet. */
+export async function driveFilmSrc(id: string): Promise<string | null> {
+  let key: string | null = null;
+  try { key = localStorage.getItem(DRIVE_KEY_STORE); } catch { /* ignore */ }
+  if (!key && window.SangFilms && window.caches) {
+    // Films saved before the key was remembered carry it in their cache name.
+    for (const f of await window.SangFilms.list().catch(() => [])) {
+      if (isDriveUrl(f.path)) {
+        rememberDriveSource(f.path);
+        key = new URL(f.path).searchParams.get('key');
+        if (key) break;
+      }
+    }
+  }
+  return key ? `https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(key)}` : null;
+}
+
 /** Prime film metadata in Cache Storage BEFORE setting <video src> so sw.js serves & locks from chunk 0. */
 export async function primeFilm(
   src: string,
   meta: { size?: number; etag?: string; type?: string },
 ): Promise<void> {
   const F = window.SangFilms;
+  rememberDriveSource(src);
   if (!canSaveFilms() || !F || !meta.size || meta.size <= 0 || !meta.etag) return;
   try {
     await F.prime(filmKeyOf(src), {
@@ -301,6 +334,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     const live = () => !stopped && generation === myGen;
     const F = window.SangFilms;
     const isDrive = isDriveUrl(src);
+    if (isDrive) rememberDriveSource(src);
     forceFull = Boolean(opts?.forceFull);
     // Drive films always keep a big window saved ahead (even in Data Saver and
     // Stream modes), fetched in one long request instead of many small ones.
@@ -358,9 +392,9 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
       };
       const aheadMin = () => computeSmartBufferChunks(meta!.size, F.CHUNK, knownDuration || meta!.duration, measuredBps).aheadMin;
 
-      const report = (state: SaveStatus['state']) => {
+      const report = (state: SaveStatus['state'], reason?: SaveStatus['reason']) => {
         if (live() && activeKey === key) {
-          onChange({ state, pct: total ? Math.round((have.size / total) * 100) : 0, mode: modeNow(), aheadMin: aheadMin() });
+          onChange({ state, pct: total ? Math.round((have.size / total) * 100) : 0, mode: modeNow(), aheadMin: aheadMin(), ...(reason ? { reason } : {}) });
         }
       };
       reportRef = () => report(have.size >= total ? 'saved' : 'saving');
@@ -411,13 +445,13 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
           const res = await fetch(key, { headers: { Range: `bytes=${n * F.CHUNK}-` }, signal: ctl.signal, cache: 'no-store' });
           if (res.status === 403) {
             // Google refuses this network or file: asking again only makes it worse.
-            report('error');
+            report('error', 'refused');
             return;
           }
           if (res.status === 429) {
             res.body?.cancel().catch(() => {});
-            if (++slowDowns > 1) { report('error'); return; }
-            report('error');
+            if (++slowDowns > 1) { report('error', 'limited'); return; }
+            report('error', 'limited');
             current?.();
             current = null;
             await new Promise((r) => setTimeout(r, 60_000));
@@ -464,9 +498,9 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         } catch (err) {
           if (!live()) return;
           // Storage is full: retrying every few seconds can't help, so stop saving.
-          if ((err as Error)?.name === 'QuotaExceededError') { report('error'); return; }
+          if ((err as Error)?.name === 'QuotaExceededError') { report('error', 'quota'); return; }
           if ((err as Error)?.name !== 'AbortError' && !savedAny) {
-            report('error');
+            report('error', 'failed');
             await new Promise((r) => setTimeout(r, 5000));
           }
         } finally {
@@ -475,8 +509,8 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
           if (abort === ctl) abort = null;
         }
       }
-    } catch {
-      if (live()) onChange({ state: 'error', pct: 0, mode });
+    } catch (err) {
+      if (live()) onChange({ state: 'error', pct: 0, mode, reason: (err as Error)?.name === 'QuotaExceededError' ? 'quota' : 'failed' });
     }
   }
 

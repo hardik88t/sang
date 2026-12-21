@@ -219,6 +219,26 @@ export const api = {
     }
   },
 
+  // What a room would load for a film ({ src, size, version, type, prepare }),
+  // for downloading it ahead. A server without GET /api/film answers nothing
+  // usable: then null, and the caller works it out itself.
+  async filmSource(movie: string): Promise<{ src: string; size: number; version: string; type?: string; prepare?: boolean } | null> {
+    try {
+      const raw = await reqJson<Record<string, unknown>>(`/api/film?movie=${encodeURIComponent(movie)}`);
+      const m = (raw && typeof raw.media === 'object' && raw.media ? raw.media : raw) as Record<string, unknown>;
+      if (typeof m?.src !== 'string' || typeof m.size !== 'number' || m.size <= 0 || typeof m.version !== 'string') return null;
+      return {
+        src: m.src,
+        size: m.size,
+        version: m.version,
+        ...(typeof m.type === 'string' ? { type: m.type } : {}),
+        ...(typeof m.prepare === 'boolean' ? { prepare: m.prepare } : {}),
+      };
+    } catch {
+      return null;
+    }
+  },
+
   async libraries(): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>('/api/libraries');
     return LibrariesResponseSchema.parse(raw);

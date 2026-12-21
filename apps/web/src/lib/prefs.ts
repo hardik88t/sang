@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DEFAULT_EMOJIS, oneEmoji } from '@sang/core';
+import { DEFAULT_EMOJIS, EXTRA_EMOJIS, oneEmoji } from '@sang/core';
 
 export type ThemeChoice = 'system' | 'dark' | 'light';
 export type DataMode = 'auto' | 'full' | 'buffer' | 'stream';
@@ -25,6 +25,8 @@ export interface Prefs {
   autoCleanDownloads: boolean;
   ccSize: CaptionSize;
   emojis: string[] | null;
+  /** The on-screen bar's extra emojis after the reaction row (null = built-in set). */
+  extraEmojis: string[] | null;
 }
 
 const KEY = 'wp-prefs';
@@ -35,7 +37,7 @@ export const DEFAULT_PREFS: Prefs = {
   reactions: true,
   emojiEffects: true,
   emojiBarSize: 'md',
-  emojiBarOpacity: 'subtle',
+  emojiBarOpacity: 'medium',
   emojiBarStyle: 'expanded',
   cinema: false,
   duck: false,
@@ -46,6 +48,7 @@ export const DEFAULT_PREFS: Prefs = {
   autoCleanDownloads: false,
   ccSize: 'normal',
   emojis: null,
+  extraEmojis: null,
 };
 
 function readPrefs(): Prefs {
@@ -107,6 +110,49 @@ export function myEmojis(p: Prefs = current): string[] {
     return list;
   }
   return [...DEFAULT_EMOJIS];
+}
+
+export function myExtraEmojis(p: Prefs = current): string[] {
+  const list = p.extraEmojis;
+  if (Array.isArray(list) && list.length === EXTRA_EMOJIS.length && list.every((e) => oneEmoji(e) === e)) {
+    return list;
+  }
+  return [...EXTRA_EMOJIS];
+}
+
+/** Number of emoji slots you can set: the reaction row, then the bar's extras. */
+export const EMOJI_SLOT_COUNT = DEFAULT_EMOJIS.length + EXTRA_EMOJIS.length;
+
+/** Every slot in order: reaction row first (slots 0-7), then the on-screen bar's extras. */
+export function allEmojiSlots(p: Prefs = current): string[] {
+  return [...myEmojis(p), ...myExtraEmojis(p)];
+}
+
+/** What the on-screen bar shows: every slot, each emoji once. */
+export function railEmojis(p: Prefs = current): string[] {
+  return [...new Set(allEmojiSlots(p))];
+}
+
+/**
+ * Put `emoji` in `slot` (0-based over allEmojiSlots). If it already sits in
+ * another slot, the two swap, so no emoji shows twice.
+ */
+export function placeEmoji(p: Prefs, slot: number, emoji: string): { emojis: string[]; extraEmojis: string[] } {
+  const all = allEmojiSlots(p);
+  if (slot < 0 || slot >= all.length) {
+    return { emojis: myEmojis(p), extraEmojis: myExtraEmojis(p) };
+  }
+  const existing = all.indexOf(emoji);
+  if (existing !== -1 && existing !== slot) all[existing] = all[slot]!;
+  all[slot] = emoji;
+  return { emojis: all.slice(0, DEFAULT_EMOJIS.length), extraEmojis: all.slice(DEFAULT_EMOJIS.length) };
+}
+
+/** Save placeEmoji's result. */
+export function saveEmojiSlot(slot: number, emoji: string): void {
+  const next = placeEmoji(current, slot, emoji);
+  setPref('emojis', next.emojis);
+  setPref('extraEmojis', next.extraEmojis);
 }
 
 export function deviceSaveData(): boolean {

@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Copy, LogOut, Plus, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
+import { Copy, LogOut, Minus, Plus, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
@@ -274,9 +274,21 @@ export function AdminPage() {
                     </div>
                   </div>
                 </div>
-                <Button size="sm" variant="destructive" onClick={() => confirmTap(`r:${r.id}`, () => deleteRoomMut.mutate(r.id))}>
-                  {armedDelete === `r:${r.id}` ? 'Sure?' : 'Close'}
-                </Button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(`${location.origin}/r/${r.id}`).catch(() => {});
+                      toast.success('Room link copied');
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Copy link
+                  </Button>
+                  <Button size="sm" variant="destructive" onClick={() => confirmTap(`r:${r.id}`, () => deleteRoomMut.mutate(r.id))}>
+                    {armedDelete === `r:${r.id}` ? 'Sure?' : 'Close'}
+                  </Button>
+                </div>
               </div>
               {r.members.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -317,6 +329,45 @@ export function AdminPage() {
             />
           </div>
         ))}
+        {([
+          ['maxPeople', 'People per room', 'Most people in one room at once', 2, 50],
+          ['callMax', 'Cameras per call', 'Most people on one video call', 2, 8],
+        ] as const).map(([key, title, sub, min0, max0]) => {
+          const min = data.limits[key]?.min ?? min0;
+          const max = data.limits[key]?.max ?? max0;
+          const value = data.switches[key];
+          return (
+            <div key={key} className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold">{title}</div>
+                <div className="text-xs text-muted-foreground">{sub}</div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="w-8 px-0"
+                  aria-label={`Fewer: ${title}`}
+                  disabled={settingsMut.isPending || value <= min}
+                  onClick={() => settingsMut.mutate({ switches: { [key]: value - 1 } })}
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </Button>
+                <span className="w-7 text-center text-sm font-bold tabular-nums">{value}</span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="w-8 px-0"
+                  aria-label={`More: ${title}`}
+                  disabled={settingsMut.isPending || value >= max}
+                  onClick={() => settingsMut.mutate({ switches: { [key]: value + 1 } })}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+          );
+        })}
         <div className="flex items-center justify-between border-t border-border pt-3 text-xs">
           <span className="text-muted-foreground">Google Drive API key</span>
           <Badge variant={data.driveKey ? 'success' : 'warn'}>{data.driveKey ? 'Configured' : 'Not set'}</Badge>

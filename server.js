@@ -283,6 +283,20 @@ async function route(req, res) {
 
   // The hosted Sang has accounts; this one doesn't (the home page asks).
   if (url.pathname === '/api/me') return sendJson(res, 200, { hosted: false });
+  // What a room would load for one film (src, size, version), so a device can
+  // download it ahead into Saved. Only PC films and Drive videos can be saved.
+  if (url.pathname === '/api/film') {
+    const key = String(url.searchParams.get('movie') || '').slice(0, 2048);
+    if (!key || key.startsWith('p2p:') || key.startsWith('link:') || ytKey(key)) return sendJson(res, 404, { error: 'That can’t be downloaded' });
+    try {
+      if (driveKey(key)) await drive.check(driveKey(key));
+      const media = mediaFor(key);
+      if (!media?.src || !media.size || !media.version) return sendJson(res, 404, { error: 'That can’t be downloaded' });
+      return sendJson(res, 200, { media: { src: media.src, size: media.size, version: media.version, type: media.type, prepare: Boolean(media.prepare), title: media.title } });
+    } catch (err) {
+      return sendJson(res, err instanceof DriveError ? 400 : 404, { error: err instanceof DriveError ? err.message : 'That can’t be downloaded' });
+    }
+  }
   if (url.pathname === '/api/movies') {
     // A room's films come from the libraries it uses; the home page sees them all.
     let only = null, room = null;

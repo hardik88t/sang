@@ -5,8 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Card, Input, SegmentedControl, Switch } from '@/components/ui/primitives';
 import {
   DATA_MODE_OPTIONS,
+  EMOJI_SLOT_COUNT,
+  allEmojiSlots,
   deviceSaveData,
   myEmojis,
+  saveEmojiSlot,
   usePrefs,
   type EmojiBarOpacity,
   type EmojiBarSize,
@@ -18,16 +21,29 @@ export function SettingsPage() {
   const [prefs, setPref] = usePrefs();
   const [slot, setSlot] = useState(0);
   const [customEmoji, setCustomEmoji] = useState('');
-  const row = myEmojis(prefs);
+  const slots = allEmojiSlots(prefs);
+  const rowLength = myEmojis(prefs).length;
 
+  // Any slot can be set: the reaction row and the rest of the on-screen bar.
   const pickEmoji = (emoji: string) => {
-    const next = [...row];
-    const existing = next.indexOf(emoji);
-    if (existing !== -1) next[existing] = next[slot]!;
-    next[slot] = emoji;
-    setPref('emojis', next);
-    setSlot((slot + 1) % next.length);
+    saveEmojiSlot(slot, emoji);
+    setSlot((slot + 1) % EMOJI_SLOT_COUNT);
   };
+
+  const slotButton = (e: string, i: number) => (
+    <button
+      key={i}
+      type="button"
+      onClick={() => setSlot(i)}
+      aria-label={`Slot ${i + 1}: ${e}`}
+      aria-pressed={slot === i}
+      className={`h-10 rounded-xl border text-xl flex items-center justify-center cursor-pointer ${
+        slot === i ? 'border-foreground bg-[var(--chip)] ring-2 ring-foreground/25' : 'border-border bg-transparent hover:bg-[var(--hover)]'
+      }`}
+    >
+      {e}
+    </button>
+  );
 
   return (
     <div className="px-4 md:px-6 py-5 space-y-5 max-w-2xl">
@@ -112,10 +128,21 @@ export function SettingsPage() {
           <div>
             <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Reaction row &amp; on-screen bar</h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Select a slot, then tap any emoji. Drag the on-screen bar near any edge to attach it, or slide across to see more emojis.
+              Select any slot in the reaction row or the rest of the on-screen bar, then tap an emoji. Hold the bar’s handle and drag it near an edge to attach it, or slide across to see more emojis.
             </p>
           </div>
-          <Button size="sm" variant="secondary" className="shrink-0" onClick={() => { setPref('emojis', null); setSlot(0); }}>Reset</Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="shrink-0"
+            onClick={() => {
+              setPref('emojis', null);
+              setPref('extraEmojis', null);
+              setSlot(0);
+            }}
+          >
+            Reset
+          </Button>
         </div>
 
         <div className="space-y-3">
@@ -134,7 +161,7 @@ export function SettingsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="text-xs font-medium text-muted-foreground">Docked opacity</div>
+              <div className="text-xs font-medium text-muted-foreground">Opacity</div>
               <SegmentedControl<EmojiBarOpacity>
                 value={prefs.emojiBarOpacity}
                 onChange={(v) => setPref('emojiBarOpacity', v)}
@@ -148,19 +175,18 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-8 gap-1.5">
-          {row.map((e, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => setSlot(i)}
-              className={`h-10 rounded-xl border text-xl flex items-center justify-center cursor-pointer ${
-                slot === i ? 'border-foreground bg-[var(--chip)] ring-2 ring-foreground/25' : 'border-border bg-transparent hover:bg-[var(--hover)]'
-              }`}
-            >
-              {e}
-            </button>
-          ))}
+        <div className="space-y-1.5">
+          <div className="text-xs font-medium text-muted-foreground">Reaction row</div>
+          <div className="grid grid-cols-8 gap-1.5">
+            {slots.slice(0, rowLength).map((e, i) => slotButton(e, i))}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="text-xs font-medium text-muted-foreground">More on the on-screen bar</div>
+          <div className="grid grid-cols-8 gap-1.5">
+            {slots.slice(rowLength).map((e, i) => slotButton(e, rowLength + i))}
+          </div>
         </div>
 
         <div className="grid grid-cols-8 sm:grid-cols-10 gap-1 max-h-44 overflow-y-auto p-1">

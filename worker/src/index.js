@@ -13,6 +13,7 @@ import { Room, siteSwitches } from './room.js';
 import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
 import { librariesApi, libraryMovies, mediaApi, mediaCounts, roomLibraries } from './libraries.js';
 import { SCHEMA, checkValue } from '../../switches.js';
+import { lookUpDrive, driveMedia } from '../../sources.js';
 
 export { Room };
 
@@ -89,6 +90,21 @@ async function dropAccountEverywhere(env, username) {
     body: JSON.stringify({ account: username }),
   }).catch(() => {})));
 }
+
+// Hand new switches to the rooms people are in now, so a change applies at
+// once instead of on the next join. Empty rooms get them when someone joins.
+async function pushSwitches(env, raw) {
+  let rows = [];
+  try {
+    ({ results: rows } = await env.DB.prepare('SELECT id, name FROM rooms WHERE active_people > 0 LIMIT 100').all());
+  } catch {
+    ({ results: rows } = await env.DB.prepare('SELECT id, name FROM rooms WHERE last_used_at > ? LIMIT 50').bind(Date.now() - 6 * 60 * 60_000).all().catch(() => ({ results: [] })));
+  }
+  await Promise.all((rows || []).map((r) => roomStub(env, r.id, r.name, { 'X-Sang-Switches': raw })('/switches', { method: 'POST' }).catch(() => {})));
+}
+
+// The number switches' limits, for the admin page's steppers.
+const SWITCH_LIMITS = Object.fromEntries(Object.entries(SCHEMA).filter(([, [type]]) => type === 'integer').map(([k, [, , lim]]) => [k, { min: lim.min, max: lim.max }]));
 
 async function readJson(req) {
   try { return await req.json(); } catch { return null; }
@@ -333,7 +349,7 @@ async function adminApi(env, req, user, segs) {
     const { libraries, media } = await mediaCounts(env);
     return json(200, {
       users, invites, rooms: liveRooms, libraries, media,
-      signups: cfg.signups, switches: cfg.switches,
+      signups: cfg.signups, switches: cfg.switches, limits: SWITCH_LIMITS,
       driveKey: Boolean(env.SANG_DRIVE_KEY),
     });
   }
@@ -407,6 +423,7 @@ async function adminApi(env, req, user, segs) {
       next.uploads = false;
       await env.DB.prepare('INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
         .bind('switches', JSON.stringify(next)).run();
+      if (JSON.stringify(next) !== cfg.rawSwitches) await pushSwitches(env, JSON.stringify(next));
     }
     const updated = await getSiteConfig(env);
     return json(200, { ok: true, signups: updated.signups, switches: updated.switches });
@@ -472,6 +489,22 @@ export default {
         'INSERT INTO watch_progress (user_id, media_key, title, position, duration, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, media_key) DO UPDATE SET title = excluded.title, position = excluded.position, duration = COALESCE(excluded.duration, watch_progress.duration), updated_at = excluded.updated_at',
       ).bind(user.id, mediaKey, title, pos, dur, Date.now()).run().catch(() => {});
       return json(200, { ok: true });
+    }
+    // What a room would load for one Drive film (src, size, version), so a
+    // device can download it ahead into Saved.
+    if (p === '/api/film') {
+      if (!user) return json(401, { error: 'Sign in first' });
+      const key = String(url.searchParams.get('movie') || '');
+      const m = /^drive:([\w-]{20,})$/.exec(key);
+      if (!m || !env.SANG_DRIVE_KEY) return json(404, { error: 'That can’t be downloaded' });
+      try {
+        const file = await lookUpDrive(m[1], env.SANG_DRIVE_KEY, `${env.SANG_PUBLIC_URL || 'https://localhost'}/`, env.SANG_DRIVE_API || undefined);
+        const media = driveMedia(m[1], file, env.SANG_DRIVE_KEY);
+        if (!media.size) return json(404, { error: 'That can’t be downloaded' });
+        return json(200, { media: { src: media.src, size: media.size, version: media.version, type: media.type, prepare: Boolean(media.prepare), title: media.title } });
+      } catch (err) {
+        return json(400, { error: err?.message || 'Drive refused' });
+      }
     }
     if (p === '/api/movies') {
       if (!user) return json(401, { error: 'Sign in to browse films' });

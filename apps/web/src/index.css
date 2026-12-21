@@ -796,38 +796,49 @@ video.cc-huge::cue {
   opacity: 0;
 }
 
-/* --------------------------------------------------------------- Playful individual floating emoji animations & edge FX */
-@keyframes sang-rise-sway {
-  0% { transform: translate3d(0, 0, 0) scale(0.45) rotate(0deg); opacity: 0; }
-  12% { transform: translate3d(calc(var(--sway, 18px) * 0.5), -24px, 0) scale(1.22) rotate(var(--tilt, 8deg)); opacity: 0.96; }
-  45% { transform: translate3d(calc(var(--sway, 18px) * -0.8), -128px, 0) scale(1.04) rotate(calc(var(--tilt, 8deg) * -0.8)); opacity: 0.88; }
-  78% { transform: translate3d(calc(var(--sway, 18px) * 0.65), -218px, 0) scale(0.95) rotate(var(--tilt, 8deg)); opacity: 0.6; }
-  100% { transform: translate3d(calc(var(--sway, 18px) * 0.2), -275px, 0) scale(0.82) rotate(0deg); opacity: 0; }
+/* --------------------------------------------------------------- Floating emoji reactions & edge FX
+   Rise, side-to-side drift and fade run as separate layers (translate, transform,
+   opacity/scale), each with one smooth curve, so nothing jerks between keyframes.
+   Emojis never grow past their own size and never bounce. */
+@keyframes sang-rise {
+  from { translate: 0 0; }
+  to { translate: 0 -270px; }
 }
 
-@keyframes sang-rise-bounce {
-  0% { transform: translate3d(0, 12px, 0) scale(0.3) rotate(-14deg); opacity: 0; }
-  14% { transform: translate3d(0, -34px, 0) scale(1.38) rotate(12deg); opacity: 1; }
-  26% { transform: translate3d(calc(var(--sway, 14px) * 0.3), -52px, 0) scale(0.92) rotate(-8deg); opacity: 0.95; }
-  42% { transform: translate3d(calc(var(--sway, 14px) * -0.5), -110px, 0) scale(1.16) rotate(8deg); opacity: 0.9; }
-  75% { transform: translate3d(calc(var(--sway, 14px) * 0.4), -205px, 0) scale(1) rotate(-4deg); opacity: 0.65; }
-  100% { transform: translate3d(calc(var(--sway, 14px) * 0.2), -270px, 0) scale(0.84) rotate(0deg); opacity: 0; }
+@keyframes sang-fade {
+  0% { opacity: 0; scale: 0.7; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  12% { opacity: 1; scale: 1; animation-timing-function: linear; }
+  68% { opacity: 1; scale: 1; animation-timing-function: ease-in; }
+  100% { opacity: 0; scale: 0.88; }
 }
 
-@keyframes sang-rise-arc {
-  0% { transform: translate3d(0, 0, 0) scale(0.5) rotate(0deg); opacity: 0; }
-  15% { transform: translate3d(calc(var(--sway, 22px) * 0.9), -40px, 0) scale(1.25) rotate(var(--tilt, 14deg)); opacity: 0.96; }
-  55% { transform: translate3d(calc(var(--sway, 22px) * 1.4), -165px, 0) scale(1.06) rotate(calc(var(--tilt, 14deg) * 1.6)); opacity: 0.82; }
-  100% { transform: translate3d(calc(var(--sway, 22px) * 0.6), -285px, 0) scale(0.76) rotate(calc(var(--tilt, 14deg) * 2)); opacity: 0; }
+/* Gentle S-curve sway (default) */
+@keyframes sang-sway {
+  0% { transform: translateX(0) rotate(0deg); }
+  30% { transform: translateX(calc(var(--sway, 18px) * 0.6)) rotate(calc(var(--tilt, 8deg) * 0.5)); }
+  70% { transform: translateX(calc(var(--sway, 18px) * -0.5)) rotate(calc(var(--tilt, 8deg) * -0.4)); }
+  100% { transform: translateX(calc(var(--sway, 18px) * 0.2)) rotate(0deg); }
 }
 
-@keyframes sang-rise-wiggle {
-  0% { transform: translate3d(0, 0, 0) scale(0.4) rotate(0deg); opacity: 0; }
-  15% { transform: translate3d(-10px, -28px, 0) scale(1.28) rotate(-16deg); opacity: 0.98; }
-  30% { transform: translate3d(12px, -68px, 0) scale(1.14) rotate(16deg); opacity: 0.94; }
-  48% { transform: translate3d(-12px, -126px, 0) scale(1.1) rotate(-14deg); opacity: 0.88; }
-  66% { transform: translate3d(10px, -182px, 0) scale(1.02) rotate(12deg); opacity: 0.72; }
-  100% { transform: translate3d(0, -265px, 0) scale(0.84) rotate(0deg); opacity: 0; }
+/* Straight drift with a slight lean (class kept as anim-bounce; there is no bounce) */
+@keyframes sang-drift {
+  0% { transform: translateX(0) rotate(0deg); }
+  100% { transform: translateX(calc(var(--sway, 14px) * 0.5)) rotate(calc(var(--tilt, 8deg) * 0.6)); }
+}
+
+/* One wide arc to the side */
+@keyframes sang-arc {
+  0% { transform: translateX(0) rotate(0deg); }
+  100% { transform: translateX(calc(var(--sway, 22px) * 1.4)) rotate(calc(var(--tilt, 14deg) * 1.2)); }
+}
+
+/* Soft wiggle */
+@keyframes sang-wiggle {
+  0% { transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(-8px) rotate(-7deg); }
+  50% { transform: translateX(8px) rotate(7deg); }
+  75% { transform: translateX(-6px) rotate(-5deg); }
+  100% { transform: translateX(0) rotate(0deg); }
 }
 
 @keyframes sang-fx-pulse {
@@ -837,23 +848,53 @@ video.cc-huge::cue {
 }
 
 .sang-float {
+  --dur: 2.8s;
   position: absolute;
   bottom: 12%;
   pointer-events: none;
-  will-change: transform, opacity;
-  animation: sang-rise-sway 2.8s cubic-bezier(0.22, 0.7, 0.36, 1) forwards;
+  will-change: transform, translate, scale, opacity;
+  animation:
+    sang-rise var(--dur) cubic-bezier(0.3, 0.55, 0.45, 1) forwards,
+    sang-fade var(--dur) linear forwards,
+    sang-sway var(--dur) ease-in-out forwards;
 }
 .sang-float.anim-bounce {
-  animation-name: sang-rise-bounce;
-  animation-duration: 2.65s;
+  --dur: 2.65s;
+  animation-name: sang-rise, sang-fade, sang-drift;
 }
 .sang-float.anim-arc {
-  animation-name: sang-rise-arc;
-  animation-duration: 2.95s;
+  --dur: 2.9s;
+  animation-name: sang-rise, sang-fade, sang-arc;
 }
 .sang-float.anim-wiggle {
-  animation-name: sang-rise-wiggle;
-  animation-duration: 2.7s;
+  --dur: 2.7s;
+  animation-name: sang-rise, sang-fade, sang-wiggle;
+}
+
+/* On-screen emoji bar: eases in and out, lifts while held by its handle */
+@keyframes sang-rail-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes sang-rail-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.94); }
+}
+.sang-emoji-rail {
+  animation: sang-rail-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  transition: opacity 160ms ease-out, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease-out;
+}
+.sang-emoji-rail.is-leaving {
+  pointer-events: none;
+  animation: sang-rail-out 150ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+.sang-emoji-rail.is-lifted {
+  transform: scale(1.03);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+.sang-rail-handle {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
 }
 
 /* Edge-only reaction FX: keeps the center of the movie 100% unobstructed */
@@ -881,10 +922,21 @@ video.cc-huge::cue {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sang-float {
-    animation-duration: 1.4s;
+  /* No travel: reactions just fade in and out where they appear */
+  .sang-float,
+  .sang-float.anim-bounce,
+  .sang-float.anim-arc,
+  .sang-float.anim-wiggle {
+    animation: sang-fx-pulse 1.4s linear forwards;
   }
   .sang-fx {
     animation-duration: 0.6s;
+  }
+  .sang-emoji-rail,
+  .sang-emoji-rail.is-leaving {
+    animation: none;
+  }
+  .sang-emoji-rail.is-lifted {
+    transform: none;
   }
 }

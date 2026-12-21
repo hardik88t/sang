@@ -49,7 +49,7 @@ export function EarFilled(props: IconProps) {
     <Svg {...props}>
       <defs>
         <mask id={id}>
-          <rect width="24" height="24" fill="white" />
+          <rect width="24" height="24" fill="white" stroke="none" />
           <path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4" stroke="black" strokeWidth={2} fill="none" />
         </mask>
       </defs>
@@ -67,19 +67,29 @@ export function MessageSquareFilled(props: IconProps) {
 }
 
 export function LibraryFilled(props: IconProps) {
+  // Lucide's Library is four 2px book lines; the filled version draws each one
+  // as a solid, wider book in the same spots, so "on" reads at a glance.
   return (
     <Svg {...props} stroke="none">
-      <rect x="2.75" y="3" width="2.75" height="18" rx="1" fill="currentColor" />
-      <rect x="6.75" y="7" width="2.75" height="14" rx="1" fill="currentColor" />
-      <rect x="10.75" y="5" width="2.75" height="16" rx="1" fill="currentColor" />
-      <path d="m14.6 6.4 2.6-.7 4.2 14.6-2.6.7z" fill="currentColor" />
+      <rect x="1.75" y="3" width="3.5" height="18" rx="1" fill="currentColor" />
+      <rect x="6.25" y="7" width="3.5" height="14" rx="1" fill="currentColor" />
+      <rect x="10.75" y="5" width="3.5" height="16" rx="1" fill="currentColor" />
+      <path
+        d="M15.66 5.86 18.06 5.18 22.34 20.14 19.94 20.82Z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth={1}
+        strokeLinejoin="round"
+      />
     </Svg>
   );
 }
 
 export function ListVideoFilled(props: IconProps) {
+  // Same lines and play mark as Lucide's ListVideo, drawn bolder with a solid
+  // play mark, so the open queue is clearly "on".
   return (
-    <Svg {...props}>
+    <Svg {...props} strokeWidth={3}>
       <path d="M12 12H3" />
       <path d="M16 6H3" />
       <path d="M12 18H3" />
@@ -89,15 +99,17 @@ export function ListVideoFilled(props: IconProps) {
 }
 
 export function SmileFilled(props: IconProps) {
+  // Eyes and mouth are cut out of the solid face. Every mask shape sets its own
+  // stroke: the root's white stroke used to paint over the eye holes.
   const id = useId();
   return (
     <Svg {...props}>
       <defs>
         <mask id={id}>
-          <rect width="24" height="24" fill="white" />
+          <rect width="24" height="24" fill="white" stroke="none" />
           <path d="M8 14s1.5 2 4 2 4-2 4-2" stroke="black" strokeWidth={2} fill="none" />
-          <circle cx="9" cy="9.5" r="1.25" fill="black" />
-          <circle cx="15" cy="9.5" r="1.25" fill="black" />
+          <circle cx="9" cy="9.5" r="1.4" fill="black" stroke="none" />
+          <circle cx="15" cy="9.5" r="1.4" fill="black" stroke="none" />
         </mask>
       </defs>
       <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" mask={`url(#${id})`} />

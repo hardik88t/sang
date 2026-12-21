@@ -42,7 +42,7 @@ export const DEFAULT_PREFS: Prefs = {
   headphones: false,
   avoidBluetoothMic: false,
   audioOffsetMs: 0,
-  dataMode: 'auto',
+  dataMode: 'full',
   autoCleanDownloads: false,
   ccSize: 'normal',
   emojis: null,

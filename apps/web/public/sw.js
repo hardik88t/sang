@@ -1,7 +1,7 @@
 // Sang PWA Service Worker: offline app shell + chunked saved film serving.
 importScripts('/filmstore.js');
 const F = self.SangFilms;
-const CACHE = 'sang-spa-v4';
+const CACHE = 'sang-spa-v5';
 const films = new BroadcastChannel('sang-films');
 
 self.addEventListener('install', (e) => {

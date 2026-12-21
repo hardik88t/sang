@@ -80,10 +80,11 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
-  // 1. Load Home and verify film & room render cleanly with zero overflow
+  // 1. Load Home and verify film & room render cleanly with zero overflow & no top-bar + button
   await page.goto(baseUrl);
   await expect(page.getByText('Movie night')).toBeVisible();
   await expect(page.getByText('Sintel (2010)')).toBeVisible();
+  await expect(page.locator('header [title="Make a new room"]')).toHaveCount(0);
 
   const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(homeOverflow).toBe(false);
@@ -92,6 +93,10 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   await page.addInitScript(() => { localStorage.setItem('wp-name', 'Asha'); });
   await page.goto(`${baseUrl}/r/movie-night`);
   await expect(page.getByRole('button', { name: /Movie night/i })).toBeVisible();
+  // Verify vertical watch cleanup: no "Live chat" header row, no ← back button, Ear focus button disabled when not in call
+  await expect(page.getByText('Live chat', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Back to Home' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Focus mode' })).toBeDisabled();
 
   // Pick Sintel from Library sheet
   await page.getByRole('button', { name: /Library/i }).first().click();

@@ -589,9 +589,20 @@ export function HomePage() {
       {/* ROOMS SHELF — exact docs/home.png visual parity */}
       {showRooms && (
         <section className="mb-10 mt-2">
-          <div className="mx-3 sm:mx-0 mb-4 flex items-center gap-3">
-            <h2 className="text-[20px] font-bold leading-7">Rooms</h2>
-            {liveCount > 0 && <small className="text-sm text-muted-foreground">{liveCount} live</small>}
+          <div className="mx-3 sm:mx-0 mb-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <h2 className="text-[20px] font-bold leading-7">Rooms</h2>
+              {liveCount > 0 && <small className="text-sm text-muted-foreground">{liveCount} live</small>}
+            </div>
+            <button
+              type="button"
+              onClick={() => setNewRoomOpen(true)}
+              title="Make a new room"
+              className="hidden md:inline-flex sang-chip-btn !h-8 !px-3 !text-[13px]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New room</span>
+            </button>
           </div>
 
           {roomsLoading ? (

@@ -194,6 +194,8 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         if (m) have.add(Number(m[1]));
       }
       let measuredBps = 0;
+      let rateLimitHits = 0;
+      const isDrive = u.origin === 'https://www.googleapis.com';
 
       const currentMode = (): 'full' | 'buffer' | 'stream' => (forceFull ? 'full' : effectiveDataMode());
 
@@ -235,6 +237,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         report('saving', smart.aheadMin);
         const release = await F.tryLock(F.lockName(key, pick));
         if (!release) { await new Promise((r) => setTimeout(r, 500)); continue; }
+        let hitRateLimit = false;
         try {
           const ctl = new AbortController();
           abort = ctl;
@@ -246,7 +249,13 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
             signal: ctl.signal,
             cache: 'no-store',
           });
+          if (res.status === 403 || res.status === 429) {
+            hitRateLimit = true;
+            rateLimitHits++;
+            throw new Error(`HTTP ${res.status}`);
+          }
           if (res.status !== 206) throw new Error(`HTTP ${res.status}`);
+          rateLimitHits = 0;
           const blob = await res.blob();
           const elapsedSec = Math.max(0.05, (performance.now() - t0) / 1000);
           measuredBps = blob.size / elapsedSec;
@@ -257,10 +266,19 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
           if (stopped) return;
           if ((err as Error)?.name !== 'AbortError') {
             report('error');
-            await new Promise((r) => setTimeout(r, 3000));
+            if (hitRateLimit && rateLimitHits >= 3) {
+              // Yield to foreground <video> playback instead of tripping Drive rate limits further
+              return;
+            }
+            const waitMs = hitRateLimit ? 15_000 * rateLimitHits : 3000;
+            await new Promise((r) => setTimeout(r, waitMs));
           }
         } finally {
           release();
+        }
+        // Gentle pacing on Google Drive so background chunk saves never contend with active playback
+        if (isDrive && !stopped) {
+          await new Promise((r) => setTimeout(r, 120));
         }
       }
     } catch {

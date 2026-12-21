@@ -171,7 +171,10 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
 
   // 5. Owner creates a room and plays a real direct MP4 video inside the DO room
   await page.goto(workerUrl);
-  await page.getByTitle('Make a new room').click();
+  await page.locator('[title="Make a new room"]:visible').first().click();
+  // Verify random room name suggestion is pre-filled by default and editable
+  const prefilledName = await page.getByPlaceholder('Movie night').inputValue();
+  expect(prefilledName.trim().length).toBeGreaterThan(0);
   await page.getByPlaceholder('Movie night').fill('Hosted Party');
   await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
   await expect(page).toHaveURL(/\/r\/hosted-party-/);

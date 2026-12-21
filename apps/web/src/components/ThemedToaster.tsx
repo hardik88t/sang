@@ -65,7 +65,9 @@ export function ThemedToaster() {
   return (
     <Toaster
       theme={resolved}
-      position="top-center"
+      position="bottom-center"
+      offset={16}
+      mobileOffset={{ bottom: 72, left: 12, right: 12 }}
       closeButton
       toastOptions={{
         classNames: {

@@ -10,10 +10,9 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { AppShell } from '@/components/AppShell';
-import { ShellProvider } from '@/components/ShellContext';
+import { ShellProvider, useShell } from '@/components/ShellContext';
 import { HomePage } from '@/routes/HomePage';
 import { LoginPage } from '@/routes/LoginPage';
-import { WatchPage } from '@/routes/WatchPage';
 import { LibrariesPage } from '@/routes/LibrariesPage';
 import { SavedPage } from '@/routes/SavedPage';
 import { AdminPage } from '@/routes/AdminPage';
@@ -77,6 +76,18 @@ const inviteRoute = createRoute({
   },
 });
 
+function WatchRouteBridge() {
+  const { roomId } = roomRoute.useParams();
+  const search = roomRoute.useSearch();
+  const { openWatch } = useShell();
+
+  useEffect(() => {
+    openWatch({ roomId, play: search.play, link: search.link, t: search.t });
+  }, [roomId, search.play, search.link, search.t, openWatch]);
+
+  return null;
+}
+
 const roomRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/r/$roomId',
@@ -88,7 +99,7 @@ const roomRoute = createRoute({
       ...(tNum !== undefined && Number.isFinite(tNum) ? { t: tNum } : {}),
     };
   },
-  component: WatchPage,
+  component: WatchRouteBridge,
 });
 
 const librariesRoute = createRoute({

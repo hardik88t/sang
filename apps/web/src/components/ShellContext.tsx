@@ -1,15 +1,24 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useState } from 'react';
 import { roomSocket } from '@/lib/roomSocket';
+
+export interface ActiveWatchRoom {
+  roomId: string;
+  play?: string;
+  link?: string;
+  t?: number;
+  launchNonce: number;
+}
 
 export interface MiniPlayerState {
   roomId: string;
   roomName: string;
   userName: string;
   title: string;
-  src: string;
-  currentTime: number;
+  src?: string;
+  currentTime?: number;
   playing: boolean;
   peopleCount: number;
+  inCall?: boolean;
 }
 
 interface ShellContextValue {
@@ -17,6 +26,9 @@ interface ShellContextValue {
   setSearchQuery: (q: string) => void;
   newRoomOpen: boolean;
   setNewRoomOpen: (open: boolean) => void;
+  activeWatch: ActiveWatchRoom | null;
+  openWatch: (room: { roomId: string; play?: string; link?: string; t?: number }) => void;
+  leaveWatch: () => void;
   mini: MiniPlayerState | null;
   setMini: (m: MiniPlayerState | null) => void;
   closeMini: () => void;
@@ -29,14 +41,47 @@ const ShellContext = createContext<ShellContextValue | null>(null);
 export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [newRoomOpen, setNewRoomOpen] = useState(false);
+  const [activeWatch, setActiveWatch] = useState<ActiveWatchRoom | null>(null);
   const [mini, setMini] = useState<MiniPlayerState | null>(null);
   const [activeShow, setActiveShow] = useState('all');
 
-  // Closing the Mini Player explicitly leaves the Watch and closes the shared single WS!
-  const closeMini = () => {
+  const openWatch = useCallback(
+    (room: { roomId: string; play?: string; link?: string; t?: number }) => {
+      setActiveWatch((prev) => {
+        const hasLaunch = Boolean(room.play || room.link || (room.t !== undefined && room.t > 0));
+        if (prev && prev.roomId === room.roomId) {
+          if (!hasLaunch) return prev;
+          if (prev.play === room.play && prev.link === room.link && prev.t === room.t) return prev;
+          return {
+            roomId: room.roomId,
+            play: room.play,
+            link: room.link,
+            t: room.t,
+            launchNonce: prev.launchNonce + 1,
+          };
+        }
+        return {
+          roomId: room.roomId,
+          play: room.play,
+          link: room.link,
+          t: room.t,
+          launchNonce: 1,
+        };
+      });
+    },
+    [],
+  );
+
+  // Explicitly leaves the active watch session (closes call + socket + PiP).
+  const leaveWatch = useCallback(() => {
+    setActiveWatch(null);
     setMini(null);
     roomSocket.disconnect();
-  };
+  }, []);
+
+  const closeMini = useCallback(() => {
+    leaveWatch();
+  }, [leaveWatch]);
 
   return (
     <ShellContext.Provider
@@ -45,6 +90,9 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
         setSearchQuery,
         newRoomOpen,
         setNewRoomOpen,
+        activeWatch,
+        openWatch,
+        leaveWatch,
         mini,
         setMini,
         closeMini,

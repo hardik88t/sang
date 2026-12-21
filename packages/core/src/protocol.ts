@@ -173,11 +173,12 @@ export interface P2pShareState {
 }
 
 export interface RoomMedia {
-  kind?: 'file' | 'drive' | 'yt' | 'hls' | 'direct' | 'p2p';
+  kind?: 'file' | 'drive' | 'yt' | 'youtube' | 'hls' | 'direct' | 'p2p';
   title?: string;
   src?: string;
   url?: string;
   id?: string;
+  videoId?: string;
   size?: number;
   hostId?: number;
   hostName?: string;

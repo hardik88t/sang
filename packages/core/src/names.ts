@@ -77,3 +77,29 @@ export function nameHue(name: string): number {
   for (const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)!) % 360;
   return h;
 }
+
+export const ROOM_NAME_SUGGESTIONS = [
+  'Midnight Popcorn',
+  'Cozy Sofa',
+  'Starlight Cinema',
+  'Friday Flicks',
+  'Velvet Screen',
+  'Late Night Reel',
+  'Rooftop Cinema',
+  'Silver Screen',
+  'Golden Hour Watch',
+  'Cloud Nine Theater',
+  'Sunset Screening',
+  'Blanket Fort',
+  'Backrow Club',
+  'Popcorn Palace',
+  'Moonlit Matinee',
+  'Weekend Binge',
+] as const;
+
+export function suggestRoomName(exclude?: string): string {
+  const pool = exclude
+    ? ROOM_NAME_SUGGESTIONS.filter((n) => n !== exclude)
+    : [...ROOM_NAME_SUGGESTIONS];
+  return pool[Math.floor(Math.random() * pool.length)] || 'Midnight Popcorn';
+}

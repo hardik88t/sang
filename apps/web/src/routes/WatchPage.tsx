@@ -249,6 +249,7 @@ export function WatchPage({
   );
   const [prepStatus, setPrepStatus] = useState<{ step: 'checking' | 'download' | 'remux'; pct: number } | null>(null);
   const [osPip, setOsPip] = useState(false);
+  const docPipWinRef = useRef<Window | null>(null);
   const prepAbortRef = useRef<AbortController | null>(null);
   const localPauseRef = useRef(false);
   const prepBlobUrlRef = useRef<string | null>(null);
@@ -1720,6 +1721,10 @@ export function WatchPage({
       webkitSupportsPresentationMode?: (mode: string) => boolean;
       webkitSetPresentationMode?: (mode: string) => void;
     }) | null;
+    if (docPipWinRef.current && !docPipWinRef.current.closed) {
+      docPipWinRef.current.close();
+      return;
+    }
     if (document.pictureInPictureElement) {
       await document.exitPictureInPicture().catch(() => {});
       return;
@@ -1728,10 +1733,56 @@ export function WatchPage({
       v.webkitSetPresentationMode('inline');
       return;
     }
+
     if (isYouTubeRef.current) {
-      toast.info('YouTube videos can’t use picture-in-picture here');
+      const docPip = (window as unknown as {
+        documentPictureInPicture?: {
+          requestWindow: (opts?: { width?: number; height?: number }) => Promise<Window>;
+        };
+      }).documentPictureInPicture;
+      const ytId = (() => {
+        const m = roomStateRef.current?.media;
+        if (m?.kind === 'youtube' && m.videoId) return m.videoId;
+        const p = roomStateRef.current?.movie || '';
+        return p.startsWith('yt:') ? p.slice(3) : '';
+      })();
+
+      if (docPip && ytId) {
+        try {
+          const pipWin = await docPip.requestWindow({ width: 480, height: 270 });
+          docPipWinRef.current = pipWin;
+          pipWin.document.title = document.title || 'Sang';
+          pipWin.document.body.style.cssText = 'margin:0;background:#000;width:100vw;height:100vh;overflow:hidden;';
+          const cur = Math.max(0, Math.floor(getActiveTime()));
+          const running = Boolean(roomStateRef.current?.playing);
+          const iframe = pipWin.document.createElement('iframe');
+          iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?autoplay=${running ? 1 : 0}&start=${cur}&controls=1&rel=0&playsinline=1&enablejsapi=1`;
+          iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+          iframe.allowFullscreen = true;
+          iframe.style.cssText = 'border:0;width:100%;height:100%;display:block;';
+          pipWin.document.body.appendChild(iframe);
+
+          ytRef.current?.setVolume(volume, true);
+          setOsPip(true);
+
+          pipWin.addEventListener('pagehide', () => {
+            docPipWinRef.current = null;
+            setOsPip(false);
+            ytRef.current?.setVolume(volume, muted);
+          });
+          return;
+        } catch {
+          // Fall through to fullscreen + Home swipe fallback
+        }
+      }
+
+      if (!document.fullscreenElement && stageRef.current) {
+        await stageRef.current.requestFullscreen().catch(() => {});
+      }
+      toast.info('Swipe Home while playing for picture-in-picture');
       return;
     }
+
     if (!v) {
       toast.info('Picture-in-picture isn’t available for this video');
       return;
@@ -1764,6 +1815,14 @@ export function WatchPage({
       await stageRef.current.requestFullscreen().catch(() => {});
     }
     toast.info('Swipe Home while playing for picture-in-picture');
+  }, [getActiveTime, volume, muted]);
+
+  useEffect(() => {
+    return () => {
+      if (docPipWinRef.current && !docPipWinRef.current.closed) {
+        docPipWinRef.current.close();
+      }
+    };
   }, []);
 
   // Keyboard shortcuts (only when expanded — never hijack keys while minimized on Home!)

@@ -98,9 +98,11 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   await expect(page.getByRole('link', { name: 'Back to Home' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Focus mode' })).toBeDisabled();
 
-  // Pick Sintel from Library sheet
-  await page.getByRole('button', { name: /Library/i }).first().click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).first().click();
+  // Pick Sintel from inline Library panel (switches dynamic area inline without modal!)
+  await page.getByRole('button', { name: 'Library', exact: true }).first().click();
+  await page.locator('[data-panel="library"]').getByRole('button', { name: 'Play', exact: true }).first().click();
+  // Switch back to Chat panel (filled Chat icon)
+  await page.getByRole('button', { name: 'Chat', exact: true }).first().click();
 
   // Verify real <video> loads and decodes frames
   const video = page.locator('video').first();
@@ -126,8 +128,10 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   // Verify real DiceBear avatar image rendered in chat
   await expect(page2.locator('ol img[src^="data:image/svg+xml"]').first()).toBeVisible();
 
-  // Trigger ❤️ reaction twice from single chat emoji button -> verify individual floats (no ×2 batching!) & edge FX on user 2
+  // Trigger ❤️ reaction twice from single chat emoji button -> verify scrollable emoji strip has NO "React on video" / "More emojis", and individual floats (no ×2 batching!) & edge FX on user 2
   await page.getByRole('button', { name: 'Reactions', exact: true }).click();
+  await expect(page.getByText('React on video')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'More emojis' })).toHaveCount(0);
   await page.getByRole('button', { name: '❤️' }).first().click();
   await page.getByRole('button', { name: '❤️' }).first().click();
   await expect(page2.locator('.sang-fx.fx-heart')).toBeVisible({ timeout: 5000 });

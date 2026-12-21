@@ -173,7 +173,7 @@ export class Room {
         clientId: typeof msg.clientId === 'string' ? msg.clientId.slice(0, 64) : '',
       });
     }
-    // Support popping & playing the next explicit queued item (library Drive or URL)
+    // Support popping & playing the next explicit queued item (library Drive, YouTube, or URL)
     if (msg.type === 'queue-play-next' && me.name) {
       const next = Array.isArray(room.queue) ? room.queue.shift() : null;
       if (!next) return;
@@ -181,15 +181,23 @@ export class Room {
       this.engine.broadcastState(room);
       if (next.movie && next.movie.startsWith('drive:')) {
         await this.link(ws, me, { url: `https://drive.google.com/file/d/${next.movie.slice(6)}/view`, title: next.title });
+      } else if (next.movie && next.movie.startsWith('yt:')) {
+        await this.link(ws, me, { url: `https://www.youtube.com/watch?v=${next.movie.slice(3)}`, title: next.title });
       } else if (next.url) {
         await this.link(ws, me, { url: next.url, title: next.title });
       }
       return;
     }
-    // Support selecting a Drive library film directly via { type: 'select', movie: 'drive:<id>' }
-    if (msg.type === 'select' && typeof msg.movie === 'string' && msg.movie.startsWith('drive:') && me.name) {
-      await this.link(ws, me, { url: `https://drive.google.com/file/d/${msg.movie.slice(6)}/view` });
-      return;
+    // Support selecting Drive or YouTube items directly via { type: 'select', movie: 'drive:<id>' | 'yt:<id>' }
+    if (msg.type === 'select' && typeof msg.movie === 'string' && me.name) {
+      if (msg.movie.startsWith('drive:')) {
+        await this.link(ws, me, { url: `https://drive.google.com/file/d/${msg.movie.slice(6)}/view`, pos: msg.pos });
+        return;
+      }
+      if (msg.movie.startsWith('yt:')) {
+        await this.link(ws, me, { url: `https://www.youtube.com/watch?v=${msg.movie.slice(3)}`, pos: msg.pos });
+        return;
+      }
     }
     if (this.engine.handle(room, ws, me, msg)) {
       if (running(room)) await this.scheduleAlarm();
@@ -278,12 +286,13 @@ export class Room {
     const text = String(msg.url || '').slice(0, 2000);
     const gd = parseDrive(text);
     const yt = gd ? null : parseYouTube(text);
+    const startPos = typeof msg.pos === 'number' && Number.isFinite(msg.pos) && msg.pos > 0 ? msg.pos : 0;
     try {
       if (gd) {
         if (!this.env.SANG_DRIVE_KEY) throw new DriveError('Drive links aren’t set up on this Sang (it needs a Drive API key).');
         status({ ok: true, pending: true, text: 'Checking the Drive file…' });
         this.known.drive[gd.id] = await lookUpDrive(gd.id, this.env.SANG_DRIVE_KEY, `${this.env.SANG_PUBLIC_URL || 'https://localhost'}/`);
-        this.engine.start(room, `drive:${gd.id}`, { playing: true });
+        this.engine.start(room, `drive:${gd.id}`, { playing: true, pos: startPos });
         const title = this.media(`drive:${gd.id}`).title;
         status({ ok: true, text: `Playing "${title}" from Google Drive for everyone.` });
         return this.engine.system(room, `${me.name} started ${title} (Google Drive)`);
@@ -291,7 +300,7 @@ export class Room {
       if (yt) {
         status({ ok: true, pending: true, text: 'Checking the YouTube video…' });
         this.known.yt[yt.id] = await lookUpYouTube(yt.id);
-        this.engine.start(room, `yt:${yt.id}`, { playing: true, pos: yt.start });
+        this.engine.start(room, `yt:${yt.id}`, { playing: true, pos: startPos || yt.start });
         status({ ok: true, text: `Playing "${this.known.yt[yt.id]}" for everyone.` });
         return this.engine.system(room, `${me.name} started ${this.known.yt[yt.id]} (YouTube)`);
       }

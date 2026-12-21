@@ -184,6 +184,8 @@ export interface RoomMedia {
   hostName?: string;
   playable?: boolean;
   remux?: boolean;
+  prepare?: boolean;
+  version?: string;
   subtitles?: string | null;
   subtitleTracks?: Array<{ label: string; src: string }>;
   audioTracks?: Array<{ label: string; src: string }>;

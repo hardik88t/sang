@@ -9,7 +9,6 @@ import {
   usePrefs,
   type EmojiBarOpacity,
   type EmojiBarSize,
-  type EmojiBarStyle,
   type ThemeChoice,
 } from '@/lib/prefs';
 import { toast } from 'sonner';
@@ -116,18 +115,6 @@ export function SettingsPage() {
         </div>
 
         <div className="space-y-3">
-          <div className="space-y-1.5">
-            <div className="text-xs font-medium text-muted-foreground">On-screen style (when chat is closed)</div>
-            <SegmentedControl<EmojiBarStyle>
-              value={prefs.emojiBarStyle}
-              onChange={(v) => setPref('emojiBarStyle', v)}
-              options={[
-                { value: 'compact', label: 'Compact button' },
-                { value: 'expanded', label: 'Always expanded' },
-              ]}
-            />
-          </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <div className="text-xs font-medium text-muted-foreground">Bar size</div>

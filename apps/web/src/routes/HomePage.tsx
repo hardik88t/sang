@@ -360,7 +360,7 @@ export function HomePage() {
   // Context-Aware Play Rule + Ephemeral Watch-on-Play + Offline Solo launch!
   const startEphemeralWatch = async (path: string, title: string, t?: number) => {
     try {
-      const created = await api.createRoom({ name: title.slice(0, 40) || 'Watch party', ephemeral: true });
+      const created = await api.createRoom({ name: (title.trim() || 'Watch party').slice(0, 20), ephemeral: true });
       void qc.invalidateQueries({ queryKey: ['rooms'] });
       void navigate({
         to: '/r/$roomId',

@@ -1,18 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Ear,
-  EarOff,
-  Eye,
-  EyeOff,
-  Mic,
-  MicOff,
-  MoveDiagonal2,
-  PhoneOff,
-  Video,
-  VideoOff,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { MicOff, MoveDiagonal2 } from 'lucide-react';
 import type { RoomUser } from '@sang/core';
 import type { CallStatus } from '@/lib/call';
 import { Avatar } from '@/components/Avatar';
@@ -26,9 +13,9 @@ function defaultDiameter(): number {
 }
 
 interface SavedBubbleGeom {
-  x?: number; // fraction of window.innerWidth (center)
-  y?: number; // fraction of window.innerHeight (center)
-  d?: number; // diameter in px
+  x?: number;
+  y?: number;
+  d?: number;
 }
 
 function loadGeom(key: string): SavedBubbleGeom {
@@ -72,10 +59,6 @@ interface CallBubblesLayerProps {
   myName: string;
   playerRef: React.RefObject<HTMLElement | null>;
   minimized: boolean;
-  onToggleMic: () => void;
-  onToggleCam: () => void;
-  onToggleFocus: () => void;
-  onLeave: () => void;
 }
 
 function BubbleVideo({
@@ -117,6 +100,12 @@ function BubbleVideo({
   );
 }
 
+/**
+ * Pure floating call circles (no action buttons card!).
+ * - Voice-only shows PFP circle; Video-only shows live video circle; Both shows full video + voice.
+ * - Movable anywhere on screen, semi-transparent when placed over the video.
+ * - Tap a circle to reveal a sleek 1-finger corner resize handle (or scroll wheel on desktop).
+ */
 export function CallBubblesLayer({
   callState,
   users,
@@ -124,17 +113,11 @@ export function CallBubblesLayer({
   myName,
   playerRef,
   minimized,
-  onToggleMic,
-  onToggleCam,
-  onToggleFocus,
-  onLeave,
 }: CallBubblesLayerProps) {
   const [geoms, setGeoms] = useState<Record<string, SavedBubbleGeom>>({});
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const [resizingKey, setResizingKey] = useState<string | null>(null);
-  const [peerMuted, setPeerMuted] = useState<Record<number, boolean>>({});
-  const [peerHidden, setPeerHidden] = useState<Record<number, boolean>>({});
   const [, setLayoutTick] = useState(0);
 
   const dragRef = useRef<{
@@ -154,7 +137,6 @@ export function CallBubblesLayer({
     cy: number;
   } | null>(null);
 
-  // Recompute positions on resize / fullscreen / player resize / scroll
   useEffect(() => {
     const bump = () => setLayoutTick((n) => n + 1);
     window.addEventListener('resize', bump);
@@ -173,12 +155,12 @@ export function CallBubblesLayer({
     };
   }, [playerRef, callState.joined, minimized]);
 
-  // Dismiss open bubble menu on outside pointerdown or Escape
+  // Dismiss resize handle on outside tap or Escape
   useEffect(() => {
     if (!selectedKey) return;
     const onDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-call-bubble], [data-call-bubble-menu]')) return;
+      if (target?.closest('[data-call-bubble]')) return;
       setSelectedKey(null);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -192,7 +174,6 @@ export function CallBubblesLayer({
     };
   }, [selectedKey]);
 
-  // Close menu if call ends or minimizes
   useEffect(() => {
     if (!callState.joined || minimized) setSelectedKey(null);
   }, [callState.joined, minimized]);
@@ -232,7 +213,6 @@ export function CallBubblesLayer({
     return list;
   }, [callState, users, myId, myName]);
 
-  // Hydrate saved geometries for active bubbles
   useEffect(() => {
     if (!items.length) return;
     setGeoms((prev) => {
@@ -262,7 +242,6 @@ export function CallBubblesLayer({
   const pr = getPlayerRect();
   const baseD = defaultDiameter();
 
-  // Compute screen coordinates for each bubble
   const placed = items.map((item, idx) => {
     const g = geoms[item.storageKey] || {};
     const d = g.d ?? baseD;
@@ -287,21 +266,6 @@ export function CallBubblesLayer({
     return { item, cx, cy, d, left: cx - d / 2, top: cy - d / 2, overVideo };
   });
 
-  const selectedEntry = selectedKey ? placed.find((p) => p.item.storageKey === selectedKey) || null : null;
-
-  // Menu position clamped inside viewport
-  const menuStyle = (() => {
-    if (!selectedEntry) return undefined;
-    const menuW = selectedEntry.item.isMe ? 216 : 168;
-    const menuH = 92;
-    let left = selectedEntry.cx - menuW / 2;
-    let top = selectedEntry.top + selectedEntry.d + 12;
-    if (top + menuH > vh - 10) top = selectedEntry.top - menuH - 12;
-    left = Math.max(8, Math.min(vw - menuW - 8, left));
-    top = Math.max(8, Math.min(vh - menuH - 8, top));
-    return { left, top };
-  })();
-
   return (
     <div
       className={`fixed inset-0 z-45 pointer-events-none ${minimized ? 'invisible' : ''}`}
@@ -311,11 +275,11 @@ export function CallBubblesLayer({
         const isSelected = selectedKey === item.storageKey;
         const isDragging = draggingKey === item.storageKey;
         const isResizing = resizingKey === item.storageKey;
-        const localHidden = !item.isMe && Boolean(peerHidden[item.uid]);
-        const localMuted = !item.isMe && Boolean(peerMuted[item.uid]);
-        const effectiveCamOff = !item.camOn || localHidden;
-        const effectiveMicOff = !item.micOn || localMuted || (!item.isMe && callState.focus);
-        const videoMuted = item.isMe || localMuted || callState.focus;
+        const effectiveCamOff = !item.camOn;
+        // Movie-audio-only (focus) OR local voice off mutes incoming call audio!
+        const muteIncoming = !item.isMe && (callState.focus || !callState.voice);
+        const videoMuted = item.isMe || muteIncoming;
+        const effectiveMicOff = !item.micOn || muteIncoming;
         const dimmed = overVideo && !isDragging && !isResizing && !isSelected;
 
         return (
@@ -382,7 +346,7 @@ export function CallBubblesLayer({
             }}
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            title={`${item.isMe ? 'You' : item.name} · Drag to move · Tap for controls & resize`}
+            title={`${item.isMe ? 'You' : item.name} · Drag to move · Tap to resize`}
             className={`pointer-events-auto fixed select-none touch-none rounded-full ${
               isDragging ? 'cursor-grabbing scale-[1.03]' : 'cursor-grab'
             } ${dimmed ? 'opacity-55 hover:opacity-100' : 'opacity-100'} ${
@@ -391,12 +355,11 @@ export function CallBubblesLayer({
                 : 'transition-[opacity,transform,box-shadow] duration-200'
             }`}
           >
-            {/* Circular video / avatar clipping container */}
             <div
               className={`relative h-full w-full overflow-hidden rounded-full bg-zinc-900 shadow-[0_4px_16px_rgba(0,0,0,0.55)] ${
                 isSelected
                   ? 'ring-[2.5px] ring-[var(--coral)]'
-                  : item.speaking
+                  : item.speaking && !muteIncoming
                     ? 'ring-[2.5px] ring-[#2ba640]'
                     : 'ring-2 ring-white/25'
               } ${item.connecting && !item.isMe ? 'grayscale-[0.5] brightness-90' : ''}`}
@@ -422,13 +385,13 @@ export function CallBubblesLayer({
               )}
             </div>
 
-            {/* Smart 1-finger drag-to-resize rim handle (shown when bubble is tapped/selected — works on any size!) */}
+            {/* Sleek 1-finger drag-to-resize corner handle (shown on tap; NO action buttons card!) */}
             {isSelected && (
               <button
                 type="button"
                 data-resize-handle
                 aria-label={`Resize ${item.isMe ? 'your' : item.name} bubble`}
-                title="Drag to resize bubble"
+                title="Drag to resize"
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -469,161 +432,6 @@ export function CallBubblesLayer({
           </div>
         );
       })}
-
-      {/* Floating Per-Bubble Action Card */}
-      {selectedEntry && menuStyle && (
-        <div
-          data-call-bubble-menu
-          style={menuStyle}
-          onPointerDown={(e) => e.stopPropagation()}
-          onPointerMove={(e) => e.stopPropagation()}
-          onPointerUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="pointer-events-auto fixed z-50 rounded-2xl border border-white/10 bg-[#181818]/95 px-2.5 py-2 text-white shadow-[0_8px_28px_rgba(0,0,0,0.6)] backdrop-blur-md"
-        >
-          <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-            <span className="max-w-[140px] truncate text-xs font-semibold">
-              {selectedEntry.item.isMe ? 'You' : selectedEntry.item.name}
-            </span>
-            <span className="text-[10px] text-white/55">Drag corner to resize</span>
-          </div>
-
-          <div className="flex items-center justify-center gap-1.5">
-            {selectedEntry.item.isMe ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onToggleMic}
-                  aria-label={callState.mic && !callState.focus ? 'Mute microphone' : 'Unmute microphone'}
-                  title={callState.mic && !callState.focus ? 'Mute mic' : 'Unmute mic'}
-                  className={`grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
-                    callState.mic && !callState.focus
-                      ? 'bg-white/12 text-white hover:bg-white/20'
-                      : 'bg-white text-[#c62828] hover:bg-zinc-200'
-                  }`}
-                >
-                  {callState.mic && !callState.focus ? <Mic className="h-4.5 w-4.5" /> : <MicOff className="h-4.5 w-4.5" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleCam}
-                  aria-label={callState.cam ? 'Turn camera off' : 'Turn camera on'}
-                  title={callState.cam ? 'Camera off' : 'Camera on'}
-                  className={`grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
-                    callState.cam
-                      ? 'bg-white/12 text-white hover:bg-white/20'
-                      : 'bg-white text-[#c62828] hover:bg-zinc-200'
-                  }`}
-                >
-                  {callState.cam ? <Video className="h-4.5 w-4.5" /> : <VideoOff className="h-4.5 w-4.5" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleFocus}
-                  aria-label={callState.focus ? 'Unmute call audio' : 'Focus on movie (mute call audio)'}
-                  title={callState.focus ? 'Unmute call audio' : 'Mute incoming call audio'}
-                  className={`grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
-                    callState.focus
-                      ? 'bg-[var(--coral)] text-white hover:opacity-90'
-                      : 'bg-white/12 text-white hover:bg-white/20'
-                  }`}
-                >
-                  {callState.focus ? <EarOff className="h-4.5 w-4.5" /> : <Ear className="h-4.5 w-4.5" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedKey(null);
-                    onLeave();
-                  }}
-                  aria-label="Leave call"
-                  title="Leave call"
-                  className="grid h-10 w-10 place-items-center rounded-full bg-[#d93025] text-white hover:bg-[#e8483d] cursor-pointer"
-                >
-                  <PhoneOff className="h-4.5 w-4.5" />
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPeerMuted((prev) => ({
-                      ...prev,
-                      [selectedEntry.item.uid]: !prev[selectedEntry.item.uid],
-                    }))
-                  }
-                  aria-label={
-                    peerMuted[selectedEntry.item.uid]
-                      ? `Unmute ${selectedEntry.item.name} for you`
-                      : `Mute ${selectedEntry.item.name} for you`
-                  }
-                  title={
-                    peerMuted[selectedEntry.item.uid]
-                      ? `Unmute ${selectedEntry.item.name}`
-                      : `Mute ${selectedEntry.item.name} for you`
-                  }
-                  className={`grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
-                    peerMuted[selectedEntry.item.uid] || !selectedEntry.item.micOn
-                      ? 'bg-white text-[#c62828] hover:bg-zinc-200'
-                      : 'bg-white/12 text-white hover:bg-white/20'
-                  }`}
-                >
-                  {peerMuted[selectedEntry.item.uid] ? (
-                    <VolumeX className="h-4.5 w-4.5" />
-                  ) : !selectedEntry.item.micOn ? (
-                    <MicOff className="h-4.5 w-4.5" />
-                  ) : (
-                    <Volume2 className="h-4.5 w-4.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPeerHidden((prev) => ({
-                      ...prev,
-                      [selectedEntry.item.uid]: !prev[selectedEntry.item.uid],
-                    }))
-                  }
-                  aria-label={
-                    peerHidden[selectedEntry.item.uid]
-                      ? `Show ${selectedEntry.item.name}'s video`
-                      : `Hide ${selectedEntry.item.name}'s video for you`
-                  }
-                  title={
-                    peerHidden[selectedEntry.item.uid]
-                      ? `Show ${selectedEntry.item.name}'s video`
-                      : `Hide ${selectedEntry.item.name}'s video`
-                  }
-                  className={`grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
-                    peerHidden[selectedEntry.item.uid] || !selectedEntry.item.camOn
-                      ? 'bg-white text-[#c62828] hover:bg-zinc-200'
-                      : 'bg-white/12 text-white hover:bg-white/20'
-                  }`}
-                >
-                  {peerHidden[selectedEntry.item.uid] || !selectedEntry.item.camOn ? (
-                    <EyeOff className="h-4.5 w-4.5" />
-                  ) : (
-                    <Eye className="h-4.5 w-4.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedKey(null);
-                    onLeave();
-                  }}
-                  aria-label="Leave call"
-                  title="Leave call"
-                  className="grid h-10 w-10 place-items-center rounded-full bg-[#d93025] text-white hover:bg-[#e8483d] cursor-pointer"
-                >
-                  <PhoneOff className="h-4.5 w-4.5" />
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

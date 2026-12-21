@@ -36,7 +36,7 @@ export const DEFAULT_PREFS: Prefs = {
   emojiEffects: true,
   emojiBarSize: 'md',
   emojiBarOpacity: 'subtle',
-  emojiBarStyle: 'compact',
+  emojiBarStyle: 'expanded',
   cinema: false,
   duck: false,
   headphones: false,

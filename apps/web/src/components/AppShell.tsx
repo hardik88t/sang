@@ -101,7 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const createRoom = useMutation({
     mutationFn: () =>
       api.createRoom({
-        name: newRoomName.trim() || suggestRoomName(),
+        name: (newRoomName.trim() || suggestRoomName()).slice(0, 20),
         ...(newRoomPass.trim() && !me?.hosted ? { password: newRoomPass.trim() } : {}),
         ...(selectedLibs ? { libraries: selectedLibs } : {}),
       }),
@@ -592,7 +592,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Input
                     id="new-room-name"
                     placeholder="Movie night"
-                    maxLength={40}
+                    maxLength={20}
                     required
                     autoFocus
                     value={newRoomName}

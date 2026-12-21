@@ -5,6 +5,7 @@ import Hls from 'hls.js';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowUp,
   Check,
   ChevronDown,
   ChevronRight,
@@ -35,8 +36,6 @@ import {
   Minimize,
   Moon,
   Pause,
-  Phone,
-  PhoneOff,
   PictureInPicture2,
   Pin,
   PinOff,
@@ -44,19 +43,18 @@ import {
   Plus,
   Radio,
   RectangleHorizontal,
-  Rewind,
   RotateCcw,
   RotateCw,
   Search,
-  Send,
   Settings,
   Share2,
   Shield,
   SmilePlus,
-  Sparkles,
   Trash2,
   Unlock,
   Upload,
+  Video,
+  VideoOff,
   Volume2,
   VolumeX,
   X,
@@ -83,15 +81,15 @@ import {
   type CaptionSize,
   type EmojiBarOpacity,
   type EmojiBarSize,
-  type EmojiBarStyle,
   type ThemeChoice,
 } from '@/lib/prefs';
 import { createUnifiedCall, detectAudioHardware, type CallStatus } from '@/lib/call';
 import { createFilmSaver, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
+import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError } from '@/lib/prepare';
 import { roomSocket } from '@/lib/roomSocket';
 import { subtitleFileToVttUrl } from '@/lib/subtitles';
-import { YouTubeController } from '@/lib/youtube';
+import { YouTubeController, type YtCaptionTrack } from '@/lib/youtube';
 import { Avatar } from '@/components/Avatar';
 import { CallBubblesLayer } from '@/components/CallBubblesLayer';
 import { InstallButton } from '@/components/InstallButton';
@@ -233,6 +231,18 @@ export function WatchPage({
   });
   const [verticalFs, setVerticalFs] = useState(false);
   const [ytReadyTick, setYtReadyTick] = useState(0);
+  const [ytCaptionTracks, setYtCaptionTracks] = useState<YtCaptionTrack[]>([]);
+  const [ytCaptionLang, setYtCaptionLang] = useState<string | null>(null);
+  const [panelTab, setPanelTab] = useState<'chat' | 'queue' | 'library'>('chat');
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1000px) and (min-height: 560px)').matches : false,
+  );
+  const [isLandscapePhone, setIsLandscapePhone] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(orientation: landscape) and (max-height: 559px)').matches : false,
+  );
+  const [prepStatus, setPrepStatus] = useState<{ step: 'checking' | 'download' | 'remux'; pct: number } | null>(null);
+  const prepAbortRef = useRef<AbortController | null>(null);
+  const prepBlobUrlRef = useRef<string | null>(null);
   const autoRetrySrcRef = useRef<{ src: string; count: number }>({ src: '', count: 0 });
   const [queueDrag, setQueueDrag] = useState<{
     tier: 'synced' | 'library';
@@ -261,8 +271,11 @@ export function WatchPage({
     to?: number;
     holdTimer?: number;
   } | null>(null);
-  const lastTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
+  const lastTapRef = useRef<{ time: number; side: 'left' | 'right'; streak: number } | null>(null);
   const tapTimerRef = useRef<number | null>(null);
+  const rippleTimerRef = useRef<number | null>(null);
+  const lastTouchAtRef = useRef(0);
+  const lastPointerTypeRef = useRef<string>('mouse');
   const mouseHoldRef = useRef<number | null>(null);
   const swallowClickRef = useRef(false);
 
@@ -365,13 +378,10 @@ export function WatchPage({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [topSearch, setTopSearch] = useState('');
 
-  // Emoji bar state (chat composer strip when chat open; movable/attachable collapsible bar ONLY when chat closed!)
+  // Emoji bar state (scrollable chat strip when chat open; full movable emoji bar ONLY when chat closed in fullscreen/desktop!)
   const [chatEmojiOpen, setChatEmojiOpen] = useState(false);
   const [screenEmojiOpen, setScreenEmojiOpen] = useState(true);
-  const [railExpanded, setRailExpanded] = useState(false);
   const [snapPreview, setSnapPreview] = useState<'left' | 'right' | 'bottom' | null>(null);
-  const [reactMore, setReactMore] = useState(false);
-  const railAutoCollapseRef = useRef<number | null>(null);
   const [railPos, setRailPos] = useState<RailPos>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('sang-rail-pos') || 'null');
@@ -392,13 +402,14 @@ export function WatchPage({
     if (moviesData?.movies) setQueue(sortQueueNaturally(moviesData.movies));
   }, [moviesData]);
 
-  // Unified Call state
+  // Unified Call state (independent Voice & Video toggles; both off = call off)
   const [callState, setCallState] = useState<CallStatus>({
     joined: false,
     joining: false,
+    voice: false,
     cam: false,
     hasCam: false,
-    mic: true,
+    mic: false,
     focus: false,
     error: '',
     speaking: new Set(),
@@ -440,6 +451,23 @@ export function WatchPage({
   useEffect(() => {
     localStorage.setItem('wp-last-room', roomId);
   }, [roomId]);
+
+  // Track wide desktop layout & landscape phone vs vertical mobile portrait so emoji controls NEVER leak onto small vertical video
+  useEffect(() => {
+    const mqDesk = window.matchMedia('(min-width: 1000px) and (min-height: 560px)');
+    const mqLand = window.matchMedia('(orientation: landscape) and (max-height: 559px)');
+    const sync = () => {
+      setIsDesktop(mqDesk.matches);
+      setIsLandscapePhone(mqLand.matches);
+    };
+    sync();
+    mqDesk.addEventListener('change', sync);
+    mqLand.addEventListener('change', sync);
+    return () => {
+      mqDesk.removeEventListener('change', sync);
+      mqLand.removeEventListener('change', sync);
+    };
+  }, []);
 
   // Visual Viewport (--app-h) fix for Android keyboard & installed PWA
   useEffect(() => {
@@ -488,6 +516,11 @@ export function WatchPage({
       if (p2pBlobUrlRef.current) {
         URL.revokeObjectURL(p2pBlobUrlRef.current);
         p2pBlobUrlRef.current = null;
+      }
+      prepAbortRef.current?.abort();
+      if (prepBlobUrlRef.current) {
+        URL.revokeObjectURL(prepBlobUrlRef.current);
+        prepBlobUrlRef.current = null;
       }
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
       if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
@@ -538,7 +571,17 @@ export function WatchPage({
       roomSocket.send({ type: 'link', url: launch.link });
     } else if (launch.play) {
       if (launch.play.startsWith('drive:')) {
-        roomSocket.send({ type: 'link', url: `https://drive.google.com/file/d/${launch.play.slice(6)}/view` });
+        roomSocket.send({
+          type: 'link',
+          url: `https://drive.google.com/file/d/${launch.play.slice(6)}/view`,
+          ...(launch.t ? { pos: launch.t } : {}),
+        });
+      } else if (launch.play.startsWith('yt:')) {
+        roomSocket.send({
+          type: 'link',
+          url: `https://www.youtube.com/watch?v=${launch.play.slice(3)}`,
+          ...(launch.t ? { pos: launch.t } : {}),
+        });
       } else {
         roomSocket.send({ type: 'select', movie: launch.play, play: true, ...(launch.t ? { pos: launch.t } : {}) });
       }
@@ -800,6 +843,9 @@ export function WatchPage({
       onError: (msg) => {
         if (isYouTubeRef.current) setVideoError(msg);
       },
+      onCaptionTracks: (tracks) => {
+        setYtCaptionTracks(tracks);
+      },
     });
     ytRef.current = ctrl;
     return () => {
@@ -807,6 +853,12 @@ export function WatchPage({
       ytRef.current = null;
     };
   }, [needsName, send]);
+
+  // Sync Sang's Captions setting (Off or chosen language) directly to YouTube's IFrame API!
+  useEffect(() => {
+    if (!isYouTube) return;
+    ytRef.current?.setCaptionLang(ytCaptionLang);
+  }, [isYouTube, ytCaptionLang, ytReadyTick]);
 
   // Load or unload YouTube video via YT.Player
   useEffect(() => {
@@ -845,11 +897,77 @@ export function WatchPage({
     }
   }, [isP2p, isP2pHost, p2pState.remoteStream]);
 
-  // Load media & captions into <video>
+  // On-device Drive MKV -> MP4 remux helper (uses mediabunny + OPFS cache, zero PC/server help needed!)
+  const runDrivePrepare = useCallback(
+    async (src: string, key: string, title: string, size?: number) => {
+      prepAbortRef.current?.abort();
+      const ctl = new AbortController();
+      prepAbortRef.current = ctl;
+      setVideoError('');
+      setPrepStatus({ step: 'checking', pct: 0 });
+      send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie, progress: 0 });
+
+      try {
+        const cached = await getPreparedFilm(key);
+        if (ctl.signal.aborted) return;
+        if (cached && videoRef.current) {
+          if (prepBlobUrlRef.current) URL.revokeObjectURL(prepBlobUrlRef.current);
+          const url = URL.createObjectURL(cached);
+          prepBlobUrlRef.current = url;
+          setPrepStatus(null);
+          videoRef.current.src = url;
+          videoRef.current.load();
+          return;
+        }
+
+        const plan = await checkDriveMedia(src);
+        if (ctl.signal.aborted) return;
+        if (plan.asIs && videoRef.current) {
+          setPrepStatus(null);
+          videoRef.current.src = src;
+          videoRef.current.load();
+          if (roomStateRef.current?.movie) {
+            void saverRef.current?.start(src, { movie: roomStateRef.current.movie, title });
+          }
+          return;
+        }
+
+        const { file, lostSound } = await prepareDriveFilm(
+          { key, src, size, title, plan },
+          (step, frac) => {
+            if (ctl.signal.aborted) return;
+            const pct = Math.round(Math.max(0, Math.min(1, frac)) * 100);
+            setPrepStatus({ step, pct });
+            const overall = step === 'download' ? frac * 0.55 : 0.55 + frac * 0.45;
+            send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie, progress: Number(overall.toFixed(2)) });
+          },
+          ctl.signal,
+        );
+        if (ctl.signal.aborted || !videoRef.current) return;
+        if (prepBlobUrlRef.current) URL.revokeObjectURL(prepBlobUrlRef.current);
+        const url = URL.createObjectURL(file);
+        prepBlobUrlRef.current = url;
+        setPrepStatus(null);
+        if (lostSound) toast.warning('Prepared video without audio (audio track was unsupported on this device)');
+        videoRef.current.src = url;
+        videoRef.current.load();
+      } catch (err: any) {
+        if (ctl.signal.aborted || err?.name === 'AbortError') return;
+        setPrepStatus(null);
+        send({ type: 'loading', loading: false, movie: roomStateRef.current?.movie });
+        setVideoError(err instanceof PrepareError ? err.message : 'Could not prepare this Drive video on this device.');
+      }
+    },
+    [send],
+  );
+
+  // Load media & captions into <video> (auto-remuxes Drive MKVs on-device via mediabunny!)
   const loadedSrcRef = useRef<string | null>(null);
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid || isYouTube || !mediaSrc || (isP2p && !isP2pHost)) {
+      prepAbortRef.current?.abort();
+      setPrepStatus(null);
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
@@ -860,6 +978,8 @@ export function WatchPage({
     }
     if (loadedSrcRef.current === mediaSrc) return;
     loadedSrcRef.current = mediaSrc;
+    prepAbortRef.current?.abort();
+    setPrepStatus(null);
     setVideoError('');
     setEndedPrompt(false);
     setVideoScale(1);
@@ -873,6 +993,14 @@ export function WatchPage({
     }
     if (vid.srcObject) vid.srcObject = null;
 
+    const title = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Film';
+    // Drive MKV (or non-MP4 container marked prepare=true): check & remux on-device cleanly!
+    if (!isP2p && roomState?.media?.kind === 'drive' && roomState.media.prepare) {
+      const prepKey = roomState.media.version || roomState.movie || mediaSrc;
+      void runDrivePrepare(mediaSrc, prepKey, title, roomState.media.size);
+      return;
+    }
+
     const isHls = !isP2p && (roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc));
     if (isHls && Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true });
@@ -884,11 +1012,23 @@ export function WatchPage({
       vid.load();
     }
 
-    const title = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Film';
     if (!isHls && !isP2p && roomState?.movie) {
       void saverRef.current?.start(mediaSrc, { movie: roomState.movie, title });
     }
-  }, [mediaSrc, isYouTube, isP2p, isP2pHost, roomState?.media?.kind, roomState?.media?.title, roomState?.movie, prefs.dataMode]);
+  }, [
+    mediaSrc,
+    isYouTube,
+    isP2p,
+    isP2pHost,
+    roomState?.media?.kind,
+    roomState?.media?.prepare,
+    roomState?.media?.version,
+    roomState?.media?.size,
+    roomState?.media?.title,
+    roomState?.movie,
+    prefs.dataMode,
+    runDrivePrepare,
+  ]);
 
   // Sync active subtitle track mode on <video>
   useEffect(() => {
@@ -1036,6 +1176,11 @@ export function WatchPage({
       } else {
         lastFsExitAtRef.current = Date.now();
         setVerticalFs(false);
+        verticalFsRef.current = false;
+        // Returning from fullscreen to portrait mobile: always restore chat panel so video emoji bar never leaks
+        if (!window.matchMedia('(min-width: 1000px) and (min-height: 560px)').matches) {
+          setChatOpen(true);
+        }
         try { screen.orientation?.unlock?.(); } catch {}
         setFillMode(false);
         setVideoScale(1);
@@ -1065,6 +1210,9 @@ export function WatchPage({
     lastFsExitAtRef.current = Date.now();
     setVerticalFs(false);
     verticalFsRef.current = false;
+    if (!window.matchMedia('(min-width: 1000px) and (min-height: 560px)').matches) {
+      setChatOpen(true);
+    }
     if (document.fullscreenElement) {
       await document.exitFullscreen().catch(() => {});
     } else {
@@ -1185,6 +1333,8 @@ export function WatchPage({
     setEndedPrompt(false);
     if (m.path.startsWith('drive:')) {
       send({ type: 'link', url: `https://drive.google.com/file/d/${m.path.slice(6)}/view` });
+    } else if (m.path.startsWith('yt:')) {
+      send({ type: 'link', url: `https://www.youtube.com/watch?v=${m.path.slice(3)}` });
     } else {
       send({ type: 'select', movie: m.path, play: true });
     }
@@ -1252,7 +1402,11 @@ export function WatchPage({
         const idx = SPEEDS.indexOf((roomStateRef.current?.rate as (typeof SPEEDS)[number]) || 1);
         if (idx >= 0 && idx < SPEEDS.length - 1) send({ type: 'rate', rate: SPEEDS[idx + 1] });
       } else if (e.key === 'c') {
-        if (subtitleTracks.length) setActiveCaption((v) => (v < 0 ? 0 : -1));
+        if (isYouTubeRef.current) {
+          setYtCaptionLang((cur) => (cur ? null : ytCaptionTracks[0]?.languageCode || 'en'));
+        } else if (subtitleTracks.length) {
+          setActiveCaption((v) => (v < 0 ? 0 : -1));
+        }
       } else if (e.key === 'm') {
         setMuted((v) => !v);
       } else if (e.key === 'f') {
@@ -1370,14 +1524,7 @@ export function WatchPage({
     }
   };
 
-  // Draggable & Attachable On-Screen Emoji Bar with edge snap preview & auto-collapse (only when Chat is CLOSED!)
-  const bumpRailCollapse = useCallback(() => {
-    if (railAutoCollapseRef.current) clearTimeout(railAutoCollapseRef.current);
-    if (prefsRef.current.emojiBarStyle === 'compact') {
-      railAutoCollapseRef.current = window.setTimeout(() => setRailExpanded(false), 3800);
-    }
-  }, []);
-
+  // Draggable & Attachable Full On-Screen Emoji Bar (ONLY when Chat is CLOSED in fullscreen/desktop!)
   const dragRailStart = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button[data-emoji-item]')) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -1480,8 +1627,10 @@ export function WatchPage({
     if (infoSwipeRef.current?.id === e.pointerId) infoSwipeRef.current = null;
   };
 
-  // Full YouTube Touch + Mouse Gesture Engine (swipe up -> FS, swipe down -> exit FS / Mini Player, pinch zoom & pan, horizontal scrub, 2x hold, double-tap ±10s)
+  // Full YouTube Touch + Mouse Gesture Engine (swipe up -> FS, swipe down -> exit FS / Mini Player, pinch zoom & pan, horizontal scrub, 2x hold, double-tap ±5s)
   const onPlayerPointerDown = (e: React.PointerEvent) => {
+    lastPointerTypeRef.current = e.pointerType;
+    if (e.pointerType !== 'mouse') lastTouchAtRef.current = Date.now();
     if (minimized) {
       onPipPointerDown(e);
       return;
@@ -1683,24 +1832,30 @@ export function WatchPage({
       return;
     }
 
-    // Tap / double-tap ±10s on touch (symmetric 36% left/right zones; explicit boolean avoids <1s flash!)
+    // Tap / double-tap ±5s on touch (symmetric 38% left/right zones; supports rapid streak +5s/+10s/+15s; explicit boolean avoids <1s flash!)
     if ((e.target as HTMLElement).closest('button, input, a, .sang-emoji-rail, [data-call-bubble], [data-call-bubble-menu]')) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
     const now = Date.now();
     const wantShow = !controlsShownRef.current;
-    if (relX < 0.36 || relX > 0.64) {
+    if (relX < 0.38 || relX > 0.62) {
       const side: 'left' | 'right' = relX < 0.5 ? 'left' : 'right';
-      if (lastTapRef.current && lastTapRef.current.side === side && now - lastTapRef.current.time < 320) {
+      const isChain = Boolean(lastTapRef.current && lastTapRef.current.side === side && now - lastTapRef.current.time < 380);
+      if (isChain) {
         if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
-        lastTapRef.current = null;
-        const delta = side === 'left' ? -10 : 10;
+        const streak = (lastTapRef.current?.streak ?? 0) + 1;
+        lastTapRef.current = { time: now, side, streak };
+        const delta = side === 'left' ? -5 : 5;
         seekTo(getActiveTime() + delta);
-        setRipple({ side, sec: Math.abs(delta) });
-        window.setTimeout(() => setRipple(null), 650);
+        setRipple({ side, sec: streak * 5 });
+        if (rippleTimerRef.current) clearTimeout(rippleTimerRef.current);
+        rippleTimerRef.current = window.setTimeout(() => {
+          setRipple(null);
+          lastTapRef.current = null;
+        }, 700);
         return;
       }
-      lastTapRef.current = { time: now, side };
+      lastTapRef.current = { time: now, side, streak: 0 };
       if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
       tapTimerRef.current = window.setTimeout(() => {
         if (!wantShow && !roomStateRef.current?.running) return;
@@ -1805,15 +1960,17 @@ export function WatchPage({
   const isAtEnd = duration > 0 && currentTime >= duration - 0.2;
   const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap);
   const canOsPiP = typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled) && !isYouTube;
-  const inAnyFullscreen = isFullscreen || verticalFs;
+  const inAnyFullscreen = isFullscreen || verticalFs || isLandscapePhone;
+  const isVerticalSmall = !inAnyFullscreen && !isDesktop;
+  const sideChatVisible = chatOpen && !verticalFs;
 
-  // On-screen movable/attachable emoji bar ONLY shows when Chat is CLOSED (or in vertical fullscreen)!
-  const showOnScreenEmojiBar = Boolean((!chatOpen || verticalFs) && screenEmojiOpen);
+  // On-screen movable/attachable emoji bar NEVER shows in vertical portrait mode OR when side chat is open!
+  const showOnScreenEmojiBar = Boolean(screenEmojiOpen && !isVerticalSmall && !sideChatVisible);
+  const showVideoEmojiBtn = Boolean(!isVerticalSmall && !sideChatVisible);
   const allRailEmojis = useMemo(
     () => [...emojiRow, ...EXTRA_EMOJIS.filter((x) => !emojiRow.includes(x))],
     [emojiRow],
   );
-  const isRailCompactCollapsed = prefs.emojiBarStyle === 'compact' && !railExpanded;
   const railOpacityCls =
     railPos.side === 'float'
       ? 'bg-black/30 opacity-65 hover:opacity-100 focus-within:opacity-100 transition-opacity'
@@ -2015,8 +2172,9 @@ export function WatchPage({
           onPointerCancel={onPlayerPointerUp}
           onDoubleClick={(e) => {
             if (minimized) return;
-            const pType = (e.nativeEvent as unknown as { pointerType?: string }).pointerType;
-            if (pType !== 'touch' && !(e.target as HTMLElement).closest('button, input, a, .sang-emoji-rail, [data-call-bubble], [data-call-bubble-menu]')) {
+            // NEVER trigger fullscreen/orientation change on touch double-tap (touch double-tap is strictly ±5s seek!)
+            if (lastPointerTypeRef.current !== 'mouse' || Date.now() - lastTouchAtRef.current < 900) return;
+            if (!(e.target as HTMLElement).closest('button, input, a, .sang-emoji-rail, [data-call-bubble], [data-call-bubble-menu]')) {
               void toggleFullscreen();
             }
           }}
@@ -2140,7 +2298,12 @@ export function WatchPage({
                       return;
                     }
                     const ct = res.headers.get('Content-Type') || '';
-                    if (res.ok && (/^video\//i.test(ct) || /octet-stream/i.test(ct))) {
+                    if (res.ok && (/^video\//i.test(ct) || /octet-stream/i.test(ct) || /matroska/i.test(ct))) {
+                      const mNow = roomStateRef.current?.media;
+                      if (mNow?.kind === 'drive' && !prepBlobUrlRef.current && mNow.url) {
+                        void runDrivePrepare(mNow.url, mNow.version || roomStateRef.current?.movie || srcNow, roomStateRef.current?.movie || '');
+                        return;
+                      }
                       setVideoError('This browser can’t decode this video format (e.g. MKV or unsupported codec). Try Chrome/Vivaldi or convert it on PC.');
                       return;
                     }
@@ -2208,17 +2371,17 @@ export function WatchPage({
                   data-pip-btn
                   onClick={(e) => {
                     e.stopPropagation();
-                    callRef.current?.toggleMic();
+                    void callRef.current?.toggleVoice();
                   }}
                   className={`absolute ${mediaSrc ? 'left-11' : 'left-2'} top-2 z-20 grid h-8 w-8 place-items-center rounded-full backdrop-blur-sm cursor-pointer ${
-                    callState.mic && !callState.focus
+                    callState.voice && !callState.focus
                       ? 'bg-[#2ba640]/85 text-white'
                       : 'bg-[#c62828]/90 text-white'
                   }`}
-                  aria-label={callState.mic && !callState.focus ? 'Mute mic' : 'Unmute mic'}
-                  title={callState.mic && !callState.focus ? 'Mic on' : 'Mic muted'}
+                  aria-label={callState.voice && !callState.focus ? 'Turn off voice' : 'Turn on voice'}
+                  title={callState.voice && !callState.focus ? 'Voice on' : 'Voice off'}
                 >
-                  {callState.mic && !callState.focus ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                  {callState.voice && !callState.focus ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
                 </button>
               )}
 
@@ -2253,6 +2416,38 @@ export function WatchPage({
           {/* Full Watch overlays (hidden when minimized to PiP) */}
           {!minimized && (
             <>
+          {/* Drive MKV on-device MP4 preparation progress overlay */}
+          {prepStatus && !videoError && (
+            <div className="absolute inset-0 z-25 flex flex-col items-center justify-center gap-3 bg-black/85 p-5 text-center text-white">
+              <div className="text-sm font-medium">
+                {prepStatus.step === 'checking'
+                  ? 'Checking video format…'
+                  : prepStatus.step === 'download'
+                    ? `Downloading from Drive${prepStatus.pct > 0 ? ` · ${prepStatus.pct}%` : '…'}`
+                    : `Preparing video for this browser · ${prepStatus.pct}%`}
+              </div>
+              <div className="h-1.5 w-52 overflow-hidden rounded-full bg-white/20">
+                <div
+                  className="h-full bg-[var(--coral)] transition-[width] duration-200"
+                  style={{ width: `${Math.max(4, prepStatus.pct)}%` }}
+                />
+              </div>
+              <p className="max-w-xs text-xs text-white/70">
+                Saved on this device once ready so it plays smoothly next time.
+              </p>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  prepAbortRef.current?.abort();
+                  setPrepStatus(null);
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
+
           {/* Graceful error banner (works for both HTML5 video & YouTube!) */}
           {videoError && mediaSrc && (
             <div className="absolute inset-0 z-25 flex flex-col items-center justify-center gap-3 bg-black/85 p-5 text-center text-white">
@@ -2264,13 +2459,28 @@ export function WatchPage({
                   variant="secondary"
                   onClick={() => {
                     setVideoError('');
+                    const mNow = roomStateRef.current?.media;
                     if (isYouTube && ytId) void ytRef.current?.load(ytId, getActiveTime());
-                    else videoRef.current?.load();
+                    else if (mNow?.kind === 'drive' && mNow.prepare && mNow.url) {
+                      void runDrivePrepare(mNow.url, mNow.version || roomStateRef.current?.movie || mNow.url, roomStateRef.current?.movie || '');
+                    } else videoRef.current?.load();
                   }}
                 >
                   Retry
                 </Button>
-                <Button size="sm" variant="secondary" onClick={() => { setLibTab('library'); setLibOpen(true); }}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    if (inAnyFullscreen) {
+                      setLibTab('library');
+                      setLibOpen(true);
+                    } else {
+                      setPanelTab('library');
+                      setChatOpen(true);
+                    }
+                  }}
+                >
                   Pick another video
                 </Button>
               </div>
@@ -2539,7 +2749,7 @@ export function WatchPage({
             </div>
           )}
 
-          {/* Movable, Attachable, Swipeable On-Screen Emoji Bar — ONLY shown when Chat is CLOSED! */}
+          {/* Movable, Attachable, Swipeable Full On-Screen Emoji Bar — NEVER shown in vertical portrait mode or when side chat is open! */}
           {showOnScreenEmojiBar && !screenLocked && (
             <div
               onClick={(e) => e.stopPropagation()}
@@ -2548,84 +2758,49 @@ export function WatchPage({
               onPointerUp={dragRailEnd}
               style={railPos.side === 'float' ? { left: railPos.x, top: railPos.y } : undefined}
               className={`sang-emoji-rail absolute z-30 ${railOpacityCls} backdrop-blur-md rounded-2xl border border-white/15 p-1 shadow-xl touch-none cursor-grab active:cursor-grabbing ${
-                isRailCompactCollapsed
-                  ? 'flex items-center'
-                  : railPos.side === 'right'
-                    ? 'right-2.5 top-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 max-h-[70%]'
-                    : railPos.side === 'left'
-                      ? 'left-2.5 top-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 max-h-[70%]'
-                      : railPos.side === 'bottom'
-                        ? `left-1/2 -translate-x-1/2 ${controlsShown ? 'bottom-16' : 'bottom-3'} flex items-center gap-0.5 max-w-[90%]`
-                        : 'flex items-center gap-0.5 max-w-[min(320px,84vw)]'
+                railPos.side === 'right'
+                  ? 'right-2.5 top-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 max-h-[70%]'
+                  : railPos.side === 'left'
+                    ? 'left-2.5 top-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 max-h-[70%]'
+                    : railPos.side === 'bottom'
+                      ? `left-1/2 -translate-x-1/2 ${controlsShown ? 'bottom-16' : 'bottom-3'} flex items-center gap-0.5 max-w-[90%]`
+                      : 'flex items-center gap-0.5 max-w-[min(320px,84vw)]'
               }`}
               title="Drag near any edge to attach · Slide to see more emojis"
             >
-              {isRailCompactCollapsed ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (railDragRef.current?.moved) return;
-                    setRailExpanded(true);
-                    bumpRailCollapse();
-                  }}
-                  aria-label="Open emoji reactions"
-                  title="Tap for emoji reactions · Drag near edge to attach"
-                  className="grid h-10 w-10 place-items-center rounded-full text-xl hover:bg-white/15 active:scale-95 transition-transform cursor-pointer"
-                >
-                  {emojiRow[0] || '❤️'}
-                </button>
-              ) : (
-                <>
-                  <span className="grid h-6 w-6 shrink-0 place-items-center text-white/50 pointer-events-none" aria-hidden="true">
-                    <GripVertical className="h-3.5 w-3.5" />
-                  </span>
-                  <div
-                    className={`flex gap-0.5 no-scrollbar touch-pan-x touch-pan-y ${
-                      railPos.side === 'left' || railPos.side === 'right'
-                        ? 'flex-col overflow-y-auto max-h-[calc(70vh-70px)] py-0.5'
-                        : 'flex-row overflow-x-auto max-w-[260px] px-0.5'
-                    }`}
-                    onScroll={bumpRailCollapse}
+              <span className="grid h-6 w-6 shrink-0 place-items-center text-white/50 pointer-events-none" aria-hidden="true">
+                <GripVertical className="h-3.5 w-3.5" />
+              </span>
+              <div
+                className={`flex gap-0.5 no-scrollbar touch-pan-x touch-pan-y ${
+                  railPos.side === 'left' || railPos.side === 'right'
+                    ? 'flex-col overflow-y-auto max-h-[calc(70vh-70px)] py-0.5'
+                    : 'flex-row overflow-x-auto max-w-[260px] px-0.5'
+                }`}
+              >
+                {allRailEmojis.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    data-emoji-item
+                    onClick={() => sendReact(em)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setVideoSettingsPage('app');
+                      setVideoSettingsOpen(true);
+                    }}
+                    title="Tap to react · Slide for more · Right-click to customize"
+                    className={`grid shrink-0 place-items-center rounded-full hover:bg-white/15 active:scale-90 transition-transform cursor-pointer ${railBtnSizeCls}`}
                   >
-                    {allRailEmojis.map((em) => (
-                      <button
-                        key={em}
-                        type="button"
-                        data-emoji-item
-                        onClick={() => {
-                          sendReact(em);
-                          bumpRailCollapse();
-                        }}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          setVideoSettingsPage('app');
-                          setVideoSettingsOpen(true);
-                        }}
-                        title="Tap to react · Slide for more · Right-click to customize"
-                        className={`grid shrink-0 place-items-center rounded-full hover:bg-white/15 active:scale-90 transition-transform cursor-pointer ${railBtnSizeCls}`}
-                      >
-                        {em}
-                      </button>
-                    ))}
-                  </div>
-                  {prefs.emojiBarStyle === 'compact' && (
-                    <button
-                      type="button"
-                      data-emoji-item
-                      onClick={() => setRailExpanded(false)}
-                      aria-label="Collapse emoji bar"
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-white/75 hover:bg-white/15 cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </>
-              )}
+                    {em}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
           {/* Smooth GPU Controls Overlay — works over HTML5 video AND synced YouTube! */}
-          {mediaSrc && !screenLocked && !videoError && (
+          {mediaSrc && !screenLocked && !videoError && !prepStatus && (
             <div
               className={`sang-controls absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-t from-black/75 via-transparent to-black/50 ${
                 controlsShown ? '' : 'is-hidden'
@@ -2633,7 +2808,7 @@ export function WatchPage({
               onPointerDown={() => wakeControls()}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Top row: Minimize chevron (i), fullscreen title, Download / Settings (CC lives inside Settings!) */}
+              {/* TOP: chevron down, Title (fullscreen) ..... Download progress/button, Settings icon */}
               <div className="flex items-center gap-1.5 px-2.5 pt-2">
                 <button
                   type="button"
@@ -2660,51 +2835,47 @@ export function WatchPage({
                   <button
                     type="button"
                     onClick={startExplicitDownload}
-                    title="Download video for offline watching"
-                    aria-label="Download for offline"
-                    className="inline-flex h-8 items-center gap-1 rounded-full bg-black/55 px-2.5 text-xs text-white/95 hover:bg-black/75 cursor-pointer"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">
-                      {saveStatus?.state === 'saving'
-                        ? `${Math.round(saveStatus.pct)}%`
+                    title={
+                      saveStatus?.state === 'saving'
+                        ? `Downloading ${Math.round(saveStatus.pct)}%`
                         : saveStatus?.state === 'buffered'
-                          ? `Buffered ~${saveStatus.aheadMin || 3}m`
-                          : 'Save'}
-                    </span>
+                          ? `Buffered ~${saveStatus.aheadMin || 3}m · Tap to save full video`
+                          : 'Download video for offline watching'
+                    }
+                    aria-label="Download for offline"
+                    className="inline-flex h-8 items-center gap-1 rounded-full bg-black/55 px-2.5 text-xs text-white/95 hover:bg-black/75 cursor-pointer tabular-nums"
+                  >
+                    <Download className={`h-3.5 w-3.5 ${saveStatus?.state === 'saving' ? 'text-[var(--coral)] animate-pulse' : ''}`} />
+                    {saveStatus?.state === 'saving' ? (
+                      <span>{Math.round(saveStatus.pct)}%</span>
+                    ) : (
+                      <span className="hidden sm:inline">
+                        {saveStatus?.state === 'buffered' ? `~${saveStatus.aheadMin || 3}m` : 'Save'}
+                      </span>
+                    )}
                   </button>
                 )}
                 {!isYouTube && saveStatus?.state === 'saved' && (
-                  <span className="rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-medium text-[#8f8]">
-                    ✓ Saved
+                  <span className="inline-flex h-8 items-center gap-1 rounded-full bg-black/55 px-2.5 text-xs font-medium text-[#8f8]">
+                    <Check className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Saved</span>
                   </span>
                 )}
-                {/* Mobile top-right Video Settings gear (Captions moved inside Settings!) */}
+                {/* Top-right Video Settings gear (always visible in vertical, desktop & fullscreen — Captions inside!) */}
                 <button
                   type="button"
                   onClick={() => { setVideoSettingsPage('main'); setVideoSettingsOpen(true); }}
+                  title="Video settings (speed, captions, picture)"
                   aria-label="Video settings"
-                  className="grid [@media(pointer:fine)]:hidden h-9 w-9 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
+                  className="grid h-9 w-9 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
                 >
                   <Settings className="h-5 w-5" />
                 </button>
               </div>
 
-              {/* Touch-only center skip & play controls (clear skip-back / skip-forward icons, NOT refresh arrows!) */}
+              {/* MID: Clean Touch Play/Pause (double-tap left/right skips ±5s — no cluttering -5/+5 buttons!) */}
               {!needsTap && (
-                <div className="hidden [@media(pointer:coarse)]:flex items-center justify-center gap-10">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      seekTo(getActiveTime() - 10);
-                      wakeControls();
-                    }}
-                    aria-label="Back 10 seconds"
-                    className="flex flex-col h-12 w-12 items-center justify-center rounded-full bg-black/40 text-white active:scale-90 cursor-pointer"
-                  >
-                    <Rewind className="h-5 w-5" />
-                    <span className="text-[9px] font-bold leading-none mt-0.5 tabular-nums">10s</span>
-                  </button>
+                <div className="hidden [@media(pointer:coarse)]:flex items-center justify-center">
                   <button
                     type="button"
                     onClick={() => {
@@ -2714,19 +2885,11 @@ export function WatchPage({
                     aria-label={roomState?.playing && !isAtEnd ? 'Pause' : 'Play'}
                     className="grid h-16 w-16 place-items-center rounded-full bg-black/45 text-white active:scale-90 cursor-pointer"
                   >
-                    {roomState?.playing && !isAtEnd ? <Pause className="h-9 w-9" /> : <Play className="h-9 w-9 ml-1" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      seekTo(getActiveTime() + 10);
-                      wakeControls();
-                    }}
-                    aria-label="Forward 10 seconds"
-                    className="flex flex-col h-12 w-12 items-center justify-center rounded-full bg-black/40 text-white active:scale-90 cursor-pointer"
-                  >
-                    <FastForward className="h-5 w-5" />
-                    <span className="text-[9px] font-bold leading-none mt-0.5 tabular-nums">10s</span>
+                    {roomState?.playing && !isAtEnd ? (
+                      <Pause className="h-8 w-8" fill="currentColor" />
+                    ) : (
+                      <Play className="h-8 w-8 ml-1" fill="currentColor" />
+                    )}
                   </button>
                 </div>
               )}
@@ -2786,7 +2949,11 @@ export function WatchPage({
                     aria-label={roomState?.playing && !isAtEnd ? 'Pause' : 'Play'}
                     className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer [@media(pointer:coarse)]:hidden"
                   >
-                    {roomState?.playing && !isAtEnd ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+                    {roomState?.playing && !isAtEnd ? (
+                      <Pause className="h-5 w-5" fill="currentColor" />
+                    ) : (
+                      <Play className="h-5 w-5" fill="currentColor" />
+                    )}
                   </button>
 
                   <div className="group/vol flex items-center">
@@ -2825,41 +2992,45 @@ export function WatchPage({
 
                   <span className="flex-1" />
 
-                  {/* Fullscreen & chat-closed Emoji toggle */}
-                  {(!chatOpen || inAnyFullscreen) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (chatOpen && !verticalFs) setChatEmojiOpen((v) => !v);
-                        else setScreenEmojiOpen((v) => !v);
-                      }}
-                      title="Toggle emoji bar (r)"
-                      aria-label="Emoji bar"
-                      className={`grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 cursor-pointer ${
-                        (!chatOpen || verticalFs ? screenEmojiOpen : chatEmojiOpen) ? 'text-[var(--coral)]' : 'text-white/95'
-                      }`}
-                    >
-                      <SmilePlus className="h-5 w-5" />
-                    </button>
-                  )}
-
-                  {/* Fullscreen Direct Call & Ear (Focus) icons right beside Emoji! */}
+                  {/* FULLSCREEN: Movie audio only (Ear), Voice, Video */}
                   {inAnyFullscreen && (
                     <>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (callState.joined) callRef.current?.leave();
-                          else void callRef.current?.join(false);
-                        }}
-                        disabled={callState.joining}
-                        title={callState.joined ? 'Leave call' : 'Join call'}
-                        aria-label={callState.joined ? 'Leave call' : 'Call'}
-                        className={`relative grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 cursor-pointer ${
-                          callState.joined ? 'text-[#2ba640]' : activeCallPeers > 0 ? 'text-[var(--coral)]' : 'text-white/95'
+                        disabled={!callState.voice}
+                        onClick={() => void callRef.current?.setFocus(!callState.focus)}
+                        title={
+                          !callState.voice
+                            ? 'Movie audio only (turn on voice first)'
+                            : callState.focus
+                              ? 'Unmute call audio'
+                              : 'Movie audio only (mute all call audio)'
+                        }
+                        aria-label={callState.focus ? 'Unmute call audio' : 'Focus mode'}
+                        className={`grid h-10 w-10 place-items-center rounded-full transition-colors ${
+                          !callState.voice
+                            ? 'opacity-35 cursor-not-allowed text-white/60'
+                            : callState.focus
+                              ? 'bg-[var(--coral)] text-white cursor-pointer'
+                              : 'text-white/95 hover:bg-white/10 cursor-pointer'
                         }`}
                       >
-                        {callState.joined ? <PhoneOff className="h-5 w-5 text-[#ff6b6b]" /> : <Phone className="h-5 w-5" />}
+                        {callState.focus ? <EarOff className="h-5 w-5" fill="currentColor" /> : <Ear className="h-5 w-5" />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void callRef.current?.toggleVoice()}
+                        disabled={callState.joining}
+                        title={callState.voice ? 'Turn off voice' : activeCallPeers > 0 ? `Join voice (${activeCallPeers} in call)` : 'Start voice'}
+                        aria-label={callState.voice ? 'Turn off voice' : 'Voice'}
+                        className={`relative grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
+                          callState.voice
+                            ? 'bg-[#2ba640] text-white'
+                            : 'text-white/95 hover:bg-white/10'
+                        }`}
+                      >
+                        {callState.voice ? <Mic className="h-5 w-5" fill="currentColor" /> : <MicOff className="h-5 w-5" />}
                         {!callState.joined && activeCallPeers > 0 && (
                           <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#2ba640]" />
                         )}
@@ -2867,102 +3038,103 @@ export function WatchPage({
 
                       <button
                         type="button"
-                        disabled={!callState.joined}
-                        onClick={() => void callRef.current?.setFocus(!callState.focus)}
-                        title={
-                          !callState.joined
-                            ? 'Focus mode (join a call first)'
-                            : callState.focus
-                              ? 'Unmute call audio'
-                              : 'Focus on movie (mute incoming call audio)'
-                        }
-                        aria-label={callState.focus ? 'Unmute call audio' : 'Focus mode'}
-                        className={`grid h-10 w-10 place-items-center rounded-full transition-opacity ${
-                          !callState.joined
-                            ? 'opacity-35 cursor-not-allowed text-white/60'
-                            : callState.focus
-                              ? 'text-[var(--coral)] hover:bg-white/10 cursor-pointer'
-                              : 'text-white/95 hover:bg-white/10 cursor-pointer'
+                        onClick={() => void callRef.current?.toggleVideo()}
+                        disabled={callState.joining}
+                        title={callState.cam ? 'Turn off camera' : 'Turn on camera'}
+                        aria-label={callState.cam ? 'Turn off video' : 'Video'}
+                        className={`grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
+                          callState.cam
+                            ? 'bg-[var(--coral)] text-white'
+                            : 'text-white/95 hover:bg-white/10'
                         }`}
                       >
-                        {callState.focus ? <EarOff className="h-5 w-5" /> : <Ear className="h-5 w-5" />}
+                        {callState.cam ? <Video className="h-5 w-5" fill="currentColor" /> : <VideoOff className="h-5 w-5" />}
                       </button>
                     </>
                   )}
 
-                  {/* Chat toggle */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (verticalFs) {
-                        setVerticalFs(false);
-                        verticalFsRef.current = false;
-                      }
-                      setChatOpen((v) => !v);
-                      setUnread(0);
-                    }}
-                    title="Toggle chat (Shift+C)"
-                    aria-label="Toggle chat"
-                    className={`relative grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 cursor-pointer ${
-                      !inAnyFullscreen ? 'hidden lg:grid' : 'grid'
-                    }`}
-                  >
-                    <MessageSquare className="h-5 w-5" />
-                    {unread > 0 && !chatOpen && (
-                      <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--bar)]" />
-                    )}
-                  </button>
+                  {/* Emoji button: ONLY when NOT vertical small screen AND side chat is OFF! */}
+                  {showVideoEmojiBtn && (
+                    <button
+                      type="button"
+                      onClick={() => setScreenEmojiOpen((v) => !v)}
+                      title="Toggle emoji bar (r)"
+                      aria-label="Emoji bar"
+                      className={`grid h-10 w-10 place-items-center rounded-full transition-colors cursor-pointer ${
+                        screenEmojiOpen ? 'bg-white/20 text-[var(--coral)]' : 'text-white/95 hover:bg-white/10'
+                      }`}
+                    >
+                      <SmilePlus className="h-5 w-5" />
+                    </button>
+                  )}
 
-                  {/* Desktop Video Playback Settings (mobile uses top-right gear!) */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVideoSettingsPage('main');
-                      setVideoSettingsOpen(true);
-                    }}
-                    title="Video settings (speed, captions, zoom)"
-                    aria-label="Video settings"
-                    className="hidden [@media(pointer:fine)]:grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
-                  >
-                    <Settings className="h-5 w-5" />
-                  </button>
+                  {/* Chat toggle (Fullscreen & Desktop — filled when open!) */}
+                  {(inAnyFullscreen || isDesktop) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (verticalFs) {
+                          setVerticalFs(false);
+                          verticalFsRef.current = false;
+                          setPanelTab('chat');
+                          setChatOpen(true);
+                          setUnread(0);
+                          return;
+                        }
+                        setPanelTab('chat');
+                        setChatOpen((v) => !v);
+                        setUnread(0);
+                      }}
+                      title="Toggle chat (Shift+C)"
+                      aria-label="Toggle chat"
+                      className={`relative grid h-10 w-10 place-items-center rounded-full transition-colors hover:bg-white/10 cursor-pointer ${
+                        sideChatVisible ? 'text-white' : 'text-white/85'
+                      }`}
+                    >
+                      <MessageSquare className="h-5 w-5" fill={sideChatVisible ? 'currentColor' : 'none'} />
+                      {unread > 0 && !sideChatVisible && (
+                        <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--bar)]" />
+                      )}
+                    </button>
+                  )}
 
-                  {!inAnyFullscreen && (
+                  {!inAnyFullscreen && isDesktop && (
                     <button
                       type="button"
                       onClick={() => setPref('cinema', !prefs.cinema)}
                       title="Cinema mode (t)"
                       aria-label="Cinema mode"
-                      className={`hidden lg:grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 cursor-pointer ${
+                      className={`grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 cursor-pointer ${
                         prefs.cinema ? 'text-[var(--coral)]' : 'text-white/95'
                       }`}
                     >
-                      <RectangleHorizontal className="h-5 w-5" />
+                      <RectangleHorizontal className="h-5 w-5" fill={prefs.cinema ? 'currentColor' : 'none'} />
                     </button>
                   )}
 
-                  {/* Browser OS Picture-in-Picture (distinct from top-left Minimize chevron!) */}
-                  {canOsPiP && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const v = videoRef.current;
-                        if (!v) return;
+                  {/* Picture-in-Picture (ALWAYS visible in BOTH fullscreen AND vertical modes!) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const v = videoRef.current;
+                      if (canOsPiP && v && !isYouTube && v.readyState >= 1) {
                         if (document.pictureInPictureElement) {
                           void document.exitPictureInPicture().catch(() => {});
                         } else {
                           void v.requestPictureInPicture().catch(() => {
-                            toast.info('Browser Picture-in-Picture needs a playable video frame');
+                            enterMiniPlayer();
                           });
                         }
-                      }}
-                      title="Browser Picture-in-Picture (p)"
-                      aria-label="Browser Picture-in-Picture"
-                      className="hidden sm:grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
-                    >
-                      <PictureInPicture2 className="h-5 w-5" />
-                    </button>
-                  )}
+                      } else {
+                        enterMiniPlayer();
+                      }
+                    }}
+                    title="Picture-in-Picture (p)"
+                    aria-label="Picture-in-Picture"
+                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
+                  >
+                    <PictureInPicture2 className="h-5 w-5" />
+                  </button>
 
                   <button
                     type="button"
@@ -3016,22 +3188,37 @@ export function WatchPage({
           </div>
         )}
 
-        {/* 2. BELOW-PLAYER INFO BAR — YouTube Android layout (Title -> Room row w/ live count & names -> Icon-only action bar; swipe down for vertical fullscreen!) */}
+        {/* 2. BELOW-PLAYER INFO BAR — exact vertical wireframe: Title -> small Room · users -> single line [Room PFP] ... [Ear, Voice, Video, Library, Queue, Chat] */}
         {!minimized && (
         <section
-          className="sang-watch-info min-w-0 px-3 py-2.5 lg:px-0 lg:pt-3 lg:pb-0 border-b border-border lg:border-b-0"
+          className="sang-watch-info min-w-0 px-3 py-2 lg:px-0 lg:pt-3 lg:pb-0 border-b border-border lg:border-b-0"
           onPointerDown={onInfoPointerDown}
           onPointerMove={onInfoPointerMove}
           onPointerUp={onInfoPointerUp}
           onPointerCancel={onInfoPointerUp}
         >
           {/* Row 1: Clean Video Title (NO ← back button — pressing Back minimizes like ⌄!) */}
-          <h1 className="m-0 mb-2 lg:mb-3 text-[16px] lg:text-[20px] font-bold leading-[22px] lg:leading-[28px] line-clamp-1 lg:line-clamp-2">
+          <h1 className="m-0 text-[16px] lg:text-[20px] font-bold leading-[22px] lg:leading-[28px] line-clamp-1 lg:line-clamp-2">
             {watchTitle}
           </h1>
 
-          {/* Row 2 + 3: Room Row below title (with live watching count & names!) + Icon-Only Action Bar */}
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
+          {/* Row 2: Small font Room Name · users list (tap to open Room Menu) */}
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmDelete(false);
+              setMenuOpen(true);
+            }}
+            title={`${roomName} · Room menu`}
+            aria-label={`${roomName} room menu`}
+            className="mt-0.5 block max-w-full truncate text-left text-[12px] text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            <span className="font-medium text-foreground/90">{roomName}</span>
+            <span> · {peopleCount} watching{peopleNames ? ` · ${peopleNames}` : ''}</span>
+          </button>
+
+          {/* Row 3: Single horizontal line: [Room Icon/PFP] <empty flex-1> [Ear, Voice, Video, Library, Queue, Chat] */}
+          <div className="mt-2 flex items-center gap-1.5 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -3039,51 +3226,62 @@ export function WatchPage({
                 setMenuOpen(true);
               }}
               title={`${roomName} · Room menu`}
-              aria-label={`${roomName} room menu`}
-              className="flex items-center gap-2.5 min-w-0 rounded-xl py-0.5 pr-2 hover:bg-[var(--hover)] text-left cursor-pointer"
+              aria-label="Room menu"
+              className="relative shrink-0 rounded-xl cursor-pointer hover:opacity-90 active:scale-95 transition-transform"
             >
-              <span className="relative shrink-0">
-                <Avatar kind="room" name={roomName} size="md" className="h-9 w-9 lg:h-10 lg:w-10 rounded-xl" />
-                <span
-                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-background ${
-                    connState === 'open' ? 'bg-[var(--ok)]' : connState === 'connecting' ? 'bg-[var(--warn)]' : 'bg-[var(--coral)]'
-                  }`}
-                />
-              </span>
-              <span className="min-w-0 flex-1">
-                <b className="block truncate text-[14px] lg:text-[16px] font-semibold leading-[19px] lg:leading-[22px]">
-                  {roomName}
-                </b>
-                <small className="block truncate text-[12px] text-muted-foreground leading-[16px] lg:leading-[18px]">
-                  {peopleCount} watching{peopleNames ? ` · ${peopleNames}` : ''}
-                </small>
-              </span>
+              <Avatar kind="room" name={roomName} size="md" className="h-9 w-9 rounded-xl" />
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-background ${
+                  connState === 'open' ? 'bg-[var(--ok)]' : connState === 'connecting' ? 'bg-[var(--warn)]' : 'bg-[var(--coral)]'
+                }`}
+              />
             </button>
 
-            {/* Streamlined Icon-Only Action Bar: Call, Ear (Focus), Library, Queue */}
+            <span className="flex-1 min-w-2" />
+
             <div
               role="toolbar"
               aria-label="Room actions"
-              className="flex items-center gap-2 shrink-0"
+              className="flex items-center gap-1.5 shrink-0"
             >
               <button
                 type="button"
-                onClick={() => {
-                  if (callState.joined) callRef.current?.leave();
-                  else void callRef.current?.join(false);
-                }}
+                disabled={!callState.voice}
+                onClick={() => void callRef.current?.setFocus(!callState.focus)}
+                title={
+                  !callState.voice
+                    ? 'Movie audio only (turn on voice first)'
+                    : callState.focus
+                      ? 'Unmute call audio'
+                      : 'Movie audio only (mute all call audio)'
+                }
+                aria-label={callState.focus ? 'Unmute call audio' : 'Focus mode'}
+                className={`sang-chip-btn icon-only !h-9 !w-9 ${
+                  !callState.voice
+                    ? 'opacity-40 !cursor-not-allowed'
+                    : callState.focus
+                      ? 'focus-on'
+                      : ''
+                }`}
+              >
+                {callState.focus ? <EarOff className="h-4 w-4" fill="currentColor" /> : <Ear className="h-4 w-4" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void callRef.current?.toggleVoice()}
                 disabled={callState.joining}
-                title={callState.joined ? 'Leave call' : activeCallPeers > 0 ? `Join call (${activeCallPeers})` : 'Start voice/video call'}
-                aria-label={callState.joined ? 'Leave call' : 'Call'}
+                title={callState.voice ? 'Turn off voice' : activeCallPeers > 0 ? `Join voice (${activeCallPeers} in call)` : 'Start voice'}
+                aria-label={callState.voice ? 'Turn off voice' : 'Voice'}
                 className={`relative sang-chip-btn icon-only !h-9 !w-9 ${
-                  callState.joined
-                    ? '!bg-[var(--destructive-bg)] !text-white'
-                    : activeCallPeers > 0
+                  callState.voice
+                    ? 'live'
+                    : activeCallPeers > 0 && !callState.joined
                       ? 'busy'
                       : ''
                 }`}
               >
-                {callState.joined ? <PhoneOff className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
+                {callState.voice ? <Mic className="h-4 w-4" fill="currentColor" /> : <MicOff className="h-4 w-4" />}
                 {!callState.joined && activeCallPeers > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--ok)] px-1 text-[10px] font-bold text-white">
                     {activeCallPeers}
@@ -3093,36 +3291,28 @@ export function WatchPage({
 
               <button
                 type="button"
-                disabled={!callState.joined}
-                onClick={() => void callRef.current?.setFocus(!callState.focus)}
-                title={
-                  !callState.joined
-                    ? 'Focus mode (join a call first)'
-                    : callState.focus
-                      ? 'Unmute incoming call audio'
-                      : 'Focus on movie (mute incoming call audio)'
-                }
-                aria-label={callState.focus ? 'Unmute call audio' : 'Focus mode'}
+                onClick={() => void callRef.current?.toggleVideo()}
+                disabled={callState.joining}
+                title={callState.cam ? 'Turn off camera' : 'Turn on camera'}
+                aria-label={callState.cam ? 'Turn off video' : 'Video'}
                 className={`sang-chip-btn icon-only !h-9 !w-9 ${
-                  !callState.joined
-                    ? 'opacity-40 !cursor-not-allowed'
-                    : callState.focus
-                      ? 'focus-on'
-                      : ''
+                  callState.cam ? 'focus-on' : ''
                 }`}
               >
-                {callState.focus ? <EarOff className="h-4 w-4" /> : <Ear className="h-4 w-4" />}
+                {callState.cam ? <Video className="h-4 w-4" fill="currentColor" /> : <VideoOff className="h-4 w-4" />}
               </button>
 
               <button
                 type="button"
                 onClick={() => {
-                  setLibTab('library');
-                  setLibOpen(true);
+                  setPanelTab('library');
+                  setChatOpen(true);
                 }}
                 title="Library"
                 aria-label="Library"
-                className="sang-chip-btn icon-only !h-9 !w-9"
+                className={`sang-chip-btn icon-only !h-9 !w-9 ${
+                  panelTab === 'library' && chatOpen ? 'filled' : ''
+                }`}
               >
                 <Library className="h-4 w-4" />
               </button>
@@ -3130,18 +3320,43 @@ export function WatchPage({
               <button
                 type="button"
                 onClick={() => {
-                  setLibTab('queue');
-                  setLibOpen(true);
+                  setPanelTab('queue');
+                  setChatOpen(true);
                 }}
                 title="Up Next queue"
                 aria-label="Up Next"
-                className="relative sang-chip-btn icon-only !h-9 !w-9"
+                className={`relative sang-chip-btn icon-only !h-9 !w-9 ${
+                  panelTab === 'queue' && chatOpen ? 'filled' : ''
+                }`}
               >
                 <ListVideo className="h-4 w-4" />
                 {syncedQueue.length > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--coral)] px-1 text-[10px] font-bold text-white">
                     {syncedQueue.length}
                   </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (panelTab === 'chat' && isDesktop) {
+                    setChatOpen((v) => !v);
+                  } else {
+                    setPanelTab('chat');
+                    setChatOpen(true);
+                  }
+                  setUnread(0);
+                }}
+                title="Chat"
+                aria-label="Chat"
+                className={`relative sang-chip-btn icon-only !h-9 !w-9 ${
+                  panelTab === 'chat' && chatOpen ? 'filled' : ''
+                }`}
+              >
+                <MessageSquare className="h-4 w-4" fill={panelTab === 'chat' && chatOpen ? 'currentColor' : 'none'} />
+                {unread > 0 && (panelTab !== 'chat' || !chatOpen) && (
+                  <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[var(--bar)]" />
                 )}
               </button>
             </div>
@@ -3222,164 +3437,371 @@ export function WatchPage({
         </section>
         )}
 
-        {/* 3. LIVE CHAT PANEL (NO "Live chat" header row!) */}
+        {/* 3. DYNAMIC AREA: Chat (default), Queue (inline drag-and-drop), or Library (inline picker) */}
         {!minimized && (
-        <aside className="sang-watch-chat flex flex-col min-h-0 min-w-0 overflow-hidden bg-background">
-          <ol ref={messagesListRef} className="m-0 flex-1 list-none overflow-y-auto overscroll-contain py-2">
-            {messages.map((m, idx) =>
-              m.system ? (
-                <li key={idx} className="px-4 py-1 pl-[52px] text-xs text-muted-foreground">
-                  {m.text}
-                </li>
-              ) : (() => {
-                const sharedUrl = extractVideoUrl(m.text);
-                const tokens = m.text.split(/(\b\d{1,2}:\d{2}(?::\d{2})?\b)/g);
-                return (
-                  <li key={idx} className="flex items-start gap-3 px-4 py-1 text-[13px] leading-5 hover:bg-[var(--hover)]">
-                    <Avatar name={m.from || '?'} size="xs" className="mt-0.5 h-6 w-6" />
-                    <div className="min-w-0 flex-1 break-words space-y-1">
-                      <div>
-                        <b className={`mr-2 font-medium ${m.fromId === myId ? 'text-[var(--link)]' : 'text-muted-foreground'}`}>
-                          {m.from}
-                        </b>
-                        <span className="whitespace-pre-wrap">
-                          {tokens.map((tok, ti) => {
-                            if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(tok)) {
-                              const sec = parseTimestampToSec(tok);
-                              if (sec !== null) {
-                                return (
-                                  <button
-                                    key={ti}
-                                    type="button"
-                                    onClick={() => seekTo(sec)}
-                                    className="inline font-mono text-xs text-[var(--link)] hover:underline cursor-pointer"
-                                    title={`Seek room to ${tok}`}
-                                  >
-                                    {tok}
-                                  </button>
-                                );
-                              }
-                            }
-                            return <React.Fragment key={ti}>{tok}</React.Fragment>;
-                          })}
-                        </span>
-                      </div>
-                      {sharedUrl && (
-                        <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs">
-                          <span className="truncate text-muted-foreground">{sharedUrl}</span>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                send({ type: 'queue-add', url: sharedUrl, title: sharedUrl.replace(/^https?:\/\//, '').slice(0, 60) });
-                                toast.success('Added link to Up Next');
-                              }}
-                              className="rounded-full bg-[var(--chip)] px-2 py-0.5 font-medium hover:bg-[var(--chip-hover)] cursor-pointer"
-                            >
-                              + Up Next
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => send({ type: 'link', url: sharedUrl })}
-                              className="rounded-full bg-[var(--chip-on)] px-2 py-0.5 font-medium text-[var(--chip-on-text)] cursor-pointer"
-                            >
-                              Play
-                            </button>
+        <aside data-panel={panelTab} className="sang-watch-chat flex flex-col min-h-0 min-w-0 overflow-hidden bg-background">
+          {panelTab === 'chat' ? (
+            <>
+              <ol ref={messagesListRef} className="m-0 flex-1 list-none overflow-y-auto overscroll-contain py-2">
+                {messages.map((m, idx) =>
+                  m.system ? (
+                    <li key={idx} className="px-4 py-1 pl-[52px] text-xs text-muted-foreground">
+                      {m.text}
+                    </li>
+                  ) : (() => {
+                    const sharedUrl = extractVideoUrl(m.text);
+                    const tokens = m.text.split(/(\b\d{1,2}:\d{2}(?::\d{2})?\b)/g);
+                    return (
+                      <li key={idx} className="flex items-start gap-3 px-4 py-1 text-[13px] leading-5 hover:bg-[var(--hover)]">
+                        <Avatar name={m.from || '?'} size="xs" className="mt-0.5 h-6 w-6" />
+                        <div className="min-w-0 flex-1 break-words space-y-1">
+                          <div>
+                            <b className={`mr-2 font-medium ${m.fromId === myId ? 'text-[var(--link)]' : 'text-muted-foreground'}`}>
+                              {m.from}
+                            </b>
+                            <span className="whitespace-pre-wrap">
+                              {tokens.map((tok, ti) => {
+                                if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(tok)) {
+                                  const sec = parseTimestampToSec(tok);
+                                  if (sec !== null) {
+                                    return (
+                                      <button
+                                        key={ti}
+                                        type="button"
+                                        onClick={() => seekTo(sec)}
+                                        className="inline font-mono text-xs text-[var(--link)] hover:underline cursor-pointer"
+                                        title={`Seek room to ${tok}`}
+                                      >
+                                        {tok}
+                                      </button>
+                                    );
+                                  }
+                                }
+                                return <React.Fragment key={ti}>{tok}</React.Fragment>;
+                              })}
+                            </span>
                           </div>
+                          {sharedUrl && (
+                            <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs">
+                              <span className="truncate text-muted-foreground">{sharedUrl}</span>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    send({ type: 'queue-add', url: sharedUrl, title: sharedUrl.replace(/^https?:\/\//, '').slice(0, 60) });
+                                    toast.success('Added link to Up Next');
+                                  }}
+                                  className="rounded-full bg-[var(--chip)] px-2 py-0.5 font-medium hover:bg-[var(--chip-hover)] cursor-pointer"
+                                >
+                                  + Up Next
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => send({ type: 'link', url: sharedUrl })}
+                                  className="rounded-full bg-[var(--chip-on)] px-2 py-0.5 font-medium text-[var(--chip-on-text)] cursor-pointer"
+                                >
+                                  Play
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  </li>
-                );
-              })(),
-            )}
-          </ol>
+                      </li>
+                    );
+                  })(),
+                )}
+              </ol>
 
-          {/* Single Chat Emoji Reaction Tray (fixed 8-col CSS grid so Row 2 is evenly aligned!) */}
-          {chatEmojiOpen && (
-            <div className="border-t border-border px-2.5 py-2 shrink-0 space-y-1">
-              <div className="flex items-center justify-between px-1 text-[11px] text-muted-foreground">
-                <span className="inline-flex items-center gap-1">
-                  <Sparkles className="h-3 w-3 text-[var(--coral)]" /> React on video
-                </span>
+              {/* Horizontally scrolling Emoji Bar (NO "React on video" header, NO "More emojis" button!) */}
+              {chatEmojiOpen && (
+                <div className="border-t border-border px-2 py-1.5 shrink-0">
+                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-pan-x">
+                    {allRailEmojis.map((em) => (
+                      <button
+                        key={em}
+                        type="button"
+                        onClick={() => sendReact(em)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setVideoSettingsPage('app');
+                          setVideoSettingsOpen(true);
+                        }}
+                        title="Send floating video reaction · Right-click to customize"
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[21px] hover:bg-[var(--hover)] active:scale-110 transition-transform cursor-pointer"
+                      >
+                        {em}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Chat Composer: Emoji toggle on left, auto-growing textarea, ArrowUp send button */}
+              <form
+                onSubmit={sendChat}
+                className="flex shrink-0 items-end gap-1.5 border-t border-border px-2 py-2"
+                style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom))' }}
+              >
                 <button
                   type="button"
-                  onClick={() => setReactMore((v) => !v)}
-                  className="text-[11px] font-medium text-[var(--link)] hover:underline cursor-pointer"
+                  onClick={() => setChatEmojiOpen((v) => !v)}
+                  title="Reactions (r)"
+                  aria-label="Reactions"
+                  className={`sang-icon-btn !w-9 !h-9 ${chatEmojiOpen ? '!text-[var(--coral)]' : ''}`}
                 >
-                  {reactMore ? 'Less' : 'More emojis'}
+                  <SmilePlus className="h-5 w-5" />
+                </button>
+                <textarea
+                  ref={chatInputRef}
+                  rows={1}
+                  maxLength={1000}
+                  value={chatText}
+                  onChange={(e) => {
+                    setChatText(e.target.value);
+                    e.target.style.height = '36px';
+                    e.target.style.height = `${Math.min(104, e.target.scrollHeight)}px`;
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      sendChat();
+                    }
+                  }}
+                  placeholder="Chat…"
+                  aria-label="Chat message"
+                  className="min-h-[36px] max-h-[104px] flex-1 resize-none rounded-[18px] bg-[var(--chip)] px-3.5 py-2 text-sm leading-5 text-foreground placeholder:text-muted-foreground outline-none focus:ring-[1.5px] focus:ring-[var(--link)]"
+                />
+                <button
+                  type="submit"
+                  disabled={!chatText.trim()}
+                  title="Send"
+                  aria-label="Send"
+                  className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-default ${
+                    chatText.trim()
+                      ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)] hover:opacity-90'
+                      : 'bg-[var(--chip)] text-foreground'
+                  }`}
+                >
+                  <ArrowUp className="h-4 w-4 stroke-[2.5]" />
+                </button>
+              </form>
+            </>
+          ) : panelTab === 'queue' ? (
+            <div className="flex-1 overflow-y-auto overscroll-contain py-2 space-y-4">
+              {/* TIER 1: Explicit Synced Up Next Queue (drag-and-drop!) */}
+              <div>
+                <div className="flex items-center justify-between px-4 pb-1.5">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Up Next ({syncedQueue.length})
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {nextQueuedItem && (
+                      <button
+                        type="button"
+                        onClick={() => send({ type: 'queue-play-next' })}
+                        className="text-xs font-medium text-[var(--link)] hover:underline cursor-pointer"
+                      >
+                        Play next now
+                      </button>
+                    )}
+                    {syncedQueue.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => send({ type: 'queue-clear' })}
+                        className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {syncedQueue.length === 0 ? (
+                  <p className="px-4 py-2 text-xs text-muted-foreground">
+                    Nothing queued yet. Tap <b>+</b> on any library video or drop a link in chat to queue it next.
+                  </p>
+                ) : (
+                  syncedQueue.map((qItem, idx) => {
+                    const isDragging = queueDrag?.tier === 'synced' && queueDrag.from === idx;
+                    const isDropOver = queueDrag?.tier === 'synced' && queueDrag.over === idx && queueDrag.from !== idx;
+                    return (
+                      <div
+                        key={qItem.id}
+                        data-queue-row={`synced:${idx}`}
+                        className={`flex items-center gap-2 px-3 py-2 transition-colors select-none ${
+                          isDragging
+                            ? 'bg-[var(--chip)] ring-1 ring-[var(--coral)] rounded-lg opacity-90'
+                            : isDropOver
+                              ? 'border-t-2 border-[var(--coral)] bg-[var(--hover)]'
+                              : 'hover:bg-[var(--hover)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onPointerDown={(e) => startQueueDrag('synced', idx, e)}
+                          onPointerMove={moveQueueDrag}
+                          onPointerUp={endQueueDrag}
+                          onPointerCancel={endQueueDrag}
+                          aria-label={`Drag to reorder ${qItem.title}`}
+                          title="Drag to reorder"
+                          className="grid h-8 w-7 shrink-0 place-items-center text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing touch-none"
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </button>
+                        <Badge variant="info" className="shrink-0">{idx + 1}</Badge>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium">{qItem.title}</div>
+                          {qItem.addedBy && <div className="text-[11px] text-muted-foreground">Added by {qItem.addedBy}</div>}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => send({ type: 'queue-remove', id: qItem.id })}
+                          aria-label="Remove from queue"
+                          className="sang-icon-btn !w-7 !h-7 text-muted-foreground hover:text-[var(--bad)]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* TIER 2: Continuing Library / Series */}
+              {queue.length > 0 && (
+                <div className="border-t border-border pt-3">
+                  <div className="px-4 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {roomState?.movie
+                      ? isPlayingLibraryItem
+                        ? 'Continuing from library'
+                        : 'Library videos'
+                      : 'Ready to play from library'}
+                  </div>
+                  {queue.map((m, idx) => {
+                    const isNow = m.path === roomState?.movie;
+                    const isDragging = queueDrag?.tier === 'library' && queueDrag.from === idx;
+                    const isDropOver = queueDrag?.tier === 'library' && queueDrag.over === idx && queueDrag.from !== idx;
+                    return (
+                      <div
+                        key={m.path}
+                        data-queue-row={`library:${idx}`}
+                        className={`flex items-center gap-2 px-3 py-2 transition-colors select-none ${
+                          isDragging
+                            ? 'bg-[var(--chip)] ring-1 ring-[var(--coral)] rounded-lg opacity-90'
+                            : isDropOver
+                              ? 'border-t-2 border-[var(--coral)] bg-[var(--hover)]'
+                              : isNow
+                                ? 'bg-[var(--coral)]/10 hover:bg-[var(--coral)]/15'
+                                : 'hover:bg-[var(--hover)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onPointerDown={(e) => startQueueDrag('library', idx, e)}
+                          onPointerMove={moveQueueDrag}
+                          onPointerUp={endQueueDrag}
+                          onPointerCancel={endQueueDrag}
+                          aria-label={`Drag to reorder ${tidyTitle(m.name)}`}
+                          title="Drag to reorder"
+                          className="grid h-8 w-7 shrink-0 place-items-center text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing touch-none"
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </button>
+                        <Film className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <button type="button" onClick={() => selectMovie(m)} className="min-w-0 flex-1 text-left cursor-pointer">
+                          <div className="truncate text-sm font-medium">{tidyTitle(m.name)}</div>
+                          {isNow && <div className="text-[11px] text-[var(--coral)]">Playing now</div>}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Inline Library Picker */
+            <div className="flex flex-1 flex-col min-h-0">
+              <div className="flex items-center gap-1.5 px-3 py-2 border-b border-border shrink-0">
+                <input
+                  type="search"
+                  value={libQuery}
+                  onChange={(e) => setLibQuery(e.target.value)}
+                  placeholder="Search library…"
+                  className="h-9 min-w-0 flex-1 rounded-full border border-[var(--input-line)] bg-[var(--input)] px-3.5 text-sm outline-none focus:border-[var(--link)]"
+                />
+                <button
+                  type="button"
+                  onClick={() => void refetchMovies()}
+                  className="sang-icon-btn !w-8 !h-8"
+                  title="Refresh library"
+                  aria-label="Refresh library"
+                >
+                  <RotateCw className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLinkOpen(true)}
+                  className="sang-icon-btn !w-8 !h-8"
+                  title="Play a link"
+                  aria-label="Play a link"
+                >
+                  <Link2 className="h-4 w-4" />
                 </button>
               </div>
-              <div className="grid grid-cols-8 gap-1">
-                {[...emojiRow, ...(reactMore ? EXTRA_EMOJIS.filter((x) => !emojiRow.includes(x)) : [])].map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => sendReact(em)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setVideoSettingsPage('app');
-                      setVideoSettingsOpen(true);
-                    }}
-                    title="Send floating video reaction · Right-click to customize"
-                    className="grid h-9 place-items-center rounded-lg text-[21px] hover:bg-[var(--hover)] active:scale-110 transition-transform cursor-pointer"
-                  >
-                    {em}
-                  </button>
-                ))}
+              <div className="flex-1 overflow-y-auto overscroll-contain py-1">
+                {filteredMovies.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-sm text-muted-foreground space-y-3">
+                    <p>No videos in this library yet.</p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button variant="secondary" size="sm" onClick={() => setLinkOpen(true)}>
+                        <Link2 className="h-4 w-4" /> Paste a link
+                      </Button>
+                      <Button variant="secondary" size="sm" onClick={() => p2pFileInputRef.current?.click()}>
+                        <HardDriveUpload className="h-4 w-4" /> Share local file (P2P)
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  filteredMovies.map((m) => {
+                    const isNow = m.path === roomState?.movie;
+                    return (
+                      <div
+                        key={m.path}
+                        className={`flex items-center justify-between gap-2 px-3 py-2 hover:bg-[var(--hover)] ${
+                          isNow ? 'bg-[var(--coral)]/10' : ''
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium">{tidyTitle(m.name)}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {m.duration ? formatClock(m.duration) : ''}
+                            {isNow ? ' · Playing now' : ''}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            send({ type: 'queue-add', movie: m.path, title: tidyTitle(m.name) });
+                            toast.success(`Added ${tidyTitle(m.name)} to Up Next`);
+                          }}
+                          title="Add to Up Next queue"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button size="sm" variant={isNow ? 'secondary' : 'default'} onClick={() => selectMovie(m)}>
+                          {isNow ? 'Restart' : 'Play'}
+                        </Button>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}
-
-          {/* Chat Composer: Reaction button on left, auto-growing textarea, Send */}
-          <form
-            onSubmit={sendChat}
-            className="flex shrink-0 items-end gap-1.5 border-t border-border px-2 py-2"
-            style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom))' }}
-          >
-            <button
-              type="button"
-              onClick={() => setChatEmojiOpen((v) => !v)}
-              title="React on video (r)"
-              aria-label="Reactions"
-              className={`sang-icon-btn !w-9 !h-9 ${chatEmojiOpen ? '!text-[var(--coral)]' : ''}`}
-            >
-              <SmilePlus className="h-5 w-5" />
-            </button>
-            <textarea
-              ref={chatInputRef}
-              rows={1}
-              maxLength={1000}
-              value={chatText}
-              onChange={(e) => {
-                setChatText(e.target.value);
-                e.target.style.height = '36px';
-                e.target.style.height = `${Math.min(104, e.target.scrollHeight)}px`;
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  sendChat();
-                }
-              }}
-              placeholder="Chat…"
-              aria-label="Chat message"
-              className="min-h-[36px] max-h-[104px] flex-1 resize-none rounded-[18px] bg-[var(--chip)] px-3.5 py-2 text-sm leading-5 text-foreground placeholder:text-muted-foreground outline-none focus:ring-[1.5px] focus:ring-[var(--link)]"
-            />
-            <button
-              type="submit"
-              disabled={!chatText.trim()}
-              title="Send"
-              aria-label="Send"
-              className="sang-icon-btn !w-9 !h-9 disabled:opacity-40"
-            >
-              <Send className="h-4 w-4" />
-            </button>
-          </form>
         </aside>
         )}
 
-        {/* 4. FLOATING MOVABLE, RESIZABLE CALL BUBBLES (inside stage so they stay visible in fullscreen & audio-active when minimized!) */}
+        {/* 4. FLOATING MOVABLE, RESIZABLE CALL BUBBLES (no action buttons on circles — Voice/Video/Ear icons control call!) */}
         <CallBubblesLayer
           callState={callState}
           users={roomState?.users || []}
@@ -3387,13 +3809,9 @@ export function WatchPage({
           myName={myName}
           playerRef={playerRef}
           minimized={minimized}
-          onToggleMic={() => callRef.current?.toggleMic()}
-          onToggleCam={() => void callRef.current?.toggleCam()}
-          onToggleFocus={() => void callRef.current?.setFocus(!callState.focus)}
-          onLeave={() => callRef.current?.leave()}
         />
-      </main>
 
+      {/* SHEETS LIVE INSIDE <main ref={stageRef}> SO SETTINGS & MENUS WORK IN NATIVE FULLSCREEN! */}
       {!minimized && (
       <>
       {/* SHEET 1: Library & Two-Tier Up Next (consistent top-right ×!) */}
@@ -3891,7 +4309,13 @@ export function WatchPage({
               <Captions className="h-5 w-5 shrink-0" />
               <span className="flex-1 text-[15px] font-medium">Captions</span>
               <span className="text-sm text-muted-foreground">
-                {activeCaption < 0 || !subtitleTracks[activeCaption] ? 'Off' : subtitleTracks[activeCaption]!.label}
+                {isYouTube
+                  ? ytCaptionLang
+                    ? ytCaptionTracks.find((t) => t.languageCode === ytCaptionLang)?.displayName || ytCaptionLang.toUpperCase()
+                    : 'Off'
+                  : activeCaption < 0 || !subtitleTracks[activeCaption]
+                    ? 'Off'
+                    : subtitleTracks[activeCaption]!.label}
               </span>
               <ChevronRight className="h-4 w-4 text-muted-foreground" />
             </button>
@@ -4038,34 +4462,68 @@ export function WatchPage({
             <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
               <ArrowLeft className="h-4 w-4" /> Back
             </button>
-            <button
-              type="button"
-              onClick={() => { setActiveCaption(-1); setVideoSettingsOpen(false); }}
-              className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
-            >
-              <Check className={`h-5 w-5 text-[var(--coral)] ${activeCaption < 0 ? 'opacity-100' : 'opacity-0'}`} />
-              <span className="text-[15px]">Off</span>
-            </button>
-            {subtitleTracks.length === 0 ? (
-              <p className="px-5 py-3 text-xs text-muted-foreground">No caption tracks found for this video.</p>
-            ) : (
-              subtitleTracks.map((tr, i) => (
+            {isYouTube ? (
+              <>
                 <button
-                  key={tr.src}
                   type="button"
-                  onClick={() => { setActiveCaption(i); setVideoSettingsOpen(false); }}
+                  onClick={() => {
+                    setYtCaptionLang(null);
+                    ytRef.current?.setCaptionLang(null);
+                    setVideoSettingsOpen(false);
+                  }}
                   className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
                 >
-                  <Check className={`h-5 w-5 text-[var(--coral)] ${activeCaption === i ? 'opacity-100' : 'opacity-0'}`} />
-                  <span className="text-[15px]">{tr.label}</span>
+                  <Check className={`h-5 w-5 text-[var(--coral)] ${ytCaptionLang === null ? 'opacity-100' : 'opacity-0'}`} />
+                  <span className="text-[15px]">Off</span>
                 </button>
-              ))
+                {(ytCaptionTracks.length > 0 ? ytCaptionTracks : [{ languageCode: 'en', displayName: 'English / Auto' }]).map((tr) => (
+                  <button
+                    key={tr.languageCode}
+                    type="button"
+                    onClick={() => {
+                      setYtCaptionLang(tr.languageCode);
+                      ytRef.current?.setCaptionLang(tr.languageCode);
+                      setVideoSettingsOpen(false);
+                    }}
+                    className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+                  >
+                    <Check className={`h-5 w-5 text-[var(--coral)] ${ytCaptionLang === tr.languageCode ? 'opacity-100' : 'opacity-0'}`} />
+                    <span className="text-[15px]">{tr.displayName}</span>
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => { setActiveCaption(-1); setVideoSettingsOpen(false); }}
+                  className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+                >
+                  <Check className={`h-5 w-5 text-[var(--coral)] ${activeCaption < 0 ? 'opacity-100' : 'opacity-0'}`} />
+                  <span className="text-[15px]">Off</span>
+                </button>
+                {subtitleTracks.length === 0 ? (
+                  <p className="px-5 py-3 text-xs text-muted-foreground">No caption tracks found for this video.</p>
+                ) : (
+                  subtitleTracks.map((tr, i) => (
+                    <button
+                      key={tr.src}
+                      type="button"
+                      onClick={() => { setActiveCaption(i); setVideoSettingsOpen(false); }}
+                      className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
+                    >
+                      <Check className={`h-5 w-5 text-[var(--coral)] ${activeCaption === i ? 'opacity-100' : 'opacity-0'}`} />
+                      <span className="text-[15px]">{tr.label}</span>
+                    </button>
+                  ))
+                )}
+                <div className="px-5 pt-2">
+                  <Button size="sm" variant="secondary" className="w-full" onClick={() => subFileInputRef.current?.click()}>
+                    <Upload className="h-3.5 w-3.5" /> Load local .srt or .vtt file
+                  </Button>
+                </div>
+              </>
             )}
-            <div className="px-5 pt-2">
-              <Button size="sm" variant="secondary" className="w-full" onClick={() => subFileInputRef.current?.click()}>
-                <Upload className="h-3.5 w-3.5" /> Load local .srt or .vtt file
-              </Button>
-            </div>
           </div>
         )}
 
@@ -4184,17 +4642,6 @@ export function WatchPage({
 
             <div className="px-5 pt-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">On-screen emoji bar</div>
             <div className="px-5 py-2 space-y-2.5">
-              <div className="space-y-1">
-                <span className="text-xs text-muted-foreground">Style</span>
-                <SegmentedControl<EmojiBarStyle>
-                  value={prefs.emojiBarStyle}
-                  onChange={(v) => setPref('emojiBarStyle', v)}
-                  options={[
-                    { value: 'compact', label: 'Compact button' },
-                    { value: 'expanded', label: 'Always expanded' },
-                  ]}
-                />
-              </div>
               <div className="space-y-1">
                 <span className="text-xs text-muted-foreground">Size</span>
                 <SegmentedControl<EmojiBarSize>
@@ -4326,6 +4773,7 @@ export function WatchPage({
       </Sheet>
       </>
       )}
+      </main>
     </div>
   );
 }

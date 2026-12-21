@@ -1,11 +1,16 @@
 // Synced YouTube IFrame Player API controller (<video>-like interface).
 // Plays straight from YouTube inside a pointer-events-none host underneath Sang's
-// own controls overlay so taps, gestures, seek bar, speed, and room sync stay in charge.
+// own controls overlay so taps, gestures, seek bar, speed, captions, and room sync stay in charge.
 
 const YT_ENDED = 0;
 const YT_PLAYING = 1;
 const YT_BUFFERING = 3;
 const YT_CUED = 5;
+
+export interface YtCaptionTrack {
+  languageCode: string;
+  displayName: string;
+}
 
 interface YTPlayerInstance {
   cueVideoById: (opts: { videoId: string; startSeconds?: number }) => void;
@@ -23,6 +28,10 @@ interface YTPlayerInstance {
   setVolume: (vol: number) => void;
   mute: () => void;
   unMute: () => void;
+  loadModule?: (mod: string) => void;
+  unloadModule?: (mod: string) => void;
+  getOption?: (mod: string, opt: string) => unknown;
+  setOption?: (mod: string, opt: string, val: unknown) => void;
   getIframe: () => HTMLIFrameElement;
   destroy: () => void;
 }
@@ -39,6 +48,7 @@ interface YTNamespace {
       events?: {
         onReady?: () => void;
         onStateChange?: (ev: { data: number }) => void;
+        onApiChange?: () => void;
         onError?: (ev: { data: number }) => void;
       };
     },
@@ -97,6 +107,7 @@ export interface YouTubeControllerCallbacks {
   onPlaying?: () => void;
   onEnded?: () => void;
   onError?: (message: string) => void;
+  onCaptionTracks?: (tracks: YtCaptionTrack[]) => void;
 }
 
 export class YouTubeController {
@@ -110,6 +121,7 @@ export class YouTubeController {
   private appliedRate = 1;
   private vol = 1;
   private isMuted = false;
+  private captionLang: string | null = null; // null = CC OFF
   private tickTimer: number | null = null;
   private seekPending: { t: number; at: number } | null = null;
   private destroyed = false;
@@ -185,6 +197,11 @@ export class YouTubeController {
           if (this.destroyed) return;
           this.handleStateChange(e.data);
         },
+        onApiChange: () => {
+          if (this.destroyed) return;
+          this.syncCaptions();
+          this.publishCaptionTracks();
+        },
         onError: (e) => {
           if (this.destroyed) return;
           this.cbs.onError?.(YT_ERRORS[e.data] || `YouTube error ${e.data}.`);
@@ -199,6 +216,7 @@ export class YouTubeController {
     this.ytState = -1;
     this.seekPending = null;
     this.stopTick();
+    this.cbs.onCaptionTracks?.([]);
     try {
       this.player?.stopVideo();
     } catch { /* ignore */ }
@@ -231,6 +249,8 @@ export class YouTubeController {
     this.applyVolume();
     this.appliedRate = 1;
     this.ready = true;
+    this.syncCaptions();
+    this.publishCaptionTracks();
     this.stopTick();
     this.tickTimer = window.setInterval(() => this.emitTime(), 250);
     this.emitTime();
@@ -243,6 +263,8 @@ export class YouTubeController {
     if (s === YT_PLAYING) {
       this.container.classList.remove('yt-cover');
       if (this.appliedRate !== this.rate) this.applyRate(this.rate);
+      this.syncCaptions();
+      this.publishCaptionTracks();
       this.emitTime();
       this.cbs.onPlaying?.();
     }
@@ -250,6 +272,47 @@ export class YouTubeController {
       this.emitTime();
       this.cbs.onEnded?.();
     }
+  }
+
+  private publishCaptionTracks(): void {
+    if (!this.player) return;
+    try {
+      const raw = (this.player.getOption?.('captions', 'tracklist') ||
+        this.player.getOption?.('cc', 'tracklist')) as
+        | Array<{ languageCode?: string; displayName?: string; languageName?: string }>
+        | undefined;
+      if (Array.isArray(raw) && raw.length > 0) {
+        const list: YtCaptionTrack[] = raw
+          .filter((t) => typeof t?.languageCode === 'string' && t.languageCode)
+          .map((t) => ({
+            languageCode: t.languageCode!,
+            displayName: t.displayName || t.languageName || t.languageCode!,
+          }));
+        this.cbs.onCaptionTracks?.(list);
+      }
+    } catch { /* ignore */ }
+  }
+
+  /** Sync Sang's Captions setting (null = OFF, or language code = ON) directly to YouTube's IFrame API. */
+  setCaptionLang(lang: string | null): void {
+    this.captionLang = lang;
+    this.syncCaptions();
+  }
+
+  private syncCaptions(): void {
+    if (!this.player || !this.ready) return;
+    try {
+      if (!this.captionLang) {
+        this.player.setOption?.('captions', 'track', {});
+        this.player.setOption?.('cc', 'track', {});
+        this.player.unloadModule?.('captions');
+        this.player.unloadModule?.('cc');
+      } else {
+        this.player.loadModule?.('captions');
+        this.player.setOption?.('captions', 'track', { languageCode: this.captionLang });
+        this.player.setOption?.('cc', 'track', { languageCode: this.captionLang });
+      }
+    } catch { /* ignore */ }
   }
 
   private emitTime(): void {

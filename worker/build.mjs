@@ -16,10 +16,10 @@ if (fs.existsSync(path.join(webDist, 'index.html'))) {
   fs.cpSync(webDist, assets, { recursive: true });
 } else {
   fs.cpSync(path.join(HERE, '..', 'public'), assets, { recursive: true });
-  for (const name of Object.keys(VENDOR)) {
-    fs.mkdirSync(path.dirname(path.join(assets, 'vendor', name)), { recursive: true });
-    fs.writeFileSync(path.join(assets, 'vendor', name), vendorFile(name));
-  }
+}
+for (const name of Object.keys(VENDOR)) {
+  fs.mkdirSync(path.dirname(path.join(assets, 'vendor', name)), { recursive: true });
+  fs.writeFileSync(path.join(assets, 'vendor', name), vendorFile(name));
 }
 
 const domain = process.env.SANG_WORKER_DOMAIN;

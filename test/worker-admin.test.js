@@ -86,11 +86,11 @@ test('1-time invite links: works with signups closed, fails on reuse', { skip: !
   const inv = await invRes.json();
   assert.ok(inv.url.startsWith('https://sang.example/invite/'));
 
-  // Invite page renders for signed-out visitor.
+  // Invite route serves the SPA shell for signed-out visitor.
   const pageRes = await call(`/invite/${inv.code}`, undefined, '');
   assert.equal(pageRes.status, 200);
   const html = await pageRes.text();
-  assert.ok(html.includes('One-time invite'));
+  assert.ok(html.includes('index.html'));
 
   // Redeem invite -> creates user account.
   const joinRes = await call('/api/auth/signup', { username: 'friend1', password: 'friend-password', invite: inv.code }, '');

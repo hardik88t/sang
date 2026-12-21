@@ -10,10 +10,21 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test",
-    "worker:build": "node worker/build.mjs",
-    "worker:dev": "node worker/build.mjs && npx --yes wrangler dev -c worker/wrangler.jsonc",
-    "worker:deploy": "node worker/build.mjs && npx --yes wrangler d1 migrations apply sang --remote -c worker/wrangler.jsonc && npx --yes wrangler deploy -c worker/wrangler.jsonc"
+    "dev:web": "pnpm --filter @sang/web dev",
+    "build": "pnpm --filter @sang/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "node --test test/*.test.js",
+    "test:unit": "pnpm -r test",
+    "test:e2e": "playwright test",
+    "test:all": "pnpm build && pnpm typecheck && pnpm test:unit && pnpm test && pnpm test:e2e",
+    "worker:build": "pnpm --filter @sang/web build && node worker/build.mjs",
+    "worker:dev": "pnpm worker:build && npx --yes wrangler dev -c worker/wrangler.jsonc",
+    "worker:deploy": "pnpm worker:build && npx --yes wrangler d1 migrations apply sang --remote -c worker/wrangler.jsonc -y && npx --yes wrangler deploy -c worker/wrangler.jsonc"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
   },
   "dependencies": {
     "@mediabunny/aac-encoder": "^1.66.8",

@@ -152,7 +152,7 @@ test('refuses paths outside the movies folder', async () => {
 });
 
 test('serves the page and PWA files', async () => {
-  for (const p of ['/', '/r/movie-night', '/home.js', '/app.js', '/voice.js', '/call.js', '/style.css', '/sw.js', '/manifest.webmanifest', '/icons/icon-512.png']) {
+  for (const p of ['/', '/r/movie-night', '/libraries', '/saved', '/admin', '/settings', '/sw.js', '/filmstore.js', '/manifest.webmanifest', '/icons/icon-512.png']) {
     assert.equal((await fetch(base + p)).status, 200, p);
   }
 });

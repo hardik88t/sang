@@ -10,11 +10,16 @@ import { VENDOR, vendorFile } from '../vendor.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const assets = path.join(HERE, '.assets');
+const webDist = path.join(HERE, '..', 'apps', 'web', 'dist');
 fs.rmSync(assets, { recursive: true, force: true });
-fs.cpSync(path.join(HERE, '..', 'public'), assets, { recursive: true });
-for (const name of Object.keys(VENDOR)) {
-  fs.mkdirSync(path.dirname(path.join(assets, 'vendor', name)), { recursive: true });
-  fs.writeFileSync(path.join(assets, 'vendor', name), vendorFile(name));
+if (fs.existsSync(path.join(webDist, 'index.html'))) {
+  fs.cpSync(webDist, assets, { recursive: true });
+} else {
+  fs.cpSync(path.join(HERE, '..', 'public'), assets, { recursive: true });
+  for (const name of Object.keys(VENDOR)) {
+    fs.mkdirSync(path.dirname(path.join(assets, 'vendor', name)), { recursive: true });
+    fs.writeFileSync(path.join(assets, 'vendor', name), vendorFile(name));
+  }
 }
 
 const domain = process.env.SANG_WORKER_DOMAIN;

@@ -27,7 +27,9 @@ const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOVIES_DIR = path.resolve(expandHome(process.env.MOVIES_DIR || path.join(HERE, 'media')));
-const PUBLIC_DIR = path.join(HERE, 'public');
+const WEB_DIST_DIR = path.join(HERE, 'apps', 'web', 'dist');
+const PUBLIC_DIR = fs.existsSync(path.join(WEB_DIST_DIR, 'index.html')) ? WEB_DIST_DIR : path.join(HERE, 'public');
+const IS_SPA = PUBLIC_DIR === WEB_DIST_DIR;
 
 const VIDEO_EXT = new Set(['.mp4', '.m4v', '.webm', '.mov', '.mkv', '.ogv']);
 const MIME = {
@@ -287,7 +289,10 @@ const server = http.createServer(async (req, res) => {
     return sendFile(req, res, file, 'private, max-age=0');
   }
 
-  // The home page lists the rooms; /r/<room> is a room.
+  // SPA routes (apps/web/dist) or legacy pages (public/).
+  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/libraries' || url.pathname === '/saved' || url.pathname === '/admin' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
+    return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'), 'no-cache');
+  }
   if (url.pathname === '/') return sendFile(req, res, path.join(PUBLIC_DIR, 'home.html'), 'no-cache');
   if (/^\/r\/[a-z0-9-]+\/?$/.test(url.pathname)) return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'), 'no-cache');
 

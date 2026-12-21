@@ -1,0 +1,193 @@
+import { z } from 'zod';
+
+export const MeSchema = z.object({
+  hosted: z.boolean().default(false),
+  accountOnly: z.boolean().optional(),
+  user: z
+    .object({
+      name: z.string(),
+      admin: z.boolean(),
+    })
+    .nullable()
+    .default(null),
+  signups: z.boolean().optional(),
+});
+export type MeResponse = z.infer<typeof MeSchema>;
+
+export const RoomSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  locked: z.boolean().default(false),
+  access: z.boolean().default(true),
+  people: z.number().default(0),
+  names: z.array(z.string()).default([]),
+  watching: z.string().nullable().default(null),
+  thumb: z.string().nullable().optional(),
+  playing: z.boolean().default(false),
+  position: z.number().nullable().optional(),
+  rate: z.number().default(1),
+  created: z.number().optional(),
+  libraries: z.array(z.string()).nullable().optional(),
+});
+export type RoomSummary = z.infer<typeof RoomSummarySchema>;
+
+export const RoomsResponseSchema = z.object({
+  rooms: z.array(RoomSummarySchema),
+});
+
+export const MovieMembershipSchema = z.object({
+  lib: z.string(),
+  rel: z.string(),
+  hidden: z.boolean().optional(),
+});
+
+export const MovieItemSchema = z.object({
+  path: z.string(),
+  name: z.string(),
+  size: z.number().optional(),
+  duration: z.number().optional(),
+  playable: z.boolean().default(true),
+  reason: z.string().optional(),
+  drive: z.boolean().optional(),
+  thumb: z.string().nullable().optional(),
+  subtitles: z.string().nullable().optional(),
+  in: z.array(MovieMembershipSchema).optional(),
+});
+export type MovieItem = z.infer<typeof MovieItemSchema>;
+
+export const LibrarySourceSchema = z.object({
+  type: z.enum(['drive', 'pc']).optional(),
+  id: z.string().optional(),
+  drive: z.string().optional(),
+  folder: z.string().optional(),
+  name: z.string().optional(),
+  count: z.number().nullable().optional(),
+  at: z.number().nullable().optional(),
+  url: z.string().optional(),
+});
+
+export const LibrarySummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  sources: z.union([z.number(), z.array(LibrarySourceSchema)]).optional(),
+  hidden: z.array(z.string()).optional(),
+  mine: z.boolean().optional(),
+});
+export type LibrarySummary = z.infer<typeof LibrarySummarySchema>;
+
+export const MoviesResponseSchema = z.object({
+  hosted: z.boolean().optional(),
+  dir: z.string().optional(),
+  folders: z.array(z.any()).optional(),
+  libraries: z.array(LibrarySummarySchema).default([]),
+  movies: z.array(MovieItemSchema).default([]),
+  recent: z.array(z.any()).default([]),
+  roomLibraries: z.array(z.string()).nullable().optional(),
+  canManage: z.boolean().optional(),
+});
+export type MoviesResponse = z.infer<typeof MoviesResponseSchema>;
+
+export const LibrariesResponseSchema = z.object({
+  canManage: z.boolean().default(false),
+  onPC: z.boolean().default(false),
+  driveKey: z.boolean().default(false),
+  folders: z.array(z.object({ id: z.string(), name: z.string(), dir: z.string().optional(), kind: z.string().optional() })).default([]),
+  libraries: z.array(LibrarySummarySchema).default([]),
+});
+export type LibrariesResponse = z.infer<typeof LibrariesResponseSchema>;
+
+export const AdminOverviewSchema = z.object({
+  users: z.array(
+    z.object({
+      id: z.number(),
+      username: z.string(),
+      role: z.string(),
+      created_at: z.number(),
+      sessions: z.number(),
+    }),
+  ),
+  invites: z.array(
+    z.object({
+      code: z.string(),
+      created_at: z.number(),
+      expires_at: z.number(),
+      used_at: z.number().nullable().optional(),
+    }),
+  ),
+  rooms: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      people: z.number(),
+      names: z.array(z.string()).default([]),
+      members: z.array(z.object({ id: z.number(), name: z.string() })).default([]),
+      watching: z.string().nullable().default(null),
+      playing: z.boolean().default(false),
+      position: z.number().nullable().optional(),
+    }),
+  ),
+  libraries: z.number(),
+  signups: z.enum(['open', 'closed']),
+  switches: z.object({
+    videoCalls: z.boolean(),
+    voiceChat: z.boolean(),
+    chat: z.boolean(),
+    uploads: z.boolean(),
+    guests: z.boolean(),
+    trustTailnet: z.boolean(),
+    maxPeople: z.number(),
+    callMax: z.number(),
+  }),
+  driveKey: z.boolean(),
+});
+export type AdminOverview = z.infer<typeof AdminOverviewSchema>;
+
+export interface RoomUser {
+  id: number;
+  name: string;
+  loading?: boolean;
+  ready?: boolean;
+  voice?: boolean;
+  call?: { cam: boolean; mic: boolean } | null;
+  progress?: number | null;
+}
+
+export interface RoomMedia {
+  kind?: 'file' | 'drive' | 'yt' | 'hls' | 'direct';
+  title?: string;
+  src?: string;
+  url?: string;
+  id?: string;
+  size?: number;
+  playable?: boolean;
+  remux?: boolean;
+  subtitles?: string | null;
+  subtitleTracks?: Array<{ label: string; src: string }>;
+  audioTracks?: Array<{ label: string; src: string }>;
+  thumb?: string | null;
+}
+
+export interface RoomState {
+  movie: string | null;
+  media: RoomMedia | null;
+  pos: number;
+  playing: boolean;
+  running: boolean;
+  rate: number;
+  at: number;
+  users: RoomUser[];
+  waiting: string[];
+  holding?: string | null;
+  pausedFor?: string | null;
+  features?: { calls: boolean; voice: boolean; chat: boolean; uploads: boolean };
+  callMax?: number;
+}
+
+export interface ChatMessage {
+  id?: string;
+  system?: boolean;
+  from?: string;
+  fromId?: number;
+  text: string;
+  ts?: number;
+}

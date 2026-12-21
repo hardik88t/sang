@@ -137,6 +137,11 @@ export class Room {
     if (msg.type === 'hello' && ws.serializeAttachment) {
       ws.serializeAttachment({ id: me.id, address: me.address, name: String(msg.name || me.name || '').slice(0, 24) });
     }
+    // Support selecting a Drive library film directly via { type: 'select', movie: 'drive:<id>' }
+    if (msg.type === 'select' && typeof msg.movie === 'string' && msg.movie.startsWith('drive:') && me.name) {
+      await this.link(ws, me, { url: `https://drive.google.com/file/d/${msg.movie.slice(6)}/view` });
+      return;
+    }
     if (this.engine.handle(room, ws, me, msg)) {
       if (running(room)) await this.scheduleAlarm();
       return;

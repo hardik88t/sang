@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#0b0b0f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Sang — Watch together</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <script>
+    (function () {
+      try {
+        var p = JSON.parse(localStorage.getItem('wp-prefs') || '{}');
+        var t = p.theme || 'system';
+        var light = t === 'light' || (t === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+        document.documentElement.classList.toggle('dark', !light);
+        document.documentElement.dataset.theme = light ? 'light' : 'dark';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = light ? '#f8f8fa' : '#0b0b0f';
+      } catch (e) {}
+      addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__sangInstall = e;
+        dispatchEvent(new Event('sang-install'));
+      });
+    })();
+  </script>
+</head>
+<body class="bg-background text-foreground antialiased selection:bg-primary/30">
+  <div id="root"></div>
+  <script src="/filmstore.js"></script>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

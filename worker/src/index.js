@@ -318,9 +318,11 @@ export default {
     if (p.startsWith('/api/auth/')) return auth(env, req, p.slice('/api/auth/'.length));
     if (p === '/api/me') {
       const cfg = await getSiteConfig(env);
+      const hasUsers = await hasAnyUser(env);
       return json(200, {
         hosted: true,
         accountOnly: true,
+        first: !hasUsers,
         user: user ? { name: user.username, admin: user.role === 'admin' } : null,
         signups: cfg.signups === 'open',
       });
@@ -382,24 +384,17 @@ export default {
     }
     if (p.startsWith('/invite/')) {
       if (user) return Response.redirect(new URL('/', url), 303);
-      const code = p.slice('/invite/'.length).replace(/\/$/, '').toLowerCase();
-      return new Response(LOGIN_PAGE({ invite: INVITE_CODE.test(code) ? code : '', next: url.searchParams.get('next') || '' }), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
-      });
+      return page(env, req, '/index.html');
     }
-    if (p === '/' || p === '/login') {
+    if (p === '/login') {
+      if (user) return Response.redirect(new URL('/', url), 303);
+      return page(env, req, '/index.html');
+    }
+    if (p === '/' || p === '/libraries' || p === '/saved' || p === '/admin' || p === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(p)) {
       if (!user) {
-        const hasUsers = await hasAnyUser(env);
-        const cfg = await getSiteConfig(env);
-        return new Response(LOGIN_PAGE({ first: !hasUsers, signups: cfg.signups === 'open', next: url.searchParams.get('next') || '' }), {
-          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
-        });
+        const next = p === '/' ? '' : `?next=${encodeURIComponent(p + url.search)}`;
+        return Response.redirect(new URL(`/login${next}`, url), 303);
       }
-      if (p === '/login') return Response.redirect(new URL('/', url), 303);
-      return page(env, req, '/home.html');
-    }
-    if (/^\/r\/[a-z0-9-]+\/?$/.test(p)) {
-      if (!user) return Response.redirect(new URL(`/login?next=${encodeURIComponent(p + url.search)}`, url), 303);
       return page(env, req, '/index.html');
     }
     return env.ASSETS.fetch(req);

@@ -1,0 +1,147 @@
+import { test, expect } from '@playwright/test';
+import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const addr = s.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      s.close(() => resolve(port));
+    });
+    s.on('error', reject);
+  });
+}
+
+async function waitReady(url: string, timeoutMs = 15_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.status < 500) return;
+    } catch { /* wait */ }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`Server did not start at ${url}`);
+}
+
+let tmpDir = '';
+let port = 0;
+let baseUrl = '';
+let serverProc: ChildProcess | null = null;
+
+test.beforeAll(async () => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-e2e-'));
+  const moviesDir = path.join(tmpDir, 'movies');
+  const sangDir = path.join(tmpDir, 'converted');
+  const stateDir = path.join(tmpDir, 'state');
+  fs.mkdirSync(moviesDir, { recursive: true });
+  fs.mkdirSync(sangDir, { recursive: true });
+  fs.mkdirSync(stateDir, { recursive: true });
+
+  // Generate a real 4-second H.264 + AAC test MP4 so <video> actually decodes & plays!
+  execFileSync('ffmpeg', [
+    '-y',
+    '-f', 'lavfi', '-i', 'testsrc=duration=4:size=320x180:rate=24',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart',
+    path.join(moviesDir, 'Sintel (2010).mp4'),
+  ], { stdio: 'ignore' });
+
+  port = await freePort();
+  baseUrl = `http://127.0.0.1:${port}`;
+  serverProc = spawn(process.execPath, ['server.js'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: '127.0.0.1',
+      MOVIES_DIR: moviesDir,
+      SANG_DIR: sangDir,
+      SANG_SETTINGS_FILE: path.join(tmpDir, 'settings.json'),
+      XDG_STATE_HOME: stateDir,
+    },
+    stdio: 'pipe',
+  });
+  await waitReady(`${baseUrl}/api/me`);
+});
+
+test.afterAll(() => {
+  serverProc?.kill('SIGTERM');
+  if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji FX & zero horizontal overflow', async ({ browser, page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+
+  // 1. Load Home and verify film & room render cleanly with zero overflow
+  await page.goto(baseUrl);
+  await expect(page.getByText('Movie night')).toBeVisible();
+  await expect(page.getByText('Sintel (2010)')).toBeVisible();
+
+  const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  expect(homeOverflow).toBe(false);
+
+  // 2. Click film to enter room and start real MP4 video playback
+  await page.addInitScript(() => { localStorage.setItem('wp-name', 'Asha'); });
+  await page.goto(`${baseUrl}/r/movie-night`);
+  await expect(page.getByText('Movie night')).toBeVisible();
+
+  // Pick Sintel from Library tab
+  await page.getByRole('button', { name: /Library/i }).first().click();
+  await page.getByText('Sintel (2010)').first().click();
+
+  // Verify real <video> loads and decodes frames
+  const video = page.locator('video').first();
+  await expect(video).toBeVisible();
+  await expect.poll(async () => {
+    return video.evaluate((v: HTMLVideoElement) => ({ ready: v.readyState, w: v.videoWidth, src: v.currentSrc }));
+  }, { timeout: 10_000 }).toMatchObject({ w: 320 });
+
+  // Verify zero horizontal overflow in Watch Room too
+  const watchOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  expect(watchOverflow).toBe(false);
+
+  // 3. Open 2nd user context and verify chat + DiceBear avatar + ❤️ edge FX sync!
+  const ctx2 = await browser.newContext();
+  const page2 = await ctx2.newPage();
+  await page2.addInitScript(() => { localStorage.setItem('wp-name', 'Ravi'); });
+  await page2.goto(`${baseUrl}/r/movie-night`);
+
+  await page.getByRole('button', { name: /Chat/i }).first().click();
+  await page.getByPlaceholder('Message room…').fill('Popcorn ready!');
+  await page.getByRole('button', { name: 'Send' }).click();
+
+  await expect(page2.getByText('Popcorn ready!')).toBeVisible({ timeout: 8000 });
+  // Verify DiceBear SVG avatar rendered in chat
+  await expect(page2.locator('ol svg').first()).toBeVisible();
+
+  // Trigger ❤️ reaction from user 1 -> verify edge FX activates on user 2
+  await page.getByRole('button', { name: 'Emoji reactions' }).click();
+  await page.getByRole('button', { name: '❤️' }).first().click();
+  await expect(page2.locator('.sang-fx.fx-heart.on')).toBeVisible({ timeout: 5000 });
+
+  await ctx2.close();
+
+  // 4. Verify Settings (theme switch + data saver) and Libraries/Saved routes render cleanly
+  await page.goto(`${baseUrl}/settings`);
+  await expect(page.getByText('Data & Offline Saving')).toBeVisible();
+  await page.getByRole('button', { name: 'Light' }).click();
+  expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false);
+  await page.getByRole('button', { name: 'Dark' }).click();
+  expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
+
+  await page.goto(`${baseUrl}/libraries`);
+  await expect(page.getByRole('heading', { name: 'Libraries' })).toBeVisible();
+
+  await page.goto(`${baseUrl}/saved`);
+  await expect(page.getByRole('heading', { name: 'Saved on this device' })).toBeVisible();
+
+  expect(errors).toEqual([]);
+});

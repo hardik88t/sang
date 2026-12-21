@@ -322,7 +322,11 @@ export function WatchPage({
   const messages = isCurrentSession ? sessionSnap.messages : [];
   const [chatText, setChatText] = useState('');
   const [unread, setUnread] = useState(0);
-  const [chatOpen, setChatOpen] = useState(true);
+  const [chatOpen, setChatOpen] = useState(() =>
+    typeof window !== 'undefined'
+      ? !window.matchMedia('(orientation: landscape) and (max-height: 559px)').matches
+      : true,
+  );
   const [chatToasts, setChatToasts] = useState<ChatToastItem[]>([]);
 
   // Player state
@@ -432,6 +436,7 @@ export function WatchPage({
 
   const myIdRef = useRef<number | null>(null);
   const chatOpenRef = useRef(chatOpen);
+  const chatBeforeFsRef = useRef(true);
   const prefsRef = useRef(prefs);
   const roomStateRef = useRef(roomState);
   const videoScaleRef = useRef(videoScale);
@@ -468,9 +473,17 @@ export function WatchPage({
   useEffect(() => {
     const mqDesk = window.matchMedia('(min-width: 1000px) and (min-height: 560px)');
     const mqLand = window.matchMedia('(orientation: landscape) and (max-height: 559px)');
+    let prevLand = mqLand.matches;
     const sync = () => {
       setIsDesktop(mqDesk.matches);
       setIsLandscapePhone(mqLand.matches);
+      if (mqLand.matches && !prevLand) {
+        chatBeforeFsRef.current = chatOpenRef.current;
+        setChatOpen(false);
+      } else if (!mqLand.matches && prevLand && !document.fullscreenElement) {
+        setChatOpen(true);
+      }
+      prevLand = mqLand.matches;
     };
     sync();
     mqDesk.addEventListener('change', sync);
@@ -1238,6 +1251,8 @@ export function WatchPage({
       const fs = Boolean(document.fullscreenElement);
       setIsFullscreen(fs);
       if (fs) {
+        chatBeforeFsRef.current = chatOpenRef.current;
+        setChatOpen(false);
         if (window.matchMedia('(pointer: coarse)').matches) {
           void lockOrientation(verticalFsRef.current ? 'portrait' : undefined);
         }
@@ -1245,9 +1260,12 @@ export function WatchPage({
         lastFsExitAtRef.current = Date.now();
         setVerticalFs(false);
         verticalFsRef.current = false;
-        // Returning from fullscreen to portrait mobile: always restore chat panel so video emoji bar never leaks
+        // Returning from fullscreen to portrait mobile: always restore chat panel so video emoji bar never leaks;
+        // on desktop restore whatever state it had before fullscreen.
         if (!window.matchMedia('(min-width: 1000px) and (min-height: 560px)').matches) {
           setChatOpen(true);
+        } else {
+          setChatOpen(chatBeforeFsRef.current);
         }
         try { screen.orientation?.unlock?.(); } catch {}
         setFillMode(false);
@@ -1493,25 +1511,42 @@ export function WatchPage({
   // The system picture-in-picture window (floats over other apps). Separate
   // from the in-app mini player, which swipe-down, Back and ⌄ open.
   useEffect(() => {
-    const v = videoRef.current;
+    const v = videoRef.current as (HTMLVideoElement & {
+      webkitPresentationMode?: string;
+    }) | null;
     if (!v) return;
     const on = () => setOsPip(true);
     const off = () => setOsPip(false);
+    const onWebkit = () => setOsPip(v.webkitPresentationMode === 'picture-in-picture');
     v.addEventListener('enterpictureinpicture', on);
     v.addEventListener('leavepictureinpicture', off);
+    v.addEventListener('webkitpresentationmodechanged', onWebkit);
     return () => {
       v.removeEventListener('enterpictureinpicture', on);
       v.removeEventListener('leavepictureinpicture', off);
+      v.removeEventListener('webkitpresentationmodechanged', onWebkit);
     };
   }, [needsName]);
 
   const toggleOsPip = useCallback(async () => {
+    const v = videoRef.current as (HTMLVideoElement & {
+      webkitPresentationMode?: string;
+      webkitSupportsPresentationMode?: (mode: string) => boolean;
+      webkitSetPresentationMode?: (mode: string) => void;
+    }) | null;
     if (document.pictureInPictureElement) {
       await document.exitPictureInPicture().catch(() => {});
       return;
     }
-    const v = videoRef.current;
-    if (isYouTubeRef.current || !v || !document.pictureInPictureEnabled) {
+    if (v?.webkitPresentationMode === 'picture-in-picture' && v.webkitSetPresentationMode) {
+      v.webkitSetPresentationMode('inline');
+      return;
+    }
+    if (isYouTubeRef.current) {
+      toast.info('YouTube videos can’t use picture-in-picture here');
+      return;
+    }
+    if (!v) {
       toast.info('Picture-in-picture isn’t available for this video');
       return;
     }
@@ -1519,11 +1554,30 @@ export function WatchPage({
       toast.info('Wait for the video to start, then try again');
       return;
     }
-    try {
-      await v.requestPictureInPicture();
-    } catch {
-      toast.error('This browser didn’t allow picture-in-picture');
+    if (document.pictureInPictureEnabled && typeof v.requestPictureInPicture === 'function') {
+      try {
+        await v.requestPictureInPicture();
+        return;
+      } catch {
+        toast.error('This browser didn’t allow picture-in-picture');
+        return;
+      }
     }
+    if (v.webkitSupportsPresentationMode?.('picture-in-picture') && v.webkitSetPresentationMode) {
+      try {
+        v.webkitSetPresentationMode('picture-in-picture');
+        return;
+      } catch {
+        toast.error('This browser didn’t allow picture-in-picture');
+        return;
+      }
+    }
+    // Android Chrome / PWA doesn't expose JS requestPictureInPicture():
+    // OS PiP activates automatically when playing in fullscreen and swiping Home.
+    if (!document.fullscreenElement && stageRef.current) {
+      await stageRef.current.requestFullscreen().catch(() => {});
+    }
+    toast.info('Swipe Home while playing for picture-in-picture');
   }, []);
 
   // Keyboard shortcuts (only when expanded — never hijack keys while minimized on Home!)
@@ -2118,7 +2172,6 @@ export function WatchPage({
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const isAtEnd = duration > 0 && currentTime >= duration - 0.2;
   const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap);
-  const canOsPiP = typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled) && !isYouTube;
   const inAnyFullscreen = isFullscreen || verticalFs || isLandscapePhone;
   const isVerticalSmall = !inAnyFullscreen && !isDesktop;
   const sideChatVisible = chatOpen && !verticalFs;
@@ -3264,20 +3317,18 @@ export function WatchPage({
                     </button>
                   )}
 
-                  {/* System picture-in-picture: the video floats over other apps.
-                      (The in-app mini player is swipe-down, Back and ⌄.) YouTube's
-                      player can't be put in picture-in-picture, so it has no button. */}
-                  {canOsPiP && (
-                    <button
-                      type="button"
-                      onClick={() => void toggleOsPip()}
-                      title={osPip ? 'Exit picture-in-picture (p)' : 'Picture-in-picture (p)'}
-                      aria-label={osPip ? 'Exit picture-in-picture' : 'Picture-in-picture'}
-                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
-                    >
-                      {osPip ? <PictureInPictureFilled className="h-5 w-5" /> : <PictureInPicture2 className="h-5 w-5" />}
-                    </button>
-                  )}
+                  {/* System picture-in-picture: always visible beside Fullscreen.
+                      Desktop Chrome/Safari enter OS PiP directly; Android Chrome enters
+                      OS PiP from fullscreen + Home swipe. (In-app mini player is ⌄ / Back / swipe-down.) */}
+                  <button
+                    type="button"
+                    onClick={() => void toggleOsPip()}
+                    title={osPip ? 'Exit picture-in-picture (p)' : 'Picture-in-picture (p)'}
+                    aria-label={osPip ? 'Exit picture-in-picture' : 'Picture-in-picture'}
+                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
+                  >
+                    {osPip ? <PictureInPictureFilled className="h-5 w-5" /> : <PictureInPicture2 className="h-5 w-5" />}
+                  </button>
 
                   <button
                     type="button"

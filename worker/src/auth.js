@@ -81,7 +81,11 @@ export async function reserveLogin(env, username, ip, now = Date.now()) {
   const pair = await bumpLogin(env, k.pair, now);
   const addr = await bumpLogin(env, k.addr, now);
   let wait = 0;
-  if (pair && pair.count > LOGIN_LIMITS.pair) wait = Math.max(wait, pair.until - now);
+  // Past the limit, wait 30 s, doubling with each further try, never past the window's end
+  // (so a few typos don't cost the full 15 minutes).
+  if (pair && pair.count > LOGIN_LIMITS.pair) {
+    wait = Math.max(wait, Math.min(pair.until - now, 30_000 * 2 ** Math.min(pair.count - LOGIN_LIMITS.pair - 1, 10)));
+  }
   if (addr && addr.count > LOGIN_LIMITS.addr) wait = Math.max(wait, addr.until - now);
   return wait;
 }

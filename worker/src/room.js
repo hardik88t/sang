@@ -15,7 +15,7 @@ const IDLE_CLOSE_MS = 30 * 60_000;
 // haven't said hello yet, connections per account, how often the room's
 // summary row in D1 is written, and how many looked-up links are kept.
 const MSG_RATE = 20;            // tokens a second
-const MSG_BURST = 60;
+const MSG_BURST = 200;         // room for a burst of call and P2P signalling (ICE candidates)
 const ABUSE_WINDOW_MS = 10_000;
 const ABUSE_DROPS = 200;        // dropped messages in a window before the socket is closed (4008)
 const MAX_UNNAMED = 8;

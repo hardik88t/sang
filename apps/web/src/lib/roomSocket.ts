@@ -50,6 +50,7 @@ class RoomSocketManager {
   private wantConnected = false;
   private failures = 0;
   private heardAt = 0;
+  private pingAt = 0;
   private pongSeen = false;
   private snapListeners = new Set<SnapListener>();
   private eventListeners = new Set<EventListener>();
@@ -199,16 +200,21 @@ class RoomSocketManager {
       if (this.ws !== ws) return;
       this.connState = 'open';
       this.heardAt = Date.now();
+      this.pingAt = 0;
       ws.send(JSON.stringify({ type: 'hello', name: this.userName, clientId: getClientId() }));
       window.clearInterval(this.pingTimer);
       this.pingTimer = window.setInterval(() => {
         if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
         // Half-open socket (phone switched networks, laptop slept): nothing heard
         // for 12 s, so start over. Only against a server known to answer pings.
-        if (this.pongSeen && Date.now() - this.heardAt > STALE_MS) {
+        // Judge only a ping that went unanswered: a throttled or frozen tab's timer
+        // fires late, which alone says nothing about the socket.
+        const now = Date.now();
+        if (this.pongSeen && this.pingAt > this.heardAt && now - this.pingAt > STALE_MS) {
           this.reconnectNow();
           return;
         }
+        if (this.pingAt <= this.heardAt) this.pingAt = now;
         ws.send(JSON.stringify({ type: 'ping' }));
       }, 5000);
       this.emitSnap();

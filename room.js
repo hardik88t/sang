@@ -45,7 +45,7 @@ const toSeconds = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
 // Messages one connection may send: a bucket of `burst` that refills at
 // `rate` a second. Past it, messages are dropped; a connection that keeps
 // sending far more than that (`strikes` dropped, net of the refill) is closed.
-export const FLOOD = { rate: 20, burst: 60, strikes: 200 };
+export const FLOOD = { rate: 20, burst: 200, strikes: 200 };
 // Closing on purpose (1000, 1001, or 4000 from Sang's own Leave): no waiting
 // for them to come back.
 export const LEAVE_CODES = new Set([1000, 1001, 4000]);

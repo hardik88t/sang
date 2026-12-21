@@ -512,7 +512,7 @@ export default {
       if (req.headers.get('Upgrade') !== 'websocket') {
         return user ? new Response('Not found', { status: 404 }) : new Response('Sign in to join a room', { status: 401 });
       }
-      if (!sameOrigin(req, url, env)) return refuseSocket(4003, 'Not from this site');
+      if (!sameOrigin(req, url, env)) return refuseSocket(4403, 'Not from this site');
       if (!user) return refuseSocket(4401, 'Sign in to join a room');
       const id = url.searchParams.get('room') || '';
       if (!ROOM_ID.test(id)) return refuseSocket(4404, 'There’s no room by that name');

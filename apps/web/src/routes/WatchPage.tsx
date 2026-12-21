@@ -250,6 +250,7 @@ export function WatchPage({
   const [prepStatus, setPrepStatus] = useState<{ step: 'checking' | 'download' | 'remux'; pct: number } | null>(null);
   const [osPip, setOsPip] = useState(false);
   const prepAbortRef = useRef<AbortController | null>(null);
+  const localPauseRef = useRef(false);
   const prepBlobUrlRef = useRef<string | null>(null);
   const autoRetrySrcRef = useRef<{ src: string; count: number }>({ src: '', count: 0 });
   const [queueDrag, setQueueDrag] = useState<{
@@ -1014,9 +1015,10 @@ export function WatchPage({
   // On-device Drive MKV -> MP4 remux helper (uses mediabunny + OPFS cache, zero PC/server help needed!)
   const runDrivePrepare = useCallback(
     async (src: string, key: string, title: string, size?: number) => {
-      prepAbortRef.current?.abort();
       const ctl = new AbortController();
+      const old = prepAbortRef.current;
       prepAbortRef.current = ctl;
+      old?.abort();
       const prepMovie = roomStateRef.current?.movie;
       // Cancelled (not replaced by a newer prepare): stop holding the room up.
       ctl.signal.addEventListener('abort', () => {
@@ -1026,6 +1028,7 @@ export function WatchPage({
       setPrepStatus({ step: 'checking', pct: 0 });
       send({ type: 'loading', loading: true, movie: prepMovie, prep: 0 });
 
+      let lastPrepPct = 0;
       try {
         const cached = await getPreparedFilm(key);
         if (ctl.signal.aborted) return;
@@ -1063,7 +1066,11 @@ export function WatchPage({
             const pct = Math.round(Math.max(0, Math.min(1, frac)) * 100);
             setPrepStatus({ step, pct });
             const overall = step === 'download' ? frac * 0.55 : 0.55 + frac * 0.45;
-            send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie, prep: Math.round(overall * 100) });
+            // Progress comes per fetch chunk: tell the room only when the whole percent moves.
+            const overallPct = Math.round(overall * 100);
+            if (overallPct === lastPrepPct) return;
+            lastPrepPct = overallPct;
+            send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie, prep: overallPct });
           },
           ctl.signal,
         );
@@ -1239,7 +1246,7 @@ export function WatchPage({
     const dur = vid.duration;
     const hasDur = Number.isFinite(dur) && dur > 0;
     const atEnd = hasDur && target >= dur - 0.5;
-    if (vid.readyState >= 1 && !userSeeking) {
+    if (vid.readyState >= 1 && !userSeeking && !vid.seeking) {
       // Up to 2 s off while playing (after a short stall, say): speed up or slow
       // down a little until caught up. Further off (or paused): jump.
       const drift = vid.currentTime - (hasDur ? Math.min(dur, target) : target);
@@ -1256,7 +1263,7 @@ export function WatchPage({
       vid.playbackRate = rate;
     }
     if (st.running) {
-      if (vid.paused && !(vid.ended && atEnd) && (vid.currentSrc || vid.srcObject)) {
+      if (vid.paused && !localPauseRef.current && !(vid.ended && atEnd) && (vid.currentSrc || vid.srcObject)) {
         if (vid.ended) vid.currentTime = Math.max(0, target);
         void vid
           .play()
@@ -1283,6 +1290,8 @@ export function WatchPage({
   }, [roomClockPos, audioOffsetSec]);
 
   useEffect(() => {
+    // A new room state is the room speaking: it outranks a pause made on this device.
+    localPauseRef.current = false;
     syncPlayer();
     // (Not on `seeking`: the room hasn't heard the new position yet when a drag ends,
     // so syncing then would yank the player back; the 1 s tick and the next state cover it.)
@@ -1293,10 +1302,16 @@ export function WatchPage({
   useEffect(() => {
     const iv = window.setInterval(() => {
       if (!roomStateRef.current?.running || isYouTubeRef.current || p2pViewerRef.current) return;
+      // Live streams (no finite duration) can't be held to the room clock every second.
+      const v = videoRef.current;
+      if (v && v.currentSrc && !Number.isFinite(v.duration)) return;
       syncPlayer();
     }, 1000);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') syncPlayer();
+      if (document.visibilityState === 'visible') {
+        localPauseRef.current = false;
+        syncPlayer();
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
@@ -1311,7 +1326,10 @@ export function WatchPage({
     const st = roomStateRef.current;
     const vid = videoRef.current;
     if (!st || !vid || isYouTubeRef.current || p2pViewerRef.current) return;
-    if (vid.paused === !st.running) return;
+    if (vid.paused === !st.running) {
+      if (!vid.paused) localPauseRef.current = false;
+      return;
+    }
     // In the system picture-in-picture window, pause/play is the person's own choice:
     // pass it to the room, as the old client did. Anywhere else (Android pausing in the
     // background, an autoplay refusal) the room's state wins.
@@ -1321,6 +1339,14 @@ export function WatchPage({
       send(vid.paused ? { type: 'pause', pos } : { type: 'play', pos });
       return;
     }
+    // A headset button, the media notification or a phone call paused just this
+    // device: leave it paused (the 1 s tick won't restart it) until the room's next
+    // state or the person comes back to the tab.
+    if (vid.paused && st.running) {
+      localPauseRef.current = true;
+      return;
+    }
+    localPauseRef.current = false;
     syncPlayer();
   }, [syncPlayer, send, getActiveDuration, roomClockPos]);
 
@@ -1495,6 +1521,12 @@ export function WatchPage({
       : Boolean(videoRef.current && (videoRef.current.ended || (dur > 0 && cur >= dur - 0.15)));
     // The room clock, not this player's (possibly stalled or drifting) currentTime.
     const roomPos = dur > 0 ? Math.min(dur, roomClockPos()) : roomClockPos();
+    // Paused only on this device (headset, notification): Play picks the room back up.
+    if (localPauseRef.current && roomStateRef.current?.playing && !endedNow) {
+      localPauseRef.current = false;
+      syncPlayer();
+      return;
+    }
     if (roomStateRef.current?.playing && !endedNow) {
       send({ type: 'pause', pos: roomPos });
     } else {
@@ -1506,7 +1538,7 @@ export function WatchPage({
       setEndedPrompt(false);
       send({ type: 'play', pos: startPos });
     }
-  }, [send, getActiveTime, getActiveDuration, roomClockPos]);
+  }, [send, getActiveTime, getActiveDuration, roomClockPos, syncPlayer]);
 
   const seekTo = useCallback(
     (pos: number) => {

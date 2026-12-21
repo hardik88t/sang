@@ -238,6 +238,9 @@ export const DRIVE_AHEAD_CHUNKS = 200; // ~200 MB kept ready ahead of the playhe
 export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
   let abort: AbortController | null = null;
   let stopped = false;
+  // Each start() gets its own number; a loop from an earlier start() sees it has
+  // been replaced and ends, so two loops never fetch the same film side by side.
+  let generation = 0;
   let activeKey: string | null = null;
   let nextChunk = 0;
   let knownDuration = 0;
@@ -294,6 +297,8 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     opts?: { forceFull?: boolean; size?: number; etag?: string; type?: string },
   ) {
     stop();
+    const myGen = ++generation;
+    const live = () => !stopped && generation === myGen;
     const F = window.SangFilms;
     const isDrive = isDriveUrl(src);
     forceFull = Boolean(opts?.forceFull);
@@ -354,7 +359,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
       const aheadMin = () => computeSmartBufferChunks(meta!.size, F.CHUNK, knownDuration || meta!.duration, measuredBps).aheadMin;
 
       const report = (state: SaveStatus['state']) => {
-        if (!stopped && activeKey === key) {
+        if (live() && activeKey === key) {
           onChange({ state, pct: total ? Math.round((have.size / total) * 100) : 0, mode: modeNow(), aheadMin: aheadMin() });
         }
       };
@@ -378,7 +383,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         return sawBusy ? 'busy' : null;
       };
 
-      while (!stopped && activeKey === key) {
+      while (live() && activeKey === key) {
         const m = modeNow();
         if (m === 'stream') { report('off'); return; }
         const from = restartAt ?? nextChunk;
@@ -424,7 +429,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
           let parts: Uint8Array[] = [];
           let got = 0;
           for (;;) {
-            if (stopped || activeKey !== key) { ctl.abort(); break; }
+            if (!live() || activeKey !== key) { ctl.abort(); break; }
             const { done, value } = await reader.read();
             if (done) break;
             if (!value?.byteLength) continue;
@@ -457,7 +462,9 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
             if (finished) { ctl.abort(); break; }
           }
         } catch (err) {
-          if (stopped) return;
+          if (!live()) return;
+          // Storage is full: retrying every few seconds can't help, so stop saving.
+          if ((err as Error)?.name === 'QuotaExceededError') { report('error'); return; }
           if ((err as Error)?.name !== 'AbortError' && !savedAny) {
             report('error');
             await new Promise((r) => setTimeout(r, 5000));
@@ -469,7 +476,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         }
       }
     } catch {
-      if (!stopped) onChange({ state: 'error', pct: 0, mode });
+      if (live()) onChange({ state: 'error', pct: 0, mode });
     }
   }
 

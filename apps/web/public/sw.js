@@ -6,7 +6,7 @@
 //   raises false "data source / codec not supported" errors from mixed SW/network responses.
 importScripts('/filmstore.js');
 const F = self.SangFilms;
-const CACHE = 'sang-spa-v15';
+const CACHE = 'sang-spa-v16';
 const films = new BroadcastChannel('sang-films');
 
 self.addEventListener('install', (e) => {
@@ -134,7 +134,8 @@ function pieceOnce(key, cache, meta, n) {
   });
 }
 
-async function piece(key, cache, meta, n, alive, tries = 6) {
+// While the film is playing, a network gap of up to about a minute and a half is waited out.
+async function piece(key, cache, meta, n, alive, tries = 20) {
   for (let i = 0; ; i++) {
     try {
       return await pieceOnce(key, cache, meta, n);
@@ -149,6 +150,9 @@ async function piece(key, cache, meta, n, alive, tries = 6) {
 // Re-wrap direct network responses so Chrome never mixes SW and raw-network responses.
 async function direct(req) {
   const res = await fetch(req);
+  // A no-cors media request (Drive) answers opaque (status 0): it can't be
+  // re-wrapped, since new Response() refuses status 0, so hand it on as it is.
+  if (res.type === 'opaque' || res.status === 0) return res;
   const headers = new Headers();
   for (const h of ['content-type', 'content-range', 'content-length', 'accept-ranges', 'etag']) {
     if (res.headers.has(h)) headers.set(h, res.headers.get(h));

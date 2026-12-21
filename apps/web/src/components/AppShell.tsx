@@ -115,6 +115,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   });
 
   // Paste-anywhere URL handler right from the top Search bar!
+  // Android's share sheet opens /?share=<text>: put the shared link in the search
+  // box, ready to play with one tap, as the old home page did.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const shared = params.get('share');
+    if (shared === null) return;
+    params.delete('share');
+    const rest = params.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? `?${rest}` : ''));
+    const link = /https?:\/\/\S+/i.exec(shared)?.[0];
+    if (!link) return;
+    setSearchQuery(link);
+    setMobileSearch(true);
+    setTimeout(() => searchInputRef.current?.focus(), 20);
+  }, [setSearchQuery]);
+
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = searchQuery.trim();

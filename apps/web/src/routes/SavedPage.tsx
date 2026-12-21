@@ -65,7 +65,7 @@ export function SavedPage() {
   const activeMode = effectiveDataMode(prefs);
 
   return (
-    <div className="space-y-5 max-w-3xl">
+    <div className="px-4 md:px-6 py-5 space-y-5 max-w-3xl">
       <div>
         <h1 className="text-lg font-bold tracking-tight">Saved on this device</h1>
         <p className="text-xs text-muted-foreground">
@@ -93,7 +93,7 @@ export function SavedPage() {
               type="button"
               onClick={() => setPref('dataMode', val)}
               className={`rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
-                prefs.dataMode === val ? 'border-primary bg-primary/10' : 'border-border hover:bg-accent'
+                prefs.dataMode === val ? 'border-foreground bg-[var(--chip)]' : 'border-border hover:bg-[var(--hover)]'
               }`}
             >
               <div className="text-xs font-semibold">{title}</div>

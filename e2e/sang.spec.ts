@@ -91,11 +91,11 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   // 2. Click film to enter room and start real MP4 video playback
   await page.addInitScript(() => { localStorage.setItem('wp-name', 'Asha'); });
   await page.goto(`${baseUrl}/r/movie-night`);
-  await expect(page.getByText('Movie night')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Movie night/i })).toBeVisible();
 
-  // Pick Sintel from Library tab
+  // Pick Sintel from Library sheet
   await page.getByRole('button', { name: /Library/i }).first().click();
-  await page.getByText('Sintel (2010)').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).first().click();
 
   // Verify real <video> loads and decodes frames
   const video = page.locator('video').first();
@@ -114,18 +114,22 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   await page2.addInitScript(() => { localStorage.setItem('wp-name', 'Ravi'); });
   await page2.goto(`${baseUrl}/r/movie-night`);
 
-  await page.getByRole('button', { name: /Chat/i }).first().click();
-  await page.getByPlaceholder('Message room…').fill('Popcorn ready!');
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByPlaceholder('Chat…').fill('Popcorn ready!');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
 
   await expect(page2.getByText('Popcorn ready!')).toBeVisible({ timeout: 8000 });
   // Verify DiceBear SVG avatar rendered in chat
   await expect(page2.locator('ol svg').first()).toBeVisible();
 
-  // Trigger ❤️ reaction from user 1 -> verify edge FX activates on user 2
-  await page.getByRole('button', { name: 'Emoji reactions' }).click();
+  // Trigger ❤️ reaction from single chat emoji button -> verify edge FX activates on user 2
+  await page.getByRole('button', { name: 'Reactions', exact: true }).click();
   await page.getByRole('button', { name: '❤️' }).first().click();
-  await expect(page2.locator('.sang-fx.fx-heart.on')).toBeVisible({ timeout: 5000 });
+  await expect(page2.locator('.sang-fx.fx-heart')).toBeVisible({ timeout: 5000 });
+
+  // Verify movable PiP mini player keeps playing while browsing Home
+  await page.getByRole('button', { name: 'Mini player' }).click();
+  await expect(page).toHaveURL(`${baseUrl}/`);
+  await expect(page.getByLabel('Mini player', { exact: true })).toBeVisible();
 
   await ctx2.close();
 

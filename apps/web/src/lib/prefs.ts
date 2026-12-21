@@ -44,7 +44,7 @@ export function applyTheme(theme: ThemeChoice = current.theme): void {
   document.documentElement.classList.toggle('dark', !light);
   document.documentElement.dataset.theme = light ? 'light' : 'dark';
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', light ? '#f8f8fa' : '#0b0b0f');
+  if (meta) meta.setAttribute('content', light ? '#ffffff' : '#0f0f0f');
 }
 
 if (typeof window !== 'undefined') {

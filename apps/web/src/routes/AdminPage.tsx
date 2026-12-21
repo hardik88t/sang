@@ -96,22 +96,24 @@ export function AdminPage() {
     fn();
   };
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading admin console…</p>;
+  if (isLoading) return <div className="px-4 md:px-6 py-5"><p className="text-sm text-muted-foreground">Loading admin console…</p></div>;
   if (error || !data) {
     return (
-      <Card className="max-w-md p-6 space-y-2">
-        <h1 className="font-bold text-base">Admin access required</h1>
-        <p className="text-sm text-muted-foreground">
-          {error instanceof ApiError ? error.message : 'Sign in as the owner account to manage Sang.'}
-        </p>
-      </Card>
+      <div className="px-4 md:px-6 py-5">
+        <Card className="max-w-md p-6 space-y-2">
+          <h1 className="font-bold text-base">Admin access required</h1>
+          <p className="text-sm text-muted-foreground">
+            {error instanceof ApiError ? error.message : 'Sign in as the owner account to manage Sang.'}
+          </p>
+        </Card>
+      </div>
     );
   }
 
   const liveRooms = data.rooms.filter((r) => r.people > 0).length;
 
   return (
-    <div className="space-y-5 max-w-3xl">
+    <div className="px-4 md:px-6 py-5 space-y-5 max-w-3xl">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <h1 className="text-lg font-bold tracking-tight">Admin Console</h1>

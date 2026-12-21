@@ -1,428 +1,879 @@
-import * as React from 'react';
 import { useMemo, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Film, Link2, Play, Plus, Search, Tv, Users, X } from 'lucide-react';
-import { epLabel, formatClock, parseItem, type MovieItem, type RoomSummary } from '@sang/core';
-import { api, ApiError } from '@/lib/api';
+import {
+  Cloud,
+  Film,
+  Folder,
+  Link2,
+  Lock,
+  Play,
+  Plus,
+  RefreshCw,
+  Tv,
+  Users,
+  Wand2,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  epLabel,
+  formatClock,
+  nameHue,
+  parseItem,
+  tidyTitle,
+  type MovieItem,
+  type RoomSummary,
+} from '@sang/core';
+import { api } from '@/lib/api';
+import { useShell } from '@/components/ShellContext';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
-import { Badge, Card, Input } from '@/components/ui/primitives';
-import { toast } from 'sonner';
+import { Sheet } from '@/components/ui/primitives';
+
+interface ParsedFilm {
+  movie: MovieItem;
+  playPath: string | null;
+  title: string;
+  show: string | null;
+  season: number;
+  episode: number;
+  libs: string[];
+  hidden: boolean;
+}
+
+interface RecentEntry {
+  movie: string;
+  pos: number;
+  title?: string;
+}
+
+function Thumb({
+  src,
+  name,
+  badge,
+  live,
+  pct,
+}: {
+  src?: string | null;
+  name: string;
+  badge?: string;
+  live?: boolean;
+  pct?: number;
+}) {
+  const [imgErr, setImgErr] = useState(false);
+  const h = nameHue(name);
+  const initial = [...(name || '?').trim()][0] || '?';
+
+  return (
+    <div className="sang-thumb" style={{ ['--h' as string]: h }}>
+      <span className="absolute inset-0 grid place-items-center text-[clamp(30px,5vw,52px)] font-bold uppercase text-white/85 select-none">
+        {initial}
+      </span>
+      {src && !imgErr && (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setImgErr(true)}
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+        />
+      )}
+      {badge && (
+        <span
+          className={`absolute bottom-2 right-2 flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium leading-[18px] tabular-nums text-white ${
+            live ? 'bg-[var(--live)] uppercase tracking-wide' : 'bg-black/80'
+          }`}
+        >
+          {live && <Users className="h-3.5 w-3.5" />}
+          {badge}
+        </span>
+      )}
+      {pct && pct > 0 ? (
+        <div className="absolute inset-x-0 bottom-0 h-1 bg-white/35">
+          <div className="h-full bg-[var(--bar)]" style={{ width: `${Math.min(100, Math.max(3, pct * 100))}%` }} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CardSkeletonGrid() {
+  return (
+    <div className="sang-grid">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="space-y-3 animate-pulse">
+          <div className="aspect-video rounded-xl bg-[var(--chip)]" />
+          <div className="flex gap-3 px-3 sm:px-0">
+            <div className="h-9 w-9 shrink-0 rounded-full bg-[var(--chip)]" />
+            <div className="flex-1 space-y-2 py-0.5">
+              <div className="h-4 w-3/4 rounded bg-[var(--chip)]" />
+              <div className="h-3 w-1/2 rounded bg-[var(--chip)]" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function HomePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [query, setQuery] = useState('');
-  const [libFilter, setLibFilter] = useState<string>('all');
-  const [quickLink, setQuickLink] = useState('');
-  const [createOpen, setCreateOpen] = useState(false);
-  const [roomName, setRoomName] = useState('');
-  const [pickFor, setPickFor] = useState<{ title: string; play?: string; link?: string } | null>(null);
-  const [showSheet, setShowSheet] = useState<{ show: string; episodes: Array<MovieItem & { season: number; episode: number }> } | null>(null);
+  const { searchQuery, setNewRoomOpen, activeShow, setActiveShow } = useShell();
 
-  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() });
-  const { data: rooms = [], isLoading: loadingRooms } = useQuery({
+  const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'convert'>('all');
+  const [pickMovie, setPickMovie] = useState<{ path: string; title: string; pos?: number; libs?: string[] } | null>(null);
+  const [showSheet, setShowSheet] = useState<{ name: string; episodes: ParsedFilm[]; next: ParsedFilm } | null>(null);
+
+  const { data: rooms = [], isLoading: roomsLoading } = useQuery({
     queryKey: ['rooms'],
     queryFn: () => api.rooms(),
-    refetchInterval: 6000,
-    enabled: !me?.hosted || Boolean(me?.user),
+    refetchInterval: 10_000,
   });
-  const { data: movieData } = useQuery({
+
+  const { data: moviesData, isLoading: moviesLoading } = useQuery({
     queryKey: ['movies'],
     queryFn: () => api.movies(),
-    refetchInterval: 30_000,
-    enabled: !me?.hosted || Boolean(me?.user),
+    staleTime: 20_000,
   });
 
-  const createRoom = useMutation({
-    mutationFn: (name: string) => api.createRoom({ name }),
-    onSuccess: (created) => {
-      qc.invalidateQueries({ queryKey: ['rooms'] });
-      setCreateOpen(false);
-      setRoomName('');
-      const pending = pickFor;
-      setPickFor(null);
-      void navigate({
-        to: '/r/$roomId',
-        params: { roomId: created.id },
-        search: pending?.play ? { play: pending.play } : pending?.link ? { link: pending.link } : {},
-      });
+  const { data: libData } = useQuery({
+    queryKey: ['libraries'],
+    queryFn: () => api.libraries(),
+    staleTime: 30_000,
+  });
+
+  const convertMut = useMutation({
+    mutationFn: (path: string) => api.convertMovie(path),
+    onSuccess: () => {
+      toast.success('Added to conversion queue');
+      void qc.invalidateQueries({ queryKey: ['movies'] });
     },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not create room'),
+    onError: (e: Error) => toast.error(e.message),
   });
 
-  // Never silently hijack an occupied room watching something else!
-  const openInRoom = (item: { title: string; play?: string; link?: string }) => {
+  const refreshLibMut = useMutation({
+    mutationFn: (id: string) => api.refreshLibrary(id),
+    onSuccess: () => {
+      toast.success('Library refreshed');
+      void qc.invalidateQueries({ queryKey: ['movies'] });
+      void qc.invalidateQueries({ queryKey: ['libraries'] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const libraries = libData?.libraries || moviesData?.libraries || [];
+  const recent = (moviesData?.recent || []) as RecentEntry[];
+  const activeLib = activeShow.startsWith('lib:')
+    ? libraries.find((l) => `lib:${l.id}` === activeShow) || null
+    : null;
+
+  // Parse films matching pre-prototype deduplication logic
+  const parsedItems = useMemo<ParsedFilm[]>(() => {
+    const raw = moviesData?.movies || [];
+    const copies = new Set(raw.filter((m) => m.convertedTo).map((m) => m.convertedTo!));
+    const byKey = new Map<string, ParsedFilm>();
+    for (const m of raw) {
+      if (copies.has(m.path)) continue;
+      const ins = (m.in || [{ lib: '', rel: m.path, hidden: false }]).filter(
+        (w) => !activeLib || w.lib === activeLib.id,
+      );
+      if (!ins.length) continue;
+      const shown = ins.filter((w) => !w.hidden);
+      if (!shown.length) continue;
+      const w = shown[0]!;
+      const info = parseItem(m.name, w.rel);
+      const playPath = m.playable || m.drive ? m.path : m.convertedTo || null;
+      const item: ParsedFilm = {
+        movie: m,
+        playPath,
+        title: info.title,
+        show: info.show,
+        season: info.season ?? 0,
+        episode: info.episode ?? 0,
+        libs: ins.map((x) => x.lib).filter(Boolean),
+        hidden: false,
+      };
+      const key = info.show
+        ? `${info.show.toLowerCase()}|${info.season}|${info.episode}`
+        : `file|${m.path}`;
+      const had = byKey.get(key);
+      const score = (x: ParsedFilm) => (x.playPath ? 2 : 0) + (x.movie.job ? 1 : 0);
+      if (!had || score(item) > score(had)) byKey.set(key, item);
+    }
+    return [...byKey.values()];
+  }, [moviesData, activeLib]);
+
+  const posOf = (path: string | null) => (path ? recent.find((r) => r.movie === path) : undefined);
+  const progressOf = (it: ParsedFilm) => {
+    const r = posOf(it.movie.path) || posOf(it.playPath);
+    const d = it.movie.duration;
+    return r && d ? r.pos / d : 0;
+  };
+
+  const q = searchQuery.trim().toLowerCase();
+
+  const filteredRooms = useMemo(() => {
+    const sorted = [...rooms].sort((a, b) => (b.people || 0) - (a.people || 0));
+    if (!q) return sorted;
+    return sorted.filter((r) =>
+      `${r.name} ${r.watching || ''} ${r.names.join(' ')}`.toLowerCase().includes(q),
+    );
+  }, [rooms, q]);
+
+  const hasUnconverted = useMemo(() => parsedItems.some((i) => !i.playPath), [parsedItems]);
+
+  const applyStatusFilter = (it: ParsedFilm) => {
+    if (statusFilter === 'ready') return Boolean(it.playPath);
+    if (statusFilter === 'convert') return !it.playPath;
+    return true;
+  };
+
+  const films = useMemo(
+    () =>
+      parsedItems
+        .filter((i) => !i.show && applyStatusFilter(i))
+        .filter((i) => !q || `${i.title} ${i.movie.path}`.toLowerCase().includes(q))
+        .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })),
+    [parsedItems, statusFilter, q],
+  );
+
+  const shows = useMemo(() => {
+    const map = new Map<string, ParsedFilm[]>();
+    for (const it of parsedItems.filter((i) => i.show && applyStatusFilter(i))) {
+      const k = it.show!.toLowerCase();
+      if (!map.has(k)) map.set(k, []);
+      map.get(k)!.push(it);
+    }
+    const list = [...map.values()].map((eps) => {
+      eps.sort((a, b) => a.season - b.season || a.episode - b.episode);
+      const playedIdx = recent
+        .map((r) => eps.findIndex((e) => e.movie.path === r.movie || e.playPath === r.movie))
+        .find((i) => i >= 0);
+      let next = eps[0]!;
+      let note = `${eps.length} episode${eps.length === 1 ? '' : 's'}`;
+      if (playedIdx !== undefined) {
+        const e = eps[playedIdx]!;
+        const r = posOf(e.movie.path) || posOf(e.playPath);
+        const done = Boolean(e.movie.duration && r && r.pos > e.movie.duration - 120);
+        next = done && eps[playedIdx + 1] ? eps[playedIdx + 1]! : e;
+        note = `${done && eps[playedIdx + 1] ? 'Up next' : 'Continue'}: ${epLabel(next.season, next.episode)}`;
+      }
+      const seasons = [...new Set(eps.map((e) => e.season))];
+      return {
+        name: eps[0]!.show!,
+        episodes: eps,
+        next,
+        note,
+        meta:
+          seasons.length > 1
+            ? `${seasons.length} seasons · ${eps.length} episodes`
+            : `Season ${seasons[0]} · ${eps.length} episode${eps.length === 1 ? '' : 's'}`,
+      };
+    });
+    return list
+      .filter((s) => !q || `${s.name} ${s.episodes.map((e) => e.title).join(' ')}`.toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [parsedItems, recent, statusFilter, q]);
+
+  const continueList = useMemo(() => {
+    const byPath = new Map<string, ParsedFilm>();
+    for (const it of parsedItems) {
+      byPath.set(it.movie.path, it);
+      if (it.playPath) byPath.set(it.playPath, it);
+    }
+    const out: Array<{ key: string; path: string; title: string; thumb: string | null; badge: string; pct: number; sub: string; isShow: boolean; pos: number; libs?: string[] }> = [];
+    for (const r of recent) {
+      if (out.length >= 8) break;
+      const it = byPath.get(r.movie);
+      if (it) {
+        const d = it.movie.duration;
+        if (d && r.pos > d - 120) continue;
+        const title = it.show ? `${it.show} · ${epLabel(it.season, it.episode)}` : it.title;
+        if (q && !title.toLowerCase().includes(q)) continue;
+        out.push({
+          key: r.movie,
+          path: it.playPath || it.movie.path,
+          title,
+          thumb: it.movie.thumb || `/thumb/${encodeURIComponent(it.movie.path)}`,
+          badge: d ? formatClock(d) : '',
+          pct: d ? r.pos / d : 0,
+          sub: d ? `${formatClock(r.pos)} of ${formatClock(d)}` : formatClock(r.pos),
+          isShow: Boolean(it.show),
+          pos: r.pos,
+          libs: it.libs,
+        });
+      } else if (/^(yt|drive):/.test(r.movie) && r.title) {
+        if (q && !r.title.toLowerCase().includes(q)) continue;
+        const yt = r.movie.startsWith('yt:') ? r.movie.slice(3) : null;
+        out.push({
+          key: r.movie,
+          path: r.movie,
+          title: r.title,
+          thumb: yt ? `https://i.ytimg.com/vi/${yt}/mqdefault.jpg` : null,
+          badge: r.pos ? formatClock(r.pos) : '',
+          pct: 0,
+          sub: yt ? 'YouTube' : 'Google Drive',
+          isShow: false,
+          pos: r.pos,
+        });
+      }
+    }
+    return out;
+  }, [recent, parsedItems, q]);
+
+  // Non-hijacking watch launch: never silently interrupts an occupied room watching something else
+  const launchFilm = (path: string, title: string, pos?: number, fromLibs?: string[]) => {
+    const t = pos && pos > 30 ? String(Math.floor(pos)) : undefined;
+    const eligible = rooms.filter((r) => {
+      if (r.locked && !r.access) return false;
+      if (fromLibs?.length && r.libraries?.length) {
+        return r.libraries.some((id) => fromLibs.includes(id));
+      }
+      return true;
+    });
+
+    if (eligible.length === 0) {
+      setNewRoomOpen(true);
+      return;
+    }
+
     const lastId = localStorage.getItem('wp-last-room');
-    const usable = rooms.filter((r) => !r.locked || r.access);
-    const candidate = usable.find((r) => r.id === lastId) || (usable.length === 1 ? usable[0] : null);
-    const occupied = Boolean(candidate && candidate.people > 0 && candidate.watching && candidate.watching !== item.title);
-    if (candidate && !occupied) {
+    const candidate = eligible.find((r) => r.id === lastId) || (eligible.length === 1 ? eligible[0] : null);
+    const occupiedOnOther = Boolean(
+      candidate && candidate.people > 0 && candidate.watching && candidate.watching !== path,
+    );
+
+    if (candidate && !occupiedOnOther) {
       void navigate({
         to: '/r/$roomId',
         params: { roomId: candidate.id },
-        search: item.play ? { play: item.play } : item.link ? { link: item.link } : {},
+        search: { play: path, ...(t ? { t } : {}) },
       });
       return;
     }
-    if (!usable.length) {
-      setPickFor(item);
-      setCreateOpen(true);
-      return;
-    }
-    setPickFor(item);
+    setPickMovie({ path, title, pos, libs: fromLibs });
   };
 
-  const handleQuickLink = (e: React.FormEvent) => {
-    e.preventDefault();
-    const url = quickLink.trim();
-    if (!url) return;
-    setQuickLink('');
-    openInRoom({ title: url, link: url });
+  const describeRoom = (r: RoomSummary) => {
+    if (r.locked && !r.access) {
+      return r.people ? `${r.people} ${r.people === 1 ? 'person' : 'people'} inside` : 'Nobody here';
+    }
+    if (r.watching) return `${r.playing ? 'Watching' : 'Paused on'} ${tidyTitle(r.watching)}`;
+    return r.names.length ? r.names.join(', ') : 'Nobody here';
   };
 
-  const { films, shows } = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const all = (movieData?.movies || []).filter((m) => {
-      if (libFilter !== 'all' && !(m.in || []).some((x) => x.lib === libFilter && !x.hidden)) return false;
-      if (q && !m.name.toLowerCase().includes(q)) return false;
-      return true;
-    });
-    const filmList: Array<MovieItem & { title: string }> = [];
-    const showMap = new Map<string, Array<MovieItem & { season: number; episode: number }>>();
-    for (const m of all) {
-      const p = parseItem(m.name, m.in?.[0]?.rel);
-      if (p.show && p.season != null && p.episode != null) {
-        const arr = showMap.get(p.show) || [];
-        arr.push({ ...m, season: p.season, episode: p.episode });
-        showMap.set(p.show, arr);
-      } else {
-        filmList.push({ ...m, title: p.title });
-      }
-    }
-    for (const arr of showMap.values()) arr.sort((a, b) => a.season - b.season || a.episode - b.episode);
-    return {
-      films: filmList,
-      shows: [...showMap.entries()].map(([show, episodes]) => ({ show, episodes })),
-    };
-  }, [movieData, libFilter, query]);
-
+  const showRooms = !activeLib && (activeShow === 'all' || activeShow === 'rooms');
+  const showContinue = !activeLib && (activeShow === 'all' || activeShow === 'continue') && continueList.length > 0;
+  const showFilms = activeShow === 'all' || activeShow === 'films' || Boolean(activeLib);
+  const showShows = activeShow === 'all' || activeShow === 'shows' || Boolean(activeLib);
   const liveCount = rooms.filter((r) => r.people > 0).length;
 
+  const nothingMatches =
+    Boolean(q) &&
+    filteredRooms.length === 0 &&
+    continueList.length === 0 &&
+    films.length === 0 &&
+    shows.length === 0;
+
   return (
-    <div className="space-y-6">
-      {/* Top Action & Search Row */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search films, shows, rooms…"
-            className="pl-9 pr-8"
-            aria-label="Search films and rooms"
-          />
-          {query && (
+    <div className="px-0 sm:px-3 md:px-6 pb-8">
+      {/* Sticky Filter Chips bar — smart non-duplicating filters (mobile section pills + desktop library/status filters) */}
+      <div className="sticky top-14 z-20 flex gap-2.5 overflow-x-auto no-scrollbar bg-background px-3 md:px-0 py-3">
+        {/* Mobile-only quick section tabs (since desktop already has the left guide sidebar) */}
+        <div className="flex gap-2.5 md:hidden">
+          {[
+            ['all', 'All'],
+            ['rooms', 'Rooms'],
+            ...(continueList.length ? [['continue', 'Continue']] : []),
+            ['films', 'Films'],
+            ['shows', 'Shows'],
+          ].map(([k, label]) => (
             <button
+              key={k}
               type="button"
-              onClick={() => setQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" /> New room
-        </Button>
-      </div>
-
-      {/* Live & Active Rooms Spotlight */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight">
-            <span className="h-2 w-2 rounded-full bg-red-500" />
-            Rooms
-            {liveCount > 0 && <span className="text-xs font-medium text-muted-foreground">· {liveCount} live</span>}
-          </h2>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {rooms.map((r: RoomSummary) => {
-            const live = r.people > 0;
-            return (
-              <Card
-                key={r.id}
-                className={
-                  live
-                    ? 'p-4 flex flex-col gap-3 border-primary/40 bg-gradient-to-br from-primary/10 via-card to-card'
-                    : 'p-4 flex flex-col gap-3'
-                }
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="truncate font-semibold text-base">{r.name}</h3>
-                    <p className="truncate text-xs text-muted-foreground mt-0.5">
-                      {r.watching ? `${r.playing ? 'Playing' : 'Paused'} · ${r.watching}` : 'Nothing playing yet'}
-                    </p>
-                  </div>
-                  <Badge variant={live ? 'danger' : 'default'}>
-                    {live ? `LIVE · ${r.people}` : 'Empty'}
-                  </Badge>
-                </div>
-
-                <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    {r.names.length > 0 ? (
-                      <>
-                        <div className="flex -space-x-1.5">
-                          {r.names.slice(0, 4).map((n) => (
-                            <Avatar key={n} name={n} size="xs" className="ring-2 ring-card" />
-                          ))}
-                        </div>
-                        <span className="truncate text-xs text-muted-foreground">{r.names.join(', ')}</span>
-                      </>
-                    ) : (
-                      <span className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Users className="h-3.5 w-3.5" /> Ready to watch
-                      </span>
-                    )}
-                  </div>
-                  <Button
-                    size="sm"
-                    variant={live ? 'default' : 'secondary'}
-                    onClick={() => void navigate({ to: '/r/$roomId', params: { roomId: r.id } })}
-                  >
-                    {live ? 'Join' : 'Open'}
-                  </Button>
-                </div>
-              </Card>
-            );
-          })}
-
-          {/* Quick Paste Link Card */}
-          <Card className="p-4 flex flex-col justify-between gap-3 border-dashed bg-card/50">
-            <div>
-              <h3 className="text-sm font-semibold flex items-center gap-1.5">
-                <Link2 className="h-4 w-4 text-primary" /> Watch a link
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Paste a Google Drive, YouTube, MP4, or HLS (.m3u8) link to play together.
-              </p>
-            </div>
-            <form onSubmit={handleQuickLink} className="flex gap-2">
-              <Input
-                value={quickLink}
-                onChange={(e) => setQuickLink(e.target.value)}
-                placeholder="https://…"
-                className="h-9 text-xs"
-              />
-              <Button type="submit" size="sm" variant="secondary">Play</Button>
-            </form>
-          </Card>
-        </div>
-
-        {!loadingRooms && rooms.length === 0 && (
-          <Card className="p-6 text-center space-y-2">
-            <p className="text-sm text-muted-foreground">No rooms yet. Create one to start watching together.</p>
-            <Button size="sm" onClick={() => setCreateOpen(true)}>Make the first room</Button>
-          </Card>
-        )}
-      </section>
-
-      {/* Libraries Filter + Media Grid */}
-      {(films.length > 0 || shows.length > 0 || (movieData?.libraries?.length ?? 0) > 0) && (
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setLibFilter('all')}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                libFilter === 'all' ? 'bg-foreground text-background' : 'bg-secondary text-muted-foreground hover:text-foreground'
+              onClick={() => setActiveShow(k!)}
+              aria-selected={activeShow === k}
+              className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
+                activeShow === k
+                  ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'
+                  : 'bg-[var(--chip)] text-foreground hover:bg-[var(--chip-hover)]'
               }`}
             >
-              All libraries
+              {label}
             </button>
-            {(movieData?.libraries || []).map((l) => (
+          ))}
+        </div>
+
+        {/* Desktop filter chips: status + library quick filters (zero sidebar duplication!) */}
+        <div className="hidden md:flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveShow('all');
+              setStatusFilter('all');
+            }}
+            aria-selected={activeShow === 'all' && statusFilter === 'all'}
+            className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
+              activeShow === 'all' && statusFilter === 'all'
+                ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'
+                : 'bg-[var(--chip)] text-foreground hover:bg-[var(--chip-hover)]'
+            }`}
+          >
+            All
+          </button>
+
+          {hasUnconverted && (
+            <>
               <button
-                key={l.id}
                 type="button"
-                onClick={() => setLibFilter(l.id)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                  libFilter === l.id ? 'bg-foreground text-background' : 'bg-secondary text-muted-foreground hover:text-foreground'
+                onClick={() => setStatusFilter((s) => (s === 'ready' ? 'all' : 'ready'))}
+                aria-selected={statusFilter === 'ready'}
+                className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
+                  statusFilter === 'ready'
+                    ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'
+                    : 'bg-[var(--chip)] text-foreground hover:bg-[var(--chip-hover)]'
                 }`}
               >
-                {l.name}
+                Ready to play
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setStatusFilter((s) => (s === 'convert' ? 'all' : 'convert'))}
+                aria-selected={statusFilter === 'convert'}
+                className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
+                  statusFilter === 'convert'
+                    ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'
+                    : 'bg-[var(--chip)] text-foreground hover:bg-[var(--chip-hover)]'
+                }`}
+              >
+                Needs converting
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Library quick-filter pills (both mobile & desktop) */}
+        {libraries.map((lib) => {
+          const isDrive = Array.isArray(lib.sources) && lib.sources.some((s) => s.type === 'drive' || s.drive);
+          const Icon = isDrive ? Cloud : Folder;
+          const active = activeShow === `lib:${lib.id}`;
+          return (
+            <button
+              key={lib.id}
+              type="button"
+              onClick={() => setActiveShow(active ? 'all' : `lib:${lib.id}`)}
+              aria-selected={active}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
+                active
+                  ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'
+                  : 'bg-[var(--chip)] text-foreground hover:bg-[var(--chip-hover)]'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{lib.name}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Individual Library header when a library chip is active */}
+      {activeLib && (
+        <section className="mx-3 sm:mx-0 mb-6 mt-2 flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-[26px] font-bold leading-tight">{activeLib.name}</h1>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {films.length} films · {shows.length} shows
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => refreshLibMut.mutate(activeLib.id)}
+              disabled={refreshLibMut.isPending}
+              className="sang-chip-btn !h-8 !text-[13px]"
+            >
+              <RefreshCw className={`h-4 w-4 ${refreshLibMut.isPending ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+            <Link to="/libraries" className="sang-chip-btn !h-8 !text-[13px]">
+              Manage libraries
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* ROOMS SHELF — exact docs/home.png visual parity */}
+      {showRooms && (
+        <section className="mb-10 mt-2">
+          <div className="mx-3 sm:mx-0 mb-4 flex items-center gap-3">
+            <h2 className="text-[20px] font-bold leading-7">Rooms</h2>
+            {liveCount > 0 && <small className="text-sm text-muted-foreground">{liveCount} live</small>}
           </div>
 
-          {shows.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Tv className="h-3.5 w-3.5" /> Shows ({shows.length})
-              </h3>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {shows.map((s) => (
-                  <Card
-                    key={s.show}
-                    onClick={() => setShowSheet(s)}
-                    className="group cursor-pointer overflow-hidden transition-colors hover:border-primary/40"
-                  >
-                    <div className="relative aspect-video bg-gradient-to-br from-indigo-950 via-slate-900 to-zinc-950 flex items-end justify-between p-2">
-                      {s.episodes[0]?.thumb && (
-                        <img src={s.episodes[0].thumb} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-80" />
-                      )}
-                      <Badge className="relative z-10 bg-black/70 text-white border-0">{s.episodes.length} eps</Badge>
-                    </div>
-                    <div className="p-2.5">
-                      <div className="truncate text-sm font-semibold">{s.show}</div>
-                      <div className="text-xs text-muted-foreground">Tap to pick episode</div>
-                    </div>
-                  </Card>
-                ))}
+          {roomsLoading ? (
+            <CardSkeletonGrid />
+          ) : filteredRooms.length === 0 ? (
+            !q && (
+              <div className="mx-3 sm:mx-0 py-10 text-center text-muted-foreground">
+                <p className="mb-4 text-[15px]">
+                  No rooms yet. A room is a link: everyone in it watches the same moment.
+                </p>
+                <Button onClick={() => setNewRoomOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  Make the first one
+                </Button>
               </div>
-            </div>
-          )}
-
-          {films.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Film className="h-3.5 w-3.5" /> Films ({films.length})
-              </h3>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {films.map((f) => (
-                  <Card
-                    key={f.path}
-                    onClick={() => openInRoom({ title: f.title, play: f.path })}
-                    className="group cursor-pointer overflow-hidden transition-colors hover:border-primary/40"
+            )
+          ) : (
+            <div className="sang-grid sang-rooms-grid">
+              {filteredRooms.map((r) => {
+                const live = r.people > 0;
+                const badge = live
+                  ? r.playing
+                    ? `Live · ${r.people}`
+                    : `${r.people} here`
+                  : 'Empty';
+                return (
+                  <Link
+                    key={r.id}
+                    to="/r/$roomId"
+                    params={{ roomId: r.id }}
+                    className="sang-card sang-room-card group"
                   >
-                    <div className="relative aspect-video bg-gradient-to-br from-amber-950/80 via-zinc-900 to-zinc-950 flex items-end justify-between p-2">
-                      {f.thumb && <img src={f.thumb} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
-                      <div className="relative z-10 flex gap-1">
-                        {f.drive && <Badge variant="primary" className="bg-black/70 border-0">Drive</Badge>}
-                        {!f.playable && <Badge variant="warn" className="bg-black/70 border-0">MKV</Badge>}
-                      </div>
-                      {f.duration ? (
-                        <span className="relative z-10 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                          {formatClock(f.duration)}
+                    <Thumb src={r.thumb} name={r.name} badge={badge} live={live && r.playing} />
+                    <div className="flex gap-3 min-w-0 px-0">
+                      {r.names.length > 0 ? (
+                        <Avatar name={r.names[0]!} size="md" />
+                      ) : (
+                        <span
+                          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[15px] font-semibold uppercase text-white"
+                          style={{ background: `hsl(${nameHue(r.name)} 45% 42%)` }}
+                        >
+                          {[...(r.name || '?').trim()][0] || '?'}
                         </span>
-                      ) : null}
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">
+                          {r.name}
+                          {r.locked && <Lock className="ml-1.5 inline h-3.5 w-3.5 text-muted-foreground" />}
+                        </h3>
+                        {r.watching && (
+                          <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">
+                            {r.names.length ? r.names.join(', ') : 'Nobody here'}
+                          </p>
+                        )}
+                        <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">
+                          {describeRoom(r)}
+                        </p>
+                      </div>
                     </div>
-                    <div className="p-2.5">
-                      <div className="truncate text-sm font-semibold">{f.title}</div>
-                      <div className="text-xs text-muted-foreground">{f.drive ? 'Google Drive' : 'Local library'}</div>
-                    </div>
-                  </Card>
-                ))}
-              </div>
+                  </Link>
+                );
+              })}
             </div>
           )}
         </section>
       )}
 
-      {/* Create Room Modal */}
-      {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setCreateOpen(false)}>
-          <Card className="w-full max-w-sm p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-base font-bold">New room</h2>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (roomName.trim()) createRoom.mutate(roomName.trim());
-              }}
-              className="space-y-3"
-            >
-              <Input
-                autoFocus
-                placeholder="Movie night"
-                maxLength={40}
-                required
-                value={roomName}
-                onChange={(e) => setRoomName(e.target.value)}
-              />
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                <Button type="submit" disabled={createRoom.isPending}>Create</Button>
+      {/* CONTINUE WATCHING SHELF — exact docs/home.png visual parity */}
+      {showContinue && (
+        <section className="mb-10">
+          <div className="mx-3 sm:mx-0 mb-4 flex items-center gap-3">
+            <h2 className="text-[20px] font-bold leading-7">Continue watching</h2>
+          </div>
+          <div className="sang-grid">
+            {continueList.map((c) => (
+              <div
+                key={c.key}
+                role="button"
+                tabIndex={0}
+                onClick={() => launchFilm(c.path, c.title, c.pos, c.libs)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    launchFilm(c.path, c.title, c.pos, c.libs);
+                  }
+                }}
+                className="sang-card group"
+              >
+                <Thumb src={c.thumb} name={c.title} badge={c.badge} pct={c.pct} />
+                <div className="flex gap-3 min-w-0 px-3 sm:px-0">
+                  <span
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white"
+                    style={{ background: `hsl(${nameHue(c.title)} 45% 42%)` }}
+                  >
+                    {c.isShow ? <Tv className="h-5 w-5" /> : c.path.startsWith('yt:') ? <Play className="h-5 w-5" /> : c.path.startsWith('drive:') ? <Link2 className="h-5 w-5" /> : <Film className="h-5 w-5" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">{c.title}</h3>
+                    <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">{c.sub}</p>
+                  </div>
+                </div>
               </div>
-            </form>
-          </Card>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* SHOWS SHELF — opens Show Episode Picker sheet instead of guessing */}
+      {showShows && shows.length > 0 && (
+        <section className="mb-10">
+          <div className="mx-3 sm:mx-0 mb-4 flex items-center gap-3">
+            <h2 className="text-[20px] font-bold leading-7">Shows</h2>
+            <small className="text-sm text-muted-foreground">{shows.length}</small>
+          </div>
+          <div className="sang-grid">
+            {shows.map((s) => (
+              <div
+                key={s.name}
+                role="button"
+                tabIndex={0}
+                onClick={() => setShowSheet({ name: s.name, episodes: s.episodes, next: s.next })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setShowSheet({ name: s.name, episodes: s.episodes, next: s.next });
+                  }
+                }}
+                className="sang-card group"
+              >
+                <Thumb
+                  src={s.next.movie.thumb || `/thumb/${encodeURIComponent(s.next.movie.path)}`}
+                  name={s.name}
+                  badge={s.next.movie.duration ? formatClock(s.next.movie.duration) : `${s.episodes.length} eps`}
+                  pct={progressOf(s.next)}
+                />
+                <div className="flex gap-3 min-w-0 px-3 sm:px-0">
+                  <span
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white"
+                    style={{ background: `hsl(${nameHue(s.name)} 45% 42%)` }}
+                  >
+                    <Tv className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">{s.name}</h3>
+                    <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">{s.note}</p>
+                    <p className="m-0 truncate text-[13px] leading-5 text-muted-foreground">{s.meta}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* FILMS SHELF — exact docs/home.png visual parity + direct Convert button */}
+      {showFilms && (moviesLoading || films.length > 0) && (
+        <section className="mb-10">
+          <div className="mx-3 sm:mx-0 mb-4 flex items-center gap-3">
+            <h2 className="text-[20px] font-bold leading-7">Films</h2>
+            {films.length > 0 && <small className="text-sm text-muted-foreground">{films.length}</small>}
+          </div>
+
+          {moviesLoading ? (
+            <CardSkeletonGrid />
+          ) : (
+            <div className="sang-grid">
+              {films.map((it) => {
+                const job = it.movie.job;
+                const libNames =
+                  !activeLib && libraries.length > 1
+                    ? it.libs.map((id) => libraries.find((l) => l.id === id)?.name).filter(Boolean).join(' · ')
+                    : '';
+                return (
+                  <div
+                    key={it.movie.path}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      if (it.playPath) launchFilm(it.playPath, it.title, posOf(it.playPath)?.pos, it.libs);
+                      else convertMut.mutate(it.movie.path);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (it.playPath) launchFilm(it.playPath, it.title, posOf(it.playPath)?.pos, it.libs);
+                        else convertMut.mutate(it.movie.path);
+                      }
+                    }}
+                    className="sang-card group"
+                  >
+                    <Thumb
+                      src={it.movie.thumb || `/thumb/${encodeURIComponent(it.movie.path)}`}
+                      name={it.title}
+                      badge={it.movie.duration ? formatClock(it.movie.duration) : ''}
+                      pct={progressOf(it)}
+                    />
+                    <div className="flex gap-3 min-w-0 px-3 sm:px-0">
+                      <span
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white"
+                        style={{ background: `hsl(${nameHue(it.title)} 45% 42%)` }}
+                      >
+                        <Film className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">{it.title}</h3>
+                        {job?.state === 'running' ? (
+                          <p className="m-0 text-[13px] text-[var(--warn)]">
+                            Converting · {Math.floor(job.pct || 0)}%
+                          </p>
+                        ) : job?.state === 'queued' ? (
+                          <p className="m-0 text-[13px] text-[var(--warn)]">Waiting to convert</p>
+                        ) : !it.playPath ? (
+                          <div className="mt-1 flex items-center gap-2">
+                            <span className="text-[13px] text-[var(--warn)]">Needs converting</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                convertMut.mutate(it.movie.path);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full bg-[var(--chip)] px-2.5 py-0.5 text-xs font-medium hover:bg-[var(--chip-hover)] cursor-pointer"
+                            >
+                              <Wand2 className="h-3 w-3" /> Convert
+                            </button>
+                          </div>
+                        ) : libNames ? (
+                          <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">{libNames}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {nothingMatches && (
+        <div className="py-12 text-center text-muted-foreground">
+          <p className="text-[16px]">Nothing matches “{searchQuery}”.</p>
         </div>
       )}
 
-      {/* Non-Hijacking Room Picker Modal */}
-      {pickFor && !createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setPickFor(null)}>
-          <Card className="w-full max-w-sm p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div>
-              <h2 className="text-base font-bold">Watch in which room?</h2>
-              <p className="truncate text-xs text-muted-foreground mt-0.5">{pickFor.title}</p>
+      {/* Show Episode Picker Sheet */}
+      <Sheet
+        open={Boolean(showSheet)}
+        onClose={() => setShowSheet(null)}
+        title={showSheet?.name}
+        subtitle={`${showSheet?.episodes.length ?? 0} episodes`}
+      >
+        {showSheet && (
+          <div className="space-y-3 px-5 pb-4">
+            <Button
+              className="w-full"
+              onClick={() => {
+                const ep = showSheet.next;
+                const p = ep.playPath || ep.movie.path;
+                setShowSheet(null);
+                launchFilm(p, `${showSheet.name} · ${epLabel(ep.season, ep.episode)}`, posOf(p)?.pos, ep.libs);
+              }}
+            >
+              <Play className="h-4 w-4" />
+              Continue {epLabel(showSheet.next.season, showSheet.next.episode)}
+            </Button>
+
+            <div className="divide-y divide-border/60 rounded-xl border border-border overflow-hidden">
+              {showSheet.episodes.map((ep) => {
+                const p = ep.playPath || ep.movie.path;
+                const isNext = p === (showSheet.next.playPath || showSheet.next.movie.path);
+                return (
+                  <button
+                    key={ep.movie.path}
+                    type="button"
+                    onClick={() => {
+                      setShowSheet(null);
+                      launchFilm(p, `${showSheet.name} · ${epLabel(ep.season, ep.episode)}`, posOf(p)?.pos, ep.libs);
+                    }}
+                    className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer ${
+                      isNext ? 'bg-[var(--chip)]/60' : ''
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">
+                        <span className="mr-2 font-mono text-xs text-muted-foreground">
+                          {epLabel(ep.season, ep.episode)}
+                        </span>
+                        {ep.title}
+                      </div>
+                      {ep.movie.duration ? (
+                        <div className="text-xs text-muted-foreground">{formatClock(ep.movie.duration)}</div>
+                      ) : null}
+                    </div>
+                    <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </button>
+                );
+              })}
             </div>
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              {rooms.map((r) => (
+          </div>
+        )}
+      </Sheet>
+
+      {/* Non-Hijacking Room Picker Sheet */}
+      <Sheet
+        open={Boolean(pickMovie)}
+        onClose={() => setPickMovie(null)}
+        title="Watch it in which room?"
+        subtitle={pickMovie?.title}
+      >
+        {pickMovie && (
+          <div className="pb-2">
+            {rooms
+              .filter((r) => !r.locked || r.access)
+              .map((r) => (
                 <button
                   key={r.id}
                   type="button"
                   onClick={() => {
-                    const item = pickFor;
-                    setPickFor(null);
+                    const target = pickMovie;
+                    setPickMovie(null);
                     void navigate({
                       to: '/r/$roomId',
                       params: { roomId: r.id },
-                      search: item.play ? { play: item.play } : item.link ? { link: item.link } : {},
+                      search: {
+                        play: target.path,
+                        ...(target.pos && target.pos > 30 ? { t: String(Math.floor(target.pos)) } : {}),
+                      },
                     });
                   }}
-                  className="w-full flex items-center justify-between rounded-lg border border-border p-3 text-left hover:bg-accent cursor-pointer"
+                  className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
                 >
-                  <div className="min-w-0">
-                    <div className="font-semibold text-sm truncate">{r.name}</div>
-                    <div className="text-xs text-muted-foreground truncate">
-                      {r.people > 0 ? `${r.people} watching ${r.watching || ''}` : 'Empty'}
-                    </div>
+                  <span
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-semibold uppercase text-white"
+                    style={{ background: `hsl(${nameHue(r.name)} 45% 42%)` }}
+                  >
+                    {[...(r.name || '?').trim()][0] || '?'}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[15px] font-medium">{r.name}</div>
+                    <div className="truncate text-xs text-muted-foreground">{describeRoom(r)}</div>
                   </div>
-                  <Play className="h-4 w-4 text-primary shrink-0" />
+                  {r.people > 0 && (
+                    <span className="rounded bg-[var(--live)] px-1.5 py-0.5 text-[11px] font-medium text-white">
+                      {r.people} live
+                    </span>
+                  )}
                 </button>
               ))}
-              <Button variant="secondary" className="w-full" onClick={() => setCreateOpen(true)}>
-                <Plus className="h-4 w-4" /> Make a new room
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {/* Show Episode Picker Modal */}
-      {showSheet && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowSheet(null)}>
-          <Card className="w-full max-w-md p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold truncate">{showSheet.show}</h2>
-              <Button variant="ghost" size="icon" onClick={() => setShowSheet(null)}><X className="h-4 w-4" /></Button>
-            </div>
-            <div className="space-y-1.5 max-h-80 overflow-y-auto">
-              {showSheet.episodes.map((ep) => (
-                <button
-                  key={ep.path}
-                  type="button"
-                  onClick={() => {
-                    setShowSheet(null);
-                    openInRoom({ title: `${showSheet.show} · ${epLabel(ep.season, ep.episode)}`, play: ep.path });
-                  }}
-                  className="w-full flex items-center justify-between rounded-lg border border-border px-3 py-2.5 text-left hover:bg-accent cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold truncate">{epLabel(ep.season, ep.episode)} · {ep.name}</div>
-                    <div className="text-xs text-muted-foreground">{ep.duration ? formatClock(ep.duration) : 'Episode'}</div>
-                  </div>
-                  <Play className="h-4 w-4 text-primary shrink-0" />
-                </button>
-              ))}
-            </div>
-          </Card>
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={() => {
+                setPickMovie(null);
+                setNewRoomOpen(true);
+              }}
+              className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--chip)]">
+                <Plus className="h-5 w-5" />
+              </span>
+              <span className="text-[15px] font-medium">A new room</span>
+            </button>
+          </div>
+        )}
+      </Sheet>
     </div>
   );
 }

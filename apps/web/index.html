@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-  <meta name="theme-color" content="#0b0b0f" />
+  <meta name="theme-color" content="#0f0f0f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Sang — Watch together</title>
+  <title>Sang</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
@@ -19,7 +19,7 @@
         document.documentElement.classList.toggle('dark', !light);
         document.documentElement.dataset.theme = light ? 'light' : 'dark';
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.content = light ? '#f8f8fa' : '#0b0b0f';
+        if (m) m.content = light ? '#ffffff' : '#0f0f0f';
       } catch (e) {}
       addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
@@ -29,7 +29,7 @@
     })();
   </script>
 </head>
-<body class="bg-background text-foreground antialiased selection:bg-primary/30">
+<body class="bg-background text-foreground antialiased">
   <div id="root"></div>
   <script src="/filmstore.js"></script>
   <script type="module" src="/src/main.tsx"></script>

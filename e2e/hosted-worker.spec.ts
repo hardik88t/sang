@@ -164,21 +164,21 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
 
   // 5. Owner creates a room and plays a real direct MP4 video inside the DO room
   await page.goto(workerUrl);
-  await page.getByRole('button', { name: /New room/i }).click();
+  await page.getByTitle('Make a new room').click();
   await page.getByPlaceholder('Movie night').fill('Hosted Party');
-  await page.getByRole('button', { name: 'Create' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
   await expect(page).toHaveURL(/\/r\/hosted-party-/);
 
   const roomPath = new URL(page.url()).pathname;
 
   // Friend joins the same room (no guest name prompt!)
   await page2.goto(`${workerUrl}${roomPath}`);
-  await expect(page2.getByText('Hosted Party')).toBeVisible();
+  await expect(page2.getByRole('button', { name: /Hosted Party/i })).toBeVisible();
 
-  // Owner pastes direct MP4 link in Library tab -> both browsers decode real frames!
-  await page.getByRole('button', { name: /Library/i }).first().click();
-  await page.getByPlaceholder('https://…').fill(mediaUrl);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  // Owner pastes direct MP4 link via "Play a link" sheet -> both browsers decode real frames!
+  await page.getByRole('button', { name: 'Play a link' }).click();
+  await page.getByPlaceholder(/https:\/\/…/).fill(mediaUrl);
+  await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).click();
 
   await expect.poll(async () => {
     return page.locator('video').first().evaluate((v: HTMLVideoElement) => ({ ready: v.readyState, w: v.videoWidth }));

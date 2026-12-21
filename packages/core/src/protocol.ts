@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const MeSchema = z.object({
   hosted: z.boolean().default(false),
   accountOnly: z.boolean().optional(),
+  first: z.boolean().optional(),
   user: z
     .object({
       name: z.string(),
@@ -51,6 +52,8 @@ export const MovieItemSchema = z.object({
   drive: z.boolean().optional(),
   thumb: z.string().nullable().optional(),
   subtitles: z.string().nullable().optional(),
+  convertedTo: z.string().nullable().optional(),
+  job: z.object({ state: z.string(), pct: z.number().optional() }).nullable().optional(),
   in: z.array(MovieMembershipSchema).optional(),
 });
 export type MovieItem = z.infer<typeof MovieItemSchema>;

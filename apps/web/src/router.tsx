@@ -10,6 +10,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { AppShell } from '@/components/AppShell';
+import { ShellProvider } from '@/components/ShellContext';
 import { HomePage } from '@/routes/HomePage';
 import { LoginPage } from '@/routes/LoginPage';
 import { WatchPage } from '@/routes/WatchPage';
@@ -39,9 +40,11 @@ function RootComponent() {
   }, [isFetched, me, pathname, navigate]);
 
   return (
-    <AppShell>
-      <Outlet />
-    </AppShell>
+    <ShellProvider>
+      <AppShell>
+        <Outlet />
+      </AppShell>
+    </ShellProvider>
   );
 }
 

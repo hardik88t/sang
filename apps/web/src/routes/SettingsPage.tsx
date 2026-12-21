@@ -20,7 +20,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="space-y-5 max-w-2xl">
+    <div className="px-4 md:px-6 py-5 space-y-5 max-w-2xl">
       <div>
         <h1 className="text-lg font-bold tracking-tight">Settings</h1>
         <p className="text-xs text-muted-foreground">Saved on this device only.</p>
@@ -39,8 +39,10 @@ export function SettingsPage() {
               key={val}
               type="button"
               onClick={() => setPref('theme', val)}
-              className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors cursor-pointer ${
-                prefs.theme === val ? 'border-primary bg-primary/15 text-primary' : 'border-border hover:bg-accent'
+              className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors cursor-pointer ${
+                prefs.theme === val
+                  ? 'border-foreground bg-[var(--chip-on)] text-[var(--chip-on-text)]'
+                  : 'border-border hover:bg-[var(--hover)]'
               }`}
             >
               {label}
@@ -84,7 +86,7 @@ export function SettingsPage() {
               type="button"
               onClick={() => setPref('dataMode', val)}
               className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                prefs.dataMode === val ? 'border-primary bg-primary/10' : 'border-border hover:bg-accent'
+                prefs.dataMode === val ? 'border-foreground bg-[var(--chip)]' : 'border-border hover:bg-[var(--hover)]'
               }`}
             >
               <div className="text-sm font-semibold">{title}</div>
@@ -111,7 +113,7 @@ export function SettingsPage() {
               type="button"
               onClick={() => setSlot(i)}
               className={`h-10 rounded-lg border text-xl flex items-center justify-center cursor-pointer ${
-                slot === i ? 'border-primary bg-primary/15 ring-2 ring-primary/30' : 'border-border bg-secondary/40'
+                slot === i ? 'border-foreground bg-[var(--chip)] ring-2 ring-foreground/25' : 'border-border bg-transparent hover:bg-[var(--hover)]'
               }`}
             >
               {e}

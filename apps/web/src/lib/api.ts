@@ -80,6 +80,28 @@ export const api = {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}/delete`, { method: 'POST', body: '{}' });
   },
 
+  async joinRoom(id: string, password: string): Promise<{ ok: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+  },
+
+  async setRoomPassword(id: string, password: string): Promise<{ ok: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/password`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+  },
+
+  async leaveRoomAuth(id: string): Promise<{ ok: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/leave`, { method: 'POST', body: '{}' });
+  },
+
+  async convertMovie(path: string): Promise<{ ok?: boolean }> {
+    return reqJson('/api/convert', { method: 'POST', body: JSON.stringify({ path }) });
+  },
+
   async setRoomLibraries(id: string, libraries: string[] | null): Promise<{ ok: boolean; libraries: string[] | null }> {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}/libraries`, {
       method: 'POST',

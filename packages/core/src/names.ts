@@ -71,3 +71,9 @@ export function formatBytes(bytes: number): string {
   }
   return `${val >= 10 || idx === 0 ? Math.round(val) : val.toFixed(1)} ${units[idx]}`;
 }
+
+export function nameHue(name: string): number {
+  let h = 0;
+  for (const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)!) % 360;
+  return h;
+}

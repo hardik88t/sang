@@ -53,7 +53,7 @@ export function LibrariesPage() {
   });
 
   return (
-    <div className="space-y-5 max-w-3xl">
+    <div className="px-4 md:px-6 py-5 space-y-5 max-w-3xl">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold tracking-tight">Libraries</h1>

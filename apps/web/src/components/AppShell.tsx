@@ -56,7 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [accountOpen, setAccountOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [newRoomName, setNewRoomName] = useState('');
+  const [newRoomName, setNewRoomName] = useState(() => suggestRoomName());
   const [newRoomPass, setNewRoomPass] = useState('');
   const [selectedLibs, setSelectedLibs] = useState<string[] | null>(null);
 
@@ -107,7 +107,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }),
     onSuccess: (room) => {
       setNewRoomOpen(false);
-      setNewRoomName('');
+      setNewRoomName(suggestRoomName());
       setNewRoomPass('');
       setSelectedLibs(null);
       void qc.invalidateQueries({ queryKey: ['rooms'] });

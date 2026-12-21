@@ -885,6 +885,9 @@ export function WatchPage({
     }
     setVideoError('');
     setEndedPrompt(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setBufferedPct(0);
     setVideoScale(1);
     setVideoPan({ x: 0, y: 0 });
     setFillMode(false);
@@ -1002,6 +1005,9 @@ export function WatchPage({
     setPrepStatus(null);
     setVideoError('');
     setEndedPrompt(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setBufferedPct(0);
     setVideoScale(1);
     setVideoPan({ x: 0, y: 0 });
     setFillMode(false);
@@ -1242,8 +1248,16 @@ export function WatchPage({
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, [lockOrientation]);
 
+  const vfsPushedRef = useRef(false);
+
   const enterVerticalFullscreen = useCallback(async () => {
     const el = stageRef.current;
+    if (!verticalFsRef.current && typeof history !== 'undefined') {
+      try {
+        history.pushState({ ...(history.state || {}), sangVfs: true }, '');
+        vfsPushedRef.current = true;
+      } catch { /* ignore */ }
+    }
     setVerticalFs(true);
     verticalFsRef.current = true;
     wakeControls();
@@ -1257,12 +1271,18 @@ export function WatchPage({
     }
   }, [lockOrientation, wakeControls]);
 
-  const exitAnyFullscreen = useCallback(async () => {
+  const exitAnyFullscreen = useCallback(async (fromPopState = false) => {
     lastFsExitAtRef.current = Date.now();
     setVerticalFs(false);
     verticalFsRef.current = false;
     if (!window.matchMedia('(min-width: 1000px) and (min-height: 560px)').matches) {
       setChatOpen(true);
+    }
+    if (vfsPushedRef.current) {
+      vfsPushedRef.current = false;
+      if (!fromPopState) {
+        try { history.back(); } catch { /* ignore */ }
+      }
     }
     if (document.fullscreenElement) {
       await document.exitFullscreen().catch(() => {});
@@ -1273,6 +1293,17 @@ export function WatchPage({
       setVideoPan({ x: 0, y: 0 });
     }
   }, []);
+
+  // Browser/hardware Back exits vertical fullscreen back to portrait room view instead of leaving the room!
+  useEffect(() => {
+    const onPop = () => {
+      if (verticalFsRef.current) {
+        void exitAnyFullscreen(true);
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [exitAnyFullscreen]);
 
   const toggleFullscreen = useCallback(async () => {
     const el = stageRef.current;
@@ -2421,6 +2452,8 @@ export function WatchPage({
           {/* Sleek Floating PiP Overlay when minimized (keeps exact <video>, YouTube, AND WebRTC call alive!) */}
           {minimized && (
             <>
+              {/* Transparent drag/tap surface so YouTube mini-player drags smoothly instead of iframe eating pointer events */}
+              <div className="absolute inset-0 z-10" aria-hidden="true" />
               {!mediaSrc && callState.joined && (
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-zinc-950 px-3 text-center">
                   <Avatar kind="room" name={roomName} size="md" className="h-10 w-10 rounded-xl" />
@@ -2714,8 +2747,8 @@ export function WatchPage({
             </div>
           )}
 
-          {/* Center Play / Replay button when paused or autoplay blocked (works for BOTH HTML5 & YouTube!) */}
-          {needsTap ? (
+          {/* Center Play / Replay button when paused or autoplay blocked (NEVER overlaps error or checking overlays!) */}
+          {needsTap && !videoError && !prepStatus ? (
             <button
               type="button"
               onClick={(e) => {
@@ -2731,7 +2764,7 @@ export function WatchPage({
               Tap to join playback
             </button>
           ) : (
-            showCenterPlay && !screenLocked && (
+            showCenterPlay && !screenLocked && !videoError && !prepStatus && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -3069,7 +3102,7 @@ export function WatchPage({
                     />
                   </div>
 
-                  <span className="px-2 text-[13px] tabular-nums text-[#eee]">
+                  <span className="px-1.5 sm:px-2 text-[12px] sm:text-[13px] whitespace-nowrap shrink-0 tabular-nums text-[#eee]">
                     {formatClock(currentTime)} / {formatClock(duration)}
                   </span>
                   {roomState?.rate && roomState.rate !== 1 && (

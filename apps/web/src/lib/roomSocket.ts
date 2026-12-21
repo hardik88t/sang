@@ -16,21 +16,14 @@ export interface RoomSessionSnapshot {
 type EventListener = (msg: Record<string, unknown>) => void;
 type SnapListener = () => void;
 
-const TAB_ID_KEY = 'sang-tab-client-id';
+// Per-tab in-memory client ID (never shared across duplicated tabs like sessionStorage, so two tabs never kick each other with 4001!)
+const TAB_CLIENT_ID =
+  typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 function getClientId(): string {
-  try {
-    let id = sessionStorage.getItem(TAB_ID_KEY);
-    if (!id) {
-      id = typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-      sessionStorage.setItem(TAB_ID_KEY, id);
-    }
-    return id;
-  } catch {
-    return `${Date.now().toString(36)}`;
-  }
+  return TAB_CLIENT_ID;
 }
 
 class RoomSocketManager {

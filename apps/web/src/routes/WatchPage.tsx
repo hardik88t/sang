@@ -1776,10 +1776,7 @@ export function WatchPage({
         }
       }
 
-      if (!document.fullscreenElement && stageRef.current) {
-        await stageRef.current.requestFullscreen().catch(() => {});
-      }
-      toast.info('Swipe Home while playing for picture-in-picture');
+      toast.info('Picture-in-picture isn’t supported for YouTube in this browser');
       return;
     }
 
@@ -1809,12 +1806,7 @@ export function WatchPage({
         return;
       }
     }
-    // Android Chrome / PWA doesn't expose JS requestPictureInPicture():
-    // OS PiP activates automatically when playing in fullscreen and swiping Home.
-    if (!document.fullscreenElement && stageRef.current) {
-      await stageRef.current.requestFullscreen().catch(() => {});
-    }
-    toast.info('Swipe Home while playing for picture-in-picture');
+    toast.info('This browser doesn’t support picture-in-picture from a button (try fullscreen + Home on Android)');
   }, [getActiveTime, volume, muted]);
 
   useEffect(() => {

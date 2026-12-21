@@ -927,7 +927,12 @@ export function WatchPage({
           videoRef.current.src = src;
           videoRef.current.load();
           if (roomStateRef.current?.movie) {
-            void saverRef.current?.start(src, { movie: roomStateRef.current.movie, title });
+            const mNow = roomStateRef.current.media;
+            void saverRef.current?.start(
+              src,
+              { movie: roomStateRef.current.movie, title },
+              { size: mNow?.size, etag: mNow?.version, type: mNow?.type },
+            );
           }
           return;
         }
@@ -1013,7 +1018,15 @@ export function WatchPage({
     }
 
     if (!isHls && !isP2p && roomState?.movie) {
-      void saverRef.current?.start(mediaSrc, { movie: roomState.movie, title });
+      void saverRef.current?.start(
+        mediaSrc,
+        { movie: roomState.movie, title },
+        {
+          size: roomState.media?.size,
+          etag: roomState.media?.version,
+          type: roomState.media?.type,
+        },
+      );
     }
   }, [
     mediaSrc,
@@ -1295,9 +1308,14 @@ export function WatchPage({
       toast.info('Offline download works for library and direct videos');
       return;
     }
-    const title = tidyTitle(roomStateRef.current?.media?.title || roomStateRef.current?.movie || '') || 'Film';
+    const mNow = roomStateRef.current?.media;
+    const title = tidyTitle(mNow?.title || roomStateRef.current?.movie || '') || 'Film';
     saverRef.current?.promoteFull();
-    void saverRef.current?.start(mediaSrc, { movie: roomStateRef.current?.movie || mediaSrc, title, duration }, { forceFull: true });
+    void saverRef.current?.start(
+      mediaSrc,
+      { movie: roomStateRef.current?.movie || mediaSrc, title, duration },
+      { forceFull: true, size: mNow?.size, etag: mNow?.version, type: mNow?.type },
+    );
     toast.success(`Downloading "${title}" for offline watching`);
   }, [mediaSrc, isYouTube, isP2p, duration]);
 
@@ -2274,8 +2292,10 @@ export function WatchPage({
                     const res = await fetch(srcNow, { headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
                     if (res.status === 403 || res.status === 429) {
                       const txt = await res.text().catch(() => '');
-                      if (/quota|rateLimit|userRateLimit/i.test(txt)) {
-                        setVideoError('Google Drive temporarily rate-limited this video. Wait a moment and tap Retry.');
+                      if (/downloadQuotaExceeded/i.test(txt)) {
+                        setVideoError('Google Drive hit this file’s 24-hour download limit. Make a copy in Drive or try another episode.');
+                      } else if (/quota|rateLimit|userRateLimit/i.test(txt)) {
+                        setVideoError('Google Drive briefly rate-limited requests — wait ~1–2 minutes and tap Retry.');
                       } else {
                         setVideoError('Access to this video link was temporarily refused (HTTP ' + res.status + '). Tap Retry in a moment.');
                       }

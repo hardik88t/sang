@@ -157,7 +157,11 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     onChange(null);
   }
 
-  async function start(src: string, info?: { title?: string; movie?: string; duration?: number }, opts?: { forceFull?: boolean }) {
+  async function start(
+    src: string,
+    info?: { title?: string; movie?: string; duration?: number },
+    opts?: { forceFull?: boolean; size?: number; etag?: string; type?: string },
+  ) {
     stop();
     const F = window.SangFilms;
     forceFull = Boolean(opts?.forceFull);
@@ -175,6 +179,13 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     try {
       const cache = await caches.open(F.cacheName(key));
       let meta = await F.readMeta(cache);
+      if (opts?.size && opts.size > 0 && opts.etag) {
+        meta = await F.adopt(cache, {
+          size: opts.size,
+          etag: opts.etag,
+          type: opts.type || 'video/mp4',
+        });
+      }
       if (!meta) {
         const head = await fetch(key, { method: 'HEAD', cache: 'no-store' });
         const got = F.fromResponse(head);
@@ -195,7 +206,6 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
       }
       let measuredBps = 0;
       let rateLimitHits = 0;
-      const isDrive = u.origin === 'https://www.googleapis.com';
 
       const currentMode = (): 'full' | 'buffer' | 'stream' => (forceFull ? 'full' : effectiveDataMode());
 
@@ -210,6 +220,20 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         }
       };
 
+      const findFirstMissing = (limit: number, mNow: 'full' | 'buffer' | 'stream'): number => {
+        for (let i = Math.min(nextChunk, total); i < limit; i++) {
+          if (!have.has(i)) return i;
+        }
+        if (mNow === 'full') {
+          for (let i = 0; i < Math.min(nextChunk, total); i++) {
+            if (!have.has(i)) return i;
+          }
+        }
+        return -1;
+      };
+
+      // Single continuous streaming request from the first missing piece (1 HTTP call instead of 500+
+      // so Google Drive API rate limits are never tripped!).
       while (!stopped && activeKey === key) {
         const mNow = currentMode();
         if (mNow === 'stream') {
@@ -218,34 +242,27 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         }
         const smart = computeSmartBufferChunks(meta.size, F.CHUNK, knownDuration || meta.duration, measuredBps);
         const limit = mNow === 'buffer' ? Math.min(total, nextChunk + smart.chunks) : total;
+        let n = findFirstMissing(limit, mNow);
 
-        let pick = -1;
-        for (let i = Math.min(nextChunk, total); i < limit; i++) {
-          if (!have.has(i)) { pick = i; break; }
-        }
-        if (pick === -1 && mNow === 'full') {
-          for (let i = 0; i < Math.min(nextChunk, total); i++) {
-            if (!have.has(i)) { pick = i; break; }
-          }
-        }
-        if (pick === -1) {
+        if (n === -1) {
           report(mNow === 'buffer' && have.size < total ? 'buffered' : 'saved', smart.aheadMin);
           if (mNow === 'full') return;
           await new Promise((r) => setTimeout(r, 3500));
           continue;
         }
         report('saving', smart.aheadMin);
-        const release = await F.tryLock(F.lockName(key, pick));
+        let release = await F.tryLock(F.lockName(key, n));
         if (!release) { await new Promise((r) => setTimeout(r, 500)); continue; }
         let hitRateLimit = false;
+        let savedAny = false;
+        const ctl = new AbortController();
+        abort = ctl;
         try {
-          const ctl = new AbortController();
-          abort = ctl;
-          const startByte = pick * F.CHUNK;
-          const endByte = startByte + F.chunkLen(meta, pick) - 1;
+          const startByte = n * F.CHUNK;
           const t0 = performance.now();
+          let bytesRead = 0;
           const res = await fetch(key, {
-            headers: { Range: `bytes=${startByte}-${endByte}` },
+            headers: { Range: `bytes=${startByte}-` },
             signal: ctl.signal,
             cache: 'no-store',
           });
@@ -254,31 +271,76 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
             rateLimitHits++;
             throw new Error(`HTTP ${res.status}`);
           }
-          if (res.status !== 206) throw new Error(`HTTP ${res.status}`);
+          if (res.status !== 206 && res.status !== 200) throw new Error(`HTTP ${res.status}`);
+          if (!res.body) throw new Error('No response body');
           rateLimitHits = 0;
-          const blob = await res.blob();
-          const elapsedSec = Math.max(0.05, (performance.now() - t0) / 1000);
-          measuredBps = blob.size / elapsedSec;
-          await F.putChunk(cache, pick, blob);
-          have.add(pick);
-          report('saving', smart.aheadMin);
+          const reader = res.body.getReader();
+          let parts: Uint8Array[] = [];
+          let chunkHave = 0;
+
+          while (!stopped && activeKey === key) {
+            const { done, value } = await reader.read();
+            if (done) {
+              if (chunkHave > 0 && n < total && chunkHave === F.chunkLen(meta, n)) {
+                await F.putChunk(cache, n, new Blob(parts as BlobPart[]));
+                have.add(n);
+                savedAny = true;
+              }
+              break;
+            }
+            if (!value || !value.byteLength) continue;
+            bytesRead += value.byteLength;
+            const elapsedSec = Math.max(0.05, (performance.now() - t0) / 1000);
+            measuredBps = bytesRead / elapsedSec;
+
+            let v = value;
+            while (v.byteLength && n < total) {
+              const need = F.chunkLen(meta, n) - chunkHave;
+              const take = v.subarray(0, need);
+              parts.push(take);
+              chunkHave += take.byteLength;
+              v = v.subarray(take.byteLength);
+              if (chunkHave < F.chunkLen(meta, n)) continue;
+
+              await F.putChunk(cache, n, new Blob(parts as BlobPart[]));
+              have.add(n);
+              savedAny = true;
+              release?.();
+              release = null;
+              parts = [];
+              chunkHave = 0;
+
+              const modeNow = currentMode();
+              const smartNow = computeSmartBufferChunks(meta.size, F.CHUNK, knownDuration || meta.duration, measuredBps);
+              report('saving', smartNow.aheadMin);
+
+              n++;
+              const limNow = modeNow === 'buffer' ? Math.min(total, nextChunk + smartNow.chunks) : total;
+              if (stopped || modeNow === 'stream' || n >= limNow || have.has(n)) {
+                ctl.abort();
+                break;
+              }
+              release = await F.tryLock(F.lockName(key, n));
+              if (!release) {
+                ctl.abort();
+                break;
+              }
+            }
+          }
         } catch (err) {
           if (stopped) return;
-          if ((err as Error)?.name !== 'AbortError') {
+          if ((err as Error)?.name !== 'AbortError' && !savedAny) {
             report('error');
-            if (hitRateLimit && rateLimitHits >= 3) {
+            if (hitRateLimit && rateLimitHits >= 2) {
               // Yield to foreground <video> playback instead of tripping Drive rate limits further
               return;
             }
-            const waitMs = hitRateLimit ? 15_000 * rateLimitHits : 3000;
+            const waitMs = hitRateLimit ? 30_000 * rateLimitHits : 3000;
             await new Promise((r) => setTimeout(r, waitMs));
           }
         } finally {
-          release();
-        }
-        // Gentle pacing on Google Drive so background chunk saves never contend with active playback
-        if (isDrive && !stopped) {
-          await new Promise((r) => setTimeout(r, 120));
+          release?.();
+          if (abort === ctl) abort = null;
         }
       }
     } catch {

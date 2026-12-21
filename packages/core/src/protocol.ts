@@ -186,6 +186,7 @@ export interface RoomMedia {
   remux?: boolean;
   prepare?: boolean;
   version?: string;
+  type?: string;
   subtitles?: string | null;
   subtitleTracks?: Array<{ label: string; src: string }>;
   audioTracks?: Array<{ label: string; src: string }>;

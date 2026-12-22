@@ -22,6 +22,7 @@ import {
   HardDriveUpload,
   Headphones,
   Home,
+  Info,
   Keyboard,
   Library,
   Link2,
@@ -111,6 +112,7 @@ import {
   VideoFilled,
 } from '@/components/icons';
 import { InstallButton } from '@/components/InstallButton';
+import { KeyboardGuide, KeyboardSpot } from '@/components/KeyboardGuide';
 import { useShell } from '@/components/ShellContext';
 import { Button } from '@/components/ui/button';
 import { Badge, Input, SegmentedControl, Sheet, Switch } from '@/components/ui/primitives';
@@ -401,6 +403,8 @@ export function WatchPage({
 
   // Drawers, Popovers & Sheets
   const [guideOpen, setGuideOpen] = useState(false);
+  // The keyboard help in the fullscreen chat: its pop-up, or the marked spot on the chat.
+  const [keyboardHelp, setKeyboardHelp] = useState<'guide' | 'spot' | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [shareFallback, setShareFallback] = useState(false);
@@ -2597,6 +2601,10 @@ export function WatchPage({
   const isVerticalSmall = !inAnyFullscreen && !isDesktop;
   const sideChatVisible = chatOpen && !verticalFs;
 
+  // Beside the video on a touch screen, a keyboard that isn't floating covers half of both.
+  const keyboardHelpFits = sideChatVisible && !minimized && panelTab === 'chat' && inAnyFullscreen
+    && window.matchMedia('(pointer: coarse) and (orientation: landscape)').matches;
+
   // On-screen movable/attachable emoji bar NEVER shows in vertical portrait mode OR when side chat is open!
   const showOnScreenEmojiBar = Boolean(screenEmojiOpen && !isVerticalSmall && !sideChatVisible);
   const showVideoEmojiBtn = Boolean(!isVerticalSmall && !sideChatVisible);
@@ -4074,9 +4082,27 @@ export function WatchPage({
 
         {/* 3. DYNAMIC AREA: Chat (default), Queue (inline drag-and-drop), or Library (inline picker) */}
         {!minimized && (
-        <aside data-panel={panelTab} className="sang-watch-chat flex flex-col min-h-0 min-w-0 overflow-hidden bg-background">
+        <aside data-panel={panelTab} className="sang-watch-chat relative flex flex-col min-h-0 min-w-0 overflow-hidden bg-background">
           {panelTab === 'chat' ? (
             <>
+              {keyboardHelpFits && keyboardHelp !== 'spot' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Put the keyboard away first: the pop-up needs the height.
+                    chatInputRef.current?.blur();
+                    setKeyboardHelp('guide');
+                  }}
+                  title="Keep the keyboard off the video"
+                  aria-label="Keep the keyboard off the video"
+                  className="absolute right-1 top-1 z-10 grid h-11 w-11 place-items-center text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-background/80">
+                    <Info className="h-5 w-5" />
+                  </span>
+                </button>
+              )}
+              {keyboardHelpFits && keyboardHelp === 'spot' && <KeyboardSpot onDone={() => setKeyboardHelp(null)} />}
               <ol ref={messagesListRef} data-hold-menu className="m-0 flex-1 list-none overflow-y-auto overscroll-contain py-2">
                 {messages.map((m, idx) =>
                   m.system ? (
@@ -5494,6 +5520,10 @@ export function WatchPage({
           )}
         </div>
       </Sheet>
+
+      {keyboardHelpFits && keyboardHelp === 'guide' && (
+        <KeyboardGuide onClose={() => setKeyboardHelp(null)} onShowSpot={() => setKeyboardHelp('spot')} />
+      )}
 
       {/* SHEET 7: Keyboard Shortcuts */}
       <Sheet open={keysOpen} onClose={() => setKeysOpen(false)} title="Keyboard shortcuts">

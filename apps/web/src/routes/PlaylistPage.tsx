@@ -1,18 +1,19 @@
 // One playlist, the way YouTube shows one: its cover, Play all and Shuffle,
-// then its videos in order. Drag a video by its handle to move it; ⋮ takes it
-// out (it stays in the Library).
+// then its videos in order. In one of your own, drag a video by its handle to
+// move it; ⋮ takes it out (it stays in the Library). An imported one shows what
+// its Drive folder, YouTube playlist or PC folder holds, and changes only there.
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Folder, GripVertical, Link2, ListPlus, Pencil, Play, RefreshCw, Shuffle, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Copy, ExternalLink, GripVertical, Link2, ListPlus, Pencil, Play, RefreshCw, Shuffle, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { LibrariesResponse, LibrarySource } from '@sang/core';
 import { api } from '@/lib/api';
-import { isFolder, itemFromKey, itemsOf, refOf, useLibrary } from '@/lib/media';
+import { itemsOf, refOf, sourceOf, useLibrary } from '@/lib/media';
 import { shuffled } from '@/lib/playAll';
-import { AddLinkSheet, MINE, NEW, type AddLinkInput } from '@/components/library/AddLinkSheet';
-import { FolderSheet, type FolderView } from '@/components/library/FolderSheet';
-import { coverIcon, playOrder } from '@/components/library/items';
+import { AddToLibrary } from '@/components/library/AddToLibrary';
+import { CopyPlaylistSheet } from '@/components/library/CopyPlaylistSheet';
+import { coverIcon, everyVideo, partialNote, playlistRows } from '@/components/library/items';
 import { MediaRow } from '@/components/library/MediaRow';
 import { MenuButton, MenuSheet, type MenuAction } from '@/components/library/MenuSheet';
 import { VideoPicker } from '@/components/library/NewPlaylistSheet';
@@ -22,7 +23,10 @@ import { usePlayLauncher } from '@/components/library/usePlayLauncher';
 import { LEVEL_LABEL, shareLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import { Button } from '@/components/ui/button';
 import { Input, Sheet } from '@/components/ui/primitives';
-import { PlaylistCover } from './LibraryPage';
+import { PlaylistCover, ShowMore } from './LibraryPage';
+
+const STEP = 100;
+const FROM = { drive: 'Google Drive folder', ytPlaylist: 'YouTube playlist', folder: 'PC folder' } as const;
 
 const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'That didn’t work');
 
@@ -40,7 +44,8 @@ export function PlaylistPage({ id }: { id: string }) {
   const { launch, sheet: playSheet, saved } = usePlayLauncher();
   const films = useFilms(saved);
   const menu = useMediaMenu(lib);
-  const [folder, setFolder] = useState<LibrarySource | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [shown, setShown] = useState(STEP);
   const [more, setMore] = useState(false);
   const [levelOpen, setLevelOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -62,9 +67,11 @@ export function PlaylistPage({ id }: { id: string }) {
   }
 
   const items = itemsOf(list);
-  const order = playOrder(items, films.movies, id);
-  const looks = items.map((s) => films.look(s, id));
-  const cover = looks.flatMap((l) => l.thumbs.slice(0, 1));
+  const source = sourceOf(list);
+  const mine = Boolean(list.mine && !source);         // a list of their own, so it can be changed here
+  const rows = playlistRows(items, films.movies, id);
+  const order = rows.flatMap((r) => (r.path ? [{ path: r.path, title: r.title, movie: r.movie }] : []));
+  const cover = rows.slice(0, 4).flatMap((r) => films.look(r.item, id).thumbs);
 
   const attempt = async (go: () => Promise<unknown>, done?: string) => {
     setBusy(true);
@@ -142,26 +149,18 @@ export function PlaylistPage({ id }: { id: string }) {
     </span>
   );
 
-  const addLink = async ({ link, title, target, newName }: AddLinkInput) => {
-    const add = { link, ...(title ? { title } : {}) };
-    if (target === MINE) await lib.add(link, title);
-    else if (target === NEW) lib.refresh(await api.createLibrary({ name: newName || 'New playlist', add }));
-    else lib.refresh(await api.updateLibrary(target, { add }));
-    toast.success(target === MINE ? 'Added to your Library' : 'Saved to the playlist');
-  };
-
-  const pcFolders = lib.data?.folders || [];
+  const refresh = () => void attempt(async () => lib.refresh(await api.refreshLibrary(id)), 'Up to date');
   const actions: MenuAction[] = [
     ...(list.mine
       ? [
           { label: 'Rename', icon: Pencil, onClick: () => setRenaming(list.name) },
-          { label: 'Add a link', icon: Link2, onClick: () => setLinking(true) },
-          ...pcFolders
-            .filter((f) => !items.some((s) => s.type === 'folder' && s.id === f.id))
-            .map((f) => ({ label: `Add PC folder: ${f.name}`, icon: Folder, onClick: () => void attempt(async () => lib.refresh(await api.updateLibrary(id, { add: { folder: f.id } })), 'Folder added') })),
-          ...(items.some((s) => s.type === 'drive')
-            ? [{ label: 'Refresh Drive folders', icon: RefreshCw, onClick: () => void attempt(async () => lib.refresh(await api.refreshLibrary(id)), 'Drive folders listed again') }]
-            : []),
+          ...(mine ? [{ label: 'Add a link', icon: Link2, onClick: () => setLinking(true) }] : []),
+          ...(items.some((s) => s.type === 'drive' || s.type === 'ytPlaylist') ? [{ label: 'Refresh', icon: RefreshCw, onClick: refresh }] : []),
+        ]
+      : []),
+    ...(lib.canManage && rows.length > 0 ? [{ label: 'Save all to a playlist', icon: Copy, onClick: () => setCopying(true) }] : []),
+    ...(list.mine
+      ? [
           { label: 'Delete playlist', icon: Trash2, danger: true, onClick: () => setDeleting(true) },
         ]
       : []),
@@ -170,10 +169,7 @@ export function PlaylistPage({ id }: { id: string }) {
       : []),
   ];
 
-  const folderView: FolderView | null = folder
-    ? { name: folder.name || 'Folder', libId: id, films: films.look(folder, id).films, drive: folder.type === 'drive', ...(folder.type === 'drive' && folder.url ? { url: folder.url } : {}) }
-    : null;
-  const pickable = lib.videos.filter((v) => !items.some((s) => refOf(s) === refOf(v)));
+  const pickable = everyVideo(lib.videos, lib.playlists, films.movies).filter((v) => !rows.some((r) => refOf(r.item) === refOf(v)));
 
   return (
     <div className="px-0 pb-8 pt-3 sm:px-3 md:px-6 md:pt-5 lg:flex lg:items-start lg:gap-8">
@@ -190,16 +186,32 @@ export function PlaylistPage({ id }: { id: string }) {
         </div>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
           {list.by && <span>by {list.by} ·</span>}
-          <span>{order.length} {order.length === 1 ? 'video' : 'videos'}</span>
+          <span>{rows.length} {rows.length === 1 ? 'video' : 'videos'}</span>
         </p>
+        {source && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Shows what’s in {source.type === 'folder' && source.missing ? 'a PC folder that’s missing' : source.url ? (
+              <a href={source.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--link)] hover:underline">
+                its {FROM[source.type as keyof typeof FROM]} <ExternalLink className="h-3 w-3" />
+              </a>
+            ) : `its ${FROM[source.type as keyof typeof FROM]}`}
+            {list.mine && ', so change it there'}.
+          </p>
+        )}
+        {source?.partial && <p role="note" className="mt-2 rounded-xl bg-[var(--chip)] px-3 py-2 text-xs">{partialNote(source.partial)}</p>}
         <div className="mt-3 flex gap-2">
           <Button className="flex-1" disabled={!order.length} onClick={() => playAll(false)}><Play className="h-4 w-4" /> Play all</Button>
           <Button className="flex-1" variant="secondary" disabled={order.length < 2} onClick={() => playAll(true)}><Shuffle className="h-4 w-4" /> Shuffle</Button>
         </div>
         <div className="mt-2 flex flex-wrap gap-2">
-          {list.mine && (
+          {mine && (
             <button type="button" onClick={() => setPicking([])} className="sang-chip-btn">
               <ListPlus className="h-4 w-4" /> <span>Add videos</span>
+            </button>
+          )}
+          {source && source.type !== 'folder' && list.mine && (
+            <button type="button" disabled={busy} onClick={refresh} className="sang-chip-btn">
+              <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> <span>Refresh</span>
             </button>
           )}
           {films.downloadAllButton(order.flatMap((x) => (x.movie ? [x.movie] : [])), list.name)}
@@ -212,35 +224,39 @@ export function PlaylistPage({ id }: { id: string }) {
       </header>
 
       <div className="min-w-0 flex-1">
-        {items.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="mx-3 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground sm:mx-0">
-            Nothing here yet.{list.mine ? ' Tap Add videos to pick some from your Library.' : ''}
+            {source ? 'No videos in it yet.' : `Nothing here yet.${mine ? ' Tap Add videos to pick some from your Library.' : ''}`}
           </div>
         ) : (
-          items.map((s, i) => {
-            const l = looks[i]!;
-            const play = l.folder ? () => setFolder(s) : l.path ? () => launch(l.path!, l.name, l.pos) : undefined;
-            const target = drag && drag.over === i && drag.from !== i;
-            return (
-              <div
-                key={s.mediaId || s.key || i}
-                data-playlist-row={i}
-                className={`${drag?.from === i ? 'opacity-50' : ''} ${target ? (drag.over < drag.from ? 'shadow-[0_-2px_0_var(--link)]' : 'shadow-[0_2px_0_var(--link)]') : ''}`}
-              >
-                <MediaRow
-                  name={l.name}
-                  sub={l.sub}
-                  thumbs={l.thumbs}
-                  icon={coverIcon(s.type)}
-                  badge={l.badge}
-                  pct={l.pct}
-                  onOpen={s.missing ? undefined : play}
-                  onMore={() => menu.openMenu({ item: s, playlist: list, job: l.job, savedPct: l.savedPct, play })}
-                  before={list.mine && items.length > 1 ? handle(i, l.name) : null}
-                />
-              </div>
-            );
-          })
+          <>
+            {rows.slice(0, shown).map((r) => {
+              const s = r.item;
+              const l = films.look(s, id);
+              const play = r.path ? () => launch(r.path!, r.title, l.pos) : undefined;
+              const target = drag && drag.over === r.at && drag.from !== r.at;
+              return (
+                <div
+                  key={refOf(s)}
+                  data-playlist-row={r.at}
+                  className={`${drag?.from === r.at ? 'opacity-50' : ''} ${target ? (drag.over < drag.from ? 'shadow-[0_-2px_0_var(--link)]' : 'shadow-[0_2px_0_var(--link)]') : ''}`}
+                >
+                  <MediaRow
+                    name={r.title}
+                    sub={l.sub}
+                    thumbs={l.thumbs}
+                    icon={coverIcon(s.type)}
+                    badge={l.badge}
+                    pct={l.pct}
+                    onOpen={play}
+                    onMore={() => menu.openMenu({ item: s, playlist: list, job: l.job, savedPct: l.savedPct, play, convert: l.convert })}
+                    before={mine && items.length > 1 && !r.fromSource ? handle(r.at, r.title) : null}
+                  />
+                </div>
+              );
+            })}
+            {rows.length > shown && <ShowMore left={rows.length - shown} onClick={() => setShown((n) => n + STEP)} />}
+          </>
         )}
       </div>
 
@@ -261,7 +277,9 @@ export function PlaylistPage({ id }: { id: string }) {
       <Sheet open={deleting} onClose={() => setDeleting(false)} title={`Delete ${list.name}?`}>
         <div className="space-y-4 px-5 pb-4">
           <p className="text-sm text-muted-foreground">
-            {lib.hosted ? 'Its videos stay in your Library.' : 'Its videos stay in your Library, and PC folders stay on the PC. A Drive folder has to be added again.'}
+            {source
+              ? `The ${FROM[source.type as keyof typeof FROM]} itself isn’t touched, and videos you saved to other playlists stay there.`
+              : 'Its videos stay in your Library.'}
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDeleting(false)}>Cancel</Button>
@@ -272,17 +290,21 @@ export function PlaylistPage({ id }: { id: string }) {
         </div>
       </Sheet>
       <Sheet open={picking !== null} onClose={() => setPicking(null)} title="Add videos" subtitle={`To ${list.name}`} tall={pickable.length > 5}>
-        <VideoPicker videos={[...pickable.filter((v) => !isFolder(v)), ...pickable.filter(isFolder)]} picked={picking || []} onChange={setPicking} />
+        <VideoPicker videos={pickable} picked={picking || []} onChange={setPicking} />
         <div className="sticky bottom-0 flex justify-end border-t border-border bg-popover px-5 py-3">
           <Button
             disabled={!picking?.length || busy}
-            onClick={() => void attempt(async () => { for (const s of picking || []) await lib.saveTo(list, s); }, `Saved to ${list.name}`).then((ok) => ok && setPicking(null))}
+            onClick={() => void attempt(async () => {
+              const { added, left } = await lib.saveTo(list, picking || []);
+              toast.success(`Saved ${added} ${added === 1 ? 'video' : 'videos'} to ${list.name}`, left ? { description: `It’s full now: ${left} didn’t fit.` } : undefined);
+            }).then((ok) => ok && setPicking(null))}
           >
             {busy ? 'Adding…' : picking?.length ? `Add ${picking.length}` : 'Add'}
           </Button>
         </div>
       </Sheet>
-      <AddLinkSheet open={linking} onClose={() => setLinking(false)} hosted={lib.hosted} libraries={lib.playlists.filter((l) => l.mine)} initialTarget={id} onAdd={addLink} />
+      <AddToLibrary open={linking} onClose={() => setLinking(false)} initialTarget={id} />
+      <CopyPlaylistSheet from={copying ? list : null} onClose={() => setCopying(false)} />
       <VisibilitySheet
         open={levelOpen && Boolean(list.visibility)}
         onClose={() => setLevelOpen(false)}
@@ -291,15 +313,6 @@ export function PlaylistPage({ id }: { id: string }) {
         value={list.visibility ?? 'private'}
         {...(list.share ? { link: shareLink(list.share) } : {})}
         onChange={async (visibility) => lib.refresh(await api.updateLibrary(id, { visibility }))}
-      />
-      <FolderSheet
-        folder={folderView}
-        onClose={() => setFolder(null)}
-        onPlay={launch}
-        savedPct={films.savedPct}
-        posOf={films.posOf}
-        downloadAll={folderView ? films.downloadAllButton(folderView.films, folderView.name) : null}
-        onMore={lib.canManage && folder?.type === 'drive' ? (r) => { const it = itemFromKey(r.movie.path, r.title); if (it) menu.save(it); } : undefined}
       />
       {menu.sheets}
       {playSheet}

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LibrarySource, MovieItem } from '@sang/core';
-import { itemFromKey, mergeLocal, playKey } from '../media';
+import { itemFromKey, mergeLocal, playKey, sourceOf } from '../media';
 import { playAllAfter, queueMessage, shuffled, takePlayAll } from '../playAll';
-import { folderRows, playOrder } from '../../components/library/items';
+import { everyVideo, folderRows, playlistRows, playOrder } from '../../components/library/items';
+import { linkKind, playlistInLink } from '../../components/library/linkKind';
 import { sortItems } from '../../routes/LibraryPage';
 import { moved } from '../../routes/PlaylistPage';
 
@@ -10,8 +11,8 @@ const yt = (id: string, name = id): LibrarySource => ({ key: `yt:${id}`, type: '
 
 describe('media items', () => {
   it('go from the key a room plays to an item and back', () => {
-    for (const key of ['yt:abcdefghij1', 'drive:abcdefghijklmnopqrstuv', 'url:https://x.example/a.mp4?b=c:d']) expect(playKey(itemFromKey(key)!)).toBe(key);
-    expect(itemFromKey('Films/a.mp4')).toBeNull();
+    for (const key of ['yt:abcdefghij1', 'drive:abcdefghijklmnopqrstuv', 'url:https://x.example/a.mp4?b=c:d', 'Films/a.mp4', '@more/b.mkv']) expect(playKey(itemFromKey(key)!)).toBe(key);
+    expect(itemFromKey('Films/a.mp4')).toMatchObject({ type: 'film', name: 'a' });
     expect(itemFromKey('link:ab12')).toBeNull();
     expect(playKey({ type: 'drive', id: 'x' })).toBeNull();
   });
@@ -26,6 +27,45 @@ describe('media items', () => {
     expect(sortItems(list, 'az').map((x) => x.name)).toEqual(['Ant', 'clip 2', 'Clip 10']);
     expect(sortItems(list, 'za').map((x) => x.name)).toEqual(['Clip 10', 'clip 2', 'Ant']);
     expect(sortItems(list, 'new')).toEqual(list);
+  });
+});
+
+describe('imported playlists', () => {
+  const walks: LibrarySource = { type: 'ytPlaylist', id: 'PL1', key: 'm9', mediaId: 'm9' };
+  const video = (id: string, name: string, n: number, lib = 'walks'): MovieItem => ({ path: `yt:${id}`, name, yt: true, playable: true, in: [{ lib, rel: `000${n} ${name}`, col: 'm9', n }] });
+  const movies = [video('b', 'Walk S01E01', 1), video('a', 'Walk S01E02', 0)];
+  const list = { id: 'walks', name: 'Walks', items: [walks] };
+
+  it('are the ones that hold one source and nothing else', () => {
+    expect(sourceOf(list)).toBe(walks);
+    expect(sourceOf({ id: 'x', name: 'X', items: [walks, yt('a')] })).toBeNull();
+    expect(sourceOf({ id: 'x', name: 'X', items: [yt('a')] })).toBeNull();
+    expect(sourceOf({ id: 'x', name: 'X', items: [] })).toBeNull();
+  });
+
+  it('keep YouTube’s order, and a playlist lists each video once', () => {
+    expect(playlistRows([walks, yt('a'), yt('c')], movies, 'walks').map((r) => [r.path, r.at, r.fromSource])).toEqual([['yt:a', 0, true], ['yt:b', 0, true], ['yt:c', 2, false]]);
+  });
+
+  it('put their videos in the Library’s list too, once, with every playlist each is in', () => {
+    const own = { id: 'own', name: 'Own', items: [yt('b')] };
+    const theirs = { id: 'theirs', name: 'Theirs', owned: false, items: [walks] };
+    const all = everyVideo([yt('b'), yt('z')], [list, own, theirs], [...movies, video('t', 'Theirs', 2, 'theirs')]);
+    expect(all.map((v) => [v.id, v.lists])).toEqual([['b', ['walks', 'own']], ['z', []], ['a', ['walks']]]);
+  });
+});
+
+describe('pasted links', () => {
+  it('say what they are', () => {
+    expect(linkKind('https://www.youtube.com/playlist?list=PL123')).toBe('youtube_playlist');
+    expect(linkKind('https://www.youtube.com/watch?v=abcdefghij1&list=PL123')).toBe('youtube');
+    expect(linkKind('https://drive.google.com/drive/folders/abcdefghijklmnopqrstuv')).toBe('drive_folder');
+    expect(linkKind('https://x.example/playlist?list=PL123')).toBe('link');
+  });
+
+  it('offer the playlist a video was opened from, unless YouTube keeps it to itself', () => {
+    expect(playlistInLink('https://youtu.be/abcdefghij1?list=PL123')).toBe('https://www.youtube.com/playlist?list=PL123');
+    for (const u of ['https://youtu.be/abcdefghij1', 'https://youtu.be/abcdefghij1?list=RDabcdefghij1', 'https://www.youtube.com/watch?v=abcdefghij1&list=WL', 'https://x.example/?list=PL123']) expect(playlistInLink(u)).toBeNull();
   });
 });
 

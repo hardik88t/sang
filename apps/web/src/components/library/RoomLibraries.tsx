@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, FolderOpen, User } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { api } from '@/lib/api';
+import { itemsOf, sourceOf } from '@/lib/media';
 import { VisibilityIcon } from '@/components/Visibility';
 
 export function RoomLibrariesPicker({
@@ -45,7 +46,7 @@ export function RoomLibrariesPicker({
       {isLoading && <p className="px-3.5 py-2.5 text-xs text-muted-foreground">Loading playlists…</p>}
       {libraries.map((l) => {
         const on = Boolean(chosen?.includes(l.id));
-        const n = Array.isArray(l.items) ? l.items.length : 0;
+        const n = sourceOf(l)?.count ?? itemsOf(l).length;
         return row(
           l.id,
           on,
@@ -54,7 +55,7 @@ export function RoomLibrariesPicker({
             <span className="truncate">{l.name}</span>
             {l.visibility && <VisibilityIcon level={l.visibility} className="h-3 w-3 shrink-0 text-muted-foreground" />}
           </>,
-          `${n} ${n === 1 ? 'item' : 'items'}${l.by ? ` · by ${l.by}` : ''}`,
+          `${n} ${n === 1 ? 'video' : 'videos'}${l.by ? ` · by ${l.by}` : ''}`,
           () => {
             const next = on ? (chosen || []).filter((x) => x !== l.id) : [...(chosen || []), l.id];
             onChange(next.length ? next : null);

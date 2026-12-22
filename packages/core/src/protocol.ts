@@ -56,6 +56,8 @@ export const MovieMembershipSchema = z.object({
   colName: z.string().optional(),
   // The single item (a link) this film is, for removing it.
   item: z.string().optional(),
+  // Its place in a YouTube playlist.
+  n: z.number().optional(),
 });
 
 export const MovieItemSchema = z.object({
@@ -76,8 +78,9 @@ export const MovieItemSchema = z.object({
 });
 export type MovieItem = z.infer<typeof MovieItemSchema>;
 
-// One media item, in the Library or in a playlist (a library, in the API): a PC folder, a Drive folder, a
-// Drive video, a YouTube video or a plain video link.
+// One item of a playlist (a library, in the API): a video (`driveFile`,
+// `youtube`, `link`, or `film`: one in the PC's folders), or the source an
+// imported playlist follows (`folder`, `drive`, `ytPlaylist`).
 export const LibrarySourceSchema = z.object({
   key: z.string().optional(),
   mediaId: z.string().optional(),
@@ -93,6 +96,8 @@ export const LibrarySourceSchema = z.object({
   thumb: z.string().nullable().optional(),
   where: z.string().optional(),
   missing: z.boolean().optional(),
+  // A YouTube playlist that isn't all listed: why (sources.js listYouTubePlaylist).
+  partial: z.string().optional(),
   visibility: VisibilitySchema.optional(),
   owned: z.boolean().optional(),
   by: z.string().optional(),
@@ -138,6 +143,10 @@ export const LibrariesResponseSchema = z
     media: z.array(LibrarySourceSchema).default([]),
     // Other people's media: public, or opened by link.
     shared: z.array(LibrarySourceSchema).default([]),
+    // After a change: the playlist it made, how many videos went in, and how many didn't fit.
+    made: z.string().optional(),
+    added: z.number().optional(),
+    left: z.number().optional(),
   })
   // The PC server doesn't say whose a library is: there, whoever may manage libraries owns them all.
   .transform((d) => ({ ...d, libraries: d.libraries.map((l) => ({ ...l, mine: l.mine ?? d.canManage })) }));

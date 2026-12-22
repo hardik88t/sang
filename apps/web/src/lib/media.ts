@@ -1,5 +1,7 @@
 // The Library: every video you have (media items), and playlists of them, the
-// way YouTube sets it out. Taking a video out of a playlist, or deleting the
+// way YouTube sets it out. A playlist is your own list of videos, or an imported
+// one that shows what a Drive folder, a YouTube playlist or a PC folder holds
+// (`sourceOf`) and changes only there. Taking a video out of a playlist, or deleting the
 // playlist, leaves it in the Library; removing it from the Library takes it
 // out everywhere.
 // On the hosted Sang it's kept with your account. The PC's Sang has no
@@ -8,7 +10,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LibrariesResponse, LibrarySource, LibrarySummary, MovieItem, Visibility } from '@sang/core';
-import { api } from './api';
+import { api, type PlaylistEntry } from './api';
+import { linkKind } from '@/components/library/linkKind';
 
 const LOCAL_KEY = 'sang-my-media';
 const LOCAL_MAX = 1000;
@@ -28,23 +31,31 @@ function writeLocal(list: LibrarySource[]) {
   for (const fn of listeners) fn();
 }
 
-export const isFolder = (s: LibrarySource) => s.type === 'drive' || s.type === 'folder';
+/** Holds videos rather than being one: a Drive folder, a YouTube playlist or a PC folder. */
+export const isFolder = (s: LibrarySource) => s.type === 'drive' || s.type === 'ytPlaylist' || s.type === 'folder';
 
 /** The same video or folder, wherever it's listed. */
 export const refOf = (s: LibrarySource) => `${s.type}:${s.id}`;
 
 export const itemsOf = (l: LibrarySummary): LibrarySource[] => l.items || (Array.isArray(l.sources) ? l.sources : []);
 
+/** What an imported playlist follows; null for someone's own list. */
+export function sourceOf(l: LibrarySummary): LibrarySource | null {
+  const items = itemsOf(l);
+  return items.length === 1 && isFolder(items[0]!) ? items[0]! : null;
+}
+
 /** The key a room plays an item by. null for folders. */
 export function playKey(s: LibrarySource): string | null {
   if (!s.id) return null;
-  return s.type === 'youtube' ? `yt:${s.id}` : s.type === 'driveFile' ? `drive:${s.id}` : s.type === 'link' ? `url:${s.id}` : null;
+  return s.type === 'youtube' ? `yt:${s.id}` : s.type === 'driveFile' ? `drive:${s.id}` : s.type === 'link' ? `url:${s.id}` : s.type === 'film' ? s.id : null;
 }
 
-/** A video known only by its key (from Continue watching, a folder or a room) as an item. null for the PC's files. */
+/** A video known only by its key (from Continue watching, a folder or a room) as an item. null for what only a room can play. */
 export function itemFromKey(key: string, name?: string): LibrarySource | null {
   const [, site, id] = /^(yt|drive|url):(.+)$/s.exec(key) || [];
-  if (!site || !id) return null;
+  if (!key || /^(link|p2p):/.test(key)) return null;
+  if (!site || !id) return { key: `film:${key}`, type: 'film', id: key, name: name || key.split('/').pop()!.replace(/\.[a-z0-9]{2,4}$/i, ''), thumb: `/thumb/${encodeURIComponent(key)}` };
   const base = { key, id, name: name || 'Video' };
   if (site === 'yt') return { ...base, type: 'youtube', url: `https://www.youtube.com/watch?v=${id}`, thumb: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` };
   if (site === 'drive') return { ...base, type: 'driveFile', url: `https://drive.google.com/file/d/${id}/view`, thumb: `https://drive.google.com/thumbnail?id=${id}&sz=w480` };
@@ -57,6 +68,7 @@ export function mediaAsMovie(m: LibrarySource, lib = '@mine'): MovieItem | null 
   const where = { lib, rel: name, item: m.key };
   if (m.type === 'youtube' && m.id) return { path: `yt:${m.id}`, name, yt: true, playable: true, thumb: `https://i.ytimg.com/vi/${m.id}/mqdefault.jpg`, in: [where] };
   if (m.type === 'driveFile' && m.id) return { path: `drive:${m.id}`, name, drive: true, playable: true, thumb: `https://drive.google.com/thumbnail?id=${m.id}&sz=w480`, in: [where] };
+  if (m.type === 'film' && m.id) return { path: m.id, name, playable: true, thumb: m.thumb ?? null, in: [where] };
   if (m.type === 'link' && m.id) return { path: `url:${m.id}`, name, link: m.id, playable: true, thumb: null, in: [where] };
   return null;
 }
@@ -74,6 +86,12 @@ export function mergeLocal(local: LibrarySource[], playlists: LibrarySummary[]):
   }
   return out;
 }
+
+/** One video for the server to put in a playlist. What's shown here was checked before, so its name goes along. */
+const entryFor = (s: LibrarySource, own: (id?: string) => boolean): PlaylistEntry =>
+  s.type === 'film' ? { film: s.id || '', ...(s.name ? { title: s.name } : {}) }
+    : own(s.mediaId) ? { media: s.mediaId! }
+      : { link: s.url || s.id || '', ...(s.name ? { title: s.name } : {}) };
 
 export function useLibrary() {
   const qc = useQueryClient();
@@ -95,6 +113,8 @@ export function useLibrary() {
   const playlists = useMemo(() => data?.libraries || [], [data]);
   const videos = useMemo(() => (hosted ? data?.media || [] : mergeLocal(local, playlists)), [hosted, data, local, playlists]);
   const shared = hosted ? data?.shared || [] : [];   // other people's
+  const own = useMemo(() => playlists.filter((l) => l.mine && !sourceOf(l)), [playlists]);   // the ones a video can be saved to
+  const isOwn = useCallback((id?: string) => Boolean(hosted && id && videos.some((v) => v.mediaId === id)), [hosted, videos]);
 
   const refresh = useCallback((next?: LibrariesResponse) => {
     if (next) qc.setQueryData(['libraries'], next);
@@ -107,18 +127,25 @@ export function useLibrary() {
     if (hosted) return;
     const list = readLocal();
     const have = new Set(list.map(refOf));
-    const add = items.filter((s) => !isFolder(s) && !have.has(refOf(s)));
+    const add = items.filter((s) => !isFolder(s) && s.type !== 'film' && !have.has(refOf(s)));
     if (add.length) writeLocal([...add, ...list]);
   }, [hosted]);
 
   const inPlaylist = useCallback((l: LibrarySummary, s: LibrarySource) => itemsOf(l).find((x) => refOf(x) === refOf(s)), []);
 
-  /** Add a pasted link to the Library. */
-  const add = useCallback(async (link: string, title?: string) => {
-    if (hosted) return refresh(await api.addMedia({ link, ...(title ? { title } : {}) }));
-    const { item } = await api.resolveMedia({ link, ...(title ? { title } : {}) });
+  /** Add a pasted link to the Library. A Drive folder or a YouTube playlist becomes a playlist: its id. */
+  const add = useCallback(async (link: string, title?: string): Promise<string | null> => {
+    const named = { link, ...(title ? { title } : {}) };
+    const kind = linkKind(link);
+    if (hosted || kind === 'drive_folder' || kind === 'youtube_playlist') {
+      const next = hosted ? await api.addMedia(named) : await api.createLibrary({ ...(title ? { name: title } : {}), add: { link } });
+      refresh(next);
+      return next.made || null;
+    }
+    const { item } = await api.resolveMedia(named);
     if (readLocal().some((x) => refOf(x) === refOf(item))) throw new Error('You already have that');
     keepLocal([item]);
+    return null;
   }, [hosted, refresh, keepLocal]);
 
   /** Out of the Library, every playlist of yours and Continue watching. */
@@ -139,38 +166,47 @@ export function useLibrary() {
     if (key) api.notWatching(key);
   }, [hosted, playlists, inPlaylist, refresh]);
 
-  const saveTo = useCallback(async (l: LibrarySummary, s: LibrarySource) => {
-    const add = hosted && s.mediaId && s.owned !== false && videos.some((v) => v.mediaId === s.mediaId)
-      ? { media: s.mediaId }
-      : { link: s.url || s.id || '', ...(s.name ? { title: s.name } : {}) };
-    keepLocal([s]);
-    refresh(await api.updateLibrary(l.id, { add }));
-  }, [hosted, videos, keepLocal, refresh]);
+  /** Videos into a playlist of yours, after what's there; those it has already are skipped. */
+  const saveTo = useCallback(async (l: LibrarySummary, items: LibrarySource | LibrarySource[]) => {
+    const list = Array.isArray(items) ? items : [items];
+    const next = await api.updateLibrary(l.id, { videos: list.map((s) => entryFor(s, isOwn)) });
+    keepLocal(list);
+    refresh(next);
+    return { added: next.added ?? list.length, left: next.left ?? 0 };
+  }, [isOwn, keepLocal, refresh]);
 
+  /** Everything in one playlist into another of yours. */
+  const copyTo = useCallback(async (from: LibrarySummary, to: LibrarySummary) => {
+    const next = await api.updateLibrary(to.id, { add: { playlist: from.id } });
+    refresh(next);
+    return { added: next.added ?? 0, left: next.left ?? 0 };
+  }, [refresh]);
+
+  // A video that's there through its folder (in a playlist from before
+  // playlists were flat) is hidden; its folder goes on being followed.
   const takeOut = useCallback(async (l: LibrarySummary, s: LibrarySource) => {
     const it = inPlaylist(l, s);
-    if (!it) return;
+    const key = playKey(s);
+    if (!it) return key ? refresh(await api.updateLibrary(l.id, { hide: [key] })) : undefined;
     keepLocal([it]);
     refresh(await api.updateLibrary(l.id, { remove: (hosted && it.mediaId) || it.key || '' }));
   }, [hosted, inPlaylist, keepLocal, refresh]);
 
-  /** A new playlist holding these, in this order. */
+  /** A new playlist holding these videos, in this order: its id. */
   const create = useCallback(async (name: string, items: LibrarySource[] = [], visibility?: Visibility): Promise<string> => {
-    const before = new Set(playlists.map((l) => l.id));
-    const own = new Set(videos.map((v) => v.mediaId));
-    const ids = items.flatMap((s) => (hosted && s.mediaId && own.has(s.mediaId) ? [s.mediaId] : []));
-    const byLink = items.filter((s) => !(hosted && s.mediaId && own.has(s.mediaId)));
+    const next = await api.createLibrary({ name, videos: items.map((s) => entryFor(s, isOwn)), ...(hosted && visibility ? { visibility } : {}) });
     keepLocal(items);
-    let next = await api.createLibrary({ name, ...(ids.length ? { media: ids } : {}), ...(hosted && visibility ? { visibility } : {}) });
-    const id = next.libraries.find((l) => !before.has(l.id))?.id;
-    if (!id) throw new Error('That didn’t work');
-    try {
-      for (const s of byLink) next = await api.updateLibrary(id, { add: { link: s.url || s.id || '', ...(s.name ? { title: s.name } : {}) } });
-    } finally {
-      refresh(next);
-    }
-    return id;
-  }, [hosted, playlists, videos, keepLocal, refresh]);
+    refresh(next);
+    if (!next.made) throw new Error('That didn’t work');
+    return next.made;
+  }, [hosted, isOwn, keepLocal, refresh]);
+
+  /** A new playlist of your own with everything in another. */
+  const createFrom = useCallback(async (name: string, from: LibrarySummary, visibility?: Visibility) => {
+    const next = await api.createLibrary({ name, add: { playlist: from.id }, ...(hosted && visibility ? { visibility } : {}) });
+    refresh(next);
+    return { added: next.added ?? 0, left: next.left ?? 0 };
+  }, [hosted, refresh]);
 
   const deletePlaylist = useCallback(async (l: LibrarySummary) => {
     keepLocal(itemsOf(l));
@@ -185,8 +221,8 @@ export function useLibrary() {
   }, [hosted, local, playlists]);
 
   return {
-    hosted, data, isLoading, canManage: Boolean(data?.canManage), playlists, videos, shared, movies,
-    add, remove, saveTo, takeOut, create, deletePlaylist, inPlaylist, refresh,
+    hosted, data, isLoading, canManage: Boolean(data?.canManage), playlists, own, videos, shared, movies,
+    add, remove, saveTo, copyTo, takeOut, create, createFrom, deletePlaylist, inPlaylist, refresh,
   };
 }
 

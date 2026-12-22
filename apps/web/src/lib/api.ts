@@ -38,6 +38,9 @@ async function reqJson<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+/** Something to put in a playlist: a pasted link, a video of yours, a film on the PC, or all of another playlist. */
+export type PlaylistEntry = { link: string; title?: string } | { media: string } | { film: string; title?: string } | { playlist: string };
+
 const CACHE_ME_KEY = 'sang-cache-me';
 const CACHE_MOVIES_KEY = 'sang-cache-movies';
 const PENDING_PROGRESS_KEY = 'sang-pending-progress';
@@ -291,15 +294,15 @@ export const api = {
     return LibrariesResponseSchema.parse(raw);
   },
 
-  async createLibrary(input: { name: string; media?: string[]; visibility?: Visibility; sources?: Array<{ drive?: string; path?: string; folder?: string }>; add?: { link: string; title?: string } | { folder: string } | { path: string } }): Promise<LibrariesResponse> {
+  async createLibrary(input: { name?: string; videos?: PlaylistEntry[]; visibility?: Visibility; add?: PlaylistEntry | { folder: string } | { path: string } }): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>('/api/libraries', { method: 'POST', body: JSON.stringify(input) });
     return LibrariesResponseSchema.parse(raw);
   },
 
   async updateLibrary(id: string, input: {
     name?: string;
-    sources?: unknown[];
-    add?: { link: string; title?: string } | { media: string } | { folder: string } | { path: string };
+    add?: PlaylistEntry;
+    videos?: PlaylistEntry[];
     remove?: string;
     move?: { media: string; to: number };
     hide?: string[];

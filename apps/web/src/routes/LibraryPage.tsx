@@ -1,17 +1,16 @@
 // The Library, set out the way YouTube's is: history, playlists (Downloads
-// among them), then every video you have, newest first.
+// among them), then every video you have, in a playlist or not, newest first.
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Download, ListVideo, Plus } from 'lucide-react';
+import { Download, Folder, ListVideo, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatClock, tidyTitle, type LibrarySource, type LibrarySummary, type MovieItem } from '@sang/core';
 import { api } from '@/lib/api';
 import { downloadJobFor } from '@/lib/downloads';
-import { isFolder, itemFromKey, itemsOf, useLibrary } from '@/lib/media';
-import { AddLinkSheet, MINE, NEW, type AddLinkInput } from '@/components/library/AddLinkSheet';
+import { itemFromKey, itemsOf, sourceOf, useLibrary } from '@/lib/media';
+import { AddToLibrary } from '@/components/library/AddToLibrary';
 import { CoverThumb } from '@/components/library/CoverThumb';
-import { filmThumb, FolderSheet, type FolderView } from '@/components/library/FolderSheet';
-import { coverIcon } from '@/components/library/items';
+import { coverIcon, everyVideo, filmThumb } from '@/components/library/items';
 import { MediaRow } from '@/components/library/MediaRow';
 import { MenuButton } from '@/components/library/MenuSheet';
 import { NewPlaylistSheet } from '@/components/library/NewPlaylistSheet';
@@ -24,6 +23,7 @@ import { Button } from '@/components/ui/button';
 type View = 'all' | 'history' | 'playlists' | 'videos' | 'shared';
 type Sort = 'new' | 'az' | 'za';
 const FIRST = 12;
+const STEP = 100;
 
 export function sortItems<T extends { name?: string }>(list: readonly T[], sort: Sort): T[] {
   if (sort === 'new') return [...list];
@@ -43,26 +43,34 @@ export function LibraryPage() {
   const [sort, setSort] = useState<Sort>('new');
   const [adding, setAdding] = useState(false);
   const [making, setMaking] = useState(false);
-  const [folder, setFolder] = useState<LibrarySource | null>(null);
+  const [loose, setLoose] = useState(false);     // only those in no playlist
+  const [shown, setShown] = useState(STEP);
 
   const downloaded = saved.filter((s) => s.pct >= 100).length;
-  const videos = useMemo(() => sortItems(lib.videos, sort), [lib.videos, sort]);
+  const all = useMemo(() => everyVideo(lib.videos, lib.playlists, films.movies), [lib.videos, lib.playlists, films.movies]);
+  const anyIn = all.some((v) => v.lists?.length) && all.some((v) => !v.lists?.length);
+  const only = loose && anyIn;
+  const videos = useMemo(() => sortItems(only ? all.filter((v) => !v.lists?.length) : all, sort), [all, only, sort]);
   const playlists = useMemo(() => sortItems(lib.playlists, sort), [lib.playlists, sort]);
-  const sortable = lib.videos.length > 5 || lib.playlists.length > 5;
+  const sortable = all.length > 5 || lib.playlists.length > 5;
 
   // Continue watching, newest first: each entry as an item, with the film it names.
   const history = films.recent.flatMap((r) => {
     const film = films.byPath.get(r.movie) || films.movies.find((m) => m.convertedTo === r.movie);
     const title = r.title || film?.name;
-    if (!film && (!title || !itemFromKey(r.movie))) return [];
+    if (!film && (!title || !['youtube', 'driveFile', 'link'].includes(itemFromKey(r.movie)?.type || ''))) return [];
     return [{ r, film, title: tidyTitle(title || '') || title || 'Video' }];
   });
 
-  const addLink = async ({ link, title, target, newName }: AddLinkInput) => {
-    if (target === MINE) await lib.add(link, title);
-    else if (target === NEW) lib.refresh(await api.createLibrary({ name: newName || 'New playlist', add: { link, ...(title ? { title } : {}) } }));
-    else lib.refresh(await api.updateLibrary(target, { add: { link, ...(title ? { title } : {}) } }));
-    toast.success(target === MINE ? 'Added to your Library' : target === NEW ? 'Playlist made' : 'Saved to the playlist');
+  // PC folders no playlist follows (their playlist was deleted): each can be one again.
+  const pcFolders = (lib.canManage && lib.data?.folders || []).filter((f) => !lib.playlists.some((l) => itemsOf(l).some((s) => s.type === 'folder' && s.id === f.id)));
+  const addFolder = async (f: { id: string; name: string }) => {
+    try {
+      lib.refresh(await api.createLibrary({ name: f.name, add: { folder: f.id } }));
+      toast.success(`${f.name} added`);
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : 'That didn’t work');
+    }
   };
 
   const openMenu = (item: LibrarySource) => {
@@ -71,7 +79,8 @@ export function LibraryPage() {
       item,
       job: l.job,
       savedPct: l.savedPct,
-      play: l.folder ? () => setFolder(item) : l.path ? () => launch(l.path!, l.name, l.pos) : undefined,
+      play: l.path ? () => launch(l.path!, l.name, l.pos) : undefined,
+      convert: l.convert,
     });
   };
 
@@ -96,7 +105,7 @@ export function LibraryPage() {
         icon={coverIcon(s.type)}
         badge={l.badge}
         pct={l.pct}
-        onOpen={l.folder ? (s.missing ? undefined : () => setFolder(s)) : l.path ? () => launch(l.path!, l.name, l.pos) : undefined}
+        onOpen={l.path ? () => launch(l.path!, l.name, l.pos) : undefined}
         onMore={() => openMenu(s)}
       />
     );
@@ -121,7 +130,7 @@ export function LibraryPage() {
           <MenuButton
             name={title}
             className="-mr-1.5 -mt-1 !h-8 !w-8"
-            onClick={() => menu.openMenu({ item: item || { key: r.movie, id: r.movie, type: 'folder', name: title }, recent: { ...r, title }, play, job, savedPct: job ? films.savedPct(job.movie) : 0 })}
+            onClick={() => menu.openMenu({ item: item || { key: r.movie, id: r.movie, type: 'film', name: title }, recent: { ...r, title }, play, job, savedPct: job ? films.savedPct(job.movie) : 0 })}
           />
         </div>
       </div>
@@ -130,15 +139,16 @@ export function LibraryPage() {
 
   const playlistCard = (l: LibrarySummary) => {
     const items = itemsOf(l);
+    const source = sourceOf(l);
     const looks = items.slice(0, 4).map((s) => films.look(s, l.id));
-    const n = items.length;
+    const n = source ? looks[0]!.films.length || source.count || 0 : items.length;
     return (
       <Link key={l.id} to="/playlist/$id" params={{ id: l.id }} className="group block min-w-0">
-        <PlaylistCover thumbs={looks.flatMap((x) => x.thumbs.slice(0, 1))} name={l.name} badge={countOf(n, 'item')} />
+        <PlaylistCover thumbs={looks.flatMap((x) => x.thumbs.slice(0, 1))} name={l.name} badge={countOf(n, 'video')} />
         <span className="mt-2 block truncate text-[14px] font-medium leading-5">{l.name}</span>
         <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
           {l.visibility && <VisibilityIcon level={l.visibility} className="h-3 w-3 shrink-0" />}
-          {l.visibility ? LEVEL_LABEL[l.visibility] : 'Playlist'}
+          {source ? { drive: 'Google Drive', ytPlaylist: 'YouTube', folder: 'PC folder' }[source.type || ''] : l.visibility ? LEVEL_LABEL[l.visibility] : 'Playlist'}
           {l.by ? ` · by ${l.by}` : ''}
         </span>
       </Link>
@@ -154,11 +164,7 @@ export function LibraryPage() {
   ];
   const show = (v: View) => view === 'all' || view === v;
   const strip = view === 'all' ? 'sang-shelf' : 'sang-tiles';
-  const shownVideos = view === 'all' ? videos.slice(0, FIRST) : videos;
-
-  const folderView: FolderView | null = folder
-    ? { name: folder.name || 'Folder', films: films.look(folder).films, drive: folder.type === 'drive', ...(folder.type === 'drive' && folder.url ? { url: folder.url } : {}) }
-    : null;
+  const shownVideos = videos.slice(0, view === 'all' ? FIRST : shown);
 
   return (
     <div className="px-0 pb-8 pt-5 sm:px-3 md:px-6">
@@ -214,6 +220,15 @@ export function LibraryPage() {
               <Plus className="h-4 w-4" /> <span>New playlist</span>
             </button>
           ) : null}
+          after={pcFolders.length > 0 && (
+            <div className="mx-3 mt-3 flex flex-wrap gap-2 sm:mx-0">
+              {pcFolders.map((f) => (
+                <button key={f.id} type="button" onClick={() => void addFolder(f)} className="sang-chip-btn !h-8 !text-[13px]">
+                  <Folder className="h-4 w-4" /> <span>Add PC folder: {f.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
         >
           {/* Downloads comes first, as YouTube has it: what's on this device. */}
           <div className={strip}>
@@ -232,7 +247,21 @@ export function LibraryPage() {
       )}
 
       {show('videos') && (
-        <Section title="Videos" count={lib.videos.length} more={view === 'all' && videos.length > FIRST ? () => setView('videos') : undefined}>
+        <Section
+          title="Videos"
+          count={videos.length}
+          action={anyIn ? (
+            <button
+              type="button"
+              aria-pressed={only}
+              onClick={() => setLoose((v) => !v)}
+              className={`h-8 rounded-lg px-3 text-[13px] font-medium cursor-pointer ${only ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)] hover:bg-[var(--chip-hover)]'}`}
+            >
+              Not in a playlist
+            </button>
+          ) : null}
+          more={view === 'all' && videos.length > FIRST ? () => setView('videos') : undefined}
+        >
           {lib.isLoading ? (
             <p className="mx-3 text-sm text-muted-foreground sm:mx-0">Loading…</p>
           ) : videos.length === 0 ? (
@@ -240,23 +269,26 @@ export function LibraryPage() {
               Every link you play and every video you watch shows up here. You can also use Add link.
             </div>
           ) : (
-            <div className="grid gap-x-4 xl:grid-cols-2">{shownVideos.map(row)}</div>
+            <>
+              <div className="grid gap-x-4 xl:grid-cols-2">{shownVideos.map(row)}</div>
+              {view === 'videos' && videos.length > shown && <ShowMore left={videos.length - shown} onClick={() => setShown((n) => n + STEP)} />}
+            </>
           )}
         </Section>
       )}
 
       {show('shared') && lib.shared.length > 0 && (
         <Section title="Shared with you" count={lib.shared.length} id="shared-media">
-          <div className="grid gap-x-4 xl:grid-cols-2">{[...lib.shared.filter(isFolder), ...lib.shared.filter((s) => !isFolder(s))].map(row)}</div>
+          <div className="grid gap-x-4 xl:grid-cols-2">{lib.shared.map(row)}</div>
         </Section>
       )}
 
-      <AddLinkSheet open={adding} onClose={() => setAdding(false)} hosted={lib.hosted} libraries={lib.playlists.filter((l) => l.mine)} initialTarget={MINE} onAdd={addLink} />
+      <AddToLibrary open={adding} onClose={() => setAdding(false)} />
       <NewPlaylistSheet
         open={making}
         onClose={() => setMaking(false)}
         hosted={lib.hosted}
-        videos={lib.videos}
+        videos={all}
         onCreate={async (name, items, level) => {
           const id = await lib.create(name, items, level);
           setMaking(false);
@@ -264,26 +296,22 @@ export function LibraryPage() {
           void navigate({ to: '/playlist/$id', params: { id } });
         }}
       />
-      <FolderSheet
-        folder={folderView}
-        onClose={() => setFolder(null)}
-        onPlay={launch}
-        savedPct={films.savedPct}
-        posOf={films.posOf}
-        downloadAll={folderView ? films.downloadAllButton(folderView.films, folderView.name) : null}
-        onMore={lib.canManage ? (r) => {
-          const item = itemFromKey(r.movie.path, r.title);
-          if (item) menu.save(item);
-          else toast.info('Films in a PC folder go in a playlist with their folder');
-        } : undefined}
-      />
       {menu.sheets}
       {playSheet}
     </div>
   );
 }
 
-function Section({ title, count, more, action, id, children }: { title: string; count?: number; more?: () => void; action?: ReactNode; id?: string; children: ReactNode }) {
+/** The rest of a long list, a part at a time. */
+export function ShowMore({ left, onClick }: { left: number; onClick: () => void }) {
+  return (
+    <div className="mt-3 text-center">
+      <button type="button" onClick={onClick} className="sang-chip-btn">Show more ({left} left)</button>
+    </div>
+  );
+}
+
+function Section({ title, count, more, action, after, id, children }: { title: string; count?: number; more?: () => void; action?: ReactNode; after?: ReactNode; id?: string; children: ReactNode }) {
   return (
     <section id={id} className="mb-8 scroll-mt-20">
       <div className="mx-3 mb-3 flex items-center gap-2.5 sm:mx-0">
@@ -296,6 +324,7 @@ function Section({ title, count, more, action, id, children }: { title: string; 
         )}
       </div>
       {children}
+      {after}
     </section>
   );
 }

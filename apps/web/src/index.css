@@ -102,6 +102,19 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Pulling down to reload (lib/reload.ts): off unless the page says it loses
+   nothing, and off while a sheet is open or something is half typed. */
+html,
+body {
+  overscroll-behavior-y: contain;
+}
+html[data-pull-reload]:not(:has([aria-modal="true"], input:is([type="text"], [type="search"], [type="url"], [type="password"], :not([type])):not(:placeholder-shown, [readonly]), textarea:not(:placeholder-shown))) {
+  &,
+  body {
+    overscroll-behavior-y: auto;
+  }
+}
+
 html,
 body {
   margin: 0;
@@ -280,6 +293,7 @@ body {
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     padding: 0 12px 4px;
+    scroll-padding: 0 12px;
     scrollbar-width: none;
   }
   .sang-rooms-carousel::-webkit-scrollbar {

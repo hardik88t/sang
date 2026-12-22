@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -22,12 +22,16 @@ import { toast } from 'sonner';
 import { suggestRoomName, type Visibility } from '@sang/core';
 import { api } from '@/lib/api';
 import { usePrefs } from '@/lib/prefs';
-import { roomSocket } from '@/lib/roomSocket';
+import { usePlayLink } from '@/lib/playLink';
+import { mayPullToReload } from '@/lib/reload';
 import { cleanupOldDownloads } from '@/lib/saver';
 import { VERSION } from '@/lib/version';
 import { WatchPage } from '@/routes/WatchPage';
 import { Avatar } from './Avatar';
 import { InstallButton } from './InstallButton';
+import { PlusSheet } from './PlusSheet';
+import { RoomSizePicker } from './RoomSize';
+import { AddToLibrary } from './library/AddToLibrary';
 import { RoomLibrariesPicker } from './library/RoomLibraries';
 import { VisibilityPicker } from './Visibility';
 import { useShell } from './ShellContext';
@@ -46,7 +50,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setNewRoomOpen,
     activeWatch,
     leaveWatch,
-    mini,
     activeShow,
     setActiveShow,
   } = useShell();
@@ -61,10 +64,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [newRoomPass, setNewRoomPass] = useState('');
   const [selectedLibs, setSelectedLibs] = useState<string[] | null>(null);
   const [newRoomLevel, setNewRoomLevel] = useState<Visibility>('unlisted');
+  const [newRoomMax, setNewRoomMax] = useState<number | null>(null);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const playLink = usePlayLink();
 
   const isAuthPage = pathname === '/login' || pathname.startsWith('/invite/');
   const isWatchPage = pathname.startsWith('/r/') || pathname === '/solo';
   const isMinimizedWatch = Boolean(activeWatch && pathname !== `/r/${activeWatch.roomId}`);
+
+  // Pulling down to reload: only where that loses nothing (lib/reload.ts).
+  const pullToReload = mayPullToReload(pathname, Boolean(activeWatch));
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-pull-reload', pullToReload);
+  }, [pullToReload]);
 
   // Pre-fill a friendly random room name whenever the New Room sheet opens
   useEffect(() => {
@@ -107,6 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ...(newRoomPass.trim() && !me?.hosted ? { password: newRoomPass.trim() } : {}),
         ...(selectedLibs ? { libraries: selectedLibs } : {}),
         ...(me?.hosted ? { visibility: newRoomLevel } : {}),
+        ...(newRoomMax ? { maxPeople: newRoomMax } : {}),
       }),
     onSuccess: (room) => {
       setNewRoomOpen(false);
@@ -114,6 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setNewRoomPass('');
       setSelectedLibs(null);
       setNewRoomLevel('unlisted');
+      setNewRoomMax(null);
       void qc.invalidateQueries({ queryKey: ['rooms'] });
       void navigate({ to: '/r/$roomId', params: { roomId: room.id } });
     },
@@ -143,18 +158,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (/^https?:\/\/\S+/i.test(raw)) {
       setSearchQuery('');
       setMobileSearch(false);
-      if (mini) {
-        roomSocket.send({ type: 'queue-add', url: raw, title: raw.replace(/^https?:\/\//, '').slice(0, 60) });
-        toast.success(`Added link to Up Next in ${mini.roomName}`);
-        return;
-      }
-      try {
-        const room = await api.createRoom({ name: 'Quick Watch', ephemeral: true });
-        void qc.invalidateQueries({ queryKey: ['rooms'] });
-        void navigate({ to: '/r/$roomId', params: { roomId: room.id }, search: { link: raw } });
-      } catch (err) {
-        toast.error((err as Error).message);
-      }
+      await playLink(raw);
       return;
     }
     if (pathname !== '/') void navigate({ to: '/' });
@@ -209,7 +213,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const guideItems = [
     { key: 'all', label: 'Home', icon: Home, onClick: () => goSection('all'), active: pathname === '/' && activeShow === 'all' },
-    { key: 'rooms', label: 'Rooms', icon: Users, onClick: () => goSection('rooms'), active: pathname === '/' && activeShow === 'rooms' },
+    { key: 'rooms', label: 'Rooms', icon: Users, to: '/rooms' as const, active: pathname.startsWith('/rooms') },
     { key: 'continue', label: 'Continue', icon: History, onClick: () => goSection('continue'), active: pathname === '/' && activeShow === 'continue' },
     { key: 'library', label: 'Library', icon: Library, to: '/library' as const, active: pathname === '/library' || pathname === '/libraries' },
     { key: 'saved', label: 'Downloads', icon: Download, to: '/saved' as const, active: pathname === '/saved' },
@@ -343,6 +347,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           <Shield className="h-4 w-4" /> Admin console
                         </Link>
                       )}
+                      <Link
+                        to="/rooms"
+                        onClick={() => setAccountOpen(false)}
+                        className="flex items-center gap-3 px-3.5 py-2 text-sm hover:bg-[var(--hover)]"
+                      >
+                        <Users className="h-4 w-4" /> Rooms
+                      </Link>
                       <Link
                         to="/settings"
                         onClick={() => setAccountOpen(false)}
@@ -545,7 +556,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => goSection('all')}
               className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium cursor-pointer ${
-                pathname === '/' && activeShow !== 'rooms' ? 'text-foreground' : 'text-muted-foreground'
+                pathname === '/' || pathname.startsWith('/rooms') ? 'text-foreground' : 'text-muted-foreground'
               }`}
             >
               <Home className="h-5 w-5" />
@@ -562,9 +573,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
             <button
               type="button"
-              onClick={() => setNewRoomOpen(true)}
-              aria-label="New room"
-              title="Make a new room"
+              onClick={() => setPlusOpen(true)}
+              aria-label="Play or add"
+              title="Play a link, make a room or add to your Library"
               className="flex flex-1 flex-col items-center justify-center py-0.5 cursor-pointer"
             >
               <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--chip)] text-foreground">
@@ -580,16 +591,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Download className="h-5 w-5" />
               <span>Downloads</span>
             </Link>
-            <Link
-              to="/settings"
-              className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${
-                pathname === '/settings' ? 'text-foreground' : 'text-muted-foreground'
-              }`}
-            >
-              <Settings className="h-5 w-5" />
-              <span>You</span>
-            </Link>
           </nav>
+
+          <PlusSheet
+            open={plusOpen}
+            onClose={() => setPlusOpen(false)}
+            onNewRoom={() => { setPlusOpen(false); setNewRoomOpen(true); }}
+            onAdd={() => { setPlusOpen(false); setAddOpen(true); }}
+          />
+          {addOpen && <AddToLibrary onClose={() => setAddOpen(false)} />}
 
           {/* New Room Dialog — pre-filled with a random friendly suggestion (editable!) */}
           <Sheet
@@ -632,6 +642,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </button>
                 </div>
               </div>
+
+              <RoomSizePicker value={newRoomMax} onChange={setNewRoomMax} most={me?.maxPeople || 8} />
 
               {!me?.hosted && (
                 <div className="space-y-1.5">

@@ -3,7 +3,7 @@ import type { RoomUser } from '@sang/core';
 import { createUnifiedCall, type CallStatus } from '../call';
 
 class Track { readyState = 'live'; constructor(public kind: string) {} stop() { this.readyState = 'ended'; } }
-class Stream { constructor(private t: Track[] = []) {} getTracks() { return this.t; } getAudioTracks() { return this.t.filter((x) => x.kind === 'audio'); } addTrack(x: Track) { this.t.push(x); } }
+class Stream { constructor(private t: Track[] = []) {} getTracks() { return this.t; } getAudioTracks() { return this.t.filter((x) => x.kind === 'audio'); } getVideoTracks() { return this.t.filter((x) => x.kind === 'video'); } addTrack(x: Track) { this.t.push(x); } }
 let pcs: Pc[] = [];
 class Pc {
   onnegotiationneeded: (() => void) | null = null;
@@ -102,6 +102,44 @@ describe('muting someone for everyone', () => {
     expect(mics().at(-1)).toEqual([true, true]);
     await call.toggleVoice();
     expect(st.joined).toBe(false);
+  });
+
+  it('the mic on their own circle: off and on, never leaving', async () => {
+    const call = await inCall(1, [user(2, 'Bob')]);
+    await call.toggleOwnMic();
+    expect([st.joined, st.voice, st.mic, st.hushed]).toEqual([true, true, false, true]);
+    expect(mics().at(-1)).toEqual([false, false]);
+    call.hush();                                   // someone mutes them too: nothing changes
+    await call.toggleOwnMic();
+    expect([st.joined, st.mic, st.hushed]).toEqual([true, true, false]);
+    expect(mics().at(-1)).toEqual([true, true]);
+    call.hush();                                   // muted by someone: the same press talks again
+    await call.toggleOwnMic();
+    expect(st.mic).toBe(true);
+  });
+
+  it('the ear and a mute don’t undo each other', async () => {
+    const call = await inCall(1, [user(2, 'Bob')]);
+    await call.toggleOwnMic();
+    await call.setFocus(true);
+    await call.toggleOwnMic();                     // the ear holds the mic: nothing changes
+    expect([st.focus, st.hushed, st.mic]).toEqual([true, true, false]);
+    await call.setFocus(false);
+    expect([st.focus, st.hushed, st.mic]).toEqual([false, true, false]);
+    await call.toggleOwnMic();
+    await call.setFocus(true);
+    await call.setFocus(false);
+    expect([st.hushed, st.mic]).toEqual([false, true]);
+  });
+
+  it('with only a camera on, it turns the mic on', async () => {
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async (c: { video?: unknown }) => new Stream([new Track(c.video ? 'video' : 'audio')]) } });
+    const call = createUnifiedCall({ send: (m) => sent.push(m), onChange: (s) => { st = s; }, getHeadphones: () => false });
+    call.setRoom(1, [user(2, 'Bob')]);
+    await call.toggleVideo();
+    expect([st.joined, st.voice]).toEqual([true, false]);
+    await call.toggleOwnMic();
+    expect([st.voice, st.mic]).toEqual([true, true]);
   });
 
   it('leaving ends it', async () => {

@@ -705,7 +705,8 @@ whole app while the film is in the mini player.
 Tap a bubble for a corner to drag it bigger or smaller; on anyone else's, the
 other corner, the mic, mutes them for everyone, and their ring changes colour a
 little. Anyone in the call can mute someone; only that person can turn their own
-mic back on, with the mic button under the film.
+mic back on, with the mic button under the film or on their own circle. The mic on
+your own circle mutes only you: you stay in the call and still hear everyone.
 The ear button silences the whole call for you, and your mic with it; the others
 go on hearing each other. Your mic and camera are under the film and, in
 fullscreen, in its control bar; `Shift M` does the mic too. Muting yourself always works, whatever else is going on. Out of a call

@@ -4361,6 +4361,10 @@ export function WatchPage({
           playerRef={playerRef}
           minimized={minimized}
           onMute={(uid) => callRef.current?.muteOther(uid)}
+          onOwnMic={() => {
+            if (callState.focus) toast.info('The ear button has your mic off. Press it to talk.');
+            else void callRef.current?.toggleOwnMic();
+          }}
         />
 
       {/* SHEETS LIVE INSIDE <main ref={stageRef}> SO SETTINGS & MENUS WORK IN NATIVE FULLSCREEN! */}

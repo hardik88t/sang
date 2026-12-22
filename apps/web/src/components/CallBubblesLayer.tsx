@@ -62,6 +62,8 @@ interface CallBubblesLayerProps {
   minimized: boolean;
   /** Turn someone's mic off, for everyone. */
   onMute: (uid: number) => void;
+  /** Their own mic, on or off. */
+  onOwnMic: () => void;
 }
 
 function BubbleVideo({
@@ -119,6 +121,7 @@ export function CallBubblesLayer({
   playerRef,
   minimized,
   onMute,
+  onOwnMic,
 }: CallBubblesLayerProps) {
   const [geoms, setGeoms] = useState<Record<string, SavedBubbleGeom>>({});
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -359,7 +362,7 @@ export function CallBubblesLayer({
             }}
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            title={`${item.isMe ? 'You' : item.name} · Drag to move · Tap to resize${item.isMe ? '' : ' or mute'}`}
+            title={`${item.isMe ? 'You' : item.name} · Drag to move · Tap to resize or mute`}
             className={`pointer-events-auto fixed select-none touch-none rounded-full ${
               isDragging ? 'cursor-grabbing scale-[1.03]' : 'cursor-grab'
             } ${dimmed ? 'opacity-55 hover:opacity-100' : 'opacity-100'} ${
@@ -436,16 +439,17 @@ export function CallBubblesLayer({
                 <MoveDiagonal2 className="h-3.5 w-3.5" />
               </button>
             )}
-            {isSelected && !item.isMe && (
+            {isSelected && (
               <button
                 type="button"
                 data-mute-button
-                disabled={!item.micOn}
-                aria-label={item.micOn ? `Mute ${item.name} for everyone` : `${item.name}’s mic is off`}
-                title={item.micOn ? 'Mute for everyone' : 'Only they can turn it back on'}
+                disabled={!item.isMe && !item.micOn}
+                aria-label={item.isMe ? (item.micOn ? 'Mute yourself' : 'Turn your mic on') : item.micOn ? `Mute ${item.name} for everyone` : `${item.name}’s mic is off`}
+                title={item.isMe ? (item.micOn ? 'Mute yourself' : 'Turn your mic on') : item.micOn ? 'Mute for everyone' : 'Only they can turn it back on'}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onMute(item.uid);
+                  if (item.isMe) onOwnMic();
+                  else onMute(item.uid);
                 }}
                 className="absolute -bottom-2 -left-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none disabled:cursor-default"
               >

@@ -83,7 +83,7 @@ export interface CallStatus {
   hasCam: boolean;
   mic: boolean;
   focus: boolean;
-  /** Someone in the call muted this person; their mic is off until they press it. */
+  /** Muted, by themself or by someone in the call: still in it, mic off until they press it. */
   hushed: boolean;
   error: string;
   speaking: Set<number>;
@@ -492,7 +492,7 @@ export function createUnifiedCall(opts: {
         return;
       }
 
-      // Muted by someone: the first press talks again.
+      // Muted: the first press talks again.
       if (voice && hushed) {
         await api.unmute();
         return;
@@ -633,12 +633,21 @@ export function createUnifiedCall(opts: {
       if (joined && peers.has(id)) opts.send({ type: 'call-mute', id });
     },
 
-    /** Someone turned this device's mic off: it closes, the call and its sound go on. */
+    /** This device's mic closes; the call and its sound go on. */
     hush() {
       if (!joined || !voice || hushed) return;
       hushed = true;
       releaseAudioTracks();
       changed();
+    },
+
+    /** The mic on their own circle: on or off, without leaving the call or its sound. */
+    async toggleOwnMic() {
+      if (!joined || joining || (voice && focus)) return;
+      if (voice && !hushed) {
+        api.hush();
+        tell();
+      } else await api.toggleVoice();
     },
 
     async unmute() {

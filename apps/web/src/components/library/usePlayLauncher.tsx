@@ -75,7 +75,8 @@ export function usePlayLauncher() {
       setPick({ path, title, pos });
       return;
     }
-    const eligible = rooms.filter((r) => !r.locked || r.access);
+    // Never straight into a public room of someone else's that you haven't been in.
+    const eligible = rooms.filter((r) => (!r.locked || r.access) && (r.mine !== false || Boolean(r.joined)));
     const lastId = localStorage.getItem('wp-last-room');
     const candidate = eligible.find((r) => r.id === lastId) || (eligible.length === 1 ? eligible[0] : null);
     const busyElsewhere = Boolean(candidate && candidate.people > 0 && candidate.watching && candidate.watching !== path);

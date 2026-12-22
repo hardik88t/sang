@@ -72,9 +72,11 @@ test('hosted libraries: Drive folders, each room its own', { skip: !sqlite && 'n
   res = await call('/api/libraries', { name: 'Ours', sources: [{ drive: `https://drive.google.com/drive/folders/${FOLDER}` }] });
   assert.equal(res.status, 201);
   const lib = (await res.json()).libraries[0];
-  assert.deepEqual([lib.id, lib.name, lib.mine, lib.sources[0].name, lib.sources[0].count], ['ours', 'Ours', true, 'Our films', 1]);
+  assert.match(lib.id, /^ours-[a-f0-9]{8}$/);
+  assert.deepEqual([lib.name, lib.mine, lib.visibility, lib.sources[0].name, lib.sources[0].count], ['Ours', true, 'private', 'Our films', 1]);
 
-  // Someone else sees it but can't change it.
+  // A public one is seen by someone else, who can't change it.
+  await call(`/api/libraries/${lib.id}`, { visibility: 'public' });
   assert.equal((await get('/api/libraries', otherCookie)).libraries[0].mine, false);
   assert.equal((await call(`/api/libraries/${lib.id}`, { name: 'Mine now' }, otherCookie)).status, 403);
 
@@ -96,10 +98,11 @@ test('hosted libraries: Drive folders, each room its own', { skip: !sqlite && 'n
   assert.ok(rooms.includes('/library'), 'the room hears of it');
   assert.equal((await get(`/api/rooms/${room.id}`)).libraries, null);
 
-  // Deleting a library takes it out of the rooms.
+  // Deleting a library takes it out of the rooms. A room left with none has
+  // none: it doesn't go back to showing everything.
   await call(`/api/rooms/${room.id}/libraries`, { libraries: [lib.id] });
   assert.equal((await call(`/api/libraries/${lib.id}/delete`, {})).status, 200);
-  assert.equal((await get(`/api/rooms/${room.id}`)).libraries, null);
+  assert.deepEqual((await get(`/api/rooms/${room.id}`)).libraries, []);
   assert.deepEqual((await get(`/api/movies?room=${room.id}`)).movies, []);
 });
 
@@ -130,7 +133,7 @@ test('hosted media: a library mixes items, and items in no library stay private'
   assert.deepEqual((await get('/api/libraries', otherCookie)).media, []);
   assert.ok((await get('/api/movies')).movies.some((m) => m.in.some((w) => w.lib === '@mine')));
   assert.ok(!(await get('/api/movies', otherCookie)).movies.some((m) => m.in.some((w) => w.lib === '@mine')));
-  assert.equal((await call(`/api/media/${mine[0].mediaId}/delete`, {}, otherCookie)).status, 403);
+  assert.equal((await call(`/api/media/${mine[0].mediaId}/delete`, {}, otherCookie)).status, 404);
 
   // Moving it into a library takes it out of Your media; removing it from the library drops it.
   res = await call(`/api/libraries/${lib.id}`, { add: { media: mine[0].mediaId } });

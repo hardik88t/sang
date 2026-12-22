@@ -14,6 +14,7 @@ import { ShellProvider, useShell } from '@/components/ShellContext';
 import { HomePage } from '@/routes/HomePage';
 import { LoginPage } from '@/routes/LoginPage';
 import { LibrariesPage } from '@/routes/LibrariesPage';
+import { OpenLinkPage } from '@/routes/OpenLinkPage';
 import { SavedPage } from '@/routes/SavedPage';
 import { AdminPage } from '@/routes/AdminPage';
 import { SettingsPage } from '@/routes/SettingsPage';
@@ -108,6 +109,15 @@ const librariesRoute = createRoute({
   component: LibrariesPage,
 });
 
+const openLinkRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/l/$key',
+  component: function OpenLinkWrapper() {
+    const { key } = openLinkRoute.useParams();
+    return <OpenLinkPage shareKey={key} />;
+  },
+});
+
 const savedRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/saved',
@@ -147,6 +157,7 @@ const routeTree = rootRoute.addChildren([
   inviteRoute,
   roomRoute,
   librariesRoute,
+  openLinkRoute,
   savedRoute,
   adminRoute,
   settingsRoute,

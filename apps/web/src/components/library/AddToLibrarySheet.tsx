@@ -1,7 +1,7 @@
 // "Add to library…" for one of Your media: pick a library, or name a new one.
 import { useEffect, useState } from 'react';
 import { FolderOpen, Plus } from 'lucide-react';
-import { nameHue, type LibrarySummary } from '@sang/core';
+import { nameHue, type LibrarySummary, type Visibility } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { Input, Sheet } from '@/components/ui/primitives';
 
@@ -12,7 +12,7 @@ export function AddToLibrarySheet({
   onClose,
   onPick,
 }: {
-  item: { name?: string } | null;
+  item: { name?: string; visibility?: Visibility } | null;
   libraries: LibrarySummary[];
   busy?: boolean;
   onClose: () => void;
@@ -25,6 +25,7 @@ export function AddToLibrarySheet({
     <Sheet open={Boolean(item)} onClose={onClose} title="Add to library" subtitle={item?.name || undefined}>
       {item && (
         <div className="pb-4">
+          {item.visibility && <p className="px-5 pb-2 text-xs text-muted-foreground">In a library, whoever sees the library sees it. A link you shared for it alone stops working.</p>}
           {libraries.map((l) => {
             const n = Array.isArray(l.items) ? l.items.length : Array.isArray(l.sources) ? l.sources.length : null;
             return (

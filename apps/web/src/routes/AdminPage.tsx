@@ -84,7 +84,7 @@ export function AdminPage() {
   });
 
   const deleteRoomMut = useMutation({
-    mutationFn: (id: string) => api.deleteRoom(id),
+    mutationFn: (id: string) => api.adminCloseRoom(id),
     onSuccess: () => { setArmedDelete(null); refresh(); toast.success('Room deleted'); },
   });
 
@@ -270,21 +270,25 @@ export function AdminPage() {
                   <div className="min-w-0">
                     <div className="font-semibold text-sm truncate">{r.name}</div>
                     <div className="text-xs text-muted-foreground truncate">
-                      {r.people > 0 ? `${r.people} watching · ${r.watching || 'idle'}` : 'Empty'}
+                      {r.concealed
+                        ? `by ${r.by} · ${r.people ? `${r.people} inside` : 'empty'}`
+                        : r.people > 0 ? `${r.people} watching · ${r.watching || 'idle'}` : 'Empty'}
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(`${location.origin}/r/${r.id}`).catch(() => {});
-                      toast.success('Room link copied');
-                    }}
-                  >
-                    <Copy className="h-3.5 w-3.5" /> Copy link
-                  </Button>
+                  {!r.concealed && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(`${location.origin}/r/${r.id}`).catch(() => {});
+                        toast.success('Room link copied');
+                      }}
+                    >
+                      <Copy className="h-3.5 w-3.5" /> Copy link
+                    </Button>
+                  )}
                   <Button size="sm" variant="destructive" onClick={() => confirmTap(`r:${r.id}`, () => deleteRoomMut.mutate(r.id))}>
                     {armedDelete === `r:${r.id}` ? 'Sure?' : 'Close'}
                   </Button>

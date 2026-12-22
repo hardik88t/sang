@@ -1,8 +1,10 @@
 // Sang, hosted: the same page as the PC's Sang, served by a Cloudflare Worker,
 // with each room in a Durable Object (./room.js) and accounts in D1.
 //
-// - Account-only: signed-in users see rooms, join rooms, and manage libraries.
+// - Account-only: signed-in users make and join rooms, and manage libraries.
 //   New users join via a 1-time invite link from the admin (or open sign-ups).
+// - Rooms, libraries and media are public, unlisted or private (./access.js);
+//   every route here answers only what the account asking may see.
 // - Films come from links (Drive, YouTube, direct) and from libraries of shared
 //   Drive folders (./libraries.js); nothing streams through here.
 //
@@ -11,7 +13,8 @@
 // SANG_SIGNUPS ("open" or "closed"). Secrets: SANG_DRIVE_KEY, SANG_SETUP_CODE.
 import { Room, siteSwitches } from './room.js';
 import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
-import { librariesApi, libraryMovies, mediaApi, mediaCounts, roomLibraries } from './libraries.js';
+import { canOpen, forget, isLevel, listedFor, remember } from './access.js';
+import { canSeeDriveFilm, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { lookUpDrive, driveMedia } from '../../sources.js';
 
@@ -118,6 +121,21 @@ function newRoomId(name) {
   return `${slug(name) || 'room'}-${tail}`;
 }
 
+// The same answer whether a room is gone or private, so asking doesn't tell.
+const NO_ROOM = 'There’s no room by that name, or it’s private';
+const findRoom = async (env, id) => (ROOM_ID.test(id)
+  ? env.DB.prepare('SELECT id, name, owner_id, libraries, pinned, visibility FROM rooms WHERE id = ?').bind(id).first()
+  : null);
+// Close a room and everything kept about it.
+async function deleteRoom(env, room) {
+  await roomStub(env, room.id, room.name)('/close');
+  await env.DB.prepare('DELETE FROM rooms WHERE id = ?').bind(room.id).run();
+  await forget(env, 'room', room.id);
+}
+// Rooms with people in them hear that their libraries changed.
+const nudgeRooms = (env) => (rows) => Promise.all(rows.filter((r) => r.active_people > 0)
+  .map((r) => roomStub(env, r.id, r.name)('/library', { method: 'POST' }).catch(() => {})));
+
 const roomStub = (env, id, name, extraHeaders = {}) => {
   const stub = env.ROOMS.get(env.ROOMS.idFromName(id));
   return (path, init = {}) => {
@@ -212,51 +230,54 @@ async function auth(env, req, action, ctx) {
   return json(404, { error: 'Not found' });
 }
 
+const roomSharing = (user, r) => ({
+  visibility: r.visibility,
+  mine: r.owner_id === user.id,
+  ...(r.owner_id !== user.id && r.owner_name ? { by: r.owner_name } : {}),
+});
+
 async function rooms(env, req, user, id, action, ctx) {
   if (!user) return json(401, { error: 'Sign in to use rooms' });
   if (!id) {
     if (req.method === 'GET') {
       // Read live room summaries directly from D1 (0 Durable Object wakeups on Home load!)
       // and prune stale empty ephemeral watches (> 15 min idle).
-      try {
-        const { results: gone } = await env.DB.prepare('DELETE FROM rooms WHERE pinned = 0 AND active_people = 0 AND last_used_at < ? RETURNING id, name')
-          .bind(Date.now() - 15 * 60_000).all().catch(() => ({ results: [] }));
-        for (const r of gone || []) ctx?.waitUntil?.(roomStub(env, r.id, r.name)('/close').catch(() => {}));
-        const { results } = await env.DB.prepare(
-          'SELECT id, name, created_at, libraries, pinned, active_people, active_names, watching, watching_thumb, playing FROM rooms WHERE active_people > 0 OR pinned = 1 ORDER BY active_people DESC, last_used_at DESC LIMIT 30',
-        ).all();
-        const list = results.map((r) => {
-          let names = [];
-          try { names = JSON.parse(r.active_names || '[]'); } catch { names = []; }
-          return {
-            id: r.id,
-            name: r.name,
-            locked: false,
-            access: true,
-            pinned: r.pinned !== 0,
-            people: Number(r.active_people || 0),
-            names: Array.isArray(names) ? names : [],
-            watching: r.watching || null,
-            thumb: r.watching_thumb || null,
-            playing: Boolean(r.playing),
-            position: null,
-            rate: 1,
-            created: r.created_at,
-            libraries: roomLibraries(r),
-          };
-        });
-        return json(200, { rooms: list });
-      } catch {
-        // Fallback for environments before migration 0004_watches.sql
-        const { results } = await env.DB.prepare('SELECT id, name, created_at, libraries FROM rooms ORDER BY last_used_at DESC LIMIT 30').all();
-        const list = await Promise.all(results.map(async (r) => {
-          let live = {};
-          try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
-          return { id: r.id, name: r.name, locked: false, access: true, pinned: true, people: 0, names: [], watching: null, playing: false, position: null, rate: 1, ...live, created: r.created_at, libraries: roomLibraries(r) };
-        }));
-        list.sort((a, b) => b.people - a.people);
-        return json(200, { rooms: list });
+      const { results: gone } = await env.DB.prepare('DELETE FROM rooms WHERE pinned = 0 AND active_people = 0 AND last_used_at < ? RETURNING id, name')
+        .bind(Date.now() - 15 * 60_000).all().catch(() => ({ results: [] }));
+      for (const r of gone || []) {
+        ctx?.waitUntil?.(roomStub(env, r.id, r.name)('/close').catch(() => {}));
+        ctx?.waitUntil?.(forget(env, 'room', r.id).catch(() => {}));
       }
+      // Its own rooms, public ones, and unlisted ones it has been in. No
+      // fallback to a wider list: if this fails, the page gets an error.
+      const { results } = await env.DB.prepare(
+        `SELECT r.*, u.username AS owner_name FROM rooms r JOIN users u ON u.id = r.owner_id
+         WHERE (r.active_people > 0 OR r.pinned = 1) AND ${listedFor('r', 'room')}
+         ORDER BY r.active_people DESC, r.last_used_at DESC LIMIT 30`,
+      ).bind(user.id).all();
+      const joined = new Set((await env.DB.prepare("SELECT item_id FROM opened WHERE user_id = ? AND kind = 'room'").bind(user.id).all()).results.map((o) => o.item_id));
+      const list = results.map((r) => {
+        let names = [];
+        try { names = JSON.parse(r.active_names || '[]'); } catch { names = []; }
+        return {
+          id: r.id,
+          name: r.name,
+          locked: false,
+          access: true,
+          ...roomSharing(user, r),
+          joined: joined.has(r.id),
+          pinned: r.pinned !== 0,
+          people: Number(r.active_people || 0),
+          names: Array.isArray(names) ? names : [],
+          watching: r.watching || null,
+          thumb: r.watching_thumb || null,
+          playing: Boolean(r.playing),
+          position: null,
+          rate: 1,
+          created: r.created_at,
+        };
+      });
+      return json(200, { rooms: list });
     }
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
     const body = await readJson(req);
@@ -267,30 +288,35 @@ async function rooms(env, req, user, id, action, ctx) {
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM rooms WHERE owner_id = ?').bind(user.id).first();
     if (n >= 30) return json(400, { error: 'That’s a lot of rooms: delete one first' });
     const rid = newRoomId(name);
-    let libs = null;
-    if (Array.isArray(body?.libraries) && body.libraries.length) {
-      const { results: have } = await env.DB.prepare('SELECT id FROM libraries').all();
-      libs = body.libraries.filter((l) => have.some((h) => h.id === l));
-    }
-    try {
-      await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries, pinned) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null, ephemeral ? 0 : 1).run();
-    } catch {
-      await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null).run();
-    }
-    return json(201, { id: rid, name, locked: false, pinned: !ephemeral });
+    // Unlisted unless they say otherwise: not on anyone else's pages, open to whoever gets the link.
+    const visibility = body?.visibility ?? 'unlisted';
+    if (!isLevel(visibility)) return json(400, { error: 'Say who can open it: public, unlisted or private' });
+    const libs = Array.isArray(body?.libraries) && body.libraries.length ? await usableLibraries(env, user, body.libraries) : null;
+    await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries, pinned, visibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null, ephemeral ? 0 : 1, visibility).run();
+    return json(201, { id: rid, name, locked: false, pinned: !ephemeral, visibility });
   }
 
-  if (!ROOM_ID.test(id)) return json(404, { error: 'There’s no room by that name' });
-  let room;
-  try {
-    room = await env.DB.prepare('SELECT id, name, owner_id, libraries, pinned FROM rooms WHERE id = ?').bind(id).first();
-  } catch {
-    room = await env.DB.prepare('SELECT id, name, owner_id, libraries FROM rooms WHERE id = ?').bind(id).first();
+  const room = await findRoom(env, id);
+  if (!canOpen(user, room)) return json(404, { error: NO_ROOM });
+  if (!action) {
+    return json(200, {
+      id: room.id, name: room.name, locked: false, access: true, ...roomSharing(user, room),
+      pinned: room.pinned !== 0, libraries: await roomLibraryIds(env, room, user),
+    });
   }
-  if (!room) return json(404, { error: 'There’s no room by that name any more' });
-  if (!action) return json(200, { id: room.id, name: room.name, locked: false, access: true, pinned: room.pinned !== 0, libraries: roomLibraries(room) });
+  if (action === 'visibility') {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    if (user.id !== room.owner_id) return json(403, { error: 'Only whoever made the room chooses who can open it' });
+    const level = (await readJson(req))?.visibility;
+    if (!isLevel(level)) return json(400, { error: 'Say who can open it: public, unlisted or private' });
+    await env.DB.prepare('UPDATE rooms SET visibility = ? WHERE id = ?').bind(level, room.id).run();
+    // Private now: whoever else is inside leaves at once, not on their next visit.
+    if (level === 'private') {
+      await roomStub(env, room.id, room.name)('/only', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: user.username }) });
+    }
+    return json(200, { ok: true, visibility: level });
+  }
   if (action === 'pin') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
     if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can pin or unpin it' });
@@ -301,15 +327,14 @@ async function rooms(env, req, user, id, action, ctx) {
   }
   if (action === 'libraries') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
-    if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room chooses its libraries' });
+    if (user.id !== room.owner_id) return json(403, { error: 'Only whoever made the room chooses its libraries' });
     const body = await readJson(req);
     const want = body?.libraries;
-    if (want !== null && !Array.isArray(want)) return json(400, { error: 'Say which libraries (a list), or null for all' });
-    const { results: have } = await env.DB.prepare('SELECT id FROM libraries').all();
-    const ids = want ? [...new Set(want)].filter((l) => have.some((h) => h.id === l)) : null;
-    await env.DB.prepare('UPDATE rooms SET libraries = ? WHERE id = ?').bind(ids?.length ? JSON.stringify(ids) : null, room.id).run();
+    if (want !== null && !Array.isArray(want)) return json(400, { error: 'Say which libraries (a list), or null for each person’s own' });
+    const ids = want ? await usableLibraries(env, user, want) : null;
+    await env.DB.prepare('UPDATE rooms SET libraries = ? WHERE id = ?').bind(ids ? JSON.stringify(ids) : null, room.id).run();
     await roomStub(env, room.id, room.name)('/library', { method: 'POST' }).catch(() => {});
-    return json(200, { ok: true, libraries: ids?.length ? ids : null });
+    return json(200, { ok: true, libraries: ids });
   }
   if (action === 'join' || action === 'leave') return json(200, { ok: true });
   if (action === 'password') return json(400, { error: 'Rooms here don’t have passwords: accounts control access' });
@@ -317,11 +342,29 @@ async function rooms(env, req, user, id, action, ctx) {
   if (action === 'delete') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
     if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can delete it' });
-    await roomStub(env, room.id, room.name)('/close');
-    await env.DB.prepare('DELETE FROM rooms WHERE id = ?').bind(room.id).run();
+    await deleteRoom(env, room);
     return json(200, { ok: true });
   }
   return json(404, { error: 'Not found' });
+}
+
+// The admin page lists every room, to close one when needed. A room the admin
+// couldn't open anyway shows only its level, whose it is and how many are in
+// it, under a handle that isn't its link: no name, people or film.
+const ROOM_HANDLE = /^~(\d{1,15})-([0-9a-z]{1,12})$/;
+const roomHandle = (r) => `~${r.rid}-${Number(r.created_at).toString(36)}`;
+async function adminRooms(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT r.rowid AS rid, r.*, u.username AS owner_name, ${listedFor('r', 'room')} AS listed FROM rooms r JOIN users u ON u.id = r.owner_id ORDER BY r.last_used_at DESC LIMIT 30`,
+  ).bind(user.id).all();
+  return Promise.all(results.map(async (r) => {
+    const about = { visibility: r.visibility, by: r.owner_name };
+    const empty = { people: 0, names: [], members: [], watching: null, playing: false, position: null };
+    let live = {};
+    try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
+    if (!r.listed) return { ...empty, ...about, id: roomHandle(r), name: r.visibility === 'private' ? 'Private room' : 'Unlisted room', concealed: true, people: Number(live.people) || 0 };
+    return { ...empty, ...live, ...about, id: r.id, name: r.name, concealed: false };
+  }));
 }
 
 // Admin-only management API (/api/admin/*). Strictly enforced on the server.
@@ -340,12 +383,7 @@ async function adminApi(env, req, user, segs) {
       const r = await env.DB.prepare('SELECT code, created_at, expires_at, used_at FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 20').bind(Date.now()).all();
       invites = r.results || [];
     } catch { /* before migration */ }
-    const { results: roomRows } = await env.DB.prepare('SELECT id, name, owner_id, created_at FROM rooms ORDER BY last_used_at DESC LIMIT 30').all();
-    const liveRooms = await Promise.all(roomRows.map(async (r) => {
-      let live = {};
-      try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
-      return { id: r.id, name: r.name, people: 0, names: [], members: [], watching: null, playing: false, position: null, ...live };
-    }));
+    const liveRooms = await adminRooms(env, user);
     const { libraries, media } = await mediaCounts(env);
     return json(200, {
       users, invites, rooms: liveRooms, libraries, media,
@@ -429,10 +467,19 @@ async function adminApi(env, req, user, segs) {
     return json(200, { ok: true, signups: updated.signups, switches: updated.switches });
   }
 
+  // Close any room: by its id, or by the handle of one whose id isn't shown.
+  if (section === 'rooms' && target && sub === 'close') {
+    const [, rid, made] = ROOM_HANDLE.exec(decodeURIComponent(target)) || [];
+    const room = rid
+      ? await env.DB.prepare('SELECT id, name FROM rooms WHERE rowid = ? AND created_at = ?').bind(Number(rid), parseInt(made, 36)).first()
+      : await findRoom(env, target).then((r) => (canOpen(user, r) ? r : null));
+    if (!room) return json(404, { error: NO_ROOM });
+    await deleteRoom(env, room);
+    return json(200, { ok: true });
+  }
   if (section === 'rooms' && target && sub === 'kick') {
-    if (!ROOM_ID.test(target)) return json(404, { error: 'There’s no room by that name' });
-    const room = await env.DB.prepare('SELECT id, name FROM rooms WHERE id = ?').bind(target).first();
-    if (!room) return json(404, { error: 'There’s no room by that name any more' });
+    const room = await findRoom(env, target);
+    if (!canOpen(user, room)) return json(404, { error: NO_ROOM });
     const body = await readJson(req);
     const res = await roomStub(env, room.id, room.name)('/kick', {
       method: 'POST',
@@ -496,7 +543,7 @@ export default {
       if (!user) return json(401, { error: 'Sign in first' });
       const key = String(url.searchParams.get('movie') || '');
       const m = /^drive:([\w-]{20,})$/.exec(key);
-      if (!m || !env.SANG_DRIVE_KEY) return json(404, { error: 'That can’t be downloaded' });
+      if (!m || !env.SANG_DRIVE_KEY || !(await canSeeDriveFilm(env, user, m[1]))) return json(404, { error: 'That can’t be downloaded' });
       try {
         const file = await lookUpDrive(m[1], env.SANG_DRIVE_KEY, `${env.SANG_PUBLIC_URL || 'https://localhost'}/`, env.SANG_DRIVE_API || undefined);
         const media = driveMedia(m[1], file, env.SANG_DRIVE_KEY);
@@ -508,15 +555,13 @@ export default {
     }
     if (p === '/api/movies') {
       if (!user) return json(401, { error: 'Sign in to browse films' });
-      let only = null, room = null;
+      let room = null;
       const rid = url.searchParams.get('room');
       if (rid) {
-        room = ROOM_ID.test(rid) ? await env.DB.prepare('SELECT id, owner_id, libraries FROM rooms WHERE id = ?').bind(rid).first() : null;
-        if (!room) return json(404, { error: 'There’s no room by that name any more' });
-        only = roomLibraries(room);
+        room = await findRoom(env, rid);
+        if (!canOpen(user, room)) return json(404, { error: NO_ROOM });
       }
-      if (url.searchParams.get('library')) only = [url.searchParams.get('library')];
-      const found = await libraryMovies(env, ctx, only, user);
+      const found = await libraryMovies(env, ctx, user, { room, library: url.searchParams.get('library') });
       let recent = [];
       try {
         const r = await env.DB.prepare(
@@ -526,7 +571,7 @@ export default {
       } catch { /* before migration 0004 */ }
       return json(200, {
         hosted: true, dir: '', folders: [], recent, ...found,
-        ...(room ? { roomLibraries: only, canManage: Boolean(user.id === room.owner_id || user.role === 'admin') } : { canManage: true }),
+        ...(room ? { roomLibraries: await roomLibraryIds(env, room, user), canManage: user.id === room.owner_id } : { canManage: true }),
       });
     }
     if (p.startsWith('/api/media')) {
@@ -537,8 +582,9 @@ export default {
     if (p.startsWith('/api/libraries')) {
       const [, , , id, action, extra] = p.split('/');
       if (extra !== undefined) return json(404, { error: 'Not found' });
-      return librariesApi(env, req, user, id, action);
+      return librariesApi(env, req, user, id, action, nudgeRooms(env));
     }
+    if (p === '/api/open') return openByLink(env, req, user);
     if (p.startsWith('/api/')) return json(404, { error: 'Not on the hosted Sang' });
 
     if (p === '/ws') {
@@ -548,10 +594,11 @@ export default {
       if (!sameOrigin(req, url, env)) return refuseSocket(4403, 'Not from this site');
       if (!user) return refuseSocket(4401, 'Sign in to join a room');
       const id = url.searchParams.get('room') || '';
-      if (!ROOM_ID.test(id)) return refuseSocket(4404, 'There’s no room by that name');
-      const room = await env.DB.prepare('SELECT id, name FROM rooms WHERE id = ?').bind(id).first();
-      if (!room) return refuseSocket(4404, 'There’s no room by that name any more');
+      const room = await findRoom(env, id);
+      if (!canOpen(user, room)) return refuseSocket(4404, NO_ROOM);
       const cfg = await getSiteConfig(env);
+      // They came by its link (or a public list): it stays on their Home now.
+      if (room.owner_id !== user.id) await remember(env, user, 'room', room.id);
       await env.DB.prepare('UPDATE rooms SET last_used_at = ? WHERE id = ?').bind(Date.now(), id).run();
       return roomStub(env, room.id, room.name, {
         'X-Sang-User': user.username,
@@ -571,7 +618,7 @@ export default {
       if (user) return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/index.html');
     }
-    if (p === '/' || p === '/libraries' || p === '/saved' || p === '/admin' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p)) {
+    if (p === '/' || p === '/libraries' || p === '/saved' || p === '/admin' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
       if (!user) {
         const next = p === '/' ? '' : `?next=${encodeURIComponent(p + url.search)}`;
         return Response.redirect(new URL(`/login${next}`, url), 303);

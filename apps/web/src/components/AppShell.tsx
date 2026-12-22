@@ -19,7 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { suggestRoomName } from '@sang/core';
+import { suggestRoomName, type Visibility } from '@sang/core';
 import { api } from '@/lib/api';
 import { usePrefs } from '@/lib/prefs';
 import { roomSocket } from '@/lib/roomSocket';
@@ -27,6 +27,8 @@ import { cleanupOldDownloads } from '@/lib/saver';
 import { WatchPage } from '@/routes/WatchPage';
 import { Avatar } from './Avatar';
 import { InstallButton } from './InstallButton';
+import { RoomLibrariesPicker } from './library/RoomLibraries';
+import { VisibilityPicker } from './Visibility';
 import { useShell } from './ShellContext';
 import { Button } from './ui/button';
 import { Input, Sheet } from './ui/primitives';
@@ -57,6 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [newRoomName, setNewRoomName] = useState(() => suggestRoomName());
   const [newRoomPass, setNewRoomPass] = useState('');
   const [selectedLibs, setSelectedLibs] = useState<string[] | null>(null);
+  const [newRoomLevel, setNewRoomLevel] = useState<Visibility>('unlisted');
 
   const isAuthPage = pathname === '/login' || pathname.startsWith('/invite/');
   const isWatchPage = pathname.startsWith('/r/') || pathname === '/solo';
@@ -102,12 +105,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         name: (newRoomName.trim() || suggestRoomName()).slice(0, 20),
         ...(newRoomPass.trim() && !me?.hosted ? { password: newRoomPass.trim() } : {}),
         ...(selectedLibs ? { libraries: selectedLibs } : {}),
+        ...(me?.hosted ? { visibility: newRoomLevel } : {}),
       }),
     onSuccess: (room) => {
       setNewRoomOpen(false);
       setNewRoomName(suggestRoomName());
       setNewRoomPass('');
       setSelectedLibs(null);
+      setNewRoomLevel('unlisted');
       void qc.invalidateQueries({ queryKey: ['rooms'] });
       void navigate({ to: '/r/$roomId', params: { roomId: room.id } });
     },
@@ -638,6 +643,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   />
                   <p className="text-xs text-muted-foreground">With a password, people type it once per device.</p>
                 </div>
+              )}
+
+              {me?.hosted && (
+                <>
+                  <div className="space-y-1.5">
+                    <div className="text-sm font-medium">Who can open it</div>
+                    <VisibilityPicker kind="room" value={newRoomLevel} onChange={setNewRoomLevel} />
+                  </div>
+                  {libraries.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-sm font-medium">Libraries to share in it</div>
+                      <RoomLibrariesPicker value={selectedLibs} onChange={setSelectedLibs} />
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="flex justify-end gap-2 pt-2">

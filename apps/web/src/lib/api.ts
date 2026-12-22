@@ -10,6 +10,7 @@ import {
   type MeResponse,
   type MoviesResponse,
   type RoomSummary,
+  type Visibility,
 } from '@sang/core';
 
 export class ApiError extends Error {
@@ -138,7 +139,7 @@ export const api = {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}`);
   },
 
-  async createRoom(input: { name: string; password?: string; libraries?: string[]; ephemeral?: boolean }): Promise<{ id: string; name: string; locked: boolean; pinned?: boolean }> {
+  async createRoom(input: { name: string; password?: string; libraries?: string[]; ephemeral?: boolean; visibility?: Visibility }): Promise<{ id: string; name: string; locked: boolean; pinned?: boolean }> {
     return reqJson('/api/rooms', {
       method: 'POST',
       body: JSON.stringify(input),
@@ -149,6 +150,13 @@ export const api = {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}/pin`, {
       method: 'POST',
       body: JSON.stringify({ pinned }),
+    });
+  },
+
+  async setRoomVisibility(id: string, visibility: Visibility): Promise<{ ok: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/visibility`, {
+      method: 'POST',
+      body: JSON.stringify({ visibility }),
     });
   },
 
@@ -257,6 +265,7 @@ export const api = {
     move?: { media: string; to: number };
     hide?: string[];
     show?: string[];
+    visibility?: Visibility;
   }): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>(`/api/libraries/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(input) });
     return LibrariesResponseSchema.parse(raw);
@@ -271,6 +280,22 @@ export const api = {
   async removeMedia(id: string): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>(`/api/media/${encodeURIComponent(id)}/delete`, { method: 'POST', body: '{}' });
     return LibrariesResponseSchema.parse(raw);
+  },
+
+  async setMediaVisibility(id: string, visibility: Visibility): Promise<LibrariesResponse> {
+    const raw = await reqJson<unknown>(`/api/media/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ visibility }) });
+    return LibrariesResponseSchema.parse(raw);
+  },
+
+  // Someone else's unlisted library or item, off your own pages.
+  async forgetShared(kind: 'libraries' | 'media', id: string): Promise<LibrariesResponse> {
+    const raw = await reqJson<unknown>(`/api/${kind}/${encodeURIComponent(id)}/forget`, { method: 'POST', body: '{}' });
+    return LibrariesResponseSchema.parse(raw);
+  },
+
+  async openByLink(key: string): Promise<{ kind: 'library' | 'media'; id: string; name: string; libraries: LibrariesResponse }> {
+    const raw = await reqJson<{ kind: 'library' | 'media'; id: string; name: string }>('/api/open', { method: 'POST', body: JSON.stringify({ key }) });
+    return { kind: raw.kind, id: raw.id, name: raw.name, libraries: LibrariesResponseSchema.parse(raw) };
   },
 
   // On the PC's Sang: what a link is, for this device's own Your media list.
@@ -315,6 +340,10 @@ export const api = {
 
   async adminUpdateSettings(input: { signups?: 'open' | 'closed'; switches?: Record<string, unknown> }): Promise<{ ok: boolean }> {
     return reqJson('/api/admin/settings', { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  async adminCloseRoom(id: string): Promise<{ ok: boolean }> {
+    return reqJson(`/api/admin/rooms/${encodeURIComponent(id)}/close`, { method: 'POST', body: '{}' });
   },
 
   async adminKick(roomId: string, id: number, minutes = 10): Promise<{ ok: boolean }> {

@@ -53,7 +53,9 @@ is **public and open source**: read "Privacy" before every commit.
   may open or list a room, playlist or media item. Every new route or query
   that returns one goes through `canOpen` or `listedFor`, with a test in
   `test/worker-visibility.test.js` for another person *and* for the admin. The
-  PC's Sang has no accounts, so the levels don't exist there.
+  PC's Sang has no accounts, so the levels don't exist there. A room also opens
+  for the people its owner added (`room_people`): read rooms with `findRoom(env,
+  id, user)`, which says so in `added`.
 - **Setup goes in `.env.schema`** (with a description, type and default),
   never as a bare `process.env.X` nobody can discover. Day-to-day switches go
   in `settings.js`'s `SCHEMA`, and show up in `bin/sang`, the plugin and the

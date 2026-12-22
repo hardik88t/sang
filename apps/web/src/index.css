@@ -473,7 +473,7 @@ video.cc-huge::cue {
 .sang-watch-queue {
   grid-column: 1;
   grid-row: 3 / -1;
-  z-index: 26;
+  z-index: 24;               /* under the progress bar's round handle */
   transform: translateY(var(--drag, 0px));
   animation: sang-panel-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -526,14 +526,15 @@ video.cc-huge::cue {
     overflow: visible;
     display: block;
   }
-  .sang-watch-root:not(.is-minimized) .sang-watch-stage:not(.is-vertical-fs) {
+  .sang-watch-root:not(.is-minimized) .sang-watch-stage:not(.is-vertical-fs, :fullscreen) {
     --chat-w: 396px;
     --pw: min(calc(100vw - var(--chat-w) - 72px), calc((100dvh - 56px - 150px) * 16 / 9), 1280px);
     display: grid;
     gap: 0 24px;
     padding: 20px 24px 24px;
     grid-template-columns: var(--pw) var(--chat-w);
-    grid-template-rows: auto auto;
+    /* The film's own height, so a taller chat adds its space under the info, not above it. */
+    grid-template-rows: calc(var(--pw) * 9 / 16) auto;
     grid-template-areas:
       "player chat"
       "info chat";
@@ -556,14 +557,14 @@ video.cc-huge::cue {
   .sang-watch-queue .sang-sheet-grip {
     display: none;
   }
-  .sang-watch-root:not(.is-minimized) :is(.sang-watch-chat, .sang-watch-queue) {
+  .sang-watch-root:not(.is-minimized) :is(.sang-watch-chat, .sang-watch-queue):where(:not(:fullscreen *)) {
     position: sticky;
     top: 76px;
     height: min(calc(100dvh - 100px), 680px);
     border: 1px solid var(--line);
     border-radius: 12px;
   }
-  .sang-watch-root:not(.is-minimized) .sang-watch-stage.chat-off:not(.is-vertical-fs) {
+  .sang-watch-root:not(.is-minimized) .sang-watch-stage.chat-off:not(.is-vertical-fs, :fullscreen) {
     --pw: min(calc(100vw - 48px), calc((100dvh - 56px - 150px) * 16 / 9), 1600px);
     grid-template-columns: var(--pw);
     grid-template-areas:
@@ -608,8 +609,9 @@ video.cc-huge::cue {
   .sang-watch-root.cinema:not(.is-minimized) .sang-watch-topbar {
     background: #000000;
   }
-  .sang-watch-root.cinema:not(.is-minimized) .sang-watch-stage:not(.is-vertical-fs) {
+  .sang-watch-root.cinema:not(.is-minimized) .sang-watch-stage:not(.is-vertical-fs, :fullscreen) {
     grid-template-columns: minmax(0, 1fr) var(--chat-w);
+    grid-template-rows: auto auto;
     grid-template-areas:
       "player player"
       "info chat";
@@ -617,7 +619,7 @@ video.cc-huge::cue {
     gap: 20px 24px;
     max-width: none;
   }
-  .sang-watch-root.cinema:not(.is-minimized) .sang-watch-stage.chat-off:not(.is-vertical-fs) {
+  .sang-watch-root.cinema:not(.is-minimized) .sang-watch-stage.chat-off:not(.is-vertical-fs, :fullscreen) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "player"
@@ -919,6 +921,10 @@ video.cc-huge::cue {
   top: 50%;
   transform: translateY(-50%);
   height: 24px;
+}
+/* A sheet starts right under it: touches there are the sheet's, to pull down. */
+.sang-watch-stage:has(> .sang-watch-queue) .sang-seek-seam {
+  clip-path: inset(0 0 calc(50% - 7px) 0);
 }
 .sang-seek-seam::-webkit-slider-runnable-track {
   height: 3px;

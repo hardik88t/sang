@@ -31,7 +31,7 @@ import { WatchPage } from '@/routes/WatchPage';
 import { Avatar } from './Avatar';
 import { InstallButton } from './InstallButton';
 import { PlusSheet } from './PlusSheet';
-import { RoomSizePicker } from './RoomSize';
+import { NEW_ROOM_MAX, RoomSizePicker } from './RoomSize';
 import { AddToLibrary } from './library/AddToLibrary';
 import { RoomLibrariesPicker } from './library/RoomLibraries';
 import { VisibilityPicker } from './Visibility';
@@ -65,7 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [newRoomPass, setNewRoomPass] = useState('');
   const [selectedLibs, setSelectedLibs] = useState<string[] | null>(null);
   const [newRoomLevel, setNewRoomLevel] = useState<Visibility>('unlisted');
-  const [newRoomMax, setNewRoomMax] = useState<number | null>(null);
+  const [newRoomMax, setNewRoomMax] = useState<number | null>(NEW_ROOM_MAX);
   const [plusOpen, setPlusOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const playLink = usePlayLink();
@@ -121,7 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ...(newRoomPass.trim() && !me?.hosted ? { password: newRoomPass.trim() } : {}),
         ...(selectedLibs ? { libraries: selectedLibs } : {}),
         ...(me?.hosted ? { visibility: newRoomLevel } : {}),
-        ...(newRoomMax ? { maxPeople: newRoomMax } : {}),
+        maxPeople: newRoomMax,
       }),
     onSuccess: (room) => {
       setNewRoomOpen(false);
@@ -129,7 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setNewRoomPass('');
       setSelectedLibs(null);
       setNewRoomLevel('unlisted');
-      setNewRoomMax(null);
+      setNewRoomMax(NEW_ROOM_MAX);
       void qc.invalidateQueries({ queryKey: ['rooms'] });
       void navigate({ to: '/r/$roomId', params: { roomId: room.id } });
     },

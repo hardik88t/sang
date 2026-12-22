@@ -45,6 +45,10 @@ export function cleanMax(v, siteMax) {
   if (v === null) return null;
   return Number.isInteger(v) ? Math.max(2, Math.min(siteMax, v)) : undefined;
 }
+// A new room starts with this many, unless whoever makes it says otherwise. A
+// site that allows no more than that needs no limit on the room itself.
+export const NEW_ROOM_MAX = 4;
+export const newMax = (v, siteMax) => (v === undefined ? (siteMax > NEW_ROOM_MAX ? NEW_ROOM_MAX : null) : cleanMax(v, siteMax));
 export const waitingFor = (room) => (room.movie ? people(room).filter((c) => c.loading && !c.quiet).map((c) => c.name) : []);
 export const running = (room) => Boolean(room.movie && room.playing && !room.hold && waitingFor(room).length === 0);
 export const position = (room, now = Date.now()) => room.pos + (running(room) ? ((now - room.at) / 1000) * room.rate : 0);
@@ -446,12 +450,27 @@ export function createRoomEngine(hooks) {
         }
         if (!f.calls) { send(conn, { type: 'error', text: 'Video calls are off in this Sang.' }); return true; }
         const media = { cam: msg.cam !== false, mic: msg.mic !== false };
+        // Muted by someone: only their own press of the mic (`unmute`) ends it,
+        // not a camera switched on or a message sent before they heard of it.
+        if (me.call?.muted && !msg.unmute) Object.assign(media, { mic: false, muted: true });
         if (!me.call) {
           const n = inCall(room).length;
           if (n >= f.callMax) { send(conn, { type: 'call-full', max: f.callMax }); return true; }
           system(room, n ? `${me.name} joined the call` : (media.cam ? `${me.name} started a video call` : `${me.name} started a call`));
         }
         me.call = media;
+        broadcastState(room);
+        return true;
+      }
+      // Anyone in the call may turn off someone else's mic, for everyone.
+      // Nobody can turn another person's on.
+      case 'call-mute': {
+        if (!f.calls || !me.call) return true;
+        const [conn2, them] = [...room.clients].find(([, c]) => c.id === msg.id && c.call) || [];
+        if (!them || them === me || !them.call.mic) return true;
+        them.call = { ...them.call, mic: false, muted: true };
+        send(conn2, { type: 'call-muted', by: me.name });
+        system(room, `${me.name} muted ${them.name}`);
         broadcastState(room);
         return true;
       }

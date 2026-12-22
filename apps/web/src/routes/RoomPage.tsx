@@ -3,10 +3,11 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ChevronRight, LibraryBig, Lock, Pencil, Pin, PinOff, Play, Share2, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, ChevronRight, LibraryBig, Lock, Pencil, Pin, PinOff, Play, Share2, Trash2, UserPlus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
+import { RoomPeopleSheet } from '@/components/RoomPeople';
 import { RoomSizePicker } from '@/components/RoomSize';
 import { LEVEL_LABEL, LEVEL_TEXT, roomLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import { RoomLibrariesPicker } from '@/components/library/RoomLibraries';
@@ -45,6 +46,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
   const [edit, setEdit] = useState<{ name: string; maxPeople: number | null } | null>(null);
   const [levelOpen, setLevelOpen] = useState(false);
   const [libsOpen, setLibsOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -118,7 +120,6 @@ export function RoomPage({ roomId }: { roomId: string }) {
           <h1 className="break-words text-[24px] font-bold leading-tight">{room.name}</h1>
           <p className="text-sm text-muted-foreground">
             {room.people ? `${room.people} inside` : 'Nobody inside'}
-            {room.maxPeople === 2 ? ' · Couple mode' : ''}
             {room.by ? ` · by ${room.by}` : ''}
           </p>
         </div>
@@ -135,7 +136,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
         <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border">
           <Row
             icon={room.canEdit ? <Pencil className="h-5 w-5" /> : <Users className="h-5 w-5" />}
-            title={room.maxPeople === 2 ? 'Couple mode: just two people' : room.maxPeople ? `${room.maxPeople} people at most` : `Up to ${me?.maxPeople || 8} people`}
+            title={room.maxPeople ? `${room.maxPeople} people at most` : `Up to ${me?.maxPeople || 8} people`}
             sub={room.canEdit ? 'Change its name or how many people it holds' : 'Chosen by whoever made it'}
             onClick={room.canEdit ? () => setEdit({ name: room.name, maxPeople: room.maxPeople ?? null }) : undefined}
           />
@@ -143,8 +144,16 @@ export function RoomPage({ roomId }: { roomId: string }) {
             <Row
               icon={<VisibilityIcon level={room.visibility} className="h-5 w-5" />}
               title={room.mine ? `Who can open it: ${LEVEL_LABEL[room.visibility]}` : LEVEL_LABEL[room.visibility]}
-              sub={LEVEL_TEXT.room[room.visibility]}
+              sub={!room.mine && room.visibility === 'private' ? 'Only whoever made it, and the people they add' : LEVEL_TEXT.room[room.visibility]}
               onClick={room.mine ? () => setLevelOpen(true) : undefined}
+            />
+          )}
+          {me?.hosted && room.mine && (
+            <Row
+              icon={<UserPlus className="h-5 w-5" />}
+              title={`People added: ${room.added?.length ? room.added.join(', ') : 'none'}`}
+              sub="They can open it even when it’s private"
+              onClick={() => setPeopleOpen(true)}
             />
           )}
           {me?.hosted && room.mine && (
@@ -201,10 +210,19 @@ export function RoomPage({ roomId }: { roomId: string }) {
           name={room.name}
           value={room.visibility}
           link={link}
-          note="Making it private sends anyone else in it out at once."
+          note={room.added?.length ? `Making it private sends out everyone but you and the people you added: ${room.added.join(', ')}.` : 'Making it private sends anyone else in it out at once.'}
           onChange={async (level) => { await api.setRoomVisibility(roomId, level); await reload(); }}
         />
       )}
+      <RoomPeopleSheet
+        open={peopleOpen}
+        onClose={() => setPeopleOpen(false)}
+        roomId={roomId}
+        name={room.name}
+        added={room.added || []}
+        isPrivate={room.visibility === 'private'}
+        onChanged={reload}
+      />
       <Sheet open={libsOpen} onClose={() => setLibsOpen(false)} title="Playlists shared here" subtitle="People in this room can pick from these, your private ones included. Nobody sees them anywhere else because of it.">
         <div className="px-5 pb-4">
           <RoomLibrariesPicker value={room.libraries ?? null} disabled={busy} onChange={(next) => void attempt(async () => { await api.setRoomLibraries(roomId, next); await reload(); })} />

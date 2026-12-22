@@ -16,7 +16,7 @@ const LEVEL_ICON = { private: Lock, unlisted: Link2, public: Globe };
 
 export const LEVEL_TEXT: Record<VisibilityKind, Record<Visibility, string>> = {
   room: {
-    private: 'Only you can open it.',
+    private: 'Only you, and anyone you add by username.',
     unlisted: 'Anyone with the link and an account can join. It’s listed only for people who have joined.',
     public: 'On everyone’s Home. Anyone with an account can join.',
   },

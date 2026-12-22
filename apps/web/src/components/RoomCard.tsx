@@ -15,8 +15,8 @@ export function describeRoom(r: RoomSummary): string {
   return r.names.length ? r.names.join(', ') : 'Nobody here';
 }
 
-/** "Couple" for a room of two, "Up to 5" for another limit, nothing without one. */
-export const sizeLabel = (max?: number | null) => (max === 2 ? 'Couple' : max ? `Up to ${max}` : '');
+/** "Up to 5" for a room with a limit of its own, nothing without one. */
+export const sizeLabel = (max?: number | null) => (max ? `Up to ${max}` : '');
 
 export function RoomCard({ room, className }: { room: RoomSummary; className?: string }) {
   const { mini } = useShell();

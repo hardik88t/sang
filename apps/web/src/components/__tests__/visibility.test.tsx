@@ -45,7 +45,7 @@ describe('who can see it', () => {
     expect(LEVELS).toEqual(['private', 'unlisted', 'public']);
     expect(html.match(/role="radio"/g)).toHaveLength(3);
     expect(html.match(/aria-checked="true"[^>]*>.*?<b[^>]*>(\w+)/)?.[1]).toBe('Unlisted');
-    expect(html).toContain('Only you can open it.');
+    expect(html).toContain('Only you, and anyone you add by username.');
   });
 
   const hosted = {

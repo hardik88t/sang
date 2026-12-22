@@ -7,21 +7,29 @@
 //   private   only the owner. Not even the admin: running the site doesn't
 //             open other people's things
 //
+// A room's owner can also add people by username (the `room_people` table):
+// they open it and see it listed at any level, private included.
+//
 // A private library is still shared in one way: its owner can put it in a room
 // of their own, and the people in that room see it there (see libraries.js).
 export const LEVELS = ['public', 'unlisted', 'private'];
 export const isLevel = (v) => LEVELS.includes(v);
 
 // Can this account open it, having its id or link? Anything but a known open
-// level counts as private.
+// level counts as private. `added` comes with a room read for this account
+// (see isAdded): its owner added them.
 export const canOpen = (user, row) => Boolean(user && row
-  && (row.owner_id === user.id || row.visibility === 'public' || row.visibility === 'unlisted'));
+  && (row.owner_id === user.id || row.visibility === 'public' || row.visibility === 'unlisted' || row.added === 1));
+
+// Did a room's owner add this account? An SQL condition on rooms alias `r`,
+// with the account's id as parameter number `n`.
+export const isAdded = (r, n = 1) => `EXISTS (SELECT 1 FROM room_people rp WHERE rp.room_id = ${r}.id AND rp.user_id = ?${n})`;
 
 // The same question for a list: an SQL condition on table alias `t`, with the
 // account's id as parameter number `n`. An unlisted thing is listed only for
-// those who have opened it.
+// those who have opened it, a room also for the people added to it.
 export const listedFor = (t, kind, n = 1) => `(${t}.owner_id = ?${n} OR ${t}.visibility = 'public' OR (${t}.visibility = 'unlisted'`
-  + ` AND EXISTS (SELECT 1 FROM opened op WHERE op.user_id = ?${n} AND op.kind = '${kind}' AND op.item_id = ${t}.id)))`;
+  + ` AND EXISTS (SELECT 1 FROM opened op WHERE op.user_id = ?${n} AND op.kind = '${kind}' AND op.item_id = ${t}.id))${kind === 'room' ? ` OR ${isAdded(t, n)}` : ''})`;
 
 export const remember = (env, user, kind, id) => env.DB.prepare(
   'INSERT INTO opened (user_id, kind, item_id, opened_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, kind, item_id) DO UPDATE SET opened_at = excluded.opened_at',

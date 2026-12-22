@@ -164,7 +164,7 @@ test('making a room private sends everyone else out and off their Home; unlisted
   assert.equal(await status(`/api/rooms/${room.id}/visibility`, asha, { visibility: 'nope' }), 400);
 
   assert.equal(await status(`/api/rooms/${room.id}/visibility`, asha, { visibility: 'private' }), 200);
-  assert.deepEqual(calls.filter((c) => c.path === '/only').map((c) => [c.room, JSON.parse(c.body)]), [[room.id, { account: 'asha' }]]);
+  assert.deepEqual(calls.filter((c) => c.path === '/only').map((c) => [c.room, JSON.parse(c.body)]), [[room.id, { accounts: ['asha'] }]]);
   assert.deepEqual(await roomsOf(ben), []);
   assert.equal(await join(room.id, ben), 4404);
 
@@ -172,7 +172,7 @@ test('making a room private sends everyone else out and off their Home; unlisted
   assert.deepEqual(await roomsOf(ben), ['Film club']);
 });
 
-test('the room itself: /only closes every connection but the owner’s', async () => {
+test('the room itself: /only closes every connection but the owner’s and the added people’s', async () => {
   const store = new Map();
   const room = new Room({ storage: { get: async (k) => store.get(k), put: async () => {}, delete: async () => {} }, getWebSockets: () => [] }, {});
   await room.load('r1', 'R1');
@@ -182,10 +182,84 @@ test('the room itself: /only closes every connection but the owner’s', async (
     return ws;
   });
   clearTimeout(room.saving);
-  await room.fetch(new Request('https://room/only', { method: 'POST', headers: { 'X-Sang-Room': 'r1', 'X-Sang-Room-Name': 'R1' }, body: JSON.stringify({ account: 'asha' }) }));
+  await room.fetch(new Request('https://room/only', { method: 'POST', headers: { 'X-Sang-Room': 'r1', 'X-Sang-Room-Name': 'R1' }, body: JSON.stringify({ accounts: ['asha', 'cara'] }) }));
   clearTimeout(room.saving);
-  assert.deepEqual(conns.map((c) => c.code), [undefined, 4404, 4404, 4404]);
-  assert.deepEqual([...room.room.clients.values()].map((c) => c.account), ['asha']);
+  assert.deepEqual(conns.map((c) => c.code), [undefined, 4404, 4404, undefined]);
+  assert.deepEqual([...room.room.clients.values()].map((c) => c.account), ['asha', 'cara']);
+});
+
+test('someone added by username opens a private room and has it on their Home; nobody else does, the admin included', skip, async () => {
+  const room = await newRoom(asha, { name: 'Just us', visibility: 'private' });
+  const people = `/api/rooms/${room.id}/people`;
+  const res = await (await call(people, asha, { add: ' @Ben ' })).json();
+  assert.deepEqual(res.added, ['ben']);
+  assert.equal(await status(people, asha, { add: 'ben' }), 200, 'again is fine');
+  assert.deepEqual((await get(`/api/rooms/${room.id}`, asha)).added, ['ben']);
+
+  assert.deepEqual(await roomsOf(ben), ['Just us'], 'before he has ever opened it');
+  const his = await get(`/api/rooms/${room.id}`, ben);
+  assert.deepEqual([his.name, his.mine, his.by, his.visibility, his.canEdit, 'added' in his], ['Just us', false, 'asha', 'private', false, false]);
+  assert.equal(await join(room.id, ben), true);
+  assert.equal(await status(`/api/movies?room=${room.id}`, ben), 200);
+  assert.deepEqual([await status(`/api/rooms/${room.id}`, admin), await join(room.id, admin)], [404, 4404]);
+  assert.deepEqual(await roomsOf(admin), []);
+  assert.ok(!(await (await call('/api/admin/overview', admin)).text()).includes('Just us'));
+
+  // Being added changes nothing else: it's still Asha's room.
+  assert.equal(await status(people, ben, { add: 'boss' }), 403);
+  assert.equal(await status(people, ben, { remove: 'ben' }), 403);
+  assert.equal(await status(people, admin, { add: 'boss' }), 404);
+  assert.equal(await status(`/api/rooms/${room.id}/visibility`, ben, { visibility: 'public' }), 403);
+  assert.equal(await status(`/api/rooms/${room.id}/edit`, ben, { name: 'Bens' }), 403);
+  assert.equal(await status(`/api/rooms/${room.id}/delete`, ben, {}), 403);
+});
+
+test('adding someone: a plain answer for a name nobody has, for yourself and for nothing typed', skip, async () => {
+  const room = await newRoom(asha, { name: 'Just us', visibility: 'private' });
+  const people = async (body) => { const r = await call(`/api/rooms/${room.id}/people`, asha, body); return [r.status, (await r.json()).error]; };
+  assert.deepEqual(await people({ add: 'nobody' }), [404, 'Nobody here has the username “nobody”']);
+  assert.equal((await people({ add: 'Asha' }))[0], 400);
+  for (const body of [{ add: '  ' }, {}, { add: 7 }, { add: null }]) assert.equal((await people(body))[0], 400);
+  assert.deepEqual((await get(`/api/rooms/${room.id}`, asha)).added, []);
+});
+
+test('taken off a private room: out at once and off their Home; making it private keeps the added people in', skip, async () => {
+  const room = await newRoom(asha, { name: 'Club' });
+  await call(`/api/rooms/${room.id}/people`, asha, { add: 'ben' });
+  await join(room.id, ben);
+  await join(room.id, admin);
+  const only = () => calls.filter((c) => c.path === '/only').map((c) => JSON.parse(c.body).accounts);
+  await call(`/api/rooms/${room.id}/visibility`, asha, { visibility: 'private' });
+  assert.deepEqual(only(), [['asha', 'ben']]);
+  assert.deepEqual([await join(room.id, ben), await join(room.id, admin)], [true, 4404]);
+
+  await call(`/api/rooms/${room.id}/people`, asha, { remove: 'ben' });
+  assert.deepEqual(only().at(-1), ['asha']);
+  assert.deepEqual([await join(room.id, ben), await roomsOf(ben), await status(`/api/rooms/${room.id}`, ben)], [4404, [], 404]);
+
+  // Unlisted again: not on his Home until he comes by its link.
+  await call(`/api/rooms/${room.id}/visibility`, asha, { visibility: 'unlisted' });
+  assert.deepEqual(await roomsOf(ben), []);
+  // Taking someone off a room that isn't private sends nobody out.
+  const n = only().length;
+  await call(`/api/rooms/${room.id}/people`, asha, { add: 'ben' });
+  await call(`/api/rooms/${room.id}/people`, asha, { remove: 'ben' });
+  assert.equal(only().length, n);
+});
+
+test('a private room with people added: they see its playlists there only, and its list goes with it', skip, async () => {
+  const lib = await newLibrary(asha, 'Family');
+  const room = await newRoom(asha, { name: 'Just us', visibility: 'private', libraries: [lib.id] });
+  await call(`/api/rooms/${room.id}/people`, asha, { add: 'ben' });
+  assert.deepEqual(await filmsOf(ben, `?room=${room.id}`), [`drive:${FILM}`]);
+  assert.deepEqual(await libsOf(ben), []);
+  await join(room.id, ben);
+  assert.equal(await status(`/api/film?movie=drive:${FILM}`, ben), 200);
+  await call(`/api/rooms/${room.id}/people`, asha, { remove: 'ben' });
+  assert.equal(await status(`/api/film?movie=drive:${FILM}`, ben), 404);
+  await call(`/api/rooms/${room.id}/people`, asha, { add: 'ben' });
+  await call(`/api/rooms/${room.id}/delete`, asha, {});
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM room_people').get().n, 0);
 });
 
 test('a new library is private: nobody else sees it, its films or its name, the admin included', skip, async () => {

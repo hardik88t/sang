@@ -549,8 +549,8 @@ holds, what it shares, or delete it. Each room has a plain link, `/r/<name>` (fo
 should join. The first run makes one room, "Movie night".
 
 - Each room has its own film, position, speed, chat and voice chat.
-- **Size:** a room can hold fewer people than Sang allows; **Couple mode** is two.
-  Someone whose connection drops keeps their place for 30 seconds. Lowering
+- **Size:** a new room holds four people. Choose any number from two up to
+  what Sang allows, when you make it or on its page. Someone whose connection drops keeps their place for 30 seconds. Lowering
   it sends nobody out.
 - **Password:** whoever opens a locked room types it once; that device then
   stays signed in to the room for 30 days (an HttpOnly cookie signed by the
@@ -671,28 +671,13 @@ gear) are kept on each device:
 
 Sang follows the device's *reduce motion* and *more contrast* settings.
 
-## Voice chat
+## Calls
 
-**Voice** under the film turns your voice on (the browser asks for the
-microphone once). Pick per person, from the chip in the voice bar:
-
-- **Push to talk**: hold *Hold to talk* (or `v` on a keyboard).
-- **Open mic**: your mic is on until you tap *Mute*.
-
-You hear the others whether or not your own mic is on. A green ring shows
-who is talking. If you turn on *Lower the film while people talk*, the film
-dips to a quarter of its volume while someone else talks. Headphones keep the
-film's sound out of your mic.
-
-Audio goes straight between your devices over WebRTC; the server only passes
-along the setup messages. Both ends are on the tailnet, so no STUN or TURN
-server is used.
-
-## Video call
-
-**Call** under the film starts a video call in the room, or joins the one
-that's going (it shows how many are in it). A call holds four people at most;
-the server turns away a fifth until someone leaves.
+The green **call button** under the film starts a call in the room, or joins the
+one that's going (it shows how many are in it). It turns red while you're in the
+call; pressing it then leaves. You join with your mic and camera the way you last
+left them on that device; the first time, the mic is on and the camera off. The
+server turns away whoever comes once the call is full (`callMax`).
 
 Everyone in the call shows as a round bubble floating over the film, in the
 normal view, in landscape and in fullscreen. The bubbles start in a row at
@@ -702,20 +687,25 @@ drag. Someone with their camera off shows as their picture. Sang remembers where
 put each bubble and how big it is, on this device. They stay in place over the
 whole app while the film is in the mini player.
 
-Tap a bubble for a corner to drag it bigger or smaller; on anyone else's, the
-other corner mutes them for you only, and their ring changes colour a little.
-The ear button silences the whole call for you, and your mic with it; the others
-go on hearing each other. Your mic and camera are under the film and, in
-fullscreen, in its control bar; `Shift M` does the mic too. Muting yourself always works, whatever else is going on. Out of a call
-that's going, a small camera chip over the film's top right joins it, so you
-can join from fullscreen too.
+Tap a bubble for its buttons. The bottom right corner drags it bigger or smaller.
+On your own, the mic and the camera go on and off by themselves; with both off
+you're still in the call and hear everyone. On anyone else's, the mic mutes them
+for everyone, and their ring changes colour a little. Anyone in the call can mute
+someone; only that person can turn their own mic back on. In fullscreen the call
+button is in the control bar.
+
+A green ring shows who is talking. If you turn on *Lower the film while people
+talk*, the film dips to a quarter of its volume while someone else talks.
+Headphones keep the film's sound out of your mic.
+
+Sound and pictures go straight between your devices over WebRTC; the server only
+passes along the setup messages.
 
 Reactions rise in lanes on the film's right and skip any lane a bubble sits
 in, so they never run across a face.
 
 Cameras are kept small (about 320x240 at 15 frames a second). A device with
-no camera joins with its mic. Joining a call leaves voice chat, and the other
-way round, since the call already carries your voice.
+no camera, or no mic, joins without it.
 
 Like voice chat, pictures and sound go straight between the browsers (WebRTC);
 Sang's server only passes the setup messages between people in the call. The
@@ -837,13 +827,17 @@ going with your PC off.
   (`SANG_SETUP_CODE`). After that, sign-ups are closed unless `SANG_SIGNUPS`
   is `open`.
 - **Who sees what:** every room, playlist and video is **private** (only
-  you), **unlisted** (anyone with an account and its link; it's listed only for
+  you, and for a room the people you add), **unlisted** (anyone with an account and its link; it's listed only for
   people who have opened it) or **public** (listed for every account). New
   rooms are unlisted, new playlists and videos private. Only the owner changes
   it, and the Worker enforces it, for the admin too: the admin page shows
   other people's unlisted and private rooms only as "Unlisted room" or
   "Private room", with whose it is, how many are in it and a Close button.
   Making a room private sends everyone else in it out.
+- **Adding people to a room:** its owner adds them by username on the room's
+  page (**People added**). They can then open it even when it's private, and
+  it's on their Home. Taking someone off a private room sends them out at once.
+  The room's limit on people still counts.
 - **Sharing a playlist with a room:** a room's owner picks the playlists it
   shares (the room's menu → **Playlists shared here**). People in the room
   can pick from them there, private ones included, and see them nowhere else.

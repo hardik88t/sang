@@ -1,13 +1,29 @@
 // What this room can play, by playlist: play a video now, put it at the end of
-// the queue, or play a whole playlist or folder, which becomes the queue.
+// the queue, or play a whole playlist or folder, which becomes the queue. On a
+// phone it's a panel under the video, like the queue; on a computer, a window.
+import { useRef, type ReactNode } from 'react';
 import { HardDriveUpload, Link2, ListPlus, Play, RefreshCw, X } from 'lucide-react';
 import { formatClock, tidyTitle, type LibrarySummary, type MovieItem } from '@sang/core';
 import { pickerGroups } from '@/lib/queue';
+import { usePullDown } from '@/lib/usePullDown';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/primitives';
 
-export function AddVideosSheet({ open, onClose, movies, libraries, playing, query, setQuery, emptyText, onPlay, onQueue, onPlayAll, onLink, onFile, onRefresh }: {
-  open: boolean;
+function Panel({ leaving, onClose, children }: { leaving?: boolean; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null);
+  usePullDown(box, onClose);
+  return (
+    <section ref={box} aria-label="Add videos" className={`sang-watch-queue ${leaving ? 'is-leaving' : ''} flex min-h-0 min-w-0 flex-col overflow-hidden bg-background`}>
+      <div className="sang-sheet-grip mx-auto mt-3 h-1 w-9 shrink-0 rounded-full bg-[var(--chip-hover)]" aria-hidden />
+      {children}
+    </section>
+  );
+}
+
+export function AddVideosSheet({ panel, leaving, onClose, movies, libraries, playing, query, setQuery, emptyText, onPlay, onQueue, onPlayAll, onLink, onFile, onRefresh }: {
+  /** Under the video, not in a window over it. */
+  panel: boolean;
+  leaving?: boolean;
   onClose: () => void;
   movies: MovieItem[];
   libraries: LibrarySummary[];
@@ -22,16 +38,14 @@ export function AddVideosSheet({ open, onClose, movies, libraries, playing, quer
   onFile: () => void;
   onRefresh: () => void;
 }) {
-  if (!open) return null;
   const q = query.trim().toLowerCase();
   const groups = pickerGroups(movies, libraries)
     .map((g) => ({ ...g, films: q ? g.films.filter((m) => `${m.name} ${m.path} ${g.name}`.toLowerCase().includes(q)) : g.films }))
     .filter((g) => g.films.length);
 
-  return (
-    <Sheet open onClose={onClose} tall>
-      <div className="flex h-full flex-col">
-        <div className="flex shrink-0 items-center gap-2 px-3 pb-2 pt-2">
+  const body = (
+      <div className={`flex min-h-0 flex-col ${panel ? 'flex-1' : 'h-full'}`}>
+        <div className="flex shrink-0 touch-none items-center gap-2 px-3 pb-2 pt-2">
           <input
             type="search"
             value={query}
@@ -47,11 +61,11 @@ export function AddVideosSheet({ open, onClose, movies, libraries, playing, quer
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="flex shrink-0 gap-2 border-b border-border px-4 pb-2.5">
+        <div className="flex shrink-0 touch-none gap-2 border-b border-border px-4 pb-2.5">
           <Button size="sm" variant="secondary" onClick={onLink}><Link2 className="h-4 w-4" /> Paste a link</Button>
           <Button size="sm" variant="secondary" onClick={onFile}><HardDriveUpload className="h-4 w-4" /> A file on this device</Button>
         </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain py-1">
+        <div data-pull-list className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1" style={{ paddingBottom: panel ? 'max(12px, env(safe-area-inset-bottom))' : 4 }}>
           {groups.length === 0 && <p className="px-5 py-8 text-center text-sm text-muted-foreground">{q ? 'Nothing here matches.' : emptyText}</p>}
           {groups.map((g) => (
             <section key={g.key} className="pb-2">
@@ -86,6 +100,6 @@ export function AddVideosSheet({ open, onClose, movies, libraries, playing, quer
           ))}
         </div>
       </div>
-    </Sheet>
   );
+  return panel ? <Panel leaving={leaving} onClose={onClose}>{body}</Panel> : <Sheet open onClose={onClose} tall>{body}</Sheet>;
 }

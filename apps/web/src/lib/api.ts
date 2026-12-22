@@ -175,6 +175,10 @@ export const api = {
     });
   },
 
+  async changeRoomPeople(id: string, input: { add: string } | { remove: string }): Promise<{ ok: boolean; added: string[] }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/people`, { method: 'POST', body: JSON.stringify(input) });
+  },
+
   async setRoomVisibility(id: string, visibility: Visibility): Promise<{ ok: boolean }> {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}/visibility`, {
       method: 'POST',
@@ -398,7 +402,7 @@ export const api = {
     return reqJson(`/api/admin/invites/${encodeURIComponent(code)}/delete`, { method: 'POST', body: '{}' });
   },
 
-  async adminUpdateSettings(input: { signups?: 'open' | 'closed'; switches?: Record<string, unknown> }): Promise<{ ok: boolean }> {
+  async adminUpdateSettings(input: { signups?: 'open' | 'closed'; switches?: Record<string, unknown> }): Promise<{ ok: boolean; signups?: 'open' | 'closed'; switches?: Record<string, unknown> }> {
     return reqJson('/api/admin/settings', { method: 'POST', body: JSON.stringify(input) });
   },
 

@@ -3,11 +3,15 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Copy, LogOut, Minus, Plus, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
+import type { AdminOverview } from '@sang/core';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, Input, Switch } from '@/components/ui/primitives';
 import { toast } from 'sonner';
+import { createSwitchSaver, type Switches } from '@/lib/switchSaver';
+
+const SWITCH_NAME: Record<string, string> = { signups: 'Sign-ups', videoCalls: 'Calls', voiceChat: 'Voice chat', chat: 'Live chat', maxPeople: 'People per room', callMax: 'Cameras per call' };
 
 export function AdminPage() {
   const qc = useQueryClient();
@@ -27,11 +31,29 @@ export function AdminPage() {
     void qc.invalidateQueries({ queryKey: ['me'] });
   };
 
-  const settingsMut = useMutation({
-    mutationFn: (input: { signups?: 'open' | 'closed'; switches?: Record<string, unknown> }) => api.adminUpdateSettings(input),
-    onSuccess: () => { refresh(); toast.success('Settings updated'); },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Update failed'),
-  });
+  // Tapped, and not saved yet: shown in place of what the server last said.
+  const [draft, setDraft] = useState<Switches>({});
+  const [setSwitch] = useState(() => createSwitchSaver({
+    save: async ({ signups, ...switches }) => {
+      const res = await api.adminUpdateSettings({
+        ...(signups ? { signups: signups as 'open' | 'closed' } : {}),
+        ...(Object.keys(switches).length ? { switches } : {}),
+      });
+      return { ...res.switches, ...(res.signups ? { signups: res.signups } : {}) };
+    },
+    onDraft: setDraft,
+    onSaved: ({ signups, ...now }) => {
+      // A list asked for before the save would bring the old number back.
+      void qc.cancelQueries({ queryKey: ['admin-overview'] });
+      qc.setQueryData<AdminOverview>(['admin-overview'], (old) => old && { ...old, ...(signups ? { signups: signups as AdminOverview['signups'] } : {}), switches: { ...old.switches, ...now } });
+      void qc.invalidateQueries({ queryKey: ['me'] });
+      toast.success('Settings updated', { id: 'switches' });
+    },
+    onFailed: (err, keys) => toast.error(
+      `${keys.map((k) => SWITCH_NAME[k] || k).join(', ')} didn’t save, so it’s back to what it was. ${err instanceof ApiError ? err.message : 'Check your connection and try again.'}`,
+      { id: 'switches' },
+    ),
+  }));
 
   const inviteMut = useMutation({
     mutationFn: () => api.adminCreateInvite(),
@@ -111,6 +133,8 @@ export function AdminPage() {
     );
   }
 
+  const switches = { ...data.switches, ...draft } as typeof data.switches;
+  const signups = draft.signups ?? data.signups;
   const liveRooms = data.rooms.filter((r) => r.people > 0).length;
 
   return (
@@ -171,13 +195,13 @@ export function AdminPage() {
           <div>
             <div className="text-sm font-semibold">Open public sign-ups</div>
             <div className="text-xs text-muted-foreground">
-              {data.signups === 'open' ? 'Anyone can register an account' : 'Closed — 1-time invite link only (recommended)'}
+              {signups === 'open' ? 'Anyone can register an account' : 'Closed — 1-time invite link only (recommended)'}
             </div>
           </div>
           <Switch
             aria-label="Open public sign-ups"
-            checked={data.signups === 'open'}
-            onCheckedChange={(on) => settingsMut.mutate({ signups: on ? 'open' : 'closed' })}
+            checked={signups === 'open'}
+            onCheckedChange={(on) => setSwitch('signups', on ? 'open' : 'closed')}
           />
         </div>
 
@@ -328,8 +352,8 @@ export function AdminPage() {
             </div>
             <Switch
               aria-label={title}
-              checked={Boolean(data.switches[key])}
-              onCheckedChange={(on) => settingsMut.mutate({ switches: { [key]: on } })}
+              checked={Boolean(switches[key])}
+              onCheckedChange={(on) => setSwitch(key, on)}
             />
           </div>
         ))}
@@ -339,7 +363,7 @@ export function AdminPage() {
         ] as const).map(([key, title, sub, min0, max0]) => {
           const min = data.limits[key]?.min ?? min0;
           const max = data.limits[key]?.max ?? max0;
-          const value = data.switches[key];
+          const value = switches[key];
           return (
             <div key={key} className="flex items-center justify-between gap-3">
               <div>
@@ -352,8 +376,8 @@ export function AdminPage() {
                   variant="secondary"
                   className="w-8 px-0"
                   aria-label={`Fewer: ${title}`}
-                  disabled={settingsMut.isPending || value <= min}
-                  onClick={() => settingsMut.mutate({ switches: { [key]: value - 1 } })}
+                  disabled={value <= min}
+                  onClick={() => setSwitch(key, value - 1)}
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </Button>
@@ -363,8 +387,8 @@ export function AdminPage() {
                   variant="secondary"
                   className="w-8 px-0"
                   aria-label={`More: ${title}`}
-                  disabled={settingsMut.isPending || value >= max}
-                  onClick={() => settingsMut.mutate({ switches: { [key]: value + 1 } })}
+                  disabled={value >= max}
+                  onClick={() => setSwitch(key, value + 1)}
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </Button>

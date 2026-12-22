@@ -21,7 +21,7 @@ import { parseDrive, parseDriveFolder, createDrive, DriveError } from './drive.j
 import { DRIVE_PLAYABLE, driveThumb, parseMediaLink, linkTitle, linkOfKey } from './sources.js';
 import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
 import { createSettings, LIBRARY_ID, MAX_ITEMS, sourceKey, cleanSource, isFolderSource, followed } from './settings.js';
-import { createRoomEngine, makeRoom, people, headcount, cleanMax, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
+import { createRoomEngine, makeRoom, people, headcount, cleanMax, newMax, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -1151,7 +1151,7 @@ function kick(room, code, reason, keep = null) {
 
 // ------------------------------------------------------------- rooms API
 //   GET  /api/rooms                  the home page's list
-//   POST /api/rooms                  {name, password?, maxPeople?}  make a room
+//   POST /api/rooms                  {name, password?, maxPeople?}  make a room (4 people unless it says)
 //   GET  /api/rooms/<id>             {id, name, locked, access}
 //   POST /api/rooms/<id>/join        {password}  sign this device in
 //   POST /api/rooms/<id>/password    {password}  set, change ('' removes); needs access
@@ -1196,7 +1196,7 @@ async function roomsApi(req, res, url) {
     if (body.password != null && typeof body.password !== 'string') return sendJson(res, 400, { error: 'A password is text' });
     const password = body.password ?? '';
     if (password.length > 200) return sendJson(res, 400, { error: 'That password is too long' });
-    const maxPeople = cleanMax(body?.maxPeople ?? null, settings.get().maxPeople);
+    const maxPeople = newMax(body?.maxPeople, settings.get().maxPeople);
     if (maxPeople === undefined) return sendJson(res, 400, { error: BAD_MAX });
     const libs = Array.isArray(body?.libraries) ? body.libraries.filter((l) => libraries().some((x) => x.id === l)) : null;
     const room = makeRoom({ id: newRoomId(name), name, pass: password ? await hashPassword(password) : null, version: newVersion(), libraries: libs?.length ? libs : null, maxPeople });

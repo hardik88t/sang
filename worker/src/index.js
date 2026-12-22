@@ -18,7 +18,7 @@ import { canOpen, forget, isLevel, listedFor, remember } from './access.js';
 import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
 import { playApi } from './play.js';
 import { SCHEMA, checkValue } from '../../switches.js';
-import { cleanMax } from '../../room.js';
+import { cleanMax, newMax } from '../../room.js';
 import { lookUpDrive, driveMedia } from '../../sources.js';
 
 export { Room };
@@ -298,7 +298,7 @@ async function rooms(env, req, user, id, action, ctx) {
     // Unlisted unless they say otherwise: not on anyone else's pages, open to whoever gets the link.
     const visibility = body?.visibility ?? 'unlisted';
     if (!isLevel(visibility)) return json(400, { error: 'Say who can open it: public, unlisted or private' });
-    const maxPeople = cleanMax(body?.maxPeople ?? null, await siteMax(env));
+    const maxPeople = newMax(body?.maxPeople, await siteMax(env));
     if (maxPeople === undefined) return json(400, { error: BAD_MAX });
     const libs = Array.isArray(body?.libraries) && body.libraries.length ? await usableLibraries(env, user, body.libraries) : null;
     await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries, pinned, visibility, max_people) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')

@@ -1,4 +1,4 @@
-// A room's own size: a couple's room never holds more than two people, its
+// A room's own size: a room for two never holds a third person, its
 // maker changes the name and the limit, and nobody already inside is sent out.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { createRoomEngine, makeRoom, people, headcount, cleanMax, TIMING } from '../room.js';
+import { createRoomEngine, makeRoom, people, headcount, cleanMax, newMax, TIMING } from '../room.js';
 import { Room } from '../worker/src/room.js';
 const sqlite = await import('node:sqlite').catch(() => null);
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -37,7 +37,7 @@ test('a limit is a whole number from 2 to the site’s most, or none', () => {
   assert.deepEqual(['2', 2.5, NaN, {}, true].map((v) => cleanMax(v, 8)), Array(5).fill(undefined));
 });
 
-test('a couple’s room: two people, never a third', () => {
+test('a room for two never holds a third person', () => {
   const { room, enter } = engineRoom({ maxPeople: 2 });
   enter('asha');
   enter('ben');
@@ -109,6 +109,11 @@ test('a lower limit sends nobody out, and everyone sees the new name and limit a
   assert.equal(enter('dev').closed, undefined);
 });
 
+test('a new room holds four, unless it says or the site allows no more', () => {
+  assert.deepEqual([8, 5, 4, 2].map((site) => newMax(undefined, site)), [4, 4, null, null]);
+  assert.deepEqual([null, 2, 6, 99].map((v) => newMax(v, 8)), [null, 2, 6, 8]);
+});
+
 // ------------------------------------------------------------- the PC's Sang
 const state = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-size-'));
 const PORT = 20000 + Math.floor(Math.random() * 20000);
@@ -140,6 +145,8 @@ test('on the PC: a room for two, renamed and resized, kept over a restart', asyn
   const made = (await pc('/api/rooms', { name: 'Us two', maxPeople: 2 })).body;
   assert.equal((await pc('/api/me')).body.maxPeople, 8);
   assert.equal((await pc('/api/rooms', { name: 'x', maxPeople: 'lots' })).status, 400);
+  const four = (await pc('/api/rooms', { name: 'Four' })).body;
+  assert.equal((await pc(`/api/rooms/${four.id}`)).body.maxPeople, 4);
   const asha = await enterPc(made.id, 'Asha');
   const ben = await enterPc(made.id, 'Ben');
   assert.equal(await enterPc(made.id, 'Cara'), 4029);
@@ -204,6 +211,8 @@ test('hosted: its maker changes a room, the admin only one they can open, others
   const room = (await call('/api/rooms', 'asha', { name: 'Us two', maxPeople: 2 })).body;
   assert.equal(room.maxPeople, 2);
   assert.equal((await call('/api/rooms', 'asha', { name: 'x', maxPeople: '2' })).status, 400);
+  const bens = await Promise.all([{}, { maxPeople: null }, { maxPeople: 6 }].map((o) => call('/api/rooms', 'ben', { name: 'Ben', ...o })));
+  assert.deepEqual(bens.map((r) => r.body.maxPeople), [4, null, 6]);
   assert.equal((await call('/api/me', 'ben')).body.maxPeople, 8);
   assert.deepEqual((await call('/api/rooms', 'asha')).body.rooms.map((r) => r.maxPeople), [2]);
   assert.deepEqual([(await call(`/api/rooms/${room.id}`, 'asha')).body.canEdit, (await call(`/api/rooms/${room.id}`, 'ben')).body.canEdit], [true, false]);

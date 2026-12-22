@@ -118,7 +118,6 @@ export function RoomPage({ roomId }: { roomId: string }) {
           <h1 className="break-words text-[24px] font-bold leading-tight">{room.name}</h1>
           <p className="text-sm text-muted-foreground">
             {room.people ? `${room.people} inside` : 'Nobody inside'}
-            {room.maxPeople === 2 ? ' · Couple mode' : ''}
             {room.by ? ` · by ${room.by}` : ''}
           </p>
         </div>
@@ -135,7 +134,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
         <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border">
           <Row
             icon={room.canEdit ? <Pencil className="h-5 w-5" /> : <Users className="h-5 w-5" />}
-            title={room.maxPeople === 2 ? 'Couple mode: just two people' : room.maxPeople ? `${room.maxPeople} people at most` : `Up to ${me?.maxPeople || 8} people`}
+            title={room.maxPeople ? `${room.maxPeople} people at most` : `Up to ${me?.maxPeople || 8} people`}
             sub={room.canEdit ? 'Change its name or how many people it holds' : 'Chosen by whoever made it'}
             onClick={room.canEdit ? () => setEdit({ name: room.name, maxPeople: room.maxPeople ?? null }) : undefined}
           />

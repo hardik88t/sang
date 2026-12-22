@@ -45,6 +45,10 @@ export function cleanMax(v, siteMax) {
   if (v === null) return null;
   return Number.isInteger(v) ? Math.max(2, Math.min(siteMax, v)) : undefined;
 }
+// A new room starts with this many, unless whoever makes it says otherwise. A
+// site that allows no more than that needs no limit on the room itself.
+export const NEW_ROOM_MAX = 4;
+export const newMax = (v, siteMax) => (v === undefined ? (siteMax > NEW_ROOM_MAX ? NEW_ROOM_MAX : null) : cleanMax(v, siteMax));
 export const waitingFor = (room) => (room.movie ? people(room).filter((c) => c.loading && !c.quiet).map((c) => c.name) : []);
 export const running = (room) => Boolean(room.movie && room.playing && !room.hold && waitingFor(room).length === 0);
 export const position = (room, now = Date.now()) => room.pos + (running(room) ? ((now - room.at) / 1000) * room.rate : 0);

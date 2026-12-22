@@ -549,8 +549,8 @@ holds, what it shares, or delete it. Each room has a plain link, `/r/<name>` (fo
 should join. The first run makes one room, "Movie night".
 
 - Each room has its own film, position, speed, chat and voice chat.
-- **Size:** a room can hold fewer people than Sang allows; **Couple mode** is two.
-  Someone whose connection drops keeps their place for 30 seconds. Lowering
+- **Size:** a new room holds four people. Choose any number from two up to
+  what Sang allows, when you make it or on its page. Someone whose connection drops keeps their place for 30 seconds. Lowering
   it sends nobody out.
 - **Password:** whoever opens a locked room types it once; that device then
   stays signed in to the room for 30 days (an HttpOnly cookie signed by the

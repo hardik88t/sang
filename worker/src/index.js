@@ -307,10 +307,16 @@ async function rooms(env, req, user, id, action, ctx) {
   const room = await findRoom(env, id);
   if (!canOpen(user, room)) return json(404, { error: NO_ROOM });
   if (!action) {
+    // Who's inside, from the room itself: the row in D1 can be a few seconds old.
+    let names = roomNames(room);
+    if (room.active_people > 0) {
+      const live = await roomStub(env, room.id, room.name)('/info').then((r) => r.json()).catch(() => null);
+      if (Array.isArray(live?.names)) names = [...new Set(live.names)];
+    }
     return json(200, {
       id: room.id, name: room.name, locked: false, access: true, ...roomSharing(user, room),
       pinned: room.pinned !== 0, libraries: await roomLibraryIds(env, room, user),
-      maxPeople: room.max_people ?? null, people: Number(room.active_people || 0), names: roomNames(room),
+      maxPeople: room.max_people ?? null, people: names.length, names,
       canEdit: user.id === room.owner_id || user.role === 'admin',
     });
   }

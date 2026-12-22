@@ -360,5 +360,5 @@ test('thumbnails: only for videos in the library, and a broken file is a 404, no
 });
 
 test('/api/me says this Sang has no accounts', async () => {
-  assert.deepEqual(await (await fetch(`${base}/api/me`)).json(), { hosted: false });
+  assert.deepEqual(await (await fetch(`${base}/api/me`)).json(), { hosted: false, maxPeople: 8 });
 });

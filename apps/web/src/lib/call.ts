@@ -15,6 +15,12 @@ const VIDEO: MediaTrackConstraints = {
 const VIDEO_BITRATE = 220_000;
 const SPEAKING_LEVEL = 0.02;
 const SPEAKING_HOLD_MS = 450;
+// Someone joining makes both sides of a new pair start at once. If both offer, one
+// must take its offer back, and Chromium then sometimes never finds a route: that
+// pair stays silent for the whole call. So one side offers and the other waits,
+// this long at most; a pair still nowhere after STUCK_MS is tried again.
+const WAIT_FOR_OFFER_MS = 4_000;
+const STUCK_MS = 8_000;
 
 function iceServers(): RTCIceServer[] {
   const h = location.hostname;
@@ -104,6 +110,7 @@ interface PeerEntry {
   audioSender: RTCRtpSender | null;
   videoSender: RTCRtpSender | null;
   meter: Meter | null;
+  timer: number;
 }
 
 export function createUnifiedCall(opts: {
@@ -336,12 +343,13 @@ export function createUnifiedCall(opts: {
       audioSender: null,
       videoSender: null,
       meter: null,
+      timer: 0,
     };
     peers.set(id, p);
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) signal(id, { candidate: candidate.toJSON() });
     };
-    pc.onnegotiationneeded = async () => {
+    const offer = async () => {
       try {
         p.makingOffer = true;
         await pc.setLocalDescription();
@@ -350,6 +358,15 @@ export function createUnifiedCall(opts: {
         p.makingOffer = false;
       }
     };
+    const theirsFirst = () => p.polite && !pc.remoteDescription;
+    pc.onnegotiationneeded = () => { if (!theirsFirst()) void offer(); };
+    const watch = () => {
+      if (peers.get(id) !== p || pc.connectionState === 'connected') return;
+      if (theirsFirst()) void offer();
+      else if (pc.connectionState === 'new' && !p.polite) pc.restartIce();
+      p.timer = window.setTimeout(watch, STUCK_MS);
+    };
+    p.timer = window.setTimeout(watch, p.polite ? WAIT_FOR_OFFER_MS : STUCK_MS);
     pc.ontrack = ({ track, streams }) => {
       if (!p.stream) p.stream = streams[0] || new MediaStream();
       if (!p.stream.getTracks().includes(track)) p.stream.addTrack(track);
@@ -361,7 +378,11 @@ export function createUnifiedCall(opts: {
       changed();
     };
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed') pc.restartIce();
+      // One side starts again at once; the other only if that didn't help.
+      if (pc.connectionState === 'failed') {
+        window.clearTimeout(p.timer);
+        p.timer = window.setTimeout(() => { if (peers.get(id) === p && pc.connectionState === 'failed') pc.restartIce(); }, p.polite ? WAIT_FOR_OFFER_MS : 0);
+      }
       changed();
     };
     const st = localStream || rebuildLocalStream();
@@ -383,6 +404,7 @@ export function createUnifiedCall(opts: {
     const p = peers.get(id);
     if (!p) return;
     p.meter?.stop();
+    window.clearTimeout(p.timer);
     p.pc.close();
     peers.delete(id);
     if (muted.delete(id) && p.name) mutedAway.add(p.name);

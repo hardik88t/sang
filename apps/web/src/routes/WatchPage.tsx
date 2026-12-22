@@ -3384,7 +3384,7 @@ export function WatchPage({
                 wakeControls();
               }}
               // Clear of the progress bar that comes back: a second tap must not skip.
-              className={`absolute ${inAnyFullscreen ? 'bottom-28' : 'bottom-14'} left-1/2 z-30 -translate-x-1/2 sang-over sang-over-btn`}
+              className={`absolute ${inAnyFullscreen ? 'bottom-28' : 'bottom-12'} left-1/2 z-30 -translate-x-1/2 sang-over sang-over-btn`}
             >
               <Unlock className="h-5 w-5" /> Tap to unlock
             </button>

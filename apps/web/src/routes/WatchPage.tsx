@@ -90,7 +90,8 @@ import {
 import { createUnifiedCall, detectAudioHardware, type CallStatus } from '@/lib/call';
 import { createFilmSaver, findSavedFilmForMedia, listSavedFilms, primeFilm, readSavedFilmBlob, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
-import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError } from '@/lib/prepare';
+import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError, preparedTracks } from '@/lib/prepare';
+import { followFilm, useFilmAudio } from '@/lib/useFilmAudio';
 import { itemFromKey, useLibrary } from '@/lib/media';
 import { takePlayAll } from '@/lib/playAll';
 import { roomSocket } from '@/lib/roomSocket';
@@ -292,6 +293,7 @@ export function WatchPage({
   const prepAbortRef = useRef<AbortController | null>(null);
   const localPauseRef = useRef(false);
   const prepBlobUrlRef = useRef<string | null>(null);
+  const prepTracksRef = useRef<number[] | null>(null);
   const autoRetrySrcRef = useRef<{ src: string; count: number }>({ src: '', count: 0 });
   const [queueDrag, setQueueDrag] = useState<{
     tier: 'synced' | 'library';
@@ -395,7 +397,6 @@ export function WatchPage({
   const [endedPrompt, setEndedPrompt] = useState(false);
   const [activeCaption, setActiveCaption] = useState<number>(-1);
   const [customSub, setCustomSub] = useState<{ label: string; src: string } | null>(null);
-  const [activeAudio, setActiveAudio] = useState<number>(0);
   const [sleepAt, setSleepAt] = useState<number | null>(null);
   const [audioHw, setAudioHw] = useState<{ hasBluetoothMic: boolean; hasWiredHeadset: boolean }>({
     hasBluetoothMic: false,
@@ -514,7 +515,6 @@ export function WatchPage({
   const syncedQueueLenRef = useRef(0);
   const hasUpNextRef = useRef(false);
   const durationRef = useRef(duration);
-  const activeAudioRef = useRef(activeAudio);
   // True while this device watches someone else's P2P share: its <video> plays a live
   // MediaStream, so its currentTime is time-since-stream-start, never the film position.
   const p2pViewerRef = useRef(false);
@@ -532,7 +532,6 @@ export function WatchPage({
   useEffect(() => { minimizedRef.current = minimized; }, [minimized]);
   useEffect(() => { verticalFsRef.current = verticalFs; }, [verticalFs]);
   useEffect(() => { durationRef.current = duration; }, [duration]);
-  useEffect(() => { activeAudioRef.current = activeAudio; }, [activeAudio]);
 
   const emojiRow = myEmojis(prefs);
 
@@ -1009,7 +1008,19 @@ export function WatchPage({
     return customSub ? [...base, customSub] : base;
   }, [roomState?.media, customSub]);
 
-  const audioTracks = useMemo(() => roomState?.media?.audioTracks || [], [roomState?.media]);
+  const sidecarAudio = useMemo(() => roomState?.media?.audioTracks || [], [roomState?.media]);
+  const filmAudio = useFilmAudio({
+    videoRef,
+    audioRef: altAudioRef,
+    src: isYouTube || (isP2p && !isP2pHost) || roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc || '') ? null : mediaSrc,
+    sidecars: sidecarAudio,
+    preparedUrlRef: prepBlobUrlRef,
+    preparedTracksRef: prepTracksRef,
+  });
+  const lookForAudio = filmAudio.look;
+  useEffect(() => {
+    if (videoSettingsOpen) lookForAudio();
+  }, [videoSettingsOpen, lookForAudio, mediaSrc]);
 
   // Mount synced YouTube IFrame API controller (YT.Player) inside ytHostRef
   useEffect(() => {
@@ -1126,6 +1137,7 @@ export function WatchPage({
           if (prepBlobUrlRef.current) URL.revokeObjectURL(prepBlobUrlRef.current);
           const url = URL.createObjectURL(cached);
           prepBlobUrlRef.current = url;
+          prepTracksRef.current = preparedTracks(key);
           setPrepStatus(null);
           videoRef.current.src = url;
           videoRef.current.load();
@@ -1149,7 +1161,7 @@ export function WatchPage({
           return;
         }
 
-        const { file, lostSound } = await prepareDriveFilm(
+        const { file, lostSound, tracks } = await prepareDriveFilm(
           { key, src, size, title, plan },
           (step, frac) => {
             if (ctl.signal.aborted) return;
@@ -1168,6 +1180,7 @@ export function WatchPage({
         if (prepBlobUrlRef.current) URL.revokeObjectURL(prepBlobUrlRef.current);
         const url = URL.createObjectURL(file);
         prepBlobUrlRef.current = url;
+        prepTracksRef.current = tracks;
         setPrepStatus(null);
         if (lostSound) toast.warning('Prepared video without audio (audio track was unsupported on this device)');
         videoRef.current.src = url;
@@ -1209,7 +1222,6 @@ export function WatchPage({
     setVideoScale(1);
     setVideoPan({ x: 0, y: 0 });
     setFillMode(false);
-    setActiveAudio(0);
 
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -1282,22 +1294,6 @@ export function WatchPage({
     });
   }, [activeCaption, subtitleTracks]);
 
-  // Sync alternate audio track when selected
-  useEffect(() => {
-    const alt = altAudioRef.current;
-    const vid = videoRef.current;
-    if (!alt || !vid) return;
-    if (activeAudio <= 0 || !audioTracks[activeAudio - 1]) {
-      alt.pause();
-      alt.removeAttribute('src');
-      return;
-    }
-    alt.src = audioTracks[activeAudio - 1]!.src;
-    alt.currentTime = vid.currentTime;
-    alt.playbackRate = vid.playbackRate;
-    if (!vid.paused) void alt.play().catch(() => {});
-  }, [activeAudio, audioTracks]);
-
   // Server-authoritative playback clock sync (drives BOTH <video> AND YouTube YT.Player!)
   // Reads only refs, so the same function serves new room state, the 1 s tick,
   // a return to the tab, and pauses/plays this page didn't ask for.
@@ -1367,16 +1363,7 @@ export function WatchPage({
     }
 
     // Keep alternate language audio track tightly synced with <video> (H5 fix)
-    const alt = altAudioRef.current;
-    if (alt && activeAudioRef.current > 0 && alt.getAttribute('src')) {
-      if (alt.playbackRate !== vid.playbackRate) alt.playbackRate = vid.playbackRate;
-      if (Math.abs(alt.currentTime - vid.currentTime) > 0.3) alt.currentTime = vid.currentTime;
-      if (st.running && !vid.paused) {
-        if (alt.paused) void alt.play().catch(() => {});
-      } else if (!alt.paused) {
-        alt.pause();
-      }
-    }
+    if (altAudioRef.current) followFilm(altAudioRef.current, vid);
   }, [roomClockPos, audioOffsetSec]);
 
   useEffect(() => {
@@ -1385,7 +1372,7 @@ export function WatchPage({
     syncPlayer();
     // (Not on `seeking`: the room hasn't heard the new position yet when a drag ends,
     // so syncing then would yank the player back; the 1 s tick and the next state cover it.)
-  }, [roomState, isYouTube, ytReadyTick, isP2p, isP2pHost, prefs.audioOffsetMs, activeAudio, syncPlayer]);
+  }, [roomState, isYouTube, ytReadyTick, isP2p, isP2pHost, prefs.audioOffsetMs, syncPlayer]);
 
   // The room only sends state when something changes, so keep this player tight
   // to the room clock between messages, and catch up on returning to the tab.
@@ -1451,14 +1438,13 @@ export function WatchPage({
     const vid = videoRef.current;
     const alt = altAudioRef.current;
     if (!vid) return;
-    const useAlt = activeAudio > 0 && Boolean(audioTracks[activeAudio - 1]);
-    vid.muted = muted || useAlt;
+    vid.muted = muted || filmAudio.separate;
     vid.volume = effVol;
     if (alt) {
       alt.muted = muted;
       alt.volume = effVol;
     }
-  }, [isYouTube, ytReadyTick, muted, volume, prefs.duck, callState.focus, callState.othersTalking, activeAudio, audioTracks]);
+  }, [isYouTube, ytReadyTick, muted, volume, prefs.duck, callState.focus, callState.othersTalking, filmAudio.separate]);
 
   // Smooth ~2.2s controls auto-hide (matching YouTube APK; never flips off in <1s!)
   const scheduleHide = useCallback(() => {
@@ -5124,18 +5110,21 @@ export function WatchPage({
               <ChevronRight className="h-4 w-4 text-muted-foreground" />
             </button>
 
-            {audioTracks.length > 0 && (
+            {(filmAudio.choices.length > 0 || ['idle', 'checking', 'done'].includes(filmAudio.status)) && (
               <button
                 type="button"
+                disabled={filmAudio.choices.length === 0}
                 onClick={() => setVideoSettingsPage('audio')}
                 className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
               >
                 <Headphones className="h-5 w-5 shrink-0" />
                 <span className="flex-1 text-[15px] font-medium">Audio track</span>
                 <span className="text-sm text-muted-foreground">
-                  {activeAudio === 0 ? 'Default' : audioTracks[activeAudio - 1]?.label || 'Track'}
+                  {filmAudio.choices.length === 0
+                    ? filmAudio.status === 'done' ? 'Only one' : 'Checking…'
+                    : filmAudio.active === 0 ? filmAudio.defaultLabel : filmAudio.choices[filmAudio.active - 1]!.label}
                 </span>
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                {filmAudio.choices.length > 0 && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
               </button>
             )}
 
@@ -5346,23 +5335,26 @@ export function WatchPage({
             </button>
             <button
               type="button"
-              onClick={() => { setActiveAudio(0); setVideoSettingsOpen(false); }}
+              onClick={() => { filmAudio.pick(0); setVideoSettingsOpen(false); }}
               className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
             >
-              <Check className={`h-5 w-5 text-[var(--coral)] ${activeAudio === 0 ? 'opacity-100' : 'opacity-0'}`} />
-              <span className="text-[15px]">Default</span>
+              <Check className={`h-5 w-5 text-[var(--coral)] ${filmAudio.active === 0 ? 'opacity-100' : 'opacity-0'}`} />
+              <span className="text-[15px]">{filmAudio.defaultLabel}</span>
             </button>
-            {audioTracks.map((tr, i) => (
+            {filmAudio.choices.map((tr, i) => (
               <button
-                key={tr.src}
+                key={tr.src || tr.track!.number}
                 type="button"
-                onClick={() => { setActiveAudio(i + 1); setVideoSettingsOpen(false); }}
+                onClick={() => { filmAudio.pick(i + 1); setVideoSettingsOpen(false); }}
                 className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
               >
-                <Check className={`h-5 w-5 text-[var(--coral)] ${activeAudio === i + 1 ? 'opacity-100' : 'opacity-0'}`} />
+                <Check className={`h-5 w-5 text-[var(--coral)] ${filmAudio.active === i + 1 ? 'opacity-100' : 'opacity-0'}`} />
                 <span className="text-[15px]">{tr.label}</span>
               </button>
             ))}
+            <p className="px-5 pt-2 text-xs text-muted-foreground">
+              Only you hear this. Another language can use more data, unless the film is saved on this device.
+            </p>
           </div>
         )}
 

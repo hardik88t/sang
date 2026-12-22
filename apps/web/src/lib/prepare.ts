@@ -7,8 +7,8 @@ const VENDOR = '/vendor/mediabunny/';
 let mbPromise: Promise<any> | null = null;
 const extraPromises: Record<string, Promise<any>> = {};
 
-const loadMb = () => (mbPromise ??= import(/* @vite-ignore */ `${VENDOR}mediabunny.mjs`));
-const loadExtra = (name: string) =>
+export const loadMb = () => (mbPromise ??= import(/* @vite-ignore */ `${VENDOR}mediabunny.mjs`));
+export const loadExtra = (name: string) =>
   (extraPromises[name] ??= import(/* @vite-ignore */ `${VENDOR}${name}.mjs`));
 
 const probeVideo = typeof document !== 'undefined' ? document.createElement('video') : null;
@@ -88,6 +88,8 @@ interface IndexEntry {
   size: number;
   at: number;
   title?: string;
+  /** Which of the original's audio tracks it holds, in order. Older copies hold just the main one and don't say. */
+  tracks?: number[];
 }
 
 function readIndex(): Record<string, IndexEntry> {
@@ -160,6 +162,9 @@ export async function getPreparedFilm(key: string): Promise<File | null> {
     return null;
   }
 }
+
+/** The original's audio track numbers inside a prepared copy; null for a copy made before Sang kept them all. */
+export const preparedTracks = (key: string): number[] | null => readIndex()[key]?.tracks || null;
 
 async function tidy(dir: FileSystemDirectoryHandle | null, keep: string): Promise<void> {
   if (!dir) return;
@@ -264,7 +269,7 @@ export async function prepareDriveFilm(
   opts: { key: string; src: string; size?: number; title?: string; plan: MediaPlan },
   onProgress: (step: 'download' | 'remux', fraction: number) => void,
   signal: AbortSignal,
-): Promise<{ file: File | Blob; lostSound: boolean }> {
+): Promise<{ file: File | Blob; lostSound: boolean; tracks: number[] }> {
   const m = await loadMb();
   if (!plays('video', opts.plan.video.string)) {
     throw new PrepareError(`This device can’t play its video (${opts.plan.video.codec.toUpperCase()}), even as an MP4.`);
@@ -299,19 +304,31 @@ export async function prepareDriveFilm(
   });
 
   try {
+    // The main sound first, since that's the one browsers play, then every other
+    // language that fits in an MP4 as it is. The rest are read from the original
+    // when someone picks them, instead of making everyone wait for them here.
+    const mainVideo = await input.getPrimaryVideoTrack();
+    const mainAudio = await input.getPrimaryAudioTrack();
+    const fits: string[] = output.format.getSupportedAudioCodecs();
     const conversion = await m.Conversion.init({
       input,
       output,
-      tracks: 'primary',
-      video: { forceTranscode: false },
-      audio: keepSound ? {} : { codec: sound, numberOfChannels: 2, bitrate: 192_000, forceTranscode: true },
+      tracks: 'all',
+      video: (t: any) => (t.number === mainVideo?.number ? { forceTranscode: false } : { discard: true }),
+      audio: async (t: any) => {
+        if (t.number === mainAudio?.number) {
+          return keepSound ? {} : { codec: sound, numberOfChannels: 2, bitrate: 192_000, forceTranscode: true };
+        }
+        return t.number > (mainAudio?.number ?? 0) && fits.includes(await t.getCodec()) ? {} : { discard: true };
+      },
       showWarnings: false,
     });
     if (!conversion.isValid) {
       const why = conversion.discardedTracks.map((d: any) => `${d.track.type}: ${d.reason}`).join(', ');
       throw new PrepareError(`Couldn’t make an MP4 of it on this device (${why || 'unknown reason'}).`);
     }
-    const lostSound = conversion.discardedTracks.some((d: any) => d.track.type === 'audio');
+    const tracks: number[] = conversion.utilizedTracks.filter((t: any) => t.type === 'audio').map((t: any) => t.number);
+    const lostSound = Boolean(mainAudio) && !tracks.includes(mainAudio.number);
     conversion.onProgress = (f: number) => onProgress('remux', f);
     const stop = () => conversion.cancel();
     signal.addEventListener('abort', stop);
@@ -324,10 +341,10 @@ export async function prepareDriveFilm(
     const file: File | Blob =
       writable && handle ? await handle.getFile() : new Blob([target.buffer], { type: 'video/mp4' });
     if (dir) {
-      saveIndex({ ...readIndex(), [opts.key]: { size: file.size, at: Date.now(), title: opts.title } });
+      saveIndex({ ...readIndex(), [opts.key]: { size: file.size, at: Date.now(), title: opts.title, tracks } });
       await dir.removeEntry(`${base}.download`).catch(() => {});
     }
-    return { file, lostSound };
+    return { file, lostSound, tracks };
   } catch (err: any) {
     if (writable) await writable.abort().catch(() => {});
     if (dir) {

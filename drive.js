@@ -94,5 +94,5 @@ export function createDrive(stateDir, { referer } = {}) {
   const playable = (id) => !meta(id) || DRIVE_PLAYABLE.test(meta(id).name);
   const info = (id) => driveMedia(id, meta(id), key());
 
-  return { check, info, title, playable, known: (id) => Boolean(meta(id)), listFolder, folder, forgetFolder, hasKey: () => Boolean(key()) };
+  return { check, info, title, playable, known: (id) => Boolean(meta(id)), listFolder, folder, forgetFolder, key, hasKey: () => Boolean(key()) };
 }

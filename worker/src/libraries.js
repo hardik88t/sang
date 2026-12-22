@@ -1,13 +1,20 @@
 // The Library on the hosted Sang: media items, and playlists of them. (A
 // playlist is a `libraries` row, and /api/libraries, from before it had that name.)
 //
-// A media item is a shared Drive folder (a collection of videos), one Drive
-// video, a YouTube video or a plain video link. Each account has an item once.
-// It gets there when they add it, play its link in a room, or watch it. A
-// playlist is a name over items in order; one item can sit in several. Taking
-// it out of a playlist, or deleting the playlist, leaves the item in the
-// Library. Signed-in people make playlists; whoever made one (or the admin, for
-// one the admin can see) changes or deletes it.
+// A media item is one Drive video, a YouTube video or a plain video link. Each
+// account has an item once. It gets there when they add it, play its link in a
+// room, or watch it. Taking it out of a playlist, or deleting the playlist,
+// leaves the item in the Library. Signed-in people make playlists; whoever made
+// one (or the admin, for one the admin can see) changes or deletes it.
+//
+// A playlist is flat, and one of two things:
+//   someone's own   videos in the order they chose, from anywhere
+//   imported        what one Drive folder or YouTube playlist holds, as it is
+//                   there: nothing is added, moved or taken out here
+// An imported one is a playlist whose only item is that source (`sourceOf`), so
+// a source is an item too, but it's never listed among the videos. (Playlists
+// from before this could hold a folder among videos; those stay as they were.)
+// Adding a playlist to another copies its videos in.
 //
 // Playlists and items are private, unlisted or public (./access.js). An item in
 // a playlist is seen by whoever sees that playlist, so only items in no playlist
@@ -15,10 +22,10 @@
 // ones of the owner's own are shared with whoever is in the room. A room with
 // none chosen shares nothing: each person there sees their own.
 //
-// What's in a Drive folder is kept in D1 (drive_folders) and listed again when
-// it's over half an hour old.
+// What's in a source is kept in D1 (drive_folders, youtube_playlists) and listed
+// again when it's over half an hour old.
 import {
-  listDriveFolder, lookUpDrive, lookUpYouTube, parseMediaLink, linkTitle, driveThumb,
+  listDriveFolder, listYouTubePlaylist, youTubeAt, lookUpDrive, lookUpYouTube, parseMediaLink, linkTitle, driveThumb, isSource,
   DRIVE_PLAYABLE, DriveError, YouTubeError,
 } from '../../sources.js';
 import { canOpen, forget, isLevel, listedFor, newShareKey, remember, SHARE_KEY } from './access.js';
@@ -27,15 +34,20 @@ const json = (status, body) => Response.json(body, { status, headers: { 'Cache-C
 const STALE_MS = 30 * 60_000;
 const LIB_ID = /^[a-z0-9-]{1,40}$/;
 const MEDIA_ID = /^[\w-]{1,64}$/;
-const MAX_ITEMS = 100;
+const MAX_ITEMS = 500;
 const MAX_MINE = 2000;
 const MAX_SHARED = 200;
 const MAX_LIBRARIES = 100;
 const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
 const slug = (name) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
-const TYPE = { drive_folder: 'drive', drive_file: 'driveFile', youtube: 'youtube', link: 'link' };
+const TYPE = { drive_folder: 'drive', youtube_playlist: 'ytPlaylist', drive_file: 'driveFile', youtube: 'youtube', link: 'link' };
 const newMediaId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 16);
-class MediaError extends Error {}
+class MediaError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
+
+// The source an imported playlist follows, or null for someone's own.
+const sourceOf = (l) => (l.items.length === 1 && isSource(l.items[0].kind) ? l.items[0] : null);
+const FOLLOWS = { drive_folder: 'This playlist shows what’s in its Drive folder, so change it there. To make a list of your own, save its videos to one of your playlists', youtube_playlist: 'This playlist shows what’s in the YouTube playlist, so change it there. To make a list of your own, save its videos to one of your playlists' };
+const ALONE = 'A Drive folder or a YouTube playlist is a playlist of its own: add it without choosing a playlist';
 
 // Libraries matching an SQL condition on `l` (and its parameters), with their
 // items. Every read goes through here, so the condition is what decides who
@@ -93,7 +105,7 @@ const mediaRow = (m) => ({
 });
 const LOOSE = 'NOT EXISTS (SELECT 1 FROM library_items li WHERE li.media_id = m.id)';
 
-// Everything in this person's Library, newest first, each with the ids of the
+// Every video in this person's Library, newest first, each with the ids of the
 // playlists it's in (`lists`: only those this person can see).
 async function myMedia(env, user) {
   const { results } = await env.DB.prepare(
@@ -101,7 +113,7 @@ async function myMedia(env, user) {
        WHERE li.media_id = m.id AND ${listedFor('l', 'library')}) AS lists
      FROM media m WHERE m.owner_id = ?1 ORDER BY m.created_at DESC`,
   ).bind(user.id).all();
-  return results.map((m) => ({ ...mediaRow(m), lists: parse(m.lists, []) }));
+  return results.filter((m) => !isSource(m.kind)).map((m) => ({ ...mediaRow(m), lists: parse(m.lists, []) }));
 }
 
 // Those of them in no playlist.
@@ -142,6 +154,43 @@ async function folder(env, id, { force = false, strict = false } = {}) {
     .bind(id, found.name, JSON.stringify(found.files), at).run();
   return { name: found.name, files: found.files, at };
 }
+// The same for a YouTube playlist. A full list isn't replaced by a partial one
+// (the key's limit is used up for the day, say).
+async function ytPlaylist(env, id, { force = false, strict = false } = {}) {
+  const row = await env.DB.prepare('SELECT * FROM youtube_playlists WHERE id = ?').bind(id).first();
+  const kept = row && { name: row.name, videos: parse(row.videos, []), partial: row.partial, at: row.listed_at };
+  if (kept && !force) return kept;
+  let found;
+  try {
+    found = await listYouTubePlaylist(id, env.SANG_YOUTUBE_KEY || env.SANG_DRIVE_KEY || '', referer(env), youTubeAt(env.SANG_YOUTUBE_API));
+  } catch (err) {
+    if (err instanceof YouTubeError) throw err;
+    if (kept && !strict) return kept;
+    throw new YouTubeError('Couldn’t reach YouTube.');
+  }
+  if (found.partial && kept && !kept.partial) found = kept;
+  const at = Date.now();
+  await env.DB.prepare('INSERT INTO youtube_playlists (id, name, videos, partial, listed_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, videos = excluded.videos, partial = excluded.partial, listed_at = excluded.listed_at')
+    .bind(id, found.name, JSON.stringify(found.videos), found.partial, at).run();
+  return { ...found, at };
+}
+const listSource = (env, m, opts) => (m.kind === 'youtube_playlist' ? ytPlaylist(env, m.ref, opts) : folder(env, m.ref, opts));
+
+// A playlist's videos in order, a source opened out, without the hidden ones.
+async function videosIn(env, l) {
+  const out = [];
+  for (const m of l.items) {
+    if (m.kind === 'youtube_playlist') {
+      out.push(...(await ytPlaylist(env, m.ref)).videos.map((v) => ({ kind: 'youtube', ref: v.id, title: v.title })));
+    } else if (m.kind === 'drive_folder') {
+      const { files } = await folder(env, m.ref);
+      out.push(...[...files].sort((a, b) => a.rel.localeCompare(b.rel, 'en', { numeric: true }))
+        .map((x) => ({ kind: 'drive_file', ref: x.id, title: x.name.replace(/\.[a-z0-9]{2,4}$/i, ''), info: { size: x.size, version: x.version, file: x.name } })));
+    } else out.push(m);
+  }
+  const key = (v) => `${{ youtube: 'yt', drive_file: 'drive' }[v.kind] || 'url'}:${v.ref}`;
+  return out.filter((v) => !l.hidden.includes(key(v)));
+}
 const referer = (env) => `${env.SANG_PUBLIC_URL || 'https://localhost'}/`;
 const knownFolder = async (env, id) => {
   const row = await env.DB.prepare('SELECT name, listed_at, files FROM drive_folders WHERE id = ?').bind(id).first();
@@ -154,6 +203,10 @@ async function itemView(env, m) {
   if (m.kind === 'drive_folder') {
     const f = await knownFolder(env, m.ref);
     return { ...base, name: f?.name || m.title, count: f ? f.count : null, at: f?.at || null, url: `https://drive.google.com/drive/folders/${m.ref}` };
+  }
+  if (m.kind === 'youtube_playlist') {
+    const p = await env.DB.prepare('SELECT name, listed_at, partial, videos FROM youtube_playlists WHERE id = ?').bind(m.ref).first();
+    return { ...base, name: p?.name || m.title, count: p ? parse(p.videos, []).length : null, at: p?.listed_at || null, ...(p?.partial ? { partial: p.partial } : {}), url: `https://www.youtube.com/playlist?list=${m.ref}` };
   }
   if (m.kind === 'drive_file') return { ...base, url: `https://drive.google.com/file/d/${m.ref}/view`, thumb: driveThumb(m.ref) };
   if (m.kind === 'youtube') return { ...base, url: `https://www.youtube.com/watch?v=${m.ref}`, thumb: `https://i.ytimg.com/vi/${m.ref}/mqdefault.jpg` };
@@ -206,6 +259,8 @@ async function newMedia(env, user, input) {
     // a folder no longer shared mustn't open for a new person from our copy.
     const listed = await folder(env, found.ref, { force: true, strict: true });
     title = custom || listed.name;
+  } else if (found.kind === 'youtube_playlist') {
+    title = custom || (await ytPlaylist(env, found.ref, { force: true, strict: true })).name;
   } else if (found.kind === 'drive_file') {
     if (!env.SANG_DRIVE_KEY) throw new DriveError('Drive links need the site’s Drive API key (SANG_DRIVE_KEY).');
     const f = await lookUpDrive(found.ref, env.SANG_DRIVE_KEY, referer(env), env.SANG_DRIVE_API || undefined);
@@ -231,8 +286,8 @@ async function saveMedia(env, m) {
 
 // What someone just played or watched, into their own Library: a link pasted in
 // a room (room.js) or a video they started (POST /api/progress). It's private,
-// and only theirs. A video they already have, alone or inside one of their
-// Drive folders, isn't added again. Drive and YouTube aren't asked: it played.
+// and only theirs. A video they already have, alone or inside a playlist they
+// imported, isn't added again. Drive and YouTube aren't asked: it played.
 export async function keepWatched(env, userId, { kind, ref, title, info }) {
   if (!userId || !ref || !(kind === 'link' || (/^[\w-]+$/.test(ref) && (kind === 'youtube' ? ref.length === 11 : kind === 'drive_file' && ref.length >= 20)))) return;
   await env.DB.prepare(`INSERT INTO media (id, owner_id, kind, ref, title, info, created_at, visibility, share_key)
@@ -240,23 +295,104 @@ export async function keepWatched(env, userId, { kind, ref, title, info }) {
     WHERE NOT EXISTS (SELECT 1 FROM media WHERE owner_id = ?2 AND kind = ?3 AND ref = ?4)
       AND NOT (?3 = 'drive_file' AND EXISTS (SELECT 1 FROM media m JOIN drive_folders d ON d.id = m.ref
         WHERE m.owner_id = ?2 AND m.kind = 'drive_folder' AND instr(d.files, ?9) > 0))
+      AND NOT (?3 = 'youtube' AND EXISTS (SELECT 1 FROM media m JOIN youtube_playlists y ON y.id = m.ref
+        WHERE m.owner_id = ?2 AND m.kind = 'youtube_playlist' AND instr(y.videos, ?9) > 0))
       AND (SELECT COUNT(*) FROM media WHERE owner_id = ?2) < ${MAX_MINE}`)
     .bind(newMediaId(), userId, kind, ref, String(title || '').trim().slice(0, 140) || 'Video', JSON.stringify(info || {}), Date.now(), newShareKey(), `"${ref}"`).run();
 }
 
+// Videos into a playlist, after what's there and in this order, each into the
+// Library of whoever adds it too. Those it has already are skipped, and so is
+// what doesn't fit; returns how many went in and how many didn't fit. All in a
+// few statements, whatever the length.
 // In a playlist an item follows the playlist: any level of its own ends here, so
 // a public link can't be left open behind a private playlist.
-async function addToLibrary(env, libId, mediaId) {
-  const { n } = await env.DB.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS n FROM library_items WHERE library_id = ?').bind(libId).first();
-  await env.DB.prepare('INSERT INTO library_items (library_id, media_id, position, added_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
-    .bind(libId, mediaId, n, Date.now()).run();
-  await env.DB.prepare("UPDATE media SET visibility = 'private' WHERE id = ? AND visibility <> 'private'").bind(mediaId).run();
-  await forget(env, 'media', mediaId);
+async function addVideos(env, user, l, videos) {
+  const name = (v) => `${v.kind}:${v.ref}`;
+  const have = new Set(l.items.map(name));
+  const fresh = videos.filter((v) => !have.has(name(v)) && have.add(name(v)));
+  const list = fresh.slice(0, Math.max(0, MAX_ITEMS - l.items.length));
+  const now = Date.now();
+  if (list.length) {
+    const rows = JSON.stringify(list.map((v) => ({
+      id: newMediaId(), kind: v.kind, ref: v.ref, title: String(v.title || '').trim().slice(0, 200) || 'Video', info: JSON.stringify(v.info || {}), key: newShareKey(),
+    })));
+    const of = (k) => `json_extract(j.value, '$.${k}')`;
+    await env.DB.prepare(`INSERT INTO media (id, owner_id, kind, ref, title, info, created_at, visibility, share_key)
+      SELECT ${of('id')}, ?1, ${of('kind')}, ${of('ref')}, ${of('title')}, ${of('info')}, ?3 - j.key, 'private', ${of('key')} FROM json_each(?2) j
+      WHERE NOT EXISTS (SELECT 1 FROM media m WHERE m.owner_id = ?1 AND m.kind = ${of('kind')} AND m.ref = ${of('ref')})`).bind(user.id, rows, now).run();
+    await env.DB.prepare(`INSERT INTO library_items (library_id, media_id, position, added_at)
+      SELECT ?3, (SELECT m.id FROM media m WHERE m.owner_id = ?1 AND m.kind = ${of('kind')} AND m.ref = ${of('ref')} ORDER BY m.created_at LIMIT 1),
+        (SELECT COALESCE(MAX(li.position), -1) FROM library_items li WHERE li.library_id = ?3) + 1 + j.key, ?4
+      FROM json_each(?2) j WHERE true ON CONFLICT DO NOTHING`).bind(user.id, rows, l.id, now).run();
+    const inIt = '(SELECT media_id FROM library_items WHERE library_id = ?)';
+    await env.DB.prepare(`UPDATE media SET visibility = 'private' WHERE visibility <> 'private' AND id IN ${inIt}`).bind(l.id).run();
+    await env.DB.prepare(`DELETE FROM opened WHERE kind = 'media' AND item_id IN ${inIt}`).bind(l.id).run();
+  }
+  return { added: list.length, left: fresh.length - list.length };
 }
+
+// What a request wants in a playlist, as videos (or one source on its own), in
+// the order given. Each entry is one of:
+//   { media }          a video of their own, by its id
+//   { playlist }       everything in a playlist they can see
+//   { link, title? }   a pasted link, looked up first
+// With `known` a link that comes with a title isn't looked up: it's from
+// something they already had open, like a room's queue.
+async function wanted(env, user, list, { known = false } = {}) {
+  const ids = [...new Set(list.flatMap((x) => (typeof x?.media === 'string' ? [x.media] : [])))];
+  const own = new Map();
+  if (ids.length) {
+    const { results } = await env.DB.prepare('SELECT * FROM media WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?))').bind(user.id, JSON.stringify(ids)).all();
+    for (const m of results) if (!isSource(m.kind)) own.set(m.id, mediaRow(m));
+  }
+  const out = [];
+  for (const x of list) {
+    if (x?.media !== undefined) {
+      if (!own.has(x.media)) throw new MediaError('One of those isn’t in your Library any more', 404);
+      out.push(own.get(x.media));
+    } else if (x?.playlist !== undefined) {
+      const [l] = await librariesWhere(env, `l.id = ?2 AND ${listedFor('l', 'library')}`, user.id, String(x.playlist));
+      if (!l) throw new MediaError(GONE, 404);
+      out.push(...await videosIn(env, l));
+    } else {
+      const found = known && typeof x?.title === 'string' && x.title.trim() ? parseMediaLink(x.link) : null;
+      out.push(found && !isSource(found.kind) ? { ...found, title: x.title } : await newMedia(env, user, x));
+    }
+  }
+  if (out.length > 1 && out.some((m) => isSource(m.kind))) throw new MediaError(ALONE);
+  return out;
+}
+const asList = (v) => (Array.isArray(v) ? v : []);
+const tooMany = () => json(400, { error: `A playlist holds up to ${MAX_ITEMS} videos` });
+
+// A new playlist. One source makes an imported one, which goes by its source's
+// name unless they gave it another.
+async function makePlaylist(env, user, { name, visibility = 'private', list }) {
+  const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM libraries WHERE owner_id = ?').bind(user.id).first();
+  if (n >= MAX_LIBRARIES) throw new MediaError('That’s a lot of playlists: delete one first');
+  const source = list.length === 1 && isSource(list[0].kind) ? list[0] : null;
+  if (source) {
+    const had = (await librariesWhere(env, 'l.owner_id = ?', user.id)).find((l) => sourceOf(l)?.kind === source.kind && sourceOf(l).ref === source.ref);
+    if (had) throw new MediaError(`You already have that, as “${had.name}”`);
+  }
+  const called = String(name || source?.title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!called) throw new MediaError('Give the playlist a name');
+  // Random, so an id is never used twice and says nothing about other people's libraries.
+  const id = `${slug(called) || 'playlist'}-${newShareKey().slice(0, 8)}`;
+  await env.DB.prepare('INSERT INTO libraries (id, name, owner_id, sources, hidden, created_at, visibility, share_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, called, user.id, '[]', '[]', Date.now(), visibility, newShareKey()).run();
+  return { made: id, ...await addVideos(env, user, { id, items: [] }, list) };
+}
+
+// Sources no playlist follows any more (their videos were never items).
+const dropSources = (env, items) => env.DB.prepare(
+  "DELETE FROM media WHERE kind IN ('drive_folder', 'youtube_playlist') AND id IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM library_items li WHERE li.media_id = media.id)",
+).bind(JSON.stringify(items.filter((m) => isSource(m.kind)).map((m) => m.id))).run();
 
 const failed = (err) => {
   const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof MediaError;
-  return json(400, { error: known ? err.message : 'That didn’t work' });
+  return json(err.status || 400, { error: known ? err.message : 'That didn’t work' });
 };
 
 const GONE = 'There’s no playlist by that name, or it’s private';
@@ -269,13 +405,15 @@ async function roomsUsing(env, id) {
 }
 
 //   GET  /api/libraries                what you can see (signed in)
-//   POST /api/libraries                { name, add?, media?, sources?, visibility? }   media: ids of your own items
-//   POST /api/libraries/<id>           { name?, add?, remove?, move?, hide?, show? }   its maker or the admin
+//   POST /api/libraries                { name?, add?, videos?, visibility? }   (media, sources: from older pages)
+//   POST /api/libraries/<id>           { name?, add?, videos?, remove?, move?, hide?, show? }   its maker or the admin
 //                                      { visibility }   its maker only
 //   POST /api/libraries/<id>/refresh
 //   POST /api/libraries/<id>/delete
 //   POST /api/libraries/<id>/forget    someone else's unlisted one, off your list
-// `add` is a pasted link ({ link, title? }) or one of your own items ({ media: id }).
+// `add` is one entry and `videos` a list of them (see `wanted`). An answer that
+// added some says how many, and how many didn't fit (`added`, `left`). An
+// imported playlist refuses add, videos, remove and move.
 // `nudge(rooms)` tells rooms with people in them that their libraries changed.
 export async function librariesApi(env, req, user, id, action, nudge = async () => {}) {
   if (!user) return json(401, { error: 'Sign in to manage playlists' });
@@ -285,25 +423,17 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
   try { body = await req.json(); } catch { return json(400, { error: 'Expected JSON' }); }
 
   if (!id) {
-    const name = String(body?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (!name) return json(400, { error: 'Give the playlist a name' });
-    if (body.visibility !== undefined && !isLevel(body.visibility)) return badLevel();
-    const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM libraries WHERE owner_id = ?').bind(user.id).first();
-    if (n >= MAX_LIBRARIES) return json(400, { error: 'That’s a lot of playlists: delete one first' });
-    const adds = [...(Array.isArray(body.sources) ? body.sources : []), ...(body.add ? [body.add] : [])];
-    const picked = [...new Set(Array.isArray(body.media) ? body.media : [])].filter((x) => typeof x === 'string' && MEDIA_ID.test(x));
-    if (adds.length + picked.length > MAX_ITEMS) return json(400, { error: `A playlist holds up to ${MAX_ITEMS} videos` });
-    const { results: own } = await env.DB.prepare('SELECT id FROM media WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?))').bind(user.id, JSON.stringify(picked)).all();
-    if (own.length !== picked.length) return json(404, { error: 'One of those isn’t in your Library any more' });
-    const made = [];
-    try { for (const a of adds) made.push(await newMedia(env, user, a)); } catch (err) { return failed(err); }
-    // Random, so an id is never used twice and says nothing about other people's libraries.
-    const lid = `${slug(name) || 'playlist'}-${newShareKey().slice(0, 8)}`;
-    await env.DB.prepare('INSERT INTO libraries (id, name, owner_id, sources, hidden, created_at, visibility, share_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(lid, name, user.id, '[]', '[]', Date.now(), body.visibility || 'private', newShareKey()).run();
-    for (const m of picked) await addToLibrary(env, lid, m);
-    for (const m of made) await addToLibrary(env, lid, await saveMedia(env, m));
-    return json(201, await view(env, user));
+    if (body?.visibility !== undefined && !isLevel(body.visibility)) return badLevel();
+    const looked = [...asList(body?.sources), ...(body?.add ? [body.add] : [])];
+    const known = [...asList(body?.media).map((media) => ({ media })), ...asList(body?.videos)];
+    if (looked.length + known.length > MAX_ITEMS) return tooMany();
+    if (!looked.length && !String(body?.name ?? '').trim()) return json(400, { error: 'Give the playlist a name' });
+    try {
+      const list = [...await wanted(env, user, looked), ...await wanted(env, user, known, { known: true })];
+      if (list.length > 1 && list.some((m) => isSource(m.kind))) throw new MediaError(ALONE);
+      const done = await makePlaylist(env, user, { name: body?.name, visibility: body?.visibility, list });
+      return json(201, { ...await view(env, user), ...done });
+    } catch (err) { return failed(err); }
   }
 
   if (!LIB_ID.test(id)) return json(404, { error: GONE });
@@ -319,6 +449,7 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
   if (action === 'delete') {
     await env.DB.prepare('DELETE FROM library_items WHERE library_id = ?').bind(id).run();
     await env.DB.prepare('DELETE FROM libraries WHERE id = ?').bind(id).run();
+    await dropSources(env, lib.items);
     await forget(env, 'library', id);
     // Out of the rooms that used it. A room left with none keeps an empty list:
     // that isn't the same as never having chosen.
@@ -331,11 +462,14 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
   }
   if (action === 'refresh') {
     try {
-      for (const m of lib.items.filter((x) => x.kind === 'drive_folder')) await folder(env, m.ref, { force: true });
+      for (const m of lib.items.filter((x) => isSource(x.kind))) await listSource(env, m, { force: true });
     } catch (err) { return json(502, { error: err.message }); }
     return json(200, await view(env, user));
   }
   if (action) return json(404, { error: 'Not found' });
+
+  const source = sourceOf(lib);
+  if (source && (body.add || body.videos || body.sources || body.remove !== undefined || body.move)) return json(400, { error: FOLLOWS[source.kind] });
 
   if (body.visibility !== undefined) {
     if (user.id !== lib.owner) return json(403, { error: 'Only whoever made the playlist chooses who sees it' });
@@ -349,48 +483,44 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
     name = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return json(400, { error: 'Give the playlist a name' });
   }
-  // Replacing every item at once (older pages send their Drive folders this way).
-  if (Array.isArray(body.sources)) {
-    if (body.sources.length > MAX_ITEMS) return json(400, { error: `A playlist holds up to ${MAX_ITEMS} videos` });
-    const made = [];
-    try { for (const s of body.sources) made.push(await newMedia(env, user, s)); } catch (err) { return failed(err); }
-    await env.DB.prepare('DELETE FROM library_items WHERE library_id = ?').bind(id).run();
-    for (const m of made) await addToLibrary(env, id, await saveMedia(env, m));
-  }
-  if (body.add) {
-    if (lib.items.length >= MAX_ITEMS) return json(400, { error: `A playlist holds up to ${MAX_ITEMS} videos` });
-    if (typeof body.add?.media === 'string') {
-      const m = MEDIA_ID.test(body.add.media) ? await env.DB.prepare('SELECT * FROM media WHERE id = ?').bind(body.add.media).first() : null;
-      if (!m || m.owner_id !== user.id) return json(404, { error: 'That item isn’t yours to add' });
-      await addToLibrary(env, id, m.id);
-    } else {
-      let m;
-      try { m = await newMedia(env, user, body.add); } catch (err) { return failed(err); }
-      const dup = lib.items.find((x) => x.kind === m.kind && x.ref === m.ref);
-      if (dup) return json(400, { error: 'That’s already in this playlist' });
-      await addToLibrary(env, id, await saveMedia(env, m));
+  let done = {};
+  if (body.add || body.videos || Array.isArray(body.sources)) {
+    let list;
+    try {
+      list = [...await wanted(env, user, [...asList(body.sources), ...(body.add ? [body.add] : [])]), ...await wanted(env, user, asList(body.videos).slice(0, MAX_ITEMS + 1), { known: true })];
+      if (list.some((m) => isSource(m.kind))) throw new MediaError(ALONE);
+    } catch (err) { return failed(err); }
+    // Replacing every item at once (older pages change a list this way).
+    if (Array.isArray(body.sources)) {
+      await env.DB.prepare('DELETE FROM library_items WHERE library_id = ?').bind(id).run();
+      await dropSources(env, lib.items);
+      lib.items = [];
     }
+    done = await addVideos(env, user, lib, list);
+    if (!done.added && done.left) return tooMany();
+    if (!done.added && list.length) return json(400, { error: list.length > 1 ? 'Those are all in this playlist already' : 'That’s already in this playlist' });
   }
   if (typeof body.remove === 'string' && lib.items.some((m) => m.id === body.remove)) {
     await env.DB.prepare('DELETE FROM library_items WHERE library_id = ? AND media_id = ?').bind(id, body.remove).run();
+    await dropSources(env, lib.items);
   }
   if (body.move && typeof body.move.media === 'string' && Number.isInteger(body.move.to)) {
     const order = lib.items.map((m) => m.id).filter((x) => x !== body.move.media);
     if (order.length !== lib.items.length) {
       order.splice(Math.max(0, Math.min(order.length, body.move.to)), 0, body.move.media);
-      for (let i = 0; i < order.length; i++) {
-        await env.DB.prepare('UPDATE library_items SET position = ? WHERE library_id = ? AND media_id = ?').bind(i, id, order[i]).run();
-      }
+      await env.DB.prepare('UPDATE library_items SET position = COALESCE((SELECT j.key FROM json_each(?1) j WHERE j.value = media_id), position) WHERE library_id = ?2')
+        .bind(JSON.stringify(order), id).run();
     }
   }
   const names = (v) => [].concat(v ?? []).filter((h) => typeof h === 'string' && h.length <= 2100).slice(0, 500);
   if (body.hide !== undefined) hidden = [...new Set([...hidden, ...names(body.hide)])].slice(0, 2000);
   if (body.show !== undefined) hidden = hidden.filter((h) => !names(body.show).includes(h));
   await env.DB.prepare('UPDATE libraries SET name = ?, hidden = ? WHERE id = ?').bind(name, JSON.stringify(hidden), id).run();
-  return json(200, await view(env, user));
+  return json(200, { ...await view(env, user), ...done });
 }
 
-//   POST /api/media              { link, title?, visibility? }   one of your own
+//   POST /api/media              { link, title?, visibility? }   one of your own; a folder or a
+//                                YouTube playlist becomes a playlist (`made`: its id)
 //   POST /api/media/<id>         { visibility }   who sees your own item (in no playlist)
 //   POST /api/media/<id>/delete  your own item: out of your Library, its playlists and Continue watching
 //   POST /api/media/<id>/forget  someone else's unlisted one, off your list
@@ -406,6 +536,12 @@ export async function mediaApi(env, req, user, id, action) {
     if (mine.length >= MAX_MINE) return json(400, { error: 'That’s a lot of videos: remove some first' });
     let m;
     try { m = await newMedia(env, user, body); } catch (err) { return failed(err); }
+    if (isSource(m.kind)) {
+      try {
+        const done = await makePlaylist(env, user, { name: m.title, visibility: body?.visibility, list: [m] });
+        return json(201, { ...await view(env, user), ...done });
+      } catch (err) { return failed(err); }
+    }
     if (mine.some((x) => x.kind === m.kind && x.ref === m.ref)) return json(400, { error: 'You already have that' });
     await saveMedia(env, { ...m, visibility: body.visibility || 'private' });
     return json(201, await view(env, user));
@@ -419,6 +555,7 @@ export async function mediaApi(env, req, user, id, action) {
   }
   if (action === 'delete') {
     if (m.owner_id !== user.id && user.role !== 'admin') return json(403, { error: 'Only whoever added it can remove it' });
+    if (isSource(m.kind)) return json(400, { error: 'That’s a playlist: delete the playlist instead' });
     await env.DB.prepare('DELETE FROM library_items WHERE media_id = ?').bind(id).run();
     await env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
     await forget(env, 'media', id);
@@ -475,7 +612,8 @@ export async function canSeeDriveFilm(env, user, fileId) {
 
 // One item as films, shaped as the PC's Sang shapes them: { path, name, drive?,
 // yt?, link?, playable, duration, thumb, in: [{ lib, rel, hidden, col?, colName? }] }.
-// `col` groups the videos of one Drive folder. Stale folders are listed again
+// `col` groups the videos of one source; `n` is a video's place in a YouTube
+// playlist. Stale folders are listed again
 // after answering (waitUntil).
 // Films hidden from a library are listed only for those who manage it (`all`).
 async function itemMovies(env, ctx, m, lib, hidden, byKey, all = true) {
@@ -498,6 +636,13 @@ async function itemMovies(env, ctx, m, lib, hidden, byKey, all = true) {
         playable: DRIVE_PLAYABLE.test(x.name), duration: x.duration || 0, size: x.size, thumb: driveThumb(x.id),
       }, { lib, rel: x.rel, col: m.id, colName: f.name || m.title });
     }
+  } else if (m.kind === 'youtube_playlist') {
+    let p;
+    try { p = await ytPlaylist(env, m.ref); } catch { return; }
+    if (Date.now() - p.at > STALE_MS) ctx?.waitUntil?.(ytPlaylist(env, m.ref, { force: true }).catch(() => {}));
+    p.videos.forEach((v, n) => push(`yt:${v.id}`, {
+      path: `yt:${v.id}`, name: v.title, yt: true, playable: true, thumb: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`,
+    }, { lib, rel: `${String(n + 1).padStart(4, '0')} ${v.title.replaceAll('/', ' ')}`, col: m.id, colName: p.name, n }));
   } else if (m.kind === 'drive_file') {
     push(`drive:${m.ref}`, {
       path: `drive:${m.ref}`, name: m.title, drive: true, playable: true, size: m.info?.size, thumb: driveThumb(m.ref),

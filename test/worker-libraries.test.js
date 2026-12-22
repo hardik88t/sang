@@ -106,28 +106,21 @@ test('hosted libraries: Drive folders, each room its own', { skip: !sqlite && 'n
   assert.deepEqual((await get(`/api/movies?room=${room.id}`)).movies, []);
 });
 
-test('hosted media: a playlist mixes items, and every item is in its owner’s Library', { skip: !sqlite && 'needs node:sqlite (Node 22+)' }, async () => {
-  // A library with a Drive folder, then a plain video link and a Drive video added to it.
-  let res = await call('/api/libraries', { name: 'Mixed', add: { link: `https://drive.google.com/drive/folders/${FOLDER}` } });
+test('hosted media: a playlist mixes videos, and every one is in its owner’s Library', { skip: !sqlite && 'needs node:sqlite (Node 22+)' }, async () => {
+  let res = await call('/api/libraries', { name: 'Mixed', add: { link: 'https://cdn.example/show/Episode.One.mp4' } });
   assert.equal(res.status, 201);
   const lib = (await res.json()).libraries.find((l) => l.name === 'Mixed');
-  res = await call(`/api/libraries/${lib.id}`, { add: { link: 'https://cdn.example/show/Episode.One.mp4' } });
-  assert.equal(res.status, 200);
   assert.equal((await call(`/api/libraries/${lib.id}`, { add: { link: 'https://cdn.example/show/Episode.One.mp4' } })).status, 400, 'no duplicates');
   res = await call(`/api/libraries/${lib.id}`, { add: { link: `https://drive.google.com/file/d/${FILM}/view` } });
   const items = (await res.json()).libraries.find((l) => l.id === lib.id).items;
-  assert.deepEqual(items.map((i) => [i.type, i.name]), [['drive', 'Our films'], ['link', 'Episode One'], ['driveFile', 'Moon Walk (2001)']]);
+  assert.deepEqual(items.map((i) => [i.type, i.name]), [['link', 'Episode One'], ['driveFile', 'Moon Walk (2001)']]);
   assert.equal((await call(`/api/libraries/${lib.id}`, { add: { link: 'not a link' } })).status, 400);
-
-  // Films: the folder's videos carry the folder as their collection.
   const films = (await get(`/api/movies?library=${lib.id}`)).movies;
-  const inFolder = films.find((m) => m.path === `drive:${FILM}`).in.find((w) => w.col);
-  assert.equal(inFolder.colName, 'Our films');
   assert.ok(films.some((m) => m.path === 'url:https://cdn.example/show/Episode.One.mp4' && m.link));
 
   // The Library: only whoever added it sees it, on Home too. What was added to the playlist is there as well.
   assert.deepEqual((await get('/api/libraries')).media.map((m) => [m.type, m.name, m.lists]).sort(),
-    [['drive', 'Our films', [lib.id]], ['driveFile', 'Moon Walk (2001)', [lib.id]], ['link', 'Episode One', [lib.id]]]);
+    [['driveFile', 'Moon Walk (2001)', [lib.id]], ['link', 'Episode One', [lib.id]]]);
   res = await call('/api/media', { link: 'https://cdn.example/private/Trailer.mp4', title: 'My trailer' });
   assert.equal(res.status, 201);
   const mine = (await res.json()).media.filter((m) => !m.lists.length);
@@ -143,12 +136,12 @@ test('hosted media: a playlist mixes items, and every item is in its owner’s L
   assert.deepEqual(trailer(await res.json()).lists, [lib.id]);
   res = await call(`/api/libraries/${lib.id}`, { remove: mine[0].mediaId });
   let data = await res.json();
-  assert.equal(data.libraries.find((l) => l.id === lib.id).items.length, 3);
+  assert.equal(data.libraries.find((l) => l.id === lib.id).items.length, 2);
   assert.deepEqual(trailer(data).lists, []);
-  // Deleting the whole playlist leaves its items in the Library too.
+  // Deleting the whole playlist leaves its videos in the Library too.
   data = await (await call(`/api/libraries/${lib.id}/delete`, {})).json();
   assert.equal(data.libraries.some((l) => l.id === lib.id), false);
-  assert.equal(data.media.length, 4);
+  assert.equal(data.media.length, 3);
   assert.ok(data.media.every((m) => !m.lists.length && m.visibility === 'private'));
 });
 

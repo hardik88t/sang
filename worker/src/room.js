@@ -5,7 +5,7 @@
 //
 // Uses Cloudflare's WebSocket Hibernation API (state.acceptWebSocket + alarm)
 // so idle or empty rooms hibernate at near-$0 DO duration cost.
-import { createRoomEngine, makeRoom, people, running, position, TIMING } from '../../room.js';
+import { createRoomEngine, headcount, makeRoom, people, running, position, TIMING } from '../../room.js';
 import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { keepWatched } from './libraries.js';
@@ -35,7 +35,7 @@ export function siteSwitches(env) {
 
 // Only https: the page is served over https, so the browser would block an
 // http video. (An http Sang, as in local testing, may also play http links.)
-async function checkLink(url, allowHttp = false) {
+export async function checkLink(url, allowHttp = false) {
   let u;
   try { u = new URL(url); } catch { throw new DriveError('That isn’t a link.'); }
   if (!(u.protocol === 'https:' || (allowHttp && u.protocol === 'http:'))) {
@@ -70,7 +70,7 @@ export class Room {
     this.lastActivity = Date.now();
     this.saving = null;
     this.alarmAt = null;            // when the pending alarm fires, as far as this instance knows
-    this.advancingFrom = undefined; // the film an Up Next advance is leaving, while it's under way
+    this.advancingFrom = undefined; // the film a queue advance is leaving, while it's under way
     this.summary = { last: null, at: 0, timer: null };
 
     const send = (ws, msg) => { try { ws.send(JSON.stringify(msg)); } catch { /* gone */ } };
@@ -110,11 +110,12 @@ export class Room {
     const media = this.media(r.movie);
     const thumb = /^yt:[\w-]{11}$/.test(r.movie || '') ? `https://i.ytimg.com/vi/${r.movie.slice(3)}/mqdefault.jpg`
       : /^drive:[\w-]{20,}$/.test(r.movie || '') ? driveThumb(r.movie.slice(6)) : null;
-    const names = JSON.stringify(list.map((c) => c.name));
+    const n = headcount(r);
+    const names = JSON.stringify([...new Set(list.map((c) => c.name))]);
     const watching = media ? media.title : null;
     const playingFlag = running(r) ? 1 : 0;
     const sum = this.summary;
-    const key = JSON.stringify([r.id, list.length, names, watching, thumb, playingFlag]);
+    const key = JSON.stringify([r.id, n, names, watching, thumb, playingFlag]);
     if (key === sum.last) return;
     const now = Date.now();
     const wait = sum.at + SUMMARY_MIN_MS - now;
@@ -127,7 +128,7 @@ export class Room {
     sum.at = now;
     const task = this.env.DB.prepare(
       'UPDATE rooms SET active_people = ?, active_names = ?, watching = ?, watching_thumb = ?, playing = ?, last_used_at = ? WHERE id = ?',
-    ).bind(list.length, names, watching, thumb, playingFlag, now, r.id).run().catch(() => {});
+    ).bind(n, names, watching, thumb, playingFlag, now, r.id).run().catch(() => {});
     this.state?.waitUntil?.(task);
   }
 
@@ -143,6 +144,7 @@ export class Room {
       rate: saved.rate || 1,
       chat: saved.chat || [],
       queue: Array.isArray(saved.queue) ? saved.queue : [],
+      maxPeople: saved.maxPeople || null,
       playing: savedPlaying,
       at: savedPlaying ? savedAt : Date.now(),
     });
@@ -179,7 +181,7 @@ export class Room {
       if (!r) return;
       this.pruneKnown();
       await this.state.storage.put('room', {
-        id: r.id, name: r.name, movie: r.movie, pos: position(r), rate: r.rate,
+        id: r.id, name: r.name, maxPeople: r.maxPeople || null, movie: r.movie, pos: position(r), rate: r.rate,
         playing: r.playing, at: Date.now(),
         chat: r.chat.slice(-100), queue: (r.queue || []).slice(0, 50), known: this.known,
       });
@@ -371,6 +373,15 @@ export class Room {
     const changed = sw ? await this.setSwitches(sw) : false;
 
     if (url.pathname === '/switches') return Response.json({ ok: true, changed });
+    // A new name or limit, from its maker's page. `people`: who's in it now.
+    if (url.pathname === '/edit') {
+      const body = await req.json().catch(() => ({}));
+      this.engine.edit(room, body);
+      return Response.json({ ok: true, people: headcount(room) });
+    }
+    // The limit as D1 has it (0: none), on every join.
+    const max = req.headers.get('X-Sang-Room-Max');
+    if (max !== null) room.maxPeople = Number(max) || null;
 
     if (url.pathname === '/info') {
       const media = this.media(room.movie);
@@ -479,12 +490,13 @@ export class Room {
     const gd = parseDrive(text);
     const yt = gd ? null : parseYouTube(text);
     const startPos = typeof msg.pos === 'number' && Number.isFinite(msg.pos) && msg.pos > 0 ? msg.pos : 0;
+    const playing = msg.play !== false;      // false: brought here paused (from watching solo)
     try {
       if (gd) {
         if (!this.env.SANG_DRIVE_KEY) throw new DriveError('Drive links aren’t set up on this Sang (it needs a Drive API key).');
         status({ ok: true, pending: true, text: 'Checking the Drive file…' });
         this.known.drive[gd.id] = await lookUpDrive(gd.id, this.env.SANG_DRIVE_KEY, `${this.env.SANG_PUBLIC_URL || 'https://localhost'}/`);
-        this.engine.start(room, `drive:${gd.id}`, { playing: true, pos: startPos });
+        this.engine.start(room, `drive:${gd.id}`, { playing, pos: startPos });
         const title = this.media(`drive:${gd.id}`).title;
         this.keep(me, { kind: 'drive_file', ref: gd.id, title, info: { size: this.known.drive[gd.id]?.size, version: this.known.drive[gd.id]?.version } });
         status({ ok: true, text: `Playing "${title}" from Google Drive for everyone.` });
@@ -493,7 +505,7 @@ export class Room {
       if (yt) {
         status({ ok: true, pending: true, text: 'Checking the YouTube video…' });
         this.known.yt[yt.id] = await lookUpYouTube(yt.id);
-        this.engine.start(room, `yt:${yt.id}`, { playing: true, pos: startPos || yt.start });
+        this.engine.start(room, `yt:${yt.id}`, { playing, pos: startPos || yt.start });
         this.keep(me, { kind: 'youtube', ref: yt.id, title: this.known.yt[yt.id] });
         status({ ok: true, text: `Playing "${this.known.yt[yt.id]}" for everyone.` });
         return this.engine.system(room, `${me.name} started ${this.known.yt[yt.id]} (YouTube)`);
@@ -507,7 +519,7 @@ export class Room {
       if (msg.title) link.title = String(msg.title).slice(0, 120);
       const lid = crypto.randomUUID().slice(0, 8);
       this.known.links[lid] = link;
-      this.engine.start(room, `link:${lid}`, { playing: true });
+      this.engine.start(room, `link:${lid}`, { playing, pos: startPos });
       this.keep(me, { kind: 'link', ref: parseMediaLink(found[0]).ref, title: link.title });
       status({ ok: true, text: `Playing "${link.title}" for everyone.` });
       return this.engine.system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);

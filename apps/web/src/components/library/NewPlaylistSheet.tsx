@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import type { LibrarySource, Visibility } from '@sang/core';
-import { isFolder, refOf } from '@/lib/media';
+import { refOf } from '@/lib/media';
 import { VisibilityPicker } from '@/components/Visibility';
 import { Button } from '@/components/ui/button';
 import { Input, Sheet } from '@/components/ui/primitives';
@@ -54,7 +54,8 @@ export function NewPlaylistForm({
 export function VideoPicker({ videos, picked, onChange }: { videos: LibrarySource[]; picked: LibrarySource[]; onChange: (next: LibrarySource[]) => void }) {
   const [q, setQ] = useState('');
   const at = (s: LibrarySource) => picked.findIndex((x) => refOf(x) === refOf(s));
-  const shown = videos.filter((v) => (v.name || '').toLowerCase().includes(q.trim().toLowerCase()));
+  const found = videos.filter((v) => (v.name || '').toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = found.slice(0, 200);
   return (
     <>
       {videos.length > 8 && (
@@ -85,6 +86,7 @@ export function VideoPicker({ videos, picked, onChange }: { videos: LibrarySourc
           </button>
         );
       })}
+      {found.length > shown.length && <p className="px-5 py-3 text-center text-xs text-muted-foreground">{found.length - shown.length} more. Search to find them.</p>}
       {shown.length === 0 && <p className="px-5 py-6 text-center text-sm text-muted-foreground">{videos.length ? 'Nothing matches.' : 'No videos to pick yet.'}</p>}
     </>
   );
@@ -129,7 +131,7 @@ export function NewPlaylistSheet({
         />
       ) : (
         <div>
-          <VideoPicker videos={[...videos.filter((v) => !isFolder(v)), ...videos.filter(isFolder)]} picked={picked} onChange={setPicked} />
+          <VideoPicker videos={videos} picked={picked} onChange={setPicked} />
           <div className="sticky bottom-0 flex justify-end border-t border-border bg-popover px-5 py-3">
             <Button onClick={() => setNaming(true)}>{n ? `Next · ${n}` : 'Next'}</Button>
           </div>

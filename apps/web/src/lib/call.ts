@@ -15,6 +15,12 @@ const VIDEO: MediaTrackConstraints = {
 const VIDEO_BITRATE = 220_000;
 const SPEAKING_LEVEL = 0.02;
 const SPEAKING_HOLD_MS = 450;
+// Someone joining makes both sides of a new pair start at once. If both offer, one
+// must take its offer back, and Chromium then sometimes never finds a route: that
+// pair stays silent for the whole call. So one side offers and the other waits,
+// this long at most; a pair still nowhere after STUCK_MS is tried again.
+const WAIT_FOR_OFFER_MS = 4_000;
+const STUCK_MS = 8_000;
 
 function iceServers(): RTCIceServer[] {
   const h = location.hostname;
@@ -67,6 +73,8 @@ export interface RemotePeerView {
   stream: MediaStream | null;
   state: RTCPeerConnectionState;
   speaking: boolean;
+  /** Muted on this device only: nobody else hears a difference. */
+  muted: boolean;
 }
 
 export interface CallStatus {
@@ -93,6 +101,7 @@ interface Meter {
 
 interface PeerEntry {
   id: number;
+  name: string;
   pc: RTCPeerConnection;
   polite: boolean;
   makingOffer: boolean;
@@ -101,6 +110,7 @@ interface PeerEntry {
   audioSender: RTCRtpSender | null;
   videoSender: RTCRtpSender | null;
   meter: Meter | null;
+  timer: number;
 }
 
 export function createUnifiedCall(opts: {
@@ -126,6 +136,10 @@ export function createUnifiedCall(opts: {
   let filterNodes: { src: MediaStreamAudioSourceNode; hp: BiquadFilterNode } | null = null;
   let meterTimer: number | null = null;
   let error = '';
+  // People muted for this device: by id while they're here, by name while they're
+  // gone, so whoever reconnects comes back muted. Cleared when this device leaves.
+  const muted = new Set<number>();
+  const mutedAway = new Set<string>();
 
   const changed = () => opts.onChange(api.status());
   const tell = () => opts.send({ type: 'call', on: true, cam: Boolean(cam && videoTrack), mic: Boolean(voice && !focus) });
@@ -316,8 +330,11 @@ export function createUnifiedCall(opts: {
 
   function addPeer(id: number): PeerEntry {
     const pc = new RTCPeerConnection({ iceServers: iceServers() });
+    const name = users.find((u) => u.id === id)?.name || '';
+    if (mutedAway.delete(name)) muted.add(id);
     const p: PeerEntry = {
       id,
+      name,
       pc,
       polite: (myId ?? 0) > id,
       makingOffer: false,
@@ -326,12 +343,13 @@ export function createUnifiedCall(opts: {
       audioSender: null,
       videoSender: null,
       meter: null,
+      timer: 0,
     };
     peers.set(id, p);
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) signal(id, { candidate: candidate.toJSON() });
     };
-    pc.onnegotiationneeded = async () => {
+    const offer = async () => {
       try {
         p.makingOffer = true;
         await pc.setLocalDescription();
@@ -340,6 +358,15 @@ export function createUnifiedCall(opts: {
         p.makingOffer = false;
       }
     };
+    const theirsFirst = () => p.polite && !pc.remoteDescription;
+    pc.onnegotiationneeded = () => { if (!theirsFirst()) void offer(); };
+    const watch = () => {
+      if (peers.get(id) !== p || pc.connectionState === 'connected') return;
+      if (theirsFirst()) void offer();
+      else if (pc.connectionState === 'new' && !p.polite) pc.restartIce();
+      p.timer = window.setTimeout(watch, STUCK_MS);
+    };
+    p.timer = window.setTimeout(watch, p.polite ? WAIT_FOR_OFFER_MS : STUCK_MS);
     pc.ontrack = ({ track, streams }) => {
       if (!p.stream) p.stream = streams[0] || new MediaStream();
       if (!p.stream.getTracks().includes(track)) p.stream.addTrack(track);
@@ -351,7 +378,11 @@ export function createUnifiedCall(opts: {
       changed();
     };
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed') pc.restartIce();
+      // One side starts again at once; the other only if that didn't help.
+      if (pc.connectionState === 'failed') {
+        window.clearTimeout(p.timer);
+        p.timer = window.setTimeout(() => { if (peers.get(id) === p && pc.connectionState === 'failed') pc.restartIce(); }, p.polite ? WAIT_FOR_OFFER_MS : 0);
+      }
       changed();
     };
     const st = localStream || rebuildLocalStream();
@@ -373,14 +404,18 @@ export function createUnifiedCall(opts: {
     const p = peers.get(id);
     if (!p) return;
     p.meter?.stop();
+    window.clearTimeout(p.timer);
     p.pc.close();
     peers.delete(id);
+    if (muted.delete(id) && p.name) mutedAway.add(p.name);
     runMeters();
   }
 
   function reconcile() {
     for (const u of users) {
       const want = joined && Boolean(u.call);
+      const have = peers.get(u.id);
+      if (have) have.name = u.name;
       if (want && !peers.has(u.id)) addPeer(u.id);
       if (!want && peers.has(u.id)) dropPeer(u.id);
     }
@@ -558,6 +593,7 @@ export function createUnifiedCall(opts: {
       cam = false;
       focus = false;
       for (const pid of [...peers.keys()]) dropPeer(pid);
+      mutedAway.clear();
       stopStreams();
       if (ctx) {
         ctx.close().catch(() => {});
@@ -589,6 +625,14 @@ export function createUnifiedCall(opts: {
       changed();
     },
 
+    /** Stop hearing one person, on this device only. Their mic and everyone else are untouched. */
+    setMuted(id: number, on: boolean) {
+      if (!peers.has(id) || muted.has(id) === on) return;
+      if (on) muted.add(id);
+      else muted.delete(id);
+      changed();
+    },
+
     full(max: number) {
       api.leave(true);
       error = `Call is full (${max} max)`;
@@ -597,7 +641,7 @@ export function createUnifiedCall(opts: {
 
     status(): CallStatus {
       const speaking = new Set<number>();
-      for (const p of peers.values()) if (p.meter?.speaking) speaking.add(p.id);
+      for (const p of peers.values()) if (p.meter?.speaking && !muted.has(p.id)) speaking.add(p.id);
       return {
         joined,
         joining,
@@ -613,7 +657,7 @@ export function createUnifiedCall(opts: {
         remote: new Map(
           [...peers].map(([id, p]) => [
             id,
-            { stream: p.stream, state: p.pc.connectionState, speaking: Boolean(p.meter?.speaking) },
+            { stream: p.stream, state: p.pc.connectionState, speaking: speaking.has(id), muted: muted.has(id) },
           ]),
         ),
       };

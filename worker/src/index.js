@@ -10,12 +10,15 @@
 //
 // Bindings (see wrangler.example.jsonc): DB (D1), ROOMS (the Room class),
 // ASSETS (Sang's public/ folder). Settings: SANG_PUBLIC_URL, SANG_SWITCHES,
-// SANG_SIGNUPS ("open" or "closed"). Secrets: SANG_DRIVE_KEY, SANG_SETUP_CODE.
+// SANG_SIGNUPS ("open" or "closed"). Secrets: SANG_DRIVE_KEY, SANG_YOUTUBE_KEY
+// (optional), SANG_SETUP_CODE.
 import { Room, siteSwitches } from './room.js';
 import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
 import { canOpen, forget, isLevel, listedFor, remember } from './access.js';
 import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
+import { playApi } from './play.js';
 import { SCHEMA, checkValue } from '../../switches.js';
+import { cleanMax } from '../../room.js';
 import { lookUpDrive, driveMedia } from '../../sources.js';
 
 export { Room };
@@ -124,7 +127,7 @@ function newRoomId(name) {
 // The same answer whether a room is gone or private, so asking doesn't tell.
 const NO_ROOM = 'There’s no room by that name, or it’s private';
 const findRoom = async (env, id) => (ROOM_ID.test(id)
-  ? env.DB.prepare('SELECT id, name, owner_id, libraries, pinned, visibility FROM rooms WHERE id = ?').bind(id).first()
+  ? env.DB.prepare('SELECT id, name, owner_id, libraries, pinned, visibility, max_people, active_people, active_names FROM rooms WHERE id = ?').bind(id).first()
   : null);
 // Close a room and everything kept about it.
 async function deleteRoom(env, room) {
@@ -230,6 +233,11 @@ async function auth(env, req, action, ctx) {
   return json(404, { error: 'Not found' });
 }
 
+const roomNames = (r) => {
+  try { const names = JSON.parse(r.active_names || '[]'); return Array.isArray(names) ? names : []; } catch { return []; }
+};
+const BAD_MAX = 'A room’s limit is a whole number of people, 2 or more';
+const siteMax = async (env) => (await getSiteConfig(env)).switches.maxPeople;
 const roomSharing = (user, r) => ({
   visibility: r.visibility,
   mine: r.owner_id === user.id,
@@ -257,8 +265,6 @@ async function rooms(env, req, user, id, action, ctx) {
       ).bind(user.id).all();
       const joined = new Set((await env.DB.prepare("SELECT item_id FROM opened WHERE user_id = ? AND kind = 'room'").bind(user.id).all()).results.map((o) => o.item_id));
       const list = results.map((r) => {
-        let names = [];
-        try { names = JSON.parse(r.active_names || '[]'); } catch { names = []; }
         return {
           id: r.id,
           name: r.name,
@@ -267,8 +273,9 @@ async function rooms(env, req, user, id, action, ctx) {
           ...roomSharing(user, r),
           joined: joined.has(r.id),
           pinned: r.pinned !== 0,
+          maxPeople: r.max_people ?? null,
           people: Number(r.active_people || 0),
-          names: Array.isArray(names) ? names : [],
+          names: roomNames(r),
           watching: r.watching || null,
           thumb: r.watching_thumb || null,
           playing: Boolean(r.playing),
@@ -291,19 +298,45 @@ async function rooms(env, req, user, id, action, ctx) {
     // Unlisted unless they say otherwise: not on anyone else's pages, open to whoever gets the link.
     const visibility = body?.visibility ?? 'unlisted';
     if (!isLevel(visibility)) return json(400, { error: 'Say who can open it: public, unlisted or private' });
+    const maxPeople = cleanMax(body?.maxPeople ?? null, await siteMax(env));
+    if (maxPeople === undefined) return json(400, { error: BAD_MAX });
     const libs = Array.isArray(body?.libraries) && body.libraries.length ? await usableLibraries(env, user, body.libraries) : null;
-    await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries, pinned, visibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null, ephemeral ? 0 : 1, visibility).run();
-    return json(201, { id: rid, name, locked: false, pinned: !ephemeral, visibility });
+    await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries, pinned, visibility, max_people) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null, ephemeral ? 0 : 1, visibility, maxPeople).run();
+    return json(201, { id: rid, name, locked: false, pinned: !ephemeral, visibility, maxPeople });
   }
 
   const room = await findRoom(env, id);
   if (!canOpen(user, room)) return json(404, { error: NO_ROOM });
   if (!action) {
+    // Who's inside, from the room itself: the row in D1 can be a few seconds old.
+    let names = roomNames(room);
+    if (room.active_people > 0) {
+      const live = await roomStub(env, room.id, room.name)('/info').then((r) => r.json()).catch(() => null);
+      if (Array.isArray(live?.names)) names = [...new Set(live.names)];
+    }
     return json(200, {
       id: room.id, name: room.name, locked: false, access: true, ...roomSharing(user, room),
       pinned: room.pinned !== 0, libraries: await roomLibraryIds(env, room, user),
+      maxPeople: room.max_people ?? null, people: names.length, names,
+      canEdit: user.id === room.owner_id || user.role === 'admin',
     });
+  }
+  // Its name and how many people it holds (null: only the site's limit).
+  if (action === 'edit') {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can change it' });
+    const body = await readJson(req);
+    const name = body?.name === undefined ? room.name : String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) return json(400, { error: 'Give the room a name' });
+    const maxPeople = body?.maxPeople === undefined ? room.max_people ?? null : cleanMax(body.maxPeople, await siteMax(env));
+    if (maxPeople === undefined) return json(400, { error: BAD_MAX });
+    await env.DB.prepare('UPDATE rooms SET name = ?, max_people = ? WHERE id = ?').bind(name, maxPeople, room.id).run();
+    // The people in it see it at once. `over`: more are in it than the new limit; they stay.
+    const live = await roomStub(env, room.id, room.name)('/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, maxPeople }) })
+      .then((r) => r.json()).catch(() => ({}));
+    const people = Number(live.people) || 0;
+    return json(200, { ok: true, id: room.id, name, maxPeople, people, over: Boolean(maxPeople && people > maxPeople) });
   }
   if (action === 'visibility') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
@@ -513,6 +546,7 @@ export default {
         first: !hasUsers,
         user: user ? { name: user.username, admin: user.role === 'admin' } : null,
         signups: cfg.signups === 'open',
+        maxPeople: cfg.switches.maxPeople,
       });
     }
     if (p.startsWith('/api/admin/')) {
@@ -569,6 +603,7 @@ export default {
         return json(400, { error: err?.message || 'Drive refused' });
       }
     }
+    if (p === '/api/play') return playApi(env, req, user);
     if (p === '/api/movies') {
       if (!user) return json(401, { error: 'Sign in to browse films' });
       let room = null;
@@ -619,6 +654,7 @@ export default {
       return roomStub(env, room.id, room.name, {
         'X-Sang-User': user.username,
         'X-Sang-Switches': cfg.rawSwitches,
+        'X-Sang-Room-Max': room.max_people || 0,
       })('/ws', { headers: req.headers });
     }
 
@@ -634,7 +670,7 @@ export default {
       if (user) return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/index.html');
     }
-    if (p === '/' || p === '/library' || p === '/libraries' || /^\/playlist\/[a-z0-9-]+\/?$/.test(p) || p === '/saved' || p === '/admin' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
+    if (p === '/' || p === '/library' || p === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(p) || /^\/playlist\/[a-z0-9-]+\/?$/.test(p) || p === '/saved' || p === '/admin' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
       if (!user) {
         const next = p === '/' ? '' : `?next=${encodeURIComponent(p + url.search)}`;
         return Response.redirect(new URL(`/login${next}`, url), 303);

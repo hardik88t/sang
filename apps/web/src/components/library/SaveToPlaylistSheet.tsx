@@ -1,5 +1,6 @@
-// "Save to playlist": tick the playlists a video is in, or make a new one with
-// it. Each tick is saved at once.
+// "Save to playlist": tick which of your own playlists a video is in, or make a
+// new one with it. Each tick is saved at once. (Imported playlists aren't
+// listed: those follow their source.)
 import { useEffect, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,7 +18,6 @@ export function SaveToPlaylistSheet({ item, onClose }: { item: LibrarySource | n
   const [making, setMaking] = useState(false);
   useEffect(() => setMaking(false), [item]);
 
-  const mine = lib.playlists.filter((l) => l.mine);
   const own = item && lib.videos.find((v) => v.mediaId && v.mediaId === item.mediaId);
   const shares = own?.visibility && own.visibility !== 'private';
 
@@ -50,7 +50,7 @@ export function SaveToPlaylistSheet({ item, onClose }: { item: LibrarySource | n
           {shares && (
             <p className="px-5 pb-2 text-xs text-muted-foreground">In a playlist, whoever sees the playlist sees it. A link you shared for this video alone stops working.</p>
           )}
-          {mine.map((l) => {
+          {lib.own.map((l) => {
             const on = Boolean(lib.inPlaylist(l, item));
             const n = itemsOf(l).length;
             return (
@@ -68,7 +68,7 @@ export function SaveToPlaylistSheet({ item, onClose }: { item: LibrarySource | n
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium">{l.name}</span>
-                  <small className="block text-xs text-muted-foreground">{n} {n === 1 ? 'item' : 'items'}</small>
+                  <small className="block text-xs text-muted-foreground">{n} {n === 1 ? 'video' : 'videos'}</small>
                 </span>
                 {l.visibility && <VisibilityIcon level={l.visibility} className="h-4 w-4 shrink-0 text-muted-foreground" />}
               </button>

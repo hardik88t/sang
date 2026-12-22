@@ -16,6 +16,8 @@ export interface Prefs {
   emojiBarSize: EmojiBarSize;
   emojiBarOpacity: EmojiBarOpacity;
   emojiBarStyle: EmojiBarStyle;
+  /** The reactions row in fullscreen: beside the video, or in its chat when that's open. */
+  emojiRow: boolean;
   cinema: boolean;
   duck: boolean;
   headphones: boolean;
@@ -39,6 +41,7 @@ export const DEFAULT_PREFS: Prefs = {
   emojiBarSize: 'md',
   emojiBarOpacity: 'medium',
   emojiBarStyle: 'expanded',
+  emojiRow: true,
   cinema: false,
   duck: false,
   headphones: false,

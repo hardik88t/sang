@@ -102,6 +102,19 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Pulling down to reload (lib/reload.ts): off unless the page says it loses
+   nothing, and off while a sheet is open or something is half typed. */
+html,
+body {
+  overscroll-behavior-y: contain;
+}
+html[data-pull-reload]:not(:has([aria-modal="true"], input:is([type="text"], [type="search"], [type="url"], [type="password"], :not([type])):not(:placeholder-shown, [readonly]), textarea:not(:placeholder-shown))) {
+  &,
+  body {
+    overscroll-behavior-y: auto;
+  }
+}
+
 html,
 body {
   margin: 0;
@@ -280,6 +293,7 @@ body {
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     padding: 0 12px 4px;
+    scroll-padding: 0 12px;
     scrollbar-width: none;
   }
   .sang-rooms-carousel::-webkit-scrollbar {
@@ -455,6 +469,26 @@ video.cc-huge::cue {
 .sang-watch-chat {
   grid-area: chat;
 }
+/* The room's queue, over the chat. Upright, it reaches up to the video. */
+.sang-watch-queue {
+  grid-column: 1;
+  grid-row: 3 / -1;
+  z-index: 26;
+  transform: translateY(var(--drag, 0px));
+  animation: sang-panel-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sang-watch-queue.is-leaving {
+  pointer-events: none;
+  animation: sang-panel-down 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes sang-panel-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes sang-panel-down {
+  from { transform: translateY(var(--drag, 0px)); }
+  to { transform: translateY(100%); }
+}
 
 /* YouTube IFrame host sits underneath Sang's controls and takes zero direct taps */
 .sang-yt-host {
@@ -516,7 +550,13 @@ video.cc-huge::cue {
     max-height: none;
     border-radius: 12px;
   }
-  .sang-watch-root:not(.is-minimized) .sang-watch-chat {
+  .sang-watch-root:not(.is-minimized) .sang-watch-queue {
+    grid-area: chat;
+  }
+  .sang-watch-queue .sang-sheet-grip {
+    display: none;
+  }
+  .sang-watch-root:not(.is-minimized) :is(.sang-watch-chat, .sang-watch-queue) {
     position: sticky;
     top: 76px;
     height: min(calc(100dvh - 100px), 680px);
@@ -590,8 +630,9 @@ video.cc-huge::cue {
     border-radius: 0;
     height: min(calc(100vw * 9 / 16), calc(100dvh - 56px - 88px), 860px);
   }
-  .sang-watch-root.cinema:not(.is-minimized) .sang-watch-chat {
-    position: static;
+  .sang-watch-root.cinema:not(.is-minimized) :is(.sang-watch-chat, .sang-watch-queue) {
+    position: relative;
+    top: auto;
     height: 540px;
     background: #0b0b0b;
   }
@@ -600,11 +641,11 @@ video.cc-huge::cue {
     opacity: 0.45;
     transition: opacity 0.25s;
   }
-  .sang-watch-root.cinema.is-idle .sang-watch-chat {
+  .sang-watch-root.cinema.is-idle :is(.sang-watch-chat, .sang-watch-queue) {
     opacity: 0.82;
     transition: opacity 0.25s;
   }
-  .sang-watch-root.cinema :is(.sang-watch-topbar, .sang-watch-info, .sang-watch-chat):is(:hover, :focus-within) {
+  .sang-watch-root.cinema :is(.sang-watch-topbar, .sang-watch-info, .sang-watch-chat, .sang-watch-queue):is(:hover, :focus-within) {
     opacity: 1 !important;
   }
 }
@@ -624,6 +665,12 @@ video.cc-huge::cue {
     grid-template-columns: minmax(0, 1fr) min(340px, 38vw);
     grid-template-rows: minmax(0, 1fr);
     grid-template-areas: "player chat";
+  }
+  .sang-watch-queue {
+    grid-area: chat;
+  }
+  .sang-watch-queue .sang-sheet-grip {
+    display: none;
   }
   .sang-watch-root:not(.is-minimized) .sang-watch-player {
     aspect-ratio: auto;
@@ -687,8 +734,10 @@ video.cc-huge::cue {
 .sang-watch-stage.is-vertical-fs .sang-portrait-seek {
   display: none !important;
 }
-.sang-watch-stage.is-vertical-fs.chat-off .sang-watch-chat,
-.sang-watch-stage.is-vertical-fs .sang-watch-chat {
+.sang-watch-stage:fullscreen .sang-watch-queue {
+  grid-area: chat;
+}
+.sang-watch-stage.is-vertical-fs:not(.has-chat, .chat-leaving) .sang-watch-chat {
   display: none !important;
 }
 .sang-watch-stage:fullscreen .sang-overlay-seek,
@@ -704,6 +753,55 @@ video.cc-huge::cue {
   max-height: none;
   aspect-ratio: auto;
 }
+
+/* Upright fullscreen: the video in the middle, and with the chat up, at the top
+   with the chat below it. The video starts below the camera cutout; some phones
+   don't report theirs, so there's always a little room for one. */
+.sang-watch-stage.is-vertical-fs {
+  --cut: max(env(safe-area-inset-top), 28px);
+  --film: min(calc(100vw * 9 / 16), calc(var(--app-h, 100dvh) / 2));
+  --slide: calc(var(--app-h, 100dvh) / 2 - var(--cut) - var(--film) / 2);
+  display: block;
+  overflow: hidden;
+}
+.sang-watch-stage.is-vertical-fs .sang-watch-player {
+  position: absolute;
+  inset: var(--cut) 0;
+  width: 100%;
+  height: auto;
+}
+.sang-watch-stage.is-vertical-fs.has-chat .sang-watch-player {
+  bottom: auto;
+  height: var(--film);
+  animation: sang-film-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sang-watch-stage.is-vertical-fs.chat-leaving .sang-watch-player {
+  animation: sang-film-down 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sang-watch-stage.is-vertical-fs :is(.sang-watch-chat, .sang-watch-queue) {
+  position: absolute;
+  top: calc(var(--cut) + var(--film));
+  left: 0;
+  width: 100%;
+  height: calc(var(--app-h, 100dvh) - var(--cut) - var(--film));
+}
+.sang-watch-stage.is-vertical-fs .sang-watch-chat {
+  border-radius: 16px 16px 0 0;
+  transform: translateY(var(--drag, 0px));
+  animation: sang-panel-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sang-watch-stage.is-vertical-fs.chat-leaving .sang-watch-chat {
+  animation: sang-panel-down 240ms cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+@keyframes sang-film-up {
+  from { transform: translateY(var(--slide)); }
+  to { transform: translateY(0); }
+}
+@keyframes sang-film-down {
+  from { transform: translateY(calc(var(--slide) * -1)); }
+  to { transform: translateY(0); }
+}
+
 @media (orientation: portrait) {
   .sang-watch-stage:fullscreen:not(.is-vertical-fs) {
     padding-top: env(safe-area-inset-top);
@@ -972,6 +1070,10 @@ video.cc-huge::cue {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sang-watch-queue,
+  .sang-watch-stage.is-vertical-fs :is(.sang-watch-player, .sang-watch-chat) {
+    animation-duration: 1ms !important;
+  }
   /* No travel: reactions just fade in and out where they appear */
   .sang-float,
   .sang-float.anim-bounce,

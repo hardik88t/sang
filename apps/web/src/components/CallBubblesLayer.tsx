@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MoveDiagonal2 } from 'lucide-react';
+import { MoveDiagonal2, Volume2, VolumeX } from 'lucide-react';
 import type { RoomUser } from '@sang/core';
 import type { CallStatus } from '@/lib/call';
 import { Avatar } from '@/components/Avatar';
@@ -49,6 +49,7 @@ interface BubbleItem {
   camOn: boolean;
   micOn: boolean;
   speaking: boolean;
+  muted: boolean;
   connecting: boolean;
 }
 
@@ -59,6 +60,7 @@ interface CallBubblesLayerProps {
   myName: string;
   playerRef: React.RefObject<HTMLElement | null>;
   minimized: boolean;
+  onMute: (uid: number, on: boolean) => void;
 }
 
 function BubbleVideo({
@@ -104,7 +106,9 @@ function BubbleVideo({
  * Pure floating call circles (no action buttons card!).
  * - Voice-only shows PFP circle; Video-only shows live video circle; Both shows full video + voice.
  * - Movable anywhere on screen, semi-transparent when placed over the video.
- * - Tap a circle to reveal a sleek 1-finger corner resize handle (or scroll wheel on desktop).
+ * - Tap a circle to reveal a sleek 1-finger corner resize handle (or scroll wheel on desktop),
+ *   and on someone else's a mute button in the opposite corner, for this device only.
+ * - They stay where they are over the rest of the app while the video is in the mini player.
  */
 export function CallBubblesLayer({
   callState,
@@ -113,6 +117,7 @@ export function CallBubblesLayer({
   myName,
   playerRef,
   minimized,
+  onMute,
 }: CallBubblesLayerProps) {
   const [geoms, setGeoms] = useState<Record<string, SavedBubbleGeom>>({});
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -175,7 +180,7 @@ export function CallBubblesLayer({
   }, [selectedKey]);
 
   useEffect(() => {
-    if (!callState.joined || minimized) setSelectedKey(null);
+    setSelectedKey(null);
   }, [callState.joined, minimized]);
 
   const items = useMemo<BubbleItem[]>(() => {
@@ -195,6 +200,7 @@ export function CallBubblesLayer({
         camOn: Boolean(u?.call?.cam && hasLiveVideo),
         micOn: u?.call?.mic !== false,
         speaking: peer.speaking,
+        muted: peer.muted,
         connecting: peer.state !== 'connected',
       });
     }
@@ -208,6 +214,7 @@ export function CallBubblesLayer({
       camOn: callState.cam,
       micOn: callState.mic && !callState.focus,
       speaking: false,
+      muted: false,
       connecting: false,
     });
     return list;
@@ -228,11 +235,16 @@ export function CallBubblesLayer({
     });
   }, [items]);
 
+  // Circles nobody has moved hang from the video's corner. In the mini player they
+  // keep the corner the video last had, so shrinking it doesn't move them.
+  const lastRectRef = useRef<DOMRect | null>(null);
   const getPlayerRect = useCallback(() => {
     const el = playerRef.current;
     if (!el || minimized) return null;
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 ? r : null;
+    if (r.width <= 0 || r.height <= 0) return null;
+    lastRectRef.current = r;
+    return r;
   }, [playerRef, minimized]);
 
   if (!callState.joined) return null;
@@ -255,8 +267,9 @@ export function CallBubblesLayer({
         const og = geoms[o.storageKey];
         return acc + (og?.d ?? baseD) + 10;
       }, 0);
-      const anchorRight = pr ? pr.right - 12 : vw - 12;
-      const anchorTop = pr ? pr.top + 12 : 12;
+      const at = pr || lastRectRef.current;
+      const anchorRight = at ? at.right - 12 : vw - 12;
+      const anchorTop = at ? at.top + 12 : 12;
       cx = anchorRight - fromRight - d / 2;
       cy = anchorTop + d / 2;
     }
@@ -268,7 +281,7 @@ export function CallBubblesLayer({
 
   return (
     <div
-      className={`fixed inset-0 z-45 pointer-events-none ${minimized ? 'invisible' : ''}`}
+      className={`fixed inset-0 pointer-events-none ${minimized ? 'z-[60]' : 'z-45'}`}
       aria-label="Call bubbles"
     >
       {placed.map(({ item, cx, cy, d, left, top, overVideo }) => {
@@ -276,8 +289,8 @@ export function CallBubblesLayer({
         const isDragging = draggingKey === item.storageKey;
         const isResizing = resizingKey === item.storageKey;
         const effectiveCamOff = !item.camOn;
-        // Movie-audio-only (focus) OR local voice off mutes incoming call audio!
-        const muteIncoming = !item.isMe && (callState.focus || !callState.voice);
+        // Movie-audio-only (focus), local voice off or this person muted here silences them on this device.
+        const muteIncoming = !item.isMe && (callState.focus || !callState.voice || item.muted);
         const videoMuted = item.isMe || muteIncoming;
         const dimmed = overVideo && !isDragging && !isResizing && !isSelected;
 
@@ -287,7 +300,7 @@ export function CallBubblesLayer({
             data-call-bubble
             style={{ left, top, width: d, height: d }}
             onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest('[data-resize-handle]')) return;
+              if ((e.target as HTMLElement).closest('[data-resize-handle], [data-mute-button]')) return;
               e.stopPropagation();
               (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
               dragRef.current = {
@@ -345,7 +358,7 @@ export function CallBubblesLayer({
             }}
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            title={`${item.isMe ? 'You' : item.name} · Drag to move · Tap to resize`}
+            title={`${item.isMe ? 'You' : item.name} · Drag to move · Tap to resize${item.isMe ? '' : ' or mute'}`}
             className={`pointer-events-auto fixed select-none touch-none rounded-full ${
               isDragging ? 'cursor-grabbing scale-[1.03]' : 'cursor-grab'
             } ${dimmed ? 'opacity-55 hover:opacity-100' : 'opacity-100'} ${
@@ -360,7 +373,9 @@ export function CallBubblesLayer({
                   ? 'ring-[2.5px] ring-[var(--coral)]'
                   : item.speaking && !muteIncoming
                     ? 'ring-[2.5px] ring-[#2ba640]'
-                    : 'ring-2 ring-white/25'
+                    : item.muted
+                      ? 'ring-2 ring-[#c98a5e]/55'
+                      : 'ring-2 ring-white/25'
               } ${item.connecting && !item.isMe ? 'grayscale-[0.5] brightness-90' : ''}`}
             >
               <BubbleVideo
@@ -418,6 +433,22 @@ export function CallBubblesLayer({
                 className="absolute -bottom-2 -right-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-nwse-resize touch-none"
               >
                 <MoveDiagonal2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {isSelected && !item.isMe && (
+              <button
+                type="button"
+                data-mute-button
+                aria-pressed={item.muted}
+                aria-label={item.muted ? `Hear ${item.name} again` : `Mute ${item.name}, only for you`}
+                title={item.muted ? 'Hear them again' : 'Mute, only for you'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMute(item.uid, !item.muted);
+                }}
+                className="absolute -left-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none"
+              >
+                {item.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
               </button>
             )}
           </div>

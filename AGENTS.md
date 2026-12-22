@@ -28,14 +28,27 @@ is **public and open source**: read "Privacy" before every commit.
   read a path that isn't inside a library folder. A new folder by path comes
   only from the PC itself (loopback) or the admin API. Media is served only
   for video extensions; keep `..` and unknown folders at 404.
-- **The Library** is media items (PC folders, Drive folders, Drive videos,
-  YouTube videos, plain video links) and **playlists** of them, in order. Code,
+- **The Library** is media items (Drive videos, YouTube videos, plain video
+  links, PC films) and **playlists**, which hold videos only. A playlist is
+  either someone's own list, or follows one source (a Drive folder, a YouTube
+  playlist, a PC folder): the servers refuse adding to, reordering or taking out
+  of that kind. Code,
   API and database call a playlist a *library*, its old name; the pages never
   do. A link played in a room, or a video watched, becomes an item of whoever
   did it, once (`keepWatched`; on the PC each device keeps its own list).
   Leaving a playlist never deletes the item. Anyone but internet visitors may
   manage playlists; a room plays only from its own (`canSelect`). Tests point
-  `SANG_DRIVE_API` at a stand-in, never the real Drive API.
+  `SANG_DRIVE_API` and `SANG_YOUTUBE_API` at a stand-in, never the real ones.
+- **A queue is the room's and temporary; a playlist is kept.** Say *queue* in the
+  pages, never *Up Next*. Watching solo runs `room.js` in the browser
+  (`apps/web/src/lib/soloRoom.ts`), and asks `POST /api/play` what to load, which
+  opens only what a room would.
+- **Only for you:** muting someone in a call, the ear button and the audio track
+  stay on that device and are never sent to the room.
+- **Room size** is counted in `room.js` at hello: the smaller of the room's own
+  limit and the site's `maxPeople`, by person, with a dropped person's place held.
+- **Pull to reload** is off unless a page is listed in `apps/web/src/lib/reload.ts`:
+  list one only if a reload there loses nothing.
 - **Private, unlisted, public (hosted Sang).** `worker/src/access.js` says who
   may open or list a room, playlist or media item. Every new route or query
   that returns one goes through `canOpen` or `listedFor`, with a test in

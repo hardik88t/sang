@@ -1,13 +1,13 @@
-// What a video's or folder's ⋮ menu offers, the same wherever it's listed, and
-// the sheets those actions open.
+// What a video's ⋮ menu offers, the same wherever it's listed, and the sheets
+// those actions open.
 import { useState } from 'react';
-import { Download, ExternalLink, History, ListMinus, ListPlus, Play, RefreshCw, Trash2, X } from 'lucide-react';
+import { Download, ExternalLink, History, ListMinus, ListPlus, Play, Trash2, Wand2, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { LibrarySource, LibrarySummary, MoviesResponse } from '@sang/core';
 import { api } from '@/lib/api';
 import { cancelDownload, downloadsSupported, enqueueDownload, useDownloads, type DownloadJob } from '@/lib/downloads';
-import { isFolder, itemsOf, playKey, refOf, type LibraryActions } from '@/lib/media';
+import { isFolder, itemsOf, playKey, refOf, sourceOf, type LibraryActions } from '@/lib/media';
 import { LEVEL_LABEL, shareLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import type { MenuAction, MenuView } from './MenuSheet';
 import { MenuSheet } from './MenuSheet';
@@ -28,6 +28,8 @@ export interface MenuFor {
   /** Its place in Continue watching, when that's where it's listed. */
   recent?: RecentEntry;
   play?: () => void;
+  /** A film on the PC browsers can't play yet: its name, to convert it. */
+  convert?: string | null;
   job?: DownloadJob | null;
   savedPct?: number;
 }
@@ -89,9 +91,10 @@ export function useMediaMenu(lib: LibraryActions) {
       action: {
         label: 'Undo',
         onClick: () => void attempt(async () => {
-          await lib.saveTo(l, s);
+          if (at < 0) lib.refresh(await api.updateLibrary(l.id, { show: [playKey(s) || ''] }));   // it was there through its folder
+          else await lib.saveTo(l, s);
           const it = (qc.getQueryData(['libraries']) as LibraryActions['data'])?.libraries.find((x) => x.id === l.id);
-          const back = it && lib.inPlaylist(it, s);
+          const back = at >= 0 && it && lib.inPlaylist(it, s);
           if (back && at >= 0) lib.refresh(await api.updateLibrary(l.id, { move: { media: back.mediaId || back.key || '', to: at } }));
         }),
       },
@@ -104,11 +107,11 @@ export function useMediaMenu(lib: LibraryActions) {
     const folder = isFolder(item);
     const dl = job ? downloads.items.get(job.movie) : undefined;
     const busy = dl?.state === 'downloading' || dl?.state === 'queued';
-    const lists = own ? lib.playlists.filter((l) => l.mine && lib.inPlaylist(l, own)) : [];
+    const lists = own ? lib.own.filter((l) => lib.inPlaylist(l, own)) : [];
     const actions: MenuAction[] = [];
-    if (m.play) actions.push({ label: folder && !recent ? 'Open' : 'Play', icon: Play, onClick: m.play });
-    // The PC's own folders are put in playlists from the playlist itself.
-    if (lib.canManage && item.type !== 'folder' && (lib.hosted || !folder || playlist)) {
+    if (m.play) actions.push({ label: 'Play', icon: Play, onClick: m.play });
+    if (m.convert) actions.push({ label: 'Convert it to play', sub: 'The PC makes a copy browsers can play', icon: Wand2, onClick: () => void attempt(async () => { await api.convertMovie(m.convert!); void qc.invalidateQueries({ queryKey: ['movies'] }); }, 'It’s in the queue to convert') });
+    if (lib.canManage && !folder) {
       actions.push({ label: 'Save to playlist', icon: ListPlus, onClick: () => setSaving(own || item) });
     }
     if (job && downloadsSupported()) {
@@ -119,17 +122,14 @@ export function useMediaMenu(lib: LibraryActions) {
       const level = own.visibility;
       actions.push({ label: `Who can see it: ${LEVEL_LABEL[level]}`, icon: LevelIcon[level] as unknown as MenuAction['icon'], onClick: () => setLevelFor(own.mediaId!) });
     }
-    if (item.type === 'drive' && playlist?.mine) {
-      actions.push({ label: 'Refresh this Drive folder', icon: RefreshCw, onClick: () => void attempt(async () => lib.refresh(await api.refreshLibrary(playlist.id)), 'Listed again') });
-    }
-    if (item.url && item.type !== 'link') {
+    if (item.url && (item.type === 'youtube' || item.type === 'driveFile')) {
       actions.push({ label: item.type === 'youtube' ? 'Open on YouTube' : 'Open in Google Drive', icon: ExternalLink, onClick: () => window.open(item.url, '_blank', 'noopener') });
     }
     if (recent) actions.push({ label: 'Remove from history', sub: 'It stays in your Library', icon: History, onClick: () => void forgetRecent(recent) });
-    if (playlist?.mine) {
-      actions.push({ label: `Remove from ${playlist.name}`, sub: folder && !lib.hosted ? undefined : 'It stays in your Library', icon: ListMinus, onClick: () => void attempt(() => takeOut(playlist, item)) });
+    if (playlist?.mine && !sourceOf(playlist)) {
+      actions.push({ label: `Remove from ${playlist.name}`, sub: 'It stays in your Library', icon: ListMinus, onClick: () => void attempt(() => takeOut(playlist, item)) });
     }
-    if (own && !playlist) {
+    if (own && !playlist && own.type !== 'film') {
       const where = lists.length ? `Also from ${lists.length === 1 ? lists[0]!.name : `${lists.length} playlists`}${playKey(own) ? ' and your history' : ''}` : playKey(own) ? 'And from your history' : undefined;
       actions.push({ label: 'Remove from Library', sub: where, icon: Trash2, danger: true, onClick: () => void attempt(() => lib.remove(own), 'Removed from your Library') });
     }

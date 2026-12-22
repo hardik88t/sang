@@ -8,8 +8,7 @@ import { api } from '@/lib/api';
 import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDownloads, type DownloadJob } from '@/lib/downloads';
 import { isFolder, mediaAsMovie } from '@/lib/media';
 import type { SavedFilmEntry } from '@/lib/saver';
-import { filmThumb } from './FolderSheet';
-import { folderFilms, itemLabel } from './items';
+import { filmThumb, folderFilms, itemLabel } from './items';
 import type { RecentEntry } from './useMediaMenu';
 
 export function useFilms(saved: SavedFilmEntry[]) {
@@ -33,9 +32,10 @@ export function useFilms(saved: SavedFilmEntry[]) {
         films,
         thumbs: [...new Set(films.map(filmThumb).filter((x): x is string => Boolean(x)))],
         badge: s.missing ? 'Missing' : `${n} ${n === 1 ? 'video' : 'videos'}`,
-        sub: s.type === 'drive' ? 'Google Drive folder' : itemLabel(s),
+        sub: s.type === 'drive' ? 'Google Drive folder' : s.type === 'ytPlaylist' ? 'YouTube playlist' : itemLabel(s),
         pct: 0,
         path: null,
+        convert: null,
         pos: undefined,
         job: null as DownloadJob | null,
         savedPct: 0,
@@ -43,12 +43,15 @@ export function useFilms(saved: SavedFilmEntry[]) {
     }
     const movie = mediaAsMovie(s, libId);
     const film = movie ? byPath.get(movie.path) : undefined;
-    const job = movie ? downloadJobFor({ ...movie, ...(film?.size ? { size: film.size } : {}) }, name) : null;
+    const onPC = s.type === 'film';
+    const path = s.missing ? null : onPC && film?.playable === false ? film.convertedTo || null : movie?.path || null;
+    const job = movie ? downloadJobFor(onPC ? film || movie : { ...movie, ...(film?.size ? { size: film.size } : {}) }, name) : null;
     const pos = movie ? posOf(movie.path) : undefined;
     const got = job ? savedPct(job.movie) : 0;
     const dl = job ? downloads.items.get(job.movie) : undefined;
     const state = dl?.state === 'downloading' ? ` · Downloading ${dl.pct}%` : dl?.state === 'queued' ? ' · Waiting to download' : got >= 100 ? ' · Downloaded' : '';
     const src = s.thumb || movie?.thumb || null;
+    const working = film?.job?.state === 'running' ? `Converting ${Math.floor(film.job.pct || 0)}%` : film?.job?.state === 'queued' ? 'Waiting to convert' : '';
     const dur = film?.duration || recent.find((r) => r.movie === movie?.path)?.duration || 0;
     return {
       name: tidyTitle(name) || name,
@@ -56,9 +59,10 @@ export function useFilms(saved: SavedFilmEntry[]) {
       films: film ? [film] : movie ? [movie] : [],
       thumbs: src ? [src] : [],
       badge: dur ? formatClock(dur) : undefined,
-      sub: `${itemLabel(s)}${state}`,
+      sub: onPC && !path && !s.missing ? working || 'Needs converting' : `${itemLabel(s)}${state}`,
+      convert: onPC && !path && !s.missing && !working ? movie!.path : null,
       pct: pos && dur ? pos / dur : 0,
-      path: movie?.path || null,
+      path,
       pos,
       job,
       savedPct: got,

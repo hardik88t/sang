@@ -1,4 +1,5 @@
-// Which film a pasted link means: a Google Drive file or a YouTube video.
+// Which film a pasted link means: a Google Drive file or a YouTube video, or a
+// whole Drive folder or YouTube playlist.
 // Pure functions, shared by the Node server and the hosted Worker.
 
 const DRIVE_ID = /^[\w-]{20,}$/;
@@ -48,6 +49,20 @@ export function parseYouTube(text) {
   return { id, start: toSeconds(u.searchParams.get('t') || u.searchParams.get('start') || (u.hash.match(/t=([^&]+)/) || [])[1]) };
 }
 
+// youtube.com/playlist?list=<id>, or any watch link with a list in it. Returns
+// { id, only } or null; `only` is false when the link also names one video.
+export function parseYouTubePlaylist(text) {
+  const found = String(text ?? '').match(/https?:\/\/[^\s"'<>]+/i);
+  if (!found) return null;
+  let u;
+  try { u = new URL(found[0]); } catch { return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  if (host !== 'youtube.com' && host !== 'youtu.be') return null;
+  const id = u.searchParams.get('list');
+  return id && YT_LIST.test(id) ? { id, only: !parseYouTube(found[0]) } : null;
+}
+const YT_LIST = /^[\w-]{2,64}$/;
+
 function toSeconds(t) {
   if (!t) return 0;
   if (/^\d+$/.test(t)) return Number(t);
@@ -59,9 +74,10 @@ export class DriveError extends Error {}
 export class YouTubeError extends Error {}
 
 // What a pasted link is, as a media item a library can hold:
-//   { kind: 'drive_folder' | 'drive_file' | 'youtube' | 'link', ref }
-// ref is the folder id, file id, video id or the link itself. null when it
-// isn't a web link at all.
+//   { kind: 'drive_folder' | 'drive_file' | 'youtube' | 'youtube_playlist' | 'link', ref }
+// ref is the folder id, file id, video id, playlist id or the link itself. null
+// when it isn't a web link at all. A video's link that also names a playlist is
+// the video.
 export function parseMediaLink(text) {
   const raw = String(text ?? '').trim();
   const folder = parseDriveFolder(raw);
@@ -70,10 +86,21 @@ export function parseMediaLink(text) {
   if (file) return { kind: 'drive_file', ref: file.id };
   const yt = parseYouTube(raw);
   if (yt) return { kind: 'youtube', ref: yt.id };
+  const list = parseYouTubePlaylist(raw);
+  if (list) return { kind: 'youtube_playlist', ref: list.id };
   const found = raw.match(/https?:\/\/[^\s"'<>]+/i);
   if (!found) return null;
   try { new URL(found[0].split('|')[0]); } catch { return null; }
   return { kind: 'link', ref: found[0].slice(0, 2000) };
+}
+
+// The link that plays a film known by its key: drive:<id>, yt:<id> or url:<link>.
+// null for anything else (one of the PC's own files).
+export function linkOfKey(key) {
+  const [, site, ref] = /^(drive|yt|url):(.+)$/s.exec(String(key ?? '')) || [];
+  if (site === 'drive') return `https://drive.google.com/file/d/${ref}/view`;
+  if (site === 'yt') return `https://www.youtube.com/watch?v=${ref}`;
+  return site ? ref : null;
 }
 
 // A name for a plain video link: its file name, else its site.
@@ -89,7 +116,10 @@ export function linkTitle(url) {
   }
 }
 
-export const MEDIA_KINDS = ['drive_folder', 'drive_file', 'youtube', 'link'];
+export const MEDIA_KINDS = ['drive_folder', 'youtube_playlist', 'drive_file', 'youtube', 'link'];
+// The kinds that hold videos rather than being one: each is a playlist of its
+// own, which shows what its source holds.
+export const isSource = (kind) => kind === 'drive_folder' || kind === 'youtube_playlist';
 
 export const DRIVE_PLAYABLE = /\.(mp4|m4v|webm|mov)$/i;
 export const DRIVE_API = 'https://www.googleapis.com/drive/v3';
@@ -207,3 +237,66 @@ export const youTubeMedia = (id, title) => ({
   url: `https://www.youtube.com/watch?v=${id}`,
   thumb: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
 });
+
+export const YT_API = 'https://youtube.googleapis.com/youtube/v3';
+export const YT_FEED = 'https://www.youtube.com/feeds/videos.xml';
+const FEED_SIZE = 15;               // all YouTube's feed ever lists
+const XML = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const unXml = (t) => String(t ?? '').replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (all, d, h, n) => {
+  const code = d ? Number(d) : h ? parseInt(h, 16) : 0;
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : XML[n] || all;
+});
+const ytTitle = (t) => String(t ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200) || 'YouTube video';
+
+// What's in a public or unlisted YouTube playlist: { name, videos: [{ id, title }],
+// partial }. It asks the YouTube Data API with the site's key. Where that key
+// can't (none, the API off in its project, or the day's limit used up), it reads
+// YouTube's own feed, which needs no key but lists at most 15 videos; `partial`
+// then says why: 'nokey', 'off', 'blocked', 'limit' or 'refused' (null: all of them).
+// Throws a YouTubeError that says what to do; a network failure is thrown as is.
+export async function listYouTubePlaylist(id, key, referer, { api = YT_API, feed = YT_FEED, maxVideos = 1000 } = {}) {
+  if (/^(WL|LL|HL)$/.test(id)) throw new YouTubeError('YouTube keeps Watch later, Liked videos and History to your own account. Put the videos in a playlist that’s unlisted or public.');
+  if (/^RD/.test(id)) throw new YouTubeError('That’s a YouTube Mix, which YouTube makes up for each person. Only playlists somebody made can be added.');
+  let why = 'nokey';
+  const get = async (what, query) => {
+    const res = await fetch(`${api}/${what}?${new URLSearchParams({ ...query, key })}`, { headers: { Referer: referer }, signal: AbortSignal.timeout(15_000) });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) return data;
+    const said = JSON.stringify(data?.error || {});
+    if (res.status === 404) throw new YouTubeError('YouTube says that playlist doesn’t exist or is private. On YouTube, make it unlisted or public.');
+    why = /accessNotConfigured|SERVICE_DISABLED/i.test(said) ? 'off'
+      : /API_KEY_|API key/i.test(said) ? 'blocked'
+        : res.status === 429 || /quota|rateLimit/i.test(said) ? 'limit' : 'refused';
+    return null;
+  };
+  if (key) {
+    const about = await get('playlists', { part: 'snippet', id });
+    if (about && !about.items?.length) throw new YouTubeError('YouTube says that playlist doesn’t exist or is private. On YouTube, make it unlisted or public.');
+    const videos = new Map();
+    let token = '';
+    let page = about;
+    while (page && videos.size < maxVideos) {
+      page = await get('playlistItems', { part: 'snippet,status', playlistId: id, maxResults: '50', ...(token ? { pageToken: token } : {}) });
+      for (const x of page?.items || []) {
+        const vid = x?.snippet?.resourceId?.videoId;
+        // Private and deleted videos stay listed on YouTube, but nobody can play them.
+        if (!YT_ID.test(vid || '') || !['public', 'unlisted'].includes(x.status?.privacyStatus || 'public')) continue;
+        if (!videos.has(vid)) videos.set(vid, { id: vid, title: ytTitle(x.snippet.title) });
+      }
+      token = page?.nextPageToken || '';
+      if (page && !token) break;
+    }
+    if (page) return { name: ytTitle(about.items[0].snippet?.title).slice(0, 120), videos: [...videos.values()].slice(0, maxVideos), partial: null };
+  }
+  const res = await fetch(`${feed}?playlist_id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(15_000) });
+  if (res.status === 404 || res.status === 400) throw new YouTubeError('YouTube says that playlist doesn’t exist or is private. On YouTube, make it unlisted or public.');
+  if (!res.ok) throw new YouTubeError(`YouTube refused (${res.status}). Try again later.`);
+  const text = await res.text();
+  const [head, ...entries] = text.split(/<entry>/);
+  const field = (t, name) => unXml(new RegExp(`<${name}>([^<]*)</${name}>`).exec(t)?.[1]);
+  const videos = entries.map((e) => ({ id: field(e, 'yt:videoId'), title: ytTitle(field(e, 'title')) })).filter((v) => YT_ID.test(v.id));
+  return { name: ytTitle(field(head, 'title') || 'YouTube playlist').slice(0, 120), videos, partial: entries.length >= FEED_SIZE ? why : null };
+}
+
+// Where the YouTube Data API and the feed are: Google's, or (tests) a stand-in.
+export const youTubeAt = (base) => (base ? { api: `${base}/v3`, feed: `${base}/feed` } : {});

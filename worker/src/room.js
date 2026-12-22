@@ -9,6 +9,8 @@ import { createRoomEngine, headcount, makeRoom, people, running, position, TIMIN
 import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, gone, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { keepWatched, noteLink } from './libraries.js';
+import { askForCopy, carryOn, copiesOn, copyFor, copyView, CopyError, holdLink, letGo, playable, withCopy } from './copies.js';
+import { PRINT_BYTES, factsOf } from './film-file.js';
 
 const TICK_MS = 10_000;
 const IDLE_CLOSE_MS = 30 * 60_000;
@@ -23,6 +25,7 @@ const MAX_UNNAMED = 8;
 const MAX_PER_ACCOUNT = 8;
 const SUMMARY_MIN_MS = 5_000;
 const KNOWN_KEEP = 200;
+const PLAYS_MS = 10_000;        // a link that has played for everyone this long is fine
 
 export function siteSwitches(env) {
   const out = Object.fromEntries(Object.entries(SCHEMA).map(([k, [, d]]) => [k, d]));
@@ -35,29 +38,50 @@ export function siteSwitches(env) {
 
 // Only https: the page is served over https, so the browser would block an
 // http video. (An http Sang, as in local testing, may also play http links.)
-export async function checkLink(url, allowHttp = false) {
+// `look` opens the link and says what it answered (film-file.js factsOf).
+export async function checkLink(url, allowHttp = false, look = peek) {
   let u;
   try { u = new URL(url); } catch { throw new DriveError('That isn’t a link.'); }
   if (!(u.protocol === 'https:' || (allowHttp && u.protocol === 'http:'))) {
     throw new DriveError(allowHttp ? 'Only http and https links can play.' : 'Only https links can play here.');
   }
-  const hls = /\.m3u8(\?|$)/i.test(u.pathname + u.search);
-  let res;
-  try {
-    res = await fetch(u, { method: 'GET', headers: { Range: 'bytes=0-1023' }, redirect: 'follow', signal: AbortSignal.timeout(10_000) });
-  } catch {
-    throw gone(new DriveError('Couldn’t reach that link.'));
-  }
-  res.body?.cancel();
-  if (res.status === 403 || res.status === 401) throw gone(new DriveError('That link refused (it may have expired, or need the site’s cookies).'));
-  if (res.status === 429) throw new DriveError('That link is asked for too often right now. Try again in a while.');
-  if (!res.ok) throw gone(new DriveError(`That link answered ${res.status}.`));
-  const type = res.headers.get('Content-Type') || '';
-  if (/text\/html/.test(type)) throw gone(new DriveError('That’s a web page, not a video. Copy the video’s own link.'));
-  const isHls = hls || /mpegurl/i.test(type);
-  if (!isHls && !/^video\//.test(type) && !/octet-stream/.test(type)) throw new DriveError(`That link isn’t a video (${type || 'unknown type'}).`);
+  let hls = /\.m3u8(\?|$)/i.test(u.pathname + u.search);
+  const { ok, status, type, format, size, print } = await look(u.href).catch(() => { throw gone(new DriveError('Couldn’t reach that link.')); });
+  if (status === 403 || status === 401) throw gone(new DriveError('That link refused (it may have expired, or need the site’s cookies).'));
+  if (status === 429) throw new DriveError('That link is asked for too often right now. Try again in a while.');
+  if (!ok) throw gone(new DriveError(`That link answered ${status}.`));
+  // What the file is goes by its first bytes: names and types are often wrong.
+  if (format === 'page' || (!format && /text\/html/.test(type))) throw gone(new DriveError('That’s a web page, not a video. Copy the video’s own link.'));
+  hls ||= format === 'hls' || /mpegurl/i.test(type);
+  if (!hls && !format && !/^video\//.test(type) && !/octet-stream/.test(type)) throw new DriveError(`That link isn’t a video (${type || 'unknown type'}).`);
   const name = decodeURIComponent(u.pathname.split('/').pop() || '').replace(/\.[a-z0-9]{2,4}$/i, '') || u.hostname;
-  return { url: u.href, kind: isHls ? 'hls' : 'direct', title: name.slice(0, 120) };
+  return {
+    url: u.href, kind: hls ? 'hls' : 'direct', title: name.slice(0, 120),
+    ...(hls ? {} : { size, print }),
+  };
+}
+
+async function peek(url) {
+  const res = await fetch(url, { headers: { Range: `bytes=0-${PRINT_BYTES - 1}` }, redirect: 'follow', signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) res.body?.cancel().catch(() => {});
+  return factsOf(res, res.ok ? await start(res.body, PRINT_BYTES) : new Uint8Array(0));
+}
+
+// The first bytes of a body, and no more of it.
+async function start(body, most) {
+  const reader = body?.getReader();
+  const parts = [];
+  let n = 0;
+  while (reader && n < most) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    parts.push(value.subarray(0, most - n));
+    n += parts.at(-1).length;
+  }
+  reader?.cancel().catch(() => {});
+  const out = new Uint8Array(n);
+  parts.reduce((i, x) => { out.set(x, i); return i + x.length; }, 0);
+  return out;
 }
 
 export class Room {
@@ -65,7 +89,9 @@ export class Room {
     this.state = state;
     this.env = env;
     this.room = null;
-    this.known = { drive: {}, yt: {}, links: {} };
+    this.known = { drive: {}, yt: {}, links: {}, copies: {}, by: {} };
+    this.asking = new Set();        // films a copy is being asked for
+    this.held = null;               // { movie, id, ok }: the link of the film on now, held open (copies.js holdLink)
     this.switchesOverride = null;
     this.nextId = 1;
     this.lastActivity = Date.now();
@@ -82,8 +108,9 @@ export class Room {
       media: (key) => this.media(key),
       title: (key) => this.media(key)?.title || 'a film',
       canSelect: () => false,
-      changed: () => this.save(),
-      presence: () => this.syncRoomRow(),
+      copies: () => copiesOn(env),
+      changed: () => { this.save(); this.considerCopy(); this.watchHold(); },
+      presence: () => { this.syncRoomRow(); this.considerCopy(); },
     });
   }
 
@@ -92,13 +119,97 @@ export class Room {
     if (key.startsWith('p2p:') && this.room?.p2p) {
       return { kind: 'p2p', title: this.room.p2p.title, hostId: this.room.p2p.hostId, hostName: this.room.p2p.hostName };
     }
-    if (key.startsWith('drive:')) { const id = key.slice(6); return driveMedia(id, this.known.drive[id], this.env.SANG_DRIVE_KEY || ''); }
+    if (key.startsWith('drive:')) { const id = key.slice(6); return withCopy(driveMedia(id, this.known.drive[id], this.env.SANG_DRIVE_KEY || ''), this.copyOf(key)); }
     if (key.startsWith('yt:')) { const id = key.slice(3); return youTubeMedia(id, this.known.yt[id]); }
     if (key.startsWith('link:')) {
       const l = this.known.links[key.slice(5)];
-      return l ? { kind: l.kind, title: l.title, src: l.url, url: l.url } : null;
+      return l ? withCopy({ kind: l.kind, title: l.title, src: l.url, url: l.url }, this.copyOf(key)) : null;
     }
     return null;
+  }
+
+  // Where a film comes from, if it's one that can be copied: { kind, ref, size }.
+  sourceOf(movie) {
+    if (movie?.startsWith('drive:')) return { kind: 'drive_file', ref: movie.slice(6), size: this.known.drive[movie.slice(6)]?.size || 0 };
+    const l = movie?.startsWith('link:') ? this.known.links[movie.slice(5)] : null;
+    return l && l.kind !== 'hls' ? { kind: 'link', ref: l.ref || l.url, size: l.size || 0 } : null;
+  }
+
+  copyOf(movie) {
+    const from = this.sourceOf(movie);
+    return from ? this.known.copies?.[`${from.kind}:${from.ref}`] || null : null;
+  }
+
+  // Does the film on now need a copy in Sang's storage? Asked after every
+  // change to the room. A Drive film does once it plays for three people or
+  // more: they all share one Drive key. A link never does by itself, only when
+  // someone's player gave up on it or someone asked for a copy (`why`).
+  considerCopy(why = null, tell = null) {
+    const { room, env } = this;
+    if (!room?.movie || !copiesOn(env)) return;
+    const from = this.sourceOf(room.movie);
+    if (!from) { tell?.('Only a Drive video or a video link can be copied'); return; }
+    const key = `${from.kind}:${from.ref}`;
+    const reason = why || (room.playing && from.kind === 'drive_file' && headcount(room) >= 3 ? 'people' : null);
+    if (!reason || this.asking.has(key)) return;
+    const had = this.known.copies?.[key];
+    if (had && (!why || (had.state !== 'failed' && had.state !== 'part' && !(why === 'unplayable' && had.state === 'ready')))) return;
+    const movie = room.movie;
+    const title = this.media(movie)?.title || 'Video';
+    this.asking.add(key);
+    const task = (async () => {
+      const name = this.known.by?.[movie] || people(room)[0]?.account;
+      const user = name && await env.DB.prepare('SELECT id, username, role FROM users WHERE username = ?').bind(name).first();
+      if (!user) return;
+      this.setCopy(key, await askForCopy(env, user, { kind: from.kind, ref: from.ref, title, why: reason, room: room.id, size: from.size, hold: this.takeHold(movie) }));
+    })().catch((err) => {
+      if (!(err instanceof CopyError)) console.error(err);
+      const said = err instanceof CopyError ? err.message : 'That didn’t work';
+      // Not asked for again by itself; the film goes on from its link.
+      this.known.copies[key] = { id: '', state: 'failed', pct: 0, why: reason, error: said };
+      if (tell) tell(said);
+      if (this.room?.movie === movie) this.engine.broadcast(room, { type: 'copy', movie, copy: copyView(this.known.copies[key]) });
+    }).finally(() => this.asking.delete(key));
+    this.state?.waitUntil?.(task);
+    return task;
+  }
+
+  // ---------- A link held open ----------
+
+  // The film on now plays from its link, which Sang opened first and still
+  // holds, in case someone's player can't. Once it plays for everyone, or it
+  // isn't on any more, Sang lets go.
+  watchHold() {
+    const { held, room } = this;
+    if (!held) return;
+    const fine = room?.movie === held.movie && room.playing && people(room).length && people(room).every((c) => !c.loading);
+    if (!fine) held.ok = 0;
+    else held.ok ||= Date.now();
+    if (room?.movie !== held.movie || (held.ok && Date.now() - held.ok > PLAYS_MS)) {
+      this.held = null;
+      letGo(this.env, held.id);
+    }
+  }
+
+  takeHold(movie) {
+    if (this.held?.movie !== movie) return null;
+    const { id } = this.held;
+    this.held = null;
+    return id;
+  }
+
+  // News of a copy. Everyone moves over together when there's something new to play.
+  setCopy(key, row) {
+    const { room } = this;
+    const before = this.known.copies?.[key];
+    const { id, key: word, state, pct, why, size, file, file_size, type, duration, print, error, expires_at } = row;
+    (this.known.copies ||= {})[key] = { id, key: word, state, pct, why, size, file, file_size, type, duration, print, error, expires_at };
+    const on = this.sourceOf(room?.movie);
+    if (!on || `${on.kind}:${on.ref}` !== key) return this.save();
+    const now = this.known.copies[key];
+    if ((playable(before) ? before.file : null) !== (playable(now) ? now.file : null)) this.engine.update(room, () => {});
+    else this.engine.broadcast(room, { type: 'copy', movie: room.movie, copy: copyView(now) });
+    return this.save();
   }
 
   // The room's summary row in D1 (for the home page): written only when it
@@ -149,7 +260,7 @@ export class Room {
       playing: savedPlaying,
       at: savedPlaying ? savedAt : Date.now(),
     });
-    if (saved.known) this.known = saved.known;
+    if (saved.known) this.known = { copies: {}, by: {}, ...saved.known };
     // The admin's switches as this room last heard them, so a room woken from
     // hibernation keeps them instead of falling back to SANG_SWITCHES.
     if (!this.switchesOverride) {
@@ -193,6 +304,11 @@ export class Room {
   // the one playing), so the saved room can't grow without end.
   pruneKnown() {
     const playing = this.room?.movie || '';
+    const on = this.sourceOf(playing);
+    for (const [map, now] of [[this.known.copies, on && `${on.kind}:${on.ref}`], [this.known.by, playing]]) {
+      const keys = Object.keys(map || {});
+      for (let i = 0; i < keys.length - KNOWN_KEEP; i++) if (keys[i] !== now) delete map[keys[i]];
+    }
     for (const [kind, prefix] of [['drive', 'drive:'], ['yt', 'yt:'], ['links', 'link:']]) {
       const map = this.known[kind];
       if (!map) continue;
@@ -281,6 +397,7 @@ export class Room {
       try { ws.close(4408, 'No answer'); } catch { /* gone */ }
       this.engine.disconnect(this.room, ws, 1006);
     }
+    this.watchHold();
     if (this.room.clients.size) await this.scheduleAlarm();
   }
 
@@ -344,6 +461,15 @@ export class Room {
         return;
       }
     }
+    // A device can't play the film as it is, or someone wants a copy kept.
+    if ((msg.type === 'cant-play' || msg.type === 'save-copy') && me.name) {
+      if (msg.movie !== room.movie) return;
+      const now = this.copyOf(room.movie);
+      const tell = (text) => { try { ws.send(JSON.stringify({ type: 'copy', movie: room.movie, copy: { state: 'failed', pct: 0, error: text } })); } catch { /* gone */ } };
+      if (msg.type === 'cant-play' && now?.state === 'ready' && msg.copy === true) return;   // nothing more to try
+      await this.considerCopy(msg.type === 'cant-play' ? 'unplayable' : 'asked', tell);
+      return;
+    }
     if (this.engine.handle(room, ws, me, msg)) {
       await this.scheduleAlarm();
       return;
@@ -401,6 +527,26 @@ export class Room {
     }
     if (url.pathname === '/library') {
       this.engine.broadcast(room, { type: 'library' });
+      return new Response('ok');
+    }
+    // How a copy of a film is doing, from its Copier (./copier.js).
+    if (url.pathname === '/copy') {
+      const body = await req.json().catch(() => ({}));
+      const key = `${body.kind}:${body.ref}`;
+      const on = this.sourceOf(room.movie);
+      const showing = on && `${on.kind}:${on.ref}` === key;
+      if (body.gone) {
+        const title = showing ? this.media(room.movie).title : '';
+        const was = this.known.copies?.[key];
+        if (was && body.id && was.id !== body.id) return new Response('ok');
+        if (this.known.copies) delete this.known.copies[key];
+        if (showing && body.end) {
+          this.engine.update(room, () => Object.assign(room, { movie: null, playing: false, pos: 0 }));
+          this.engine.system(room, `${title} was deleted by the admin`);
+        } else if (showing && playable(was)) this.engine.update(room, () => {});
+        this.save();
+      } else if (body.row) this.setCopy(key, body.row);
+      if (body.say && showing) this.engine.system(room, String(body.say).slice(0, 500));
       return new Response('ok');
     }
     if (url.pathname === '/kick') {
@@ -492,6 +638,28 @@ export class Room {
     this.state?.waitUntil?.(task);
   }
 
+  // The copy a film has already, if it does; the room hears about it from now on.
+  async copyAlready(movie, kind, ref) {
+    const row = await copyFor(this.env, kind, ref).catch(() => null);
+    if (!row || row.state === 'failed') { if (this.known.copies) delete this.known.copies[`${kind}:${ref}`]; return null; }
+    await askForCopy(this.env, null, { kind, ref, why: 'join', room: this.room.id }).catch(() => {});
+    this.setCopy(`${kind}:${ref}`, row);
+    return row;
+  }
+
+  // The copy on now stopped partway, and this is a new link to the same file:
+  // the copy carries on from there and nobody's place changes.
+  async sameFilm(me, from, status, hold = null) {
+    const row = this.copyOf(this.room.movie);
+    const on = this.sourceOf(this.room.movie);
+    if (row?.state !== 'part' || !from.size || from.size !== row.size || (from.print && row.print && from.print !== row.print)) return false;
+    if (hold) letGo(this.env, hold);
+    this.setCopy(`${on.kind}:${on.ref}`, await carryOn(this.env, row, from));
+    status({ ok: true, text: 'That’s the same film, so its copy is carrying on.' });
+    this.engine.system(this.room, `${me.name} found a new link, so the rest of ${this.media(this.room.movie).title} is on its way`);
+    return true;
+  }
+
   async link(ws, me, msg) {
     const room = this.room;
     const status = (m) => { try { ws.send(JSON.stringify({ type: 'link-status', ...m })); } catch { /* gone */ } };
@@ -504,7 +672,11 @@ export class Room {
       if (gd) {
         if (!this.env.SANG_DRIVE_KEY) throw new DriveError('Drive links aren’t set up on this Sang (it needs a Drive API key).');
         status({ ok: true, pending: true, text: 'Checking the Drive file…' });
-        this.known.drive[gd.id] = await lookUpDrive(gd.id, this.env.SANG_DRIVE_KEY, `${this.env.SANG_PUBLIC_URL || 'https://localhost'}/`);
+        const copy = await this.copyAlready(`drive:${gd.id}`, 'drive_file', gd.id);
+        this.known.drive[gd.id] = await lookUpDrive(gd.id, this.env.SANG_DRIVE_KEY, `${this.env.SANG_PUBLIC_URL || 'https://localhost'}/`, this.env.SANG_DRIVE_API || undefined)
+          .catch((err) => { if (playable(copy)) return this.known.drive[gd.id] || { name: `${copy.title}.mp4`, size: copy.size }; throw err; });
+        if (await this.sameFilm(me, { kind: 'drive_file', ref: gd.id, size: this.known.drive[gd.id].size }, status)) return undefined;
+        this.known.by[`drive:${gd.id}`] = me.account;
         this.engine.start(room, `drive:${gd.id}`, { playing, pos: startPos });
         const title = this.media(`drive:${gd.id}`).title;
         this.keep(me, { kind: 'drive_file', ref: gd.id, title, info: { size: this.known.drive[gd.id]?.size, version: this.known.drive[gd.id]?.version } });
@@ -524,16 +696,26 @@ export class Room {
       status({ ok: true, pending: true, text: 'Checking the link…' });
       let allowHttp = false;
       try { allowHttp = new URL(this.env.SANG_PUBLIC_URL || 'https://x').protocol === 'http:'; } catch { /* https only */ }
-      const link = await checkLink(found[0], allowHttp);
-      if (msg.title) link.title = String(msg.title).slice(0, 120);
+      const { ref } = parseMediaLink(found[0]);
       const lid = crypto.randomUUID().slice(0, 8);
+      // A copy plays even when its link doesn't work any more.
+      const copy = await this.copyAlready(`link:${lid}`, 'link', ref);
+      let hold = null;
+      const look = copiesOn(this.env) ? async () => { hold = await holdLink(this.env, ref); return hold; } : undefined;
+      const link = playable(copy) ? { url: ref, kind: 'direct', title: copy.title, size: copy.size } : await checkLink(found[0], allowHttp, look);
+      if (msg.title) link.title = String(msg.title).slice(0, 120);
+      link.ref = ref;
+      if (await this.sameFilm(me, { kind: 'link', ref, size: link.size, print: link.print }, status, hold?.id)) return undefined;
       this.known.links[lid] = link;
+      this.known.by[`link:${lid}`] = me.account;
       this.engine.start(room, `link:${lid}`, { playing, pos: startPos });
-      this.keep(me, { kind: 'link', ref: parseMediaLink(found[0]).ref, title: link.title });
+      this.watchHold();                                     // the last film's
+      this.held = hold?.id ? { movie: `link:${lid}`, id: hold.id, ok: 0 } : null;
+      this.keep(me, { kind: 'link', ref, title: link.title });
       status({ ok: true, text: `Playing "${link.title}" for everyone.` });
       return this.engine.system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);
     } catch (err) {
-      const known = err instanceof DriveError || err instanceof YouTubeError;
+      const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof CopyError;
       if (!known) console.error(err);
       if (err.gone) await noteLink(this.env, parseMediaLink(text), false);
       return status({ ok: false, text: known ? err.message : 'Something went wrong opening that link.' });

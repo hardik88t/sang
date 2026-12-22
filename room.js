@@ -88,6 +88,7 @@ export function features(s) {
 //   canSelect(movie, room) may this room pick this (it exists, and is in the room's libraries)?
 //   remember(room)         keep the place in the current film (optional)
 //   changed(room)          after any change to the clock (optional; the Worker saves)
+//   copies()               does this Sang have storage for copies of films (optional)?
 // One emoji (a single picture or flag), or null. The page checks the same (prefs.js).
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
 export function oneEmoji(text) {
@@ -128,6 +129,7 @@ export function createRoomEngine(hooks) {
       queue: room.queue || [],
       p2p: room.p2p || null,
       callMax: f.callMax,
+      copies: Boolean(hooks.copies?.()),        // can this Sang keep copies of films?
       features: f,
     };
   }

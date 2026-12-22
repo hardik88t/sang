@@ -1,0 +1,214 @@
+// What the tests of film copies share: a Sang Worker with its database, a
+// stand-in for the R2 bucket, Durable Objects with their alarms, the real
+// converter, and a site that serves films (and can cut out partway).
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+export const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const sqlite = await import('node:sqlite').catch(() => null);
+const has = (cmd) => spawnSync(cmd, ['-version'], { stdio: 'ignore' }).status === 0;
+export const skip = { skip: (!sqlite && 'needs node:sqlite (Node 22+)') || (!(has('ffmpeg') && has('ffprobe')) && 'needs ffmpeg') };
+
+const { default: worker, Copier, Room } = await import('../worker/src/index.js');
+
+export function d1(db) {
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => { db.prepare(sql).run(...args); return { success: true }; },
+  });
+  return { prepare: (sql) => stmt(sql), batch: async (list) => Promise.all(list.map((s) => s.run())) };
+}
+
+// As strict as R2 where it matters: parts of one size, 5 MB or more.
+export class Bucket {
+  files = new Map();
+  uploads = new Map();
+  async head(key) { const f = this.files.get(key); return f ? { key, size: f.bytes.length, httpEtag: `"${f.tag}"` } : null; }
+  async get(key, { range } = {}) {
+    const f = this.files.get(key);
+    if (!f) return null;
+    const bytes = range ? f.bytes.subarray(range.offset, range.length === undefined ? undefined : range.offset + range.length) : f.bytes;
+    return { key, size: f.bytes.length, httpEtag: `"${f.tag}"`, body: new Response(bytes).body, arrayBuffer: async () => new Uint8Array(bytes).buffer };
+  }
+  async put(key, value) { this.files.set(key, { bytes: Buffer.from(await new Response(value).arrayBuffer()), tag: crypto.randomUUID(), at: new Date() }); }
+  async delete(keys) { for (const k of [].concat(keys)) this.files.delete(k); }
+  async list({ prefix = '' } = {}) {
+    return { truncated: false, objects: [...this.files].filter(([k]) => k.startsWith(prefix)).map(([key, f]) => ({ key, size: f.bytes.length, uploaded: f.at })) };
+  }
+  async createMultipartUpload(key) { const uploadId = crypto.randomUUID(); this.uploads.set(uploadId, { key, parts: new Map() }); return this.resumeMultipartUpload(key, uploadId); }
+  resumeMultipartUpload(key, uploadId) {
+    const up = () => { const u = this.uploads.get(uploadId); if (!u || u.key !== key) throw new Error('NoSuchUpload'); return u; };
+    return {
+      key, uploadId,
+      uploadPart: async (partNumber, value) => { const u = up(); const bytes = Buffer.from(await new Response(value).arrayBuffer()); const etag = `e${partNumber}-${bytes.length}`; u.parts.set(partNumber, { bytes, etag }); return { partNumber, etag }; },
+      abort: async () => { this.uploads.delete(uploadId); },
+      complete: async (parts) => {
+        const u = up();
+        const list = parts.map((p) => { const x = u.parts.get(p.partNumber); if (!x || x.etag !== p.etag) throw new Error('InvalidPart'); return x.bytes; });
+        list.slice(0, -1).forEach((b) => { if (b.length !== list[0].length || b.length < 5 * 1024 * 1024) throw new Error('EntityTooSmall'); });
+        if (list.at(-1).length > list[0].length) throw new Error('InvalidPart');
+        this.files.set(key, { bytes: Buffer.concat(list), tag: uploadId, at: new Date() });
+        this.uploads.delete(uploadId);
+      },
+    };
+  }
+}
+
+// Durable Objects of one class: kept in memory, alarms on a timer.
+function objects(make, live) {
+  const all = new Map();
+  return {
+    all,
+    idFromName: (n) => n,
+    get: (name) => {
+      if (!all.has(name)) {
+        const kept = new Map();
+        const o = {};
+        let timer = null;
+        o.state = {
+          waitUntil: (p) => { live.add(p); p?.finally?.(() => live.delete(p)); },
+          storage: {
+            get: async (k) => structuredClone(kept.get(k)), put: async (k, v) => { kept.set(k, structuredClone(v)); }, delete: async (k) => kept.delete(k), deleteAll: async () => kept.clear(),
+            getAlarm: async () => null,
+            // Waits between tries are cut short.
+            setAlarm: async (at) => { clearTimeout(timer); timer = setTimeout(() => { const p = o.it.alarm(); live.add(p); p.finally(() => live.delete(p)); }, Math.min(200, Math.max(0, at - Date.now()))); },
+            deleteAlarm: async () => clearTimeout(timer),
+          },
+        };
+        o.stop = () => clearTimeout(timer);
+        o.it = make(o.state);
+        all.set(name, o);
+      }
+      return { fetch: (r) => all.get(name).it.fetch(r) };
+    },
+  };
+}
+
+const listen = (server) => new Promise((r) => { server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${server.address().port}`)); });
+
+export async function sang() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-copies-'));
+  const db = new sqlite.DatabaseSync(':memory:');
+  const migrations = path.join(root, 'worker', 'migrations');
+  for (const f of fs.readdirSync(migrations).sort()) db.exec(fs.readFileSync(path.join(migrations, f), 'utf8'));
+  const live = new Set();
+  const env = { DB: d1(db), FILMS: new Bucket(), SANG_SETUP_CODE: 'setup', SANG_SIGNUPS: 'open', SANG_DRIVE_KEY: 'k' };
+  env.ROOMS = objects((state) => new Room(state, env), live);
+  env.COPIER = objects((state) => new Copier(state, env), live);
+
+  // Sang itself, on a real address, because the converter calls it.
+  const site = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const out = await worker.fetch(new Request(new URL(req.url, env.SANG_PUBLIC_URL), { method: req.method, headers: req.headers, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), env, { waitUntil() {} });
+    res.writeHead(out.status, Object.fromEntries(out.headers));
+    res.end(Buffer.from(await out.arrayBuffer()));
+  });
+  env.SANG_PUBLIC_URL = await listen(site);
+
+  // The site films come from: films[name] = { bytes, cut, refuse, ranges, type, opens }.
+  const films = {};
+  const asked = [];
+  const source = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const drive = /^\/files\/([\w-]+)$/.exec(u.pathname);
+    const f = films[drive ? drive[1] : u.pathname.slice(1)];
+    asked.push({ path: u.pathname, range: req.headers.range });
+    if (!f || f.refuse) { res.writeHead(f?.refuse || 404); return res.end(); }
+    if (drive && u.searchParams.get('alt') !== 'media') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ name: f.name || 'Clip.mp4', mimeType: 'video/mp4', size: String(f.bytes.length), md5Checksum: 'abc' }));
+    }
+    if (f.opens !== undefined && f.opens-- <= 0) { res.writeHead(403); return res.end(); }
+    const m = f.ranges !== false && /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    const from = m ? Number(m[1]) : 0;
+    const to = m && m[2] ? Math.min(Number(m[2]), f.bytes.length - 1) : f.bytes.length - 1;
+    res.writeHead(m ? 206 : 200, { 'Content-Type': f.type || 'video/mp4', 'Content-Length': to - from + 1, ...(m ? { 'Content-Range': `bytes ${from}-${to}/${f.bytes.length}` } : {}), ...(f.ranges === false ? {} : { 'Accept-Ranges': 'bytes' }) });
+    // Cuts out at byte `cut`, and then the link is dead.
+    if (f.cut && to >= f.cut && to - from > 100_000) {
+      const over = () => setTimeout(() => { if (!f.flaky) f.refuse = 403; else f.cut = 0; res.destroy(); }, 50);
+      if (f.cut > from) res.write(f.bytes.subarray(from, f.cut), over);     // once it's read that far
+      else over();
+      return undefined;
+    }
+    return res.end(f.bytes.subarray(from, to + 1));
+  });
+  const from = await listen(source);
+  env.SANG_DRIVE_API = from;
+
+  const port = 20_000 + Math.floor(Math.random() * 20_000);
+  const converter = spawn(process.execPath, [path.join(root, 'converter', 'server.mjs')], { env: { ...process.env, PORT: port, WORK_DIR: dir, PART_MB: '5' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((r) => { converter.stdout.once('data', r); });
+  env.SANG_CONVERTER_URL = `http://127.0.0.1:${port}`;
+
+  const call = (user, method, url, body) => worker.fetch(new Request(new URL(url, env.SANG_PUBLIC_URL), {
+    method, headers: { ...(user ? { Cookie: user.cookie } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
+  }), env, { waitUntil: (p) => live.add(p) });
+  const user = async (username) => {
+    const res = await call(null, 'POST', '/api/auth/signup', { username, password: 'long enough', code: 'setup' });
+    return { id: db.prepare('SELECT id FROM users WHERE username = ?').get(username).id, username, cookie: res.headers.get('Set-Cookie').split(';')[0] };
+  };
+  return {
+    env, db, films, asked, from, call, user, worker,
+    json: async (...a) => { const r = await call(...a); return { status: r.status, body: await r.json() }; },
+    row: (id) => db.prepare('SELECT * FROM copies WHERE id = ?').get(id),
+    async until(check, ms = 40_000) {
+      for (const end = Date.now() + ms; ;) {
+        const got = check();
+        if (got) return got;
+        if (Date.now() > end) throw new Error(`Waited too long. Copies: ${JSON.stringify(db.prepare('SELECT id, state, pct, error, got, size FROM copies').all())}`);
+        await new Promise((r) => { setTimeout(r, 50); });
+      }
+    },
+    // A person in a room, as its Durable Object sees them.
+    enter(roomId, who) {
+      const seen = [];
+      const ws = { send: (m) => seen.push(JSON.parse(m)), close() {} };
+      env.ROOMS.get(roomId);
+      const room = env.ROOMS.all.get(roomId).it;
+      const me = { id: room.nextId++, address: '1.1.1.1', kind: 'internet', account: who.username };
+      const ready = room.load(roomId, roomId).then(() => { room.engine.connect(room.room, ws, me); return room.webSocketMessage(ws, JSON.stringify({ type: 'hello', name: who.username })); });
+      return {
+        seen, room, say: async (m) => { await ready; return room.webSocketMessage(ws, JSON.stringify(m)); },
+        state: () => seen.findLast((m) => m.type === 'state'),
+        copy: () => seen.findLast((m) => m.type === 'copy' || m.type === 'state'),
+        chat: () => seen.filter((m) => m.type === 'chat').map((m) => m.text),
+      };
+    },
+    async stop() {
+      for (const ns of [env.ROOMS, env.COPIER]) for (const o of ns.all.values()) { o.it.stopped = true; o.stop(); }
+      await Promise.race([Promise.allSettled([...live]), new Promise((r) => { setTimeout(r, 3000); })]);
+      for (const o of env.ROOMS.all.values()) { clearTimeout(o.it.saving); clearTimeout(o.it.summary?.timer); }
+      converter.kill('SIGKILL');
+      for (const s of [site, source]) { s.closeAllConnections(); s.close(); }
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+const ff = (args) => { const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args]); if (r.status) throw new Error(String(r.stderr)); };
+
+/** Films to copy: an MKV with Dolby and AAC sound, and MP4s with their list at the start or the end. */
+export function makeFilms() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-films-'));
+  const at = (n) => path.join(dir, n);
+  ff(['-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=3:d=800', '-f', 'lavfi', '-i', 'sine=f=300:r=8000:d=800', '-f', 'lavfi', '-i', 'sine=f=600:r=8000:d=800', '-map', '0', '-map', '1', '-map', '2',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '1', '-g', '8', '-c:a:0', 'ac3', '-ar:a:0', '32000', '-c:a:1', 'aac', '-metadata:s:a:0', 'language=hin', '-metadata:s:a:1', 'language=eng', at('film.mkv')]);
+  ff(['-i', at('film.mkv'), '-map', '0:v', '-map', '0:a:1', '-c', 'copy', at('end.mp4')]);
+  ff(['-i', at('end.mp4'), '-c', 'copy', '-movflags', '+faststart', at('start.mp4')]);
+  const out = Object.fromEntries(fs.readdirSync(dir).map((n) => [n, fs.readFileSync(at(n))]));
+  fs.rmSync(dir, { recursive: true, force: true });
+  return out;
+}
+
+export function probe(bytes) {
+  const file = path.join(os.tmpdir(), `sang-probe-${process.pid}-${Math.random().toString(36).slice(2)}.mp4`);
+  fs.writeFileSync(file, bytes);
+  try { return JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]).stdout); } finally { fs.rmSync(file); }
+}

@@ -41,7 +41,7 @@ describe('Play all', () => {
 
   it('hands the rest to the room once, only for the video it was started with', () => {
     playAllAfter('yt:a', 'Mix', [{ path: 'url:https://x.example/b.mp4', title: 'B' }, { path: 'yt:c', title: 'C' }]);
-    expect(takePlayAll('yt:a')).toEqual({ type: 'queue-list', name: 'Mix', items: [{ title: 'B', url: 'https://x.example/b.mp4' }, { title: 'C', movie: 'yt:c' }] });
+    expect(takePlayAll('yt:a')).toEqual({ type: 'queue-list', name: 'Mix', items: [{ title: 'B', url: 'https://x.example/b.mp4' }, { title: 'C', movie: 'yt:c' }], replace: true });
     expect(takePlayAll('yt:a')).toBeNull();
     playAllAfter('yt:a', 'Mix', [{ path: 'yt:c', title: 'C' }]);
     expect(takePlayAll('yt:other')).toBeNull();

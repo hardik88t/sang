@@ -1,5 +1,5 @@
 // Play all: the first video opens in a room the usual way, and the rest waits
-// here until that room is open, then goes to its Up Next in one message.
+// here until that room is open, then becomes its queue in one message.
 export interface PlayAllItem {
   path: string;
   title: string;
@@ -17,11 +17,11 @@ export const queueMessage = (name: string, items: PlayAllItem[]) => ({
   items: items.slice(0, 50).map((x) => ({ title: x.title, ...(x.path.startsWith('url:') ? { url: x.path.slice(4) } : { movie: x.path }) })),
 });
 
-/** The message for the rest of the playlist `path` was started from, once. */
+/** The message for the rest of the playlist `path` was started from, once: it's the room's queue from then on. */
 export function takePlayAll(path: string) {
   const w = waiting;
   waiting = null;
-  return w && w.first === path ? queueMessage(w.name, w.rest) : null;
+  return w && w.first === path ? { ...queueMessage(w.name, w.rest), replace: true } : null;
 }
 
 export function shuffled<T>(list: readonly T[], random: () => number = Math.random): T[] {

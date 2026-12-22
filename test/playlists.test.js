@@ -60,13 +60,35 @@ test('Play all puts a playlist’s videos ahead of what’s waiting, in order, w
     ['A', 'yt:abcdefghij1', null, 'Asha'], ['B', null, 'https://x.example/b.mp4', 'Asha'], ['Waiting', 'Two.mp4', null, 'Asha'],
   ]);
   assert.equal(new Set(st.queue.map((x) => x.id)).size, 3);
-  await c.until((m) => m.type === 'chat' && /Asha added 2 videos from Mix to Up Next/.test(m.text));
+  await c.until((m) => m.type === 'chat' && /Asha added 2 videos from Mix to the queue/.test(m.text));
   // Never past the queue's 50, and what was waiting stays.
   c.send({ type: 'queue-list', name: 'Long', items: Array.from({ length: 80 }, (_, i) => ({ movie: 'One.mp4', title: `L${i}` })) });
   const full = await c.until((m) => m.type === 'state' && m.queue?.length === 50);
   assert.equal(full.queue.at(-1).title, 'Waiting');
   c.send({ type: 'queue-list', items: [{ movie: 'One.mp4' }] });
   await c.until((m) => m.type === 'error' && /full/.test(m.text));
+  c.send({ type: 'queue-clear' });
+  c.close();
+});
+
+test('a playlist started in a room takes the queue over, and a single video goes to its end', async () => {
+  const c = await join('Meera');
+  const titles = async (n) => (await c.until((m) => m.type === 'state' && m.queue?.length === n)).queue.map((x) => x.title);
+  c.send({ type: 'queue-add', movie: 'Two.mp4', title: 'Old' });
+  await titles(1);
+  c.send({ type: 'queue-list', name: 'Mix', replace: true, items: [{ movie: 'One.mp4', title: 'A' }, { movie: 'Two.mp4', title: 'B' }] });
+  assert.deepEqual(await titles(2), ['A', 'B']);
+  c.send({ type: 'queue-add', movie: 'One.mp4', title: 'Last' });
+  assert.deepEqual(await titles(3), ['A', 'B', 'Last']);
+  // Only a real `true` replaces, a full queue is no obstacle to it, and it still stops at 50.
+  c.send({ type: 'queue-list', name: 'Long', replace: 'yes', items: Array.from({ length: 80 }, (_, i) => ({ movie: 'One.mp4', title: `L${i}` })) });
+  assert.equal((await titles(50)).at(-1), 'Last');
+  c.send({ type: 'queue-list', name: 'Long', replace: true, items: Array.from({ length: 80 }, (_, i) => ({ movie: 'One.mp4', title: `N${i}` })) });
+  await c.until((m) => m.type === 'state' && m.queue?.length === 50 && m.queue.at(-1).title === 'N49');
+  // Nothing playable in it: the queue stays as it was.
+  c.send({ type: 'queue-list', name: 'Empty', replace: true, items: [{ title: 'nothing' }] });
+  c.send({ type: 'queue-remove', id: (await c.until((m) => m.type === 'state')).queue[0].id });
+  assert.equal((await titles(49))[0], 'N1');
   c.send({ type: 'queue-clear' });
   c.close();
 });

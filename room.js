@@ -22,7 +22,7 @@ export function makeRoom({ id, name, pass = null, version = 1, created = Date.no
     id, name, pass, version, created, ...rest,
     movie: null, playing: false, pos: 0, at: Date.now(), hold: null, rate: 1,
     boost: null,                    // someone holding the video for 2×: { id, name, prev }
-    queue: [],                      // explicit Up Next queue: [{ id, movie, url, title, kind, addedBy }]
+    queue: [],                      // what plays after this: [{ id, movie, url, title, kind, addedBy }]
     p2p: null,                      // direct P2P local file stream: { hostId, hostName, title, duration }
     clients: new Map(),             // connection -> { id, name, clientId, loading, voice, call, seen, quiet }
     dropped: new Map(),             // name -> when we last heard from someone whose connection broke
@@ -435,9 +435,10 @@ export function createRoomEngine(hooks) {
         if (said) postChat(room, { from: me.name, fromId: me.id, text: said, ts: Date.now() });
         return true;
       }
-      // Explicit Up Next queue synced for everyone in the Watch
-      // The rest of a playlist (Play all): ahead of what's waiting, in order,
-      // with one line in the chat for all of it.
+      // The room's queue, the same for everyone in it. This is the rest of a
+      // playlist (Play all): ahead of what's waiting, in order, with one line in
+      // the chat for all of it. `replace`: a playlist started here is the queue
+      // from now on, and what was waiting goes.
       case 'queue-list': {
         if (!Array.isArray(room.queue)) room.queue = [];
         const items = (Array.isArray(msg.items) ? msg.items : []).slice(0, 50).flatMap((x) => {
@@ -445,13 +446,13 @@ export function createRoomEngine(hooks) {
           const url = typeof x?.url === 'string' ? x.url.trim().slice(0, 2000) : '';
           if (!movie && !url) return [];
           return [{ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`, movie: movie || null, url: url || null, title: text(x.title).trim().slice(0, 140) || movie || url, kind: url ? 'link' : 'library', addedBy: me.name }];
-        }).slice(0, 50 - room.queue.length);
+        }).slice(0, msg.replace === true ? 50 : 50 - room.queue.length);
         if (!items.length) {
-          if (room.queue.length >= 50) send(conn, { type: 'error', text: 'Up Next queue is full (50 items max).' });
+          if (room.queue.length >= 50) send(conn, { type: 'error', text: 'The queue is full (50 videos at most).' });
           return true;
         }
-        update(room, () => { room.queue.unshift(...items); });
-        system(room, `${me.name} added ${items.length} ${items.length === 1 ? 'video' : 'videos'} from ${text(msg.name).trim().slice(0, 40) || 'a playlist'} to Up Next`);
+        update(room, () => { if (msg.replace === true) room.queue = items; else room.queue.unshift(...items); });
+        system(room, `${me.name} added ${items.length} ${items.length === 1 ? 'video' : 'videos'} from ${text(msg.name).trim().slice(0, 40) || 'a playlist'} to the queue`);
         return true;
       }
       case 'queue-add': {
@@ -463,13 +464,13 @@ export function createRoomEngine(hooks) {
         const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
         if (!Array.isArray(room.queue)) room.queue = [];
         if (room.queue.length >= 50) {
-          send(conn, { type: 'error', text: 'Up Next queue is full (50 items max).' });
+          send(conn, { type: 'error', text: 'The queue is full (50 videos at most).' });
           return true;
         }
         update(room, () => {
           room.queue.push({ id, movie: movie || null, url: url || null, title, kind, addedBy: me.name });
         });
-        system(room, `${me.name} added ${title} to Up Next`);
+        system(room, `${me.name} added ${title} to the queue`);
         return true;
       }
       case 'queue-move': {
@@ -494,7 +495,7 @@ export function createRoomEngine(hooks) {
       case 'queue-clear': {
         if (!Array.isArray(room.queue) || room.queue.length === 0) return true;
         update(room, () => { room.queue = []; });
-        system(room, `${me.name} cleared Up Next`);
+        system(room, `${me.name} cleared the queue`);
         return true;
       }
       // Direct peer-to-peer local video file streaming (0 server media egress)

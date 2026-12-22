@@ -24,6 +24,7 @@ import { api } from '@/lib/api';
 import { usePrefs } from '@/lib/prefs';
 import { roomSocket } from '@/lib/roomSocket';
 import { cleanupOldDownloads } from '@/lib/saver';
+import { VERSION } from '@/lib/version';
 import { WatchPage } from '@/routes/WatchPage';
 import { Avatar } from './Avatar';
 import { InstallButton } from './InstallButton';
@@ -356,6 +357,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       >
                         <LogOut className="h-4 w-4" /> Sign out
                       </button>
+                      <p className="mt-1.5 border-t border-border px-3.5 pb-1 pt-2 text-[11px] text-muted-foreground">
+                        Version {VERSION}
+                      </p>
                     </div>
                   </>
                 )}

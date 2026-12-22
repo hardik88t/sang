@@ -1,9 +1,20 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { buildVersion } from '../../worker/version.mjs';
+
+// The page shows it and /version.json says it, both from here.
+const version = buildVersion();
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  define: { __SANG_VERSION__: JSON.stringify(version) },
+  plugins: [react(), tailwindcss(), {
+    name: 'sang-version',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version }) });
+    },
+  }],
   resolve: {
     alias: {
       '@': new URL('./src', import.meta.url).pathname,

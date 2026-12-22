@@ -45,6 +45,13 @@ is **public and open source**: read "Privacy" before every commit.
   never as a bare `process.env.X` nobody can discover. Day-to-day switches go
   in `settings.js`'s `SCHEMA`, and show up in `bin/sang`, the plugin and the
   README.
+- **Versions are dates, and name themselves.** The version is the day it went
+  live, in India's time, with a counter from the second one that day:
+  `2026.12.23`, then `2026.12.23.2`. The deploy reads the live site's
+  `/version.json` and names the next one (`worker/version.mjs`), and the
+  account menu shows it under Sign out. Never type a version in by hand, and
+  don't put one back in a `package.json`. When you put something live, say
+  which version it became.
 - **Writing:** UI text and comments are short and plain: say what happens,
   not how clever it is.
 - Tests must not touch the real `~/.config/sang/settings.json` or state:

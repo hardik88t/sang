@@ -130,12 +130,12 @@ export function SavedPage() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold">{d.title}</div>
                   <div className={`text-xs ${d.state === 'error' ? 'text-[var(--warn)]' : 'text-muted-foreground'}`}>
-                    {d.state === 'queued' ? 'Waiting' : d.state === 'downloading' ? `Downloading · ${d.pct}%` : d.error || 'Failed'}
+                    {d.state === 'queued' ? 'Waiting' : d.state === 'downloading' ? `Downloading · ${d.pct}%` : d.state === 'paused' ? `Paused · ${d.pct}%` : d.error || 'Failed'}
                   </div>
                 </div>
                 <DownloadButton job={d.job} variant="row" />
-                {d.state === 'error' && (
-                  <button type="button" onClick={() => cancelDownload(d.movie)} aria-label={`Dismiss ${d.title}`} title="Dismiss" className="sang-icon-btn !h-8 !w-8 text-muted-foreground">
+                {(d.state === 'error' || d.state === 'paused') && (
+                  <button type="button" onClick={() => cancelDownload(d.movie)} aria-label={d.state === 'paused' ? `Stop downloading ${d.title}` : `Dismiss ${d.title}`} title={d.state === 'paused' ? 'Stop' : 'Dismiss'} className="sang-icon-btn !h-8 !w-8 text-muted-foreground">
                     <X className="h-4 w-4" />
                   </button>
                 )}

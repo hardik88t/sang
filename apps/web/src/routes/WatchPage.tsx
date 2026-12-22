@@ -14,6 +14,7 @@ import {
   Captions,
   Copy,
   Download,
+  EarOff,
   FastForward,
   Gauge,
   GripHorizontal,
@@ -366,6 +367,9 @@ export function WatchPage({
   const [videoPan, setVideoPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [pullY, setPullY] = useState(0);
   const [gesturePill, setGesturePill] = useState('');
+  // Holding the sound button: the call isn't heard on this device. Nobody is told.
+  const [deaf, setDeaf] = useState(false);
+  const soundHoldRef = useRef({ timer: 0, held: false });
   const [ripple, setRipple] = useState<{ side: 'left' | 'right'; sec: number } | null>(null);
   const [seekTip, setSeekTip] = useState<{ x: number; sec: number; hasFrame: boolean } | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus | null>(null);
@@ -459,6 +463,7 @@ export function WatchPage({
     hasCam: false,
     mic: false,
     hushed: false,
+    talking: false,
     error: '',
     speaking: new Set(),
     othersTalking: false,
@@ -786,6 +791,9 @@ export function WatchPage({
       } else if (t === 'call-muted') {
         callRef.current?.hush();
         toast.info(`${String(msg.by || 'Someone')} muted you. Tap your circle and press the mic to talk again.`);
+      } else if (t === 'call-cam-off') {
+        callRef.current?.hushCam();
+        toast.info(`${String(msg.by || 'Someone')} turned off your camera. Tap your circle to turn it back on.`);
       } else if (t === 'call-full') {
         callRef.current?.full(Number(msg.max || 4));
       } else if (t === 'p2p-rtc') {
@@ -1407,7 +1415,7 @@ export function WatchPage({
 
   // Apply volume & film ducking (drives both <video> and YouTube!)
   useEffect(() => {
-    const duckMult = prefs.duck && callState.othersTalking ? 0.28 : 1;
+    const duckMult = prefs.duck && callState.othersTalking && !deaf ? 0.28 : 1;
     const effVol = Math.max(0, Math.min(1, volume * duckMult));
     if (isYouTube) {
       ytRef.current?.setVolume(effVol, muted);
@@ -1422,7 +1430,7 @@ export function WatchPage({
       alt.muted = muted;
       alt.volume = effVol;
     }
-  }, [isYouTube, ytReadyTick, muted, volume, prefs.duck, callState.othersTalking, filmAudio.separate]);
+  }, [isYouTube, ytReadyTick, muted, volume, prefs.duck, callState.othersTalking, deaf, filmAudio.separate]);
 
   // Smooth ~2.2s controls auto-hide (matching YouTube APK; never flips off in <1s!)
   const scheduleHide = useCallback(() => {
@@ -2630,6 +2638,87 @@ export function WatchPage({
     if (callState.joined) callRef.current?.leave();
     else void callRef.current?.join(lastCall());
   };
+  useEffect(() => { if (!callState.joined) setDeaf(false); }, [callState.joined]);
+  // The whole video being saved, by hand or by the data mode; not a bit kept ready ahead.
+  const downloading = saveStatus?.state === 'paused' || (saveStatus?.state === 'saving' && saveStatus.mode === 'full');
+  const downloadLabel = saveStatus?.state === 'paused' ? `Download paused at ${Math.round(saveStatus.pct)}%. Tap to carry on` : `Downloading ${Math.round(saveStatus?.pct || 0)}%. Tap to pause`;
+  const soundHoldEnd = () => window.clearTimeout(soundHoldRef.current.timer);
+  const soundTitle = `${muted ? 'Unmute' : 'Mute'}${callState.joined ? (deaf ? ' · Hold to hear the call again' : ' · Hold to stop hearing the call') : ''}`;
+  // The player's own buttons. Its controls show them, and so does a bar of their
+  // own while there's no video to have controls.
+  const soundButton = (
+    <button
+      type="button"
+      onPointerDown={() => {
+        soundHoldRef.current.held = false;
+        soundHoldEnd();
+        if (!callState.joined) return;
+        soundHoldRef.current.timer = window.setTimeout(() => {
+          soundHoldRef.current.held = true;
+          setDeaf(!deaf);
+          toast.info(deaf ? 'You can hear the call again' : 'You can’t hear the call now. Hold the sound button again to hear it.');
+        }, 500);
+      }}
+      onPointerUp={soundHoldEnd}
+      onPointerLeave={soundHoldEnd}
+      onPointerCancel={soundHoldEnd}
+      onClick={() => {
+        // Letting go of a hold isn't a tap.
+        if (soundHoldRef.current.held) soundHoldRef.current.held = false;
+        else setMuted((v) => !v);
+      }}
+      aria-label={muted ? 'Unmute' : 'Mute'}
+      title={soundTitle}
+      className="relative grid h-10 w-10 shrink-0 select-none place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
+    >
+      {muted || volume === 0 ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+      {deaf && (
+        <span className="absolute right-0 top-0 grid h-4 w-4 place-items-center rounded-full bg-[#d93025]">
+          <EarOff className="h-2.5 w-2.5" />
+          <span className="sr-only">Not hearing the call</span>
+        </span>
+      )}
+    </button>
+  );
+  const callButton = !solo && (
+    <button
+      type="button"
+      onClick={pressCall}
+      disabled={callState.joining && !callState.joined}
+      title={callTitle}
+      aria-label={callTitle}
+      className={`relative grid h-10 w-10 place-items-center rounded-full text-white transition-colors cursor-pointer ${callState.joined ? 'shrink-0 bg-[#d93025] hover:bg-[#b3261e]' : 'hover:bg-white/10'}`}
+    >
+      {callState.joined ? <PhoneOff className="h-5 w-5" /> : <Phone className="h-5 w-5 text-[#2ba640]" fill="currentColor" />}
+      {!callState.joined && activeCallPeers > 0 && (
+        <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#2ba640] px-1 text-[10px] font-bold text-white">{activeCallPeers}</span>
+      )}
+    </button>
+  );
+  // The queue; while it's empty, straight to what can go in it.
+  const queueShown = chatOpen && queueOpen;
+  const queueButton = queueLength > 0 ? (
+    <button
+      type="button"
+      onClick={() => (queueShown ? hideQueue() : showQueue())}
+      title={`Queue (${queueLength})`}
+      aria-label="Queue"
+      aria-pressed={queueShown}
+      className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
+    >
+      {queueShown ? <ListVideoFilled className="h-5 w-5" /> : <ListVideo className="h-5 w-5" />}
+    </button>
+  ) : (
+    <button
+      type="button"
+      onClick={() => setLibOpen(true)}
+      title="Add videos"
+      aria-label="Add videos"
+      className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
+    >
+      <ListPlus className="h-5 w-5" />
+    </button>
+  );
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const isAtEnd = duration > 0 && currentTime >= duration - 0.2;
   const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap && controlsShown);
@@ -3275,9 +3364,10 @@ export function WatchPage({
             </div>
           )}
 
-          {/* Gesture Feedback Pill (scrub time / pinch zoom) */}
+          {/* Words over the video sit just above its controls (z-20), so they stay bright and tappable. */}
+          {/* Gesture feedback (scrub time / pinch zoom) */}
           {gesturePill && (
-            <div className="pointer-events-none absolute left-1/2 top-[14%] z-20 -translate-x-1/2 rounded-full bg-black/75 px-3.5 py-1.5 text-sm font-medium tabular-nums text-white">
+            <div className="sang-over pointer-events-none absolute left-1/2 top-[14%] z-21 -translate-x-1/2 text-lg tabular-nums">
               {gesturePill}
             </div>
           )}
@@ -3294,23 +3384,23 @@ export function WatchPage({
                 wakeControls();
               }}
               // Clear of the progress bar that comes back: a second tap must not skip.
-              className={`absolute ${inAnyFullscreen ? 'bottom-28' : 'bottom-14'} left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full bg-black/75 px-4 py-2 text-sm font-medium text-white shadow-xl cursor-pointer`}
+              className={`absolute ${inAnyFullscreen ? 'bottom-28' : 'bottom-12'} left-1/2 z-30 -translate-x-1/2 sang-over sang-over-btn`}
             >
-              <Unlock className="h-4 w-4" /> Tap to unlock
+              <Unlock className="h-5 w-5" /> Tap to unlock
             </button>
           )}
 
           {/* Buffering / Waiting Banner (positioned top-left away from call avatars; hidden when solo!) */}
           {peopleCount > 1 && (roomState?.waiting?.length ?? 0) > 0 && !videoError && (
-            <div className="absolute left-3 top-14 z-20 flex items-center gap-2 rounded-full bg-black/75 py-1.5 pl-3 pr-1.5 text-xs text-white backdrop-blur-md border border-white/10">
-              <span>Waiting for {roomState!.waiting.join(', ')}…</span>
+            <div className="sang-over absolute left-3 top-14 z-21 flex max-w-[calc(100%-24px)] items-center gap-2.5">
+              <span className="min-w-0 truncate">Waiting for {roomState!.waiting.join(', ')}…</span>
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   send({ type: 'force' });
                 }}
-                className="rounded-full bg-white/15 px-2.5 py-1 font-semibold text-[#ffb39e] hover:bg-white/25 cursor-pointer"
+                className="sang-over-chip"
               >
                 Play anyway
               </button>
@@ -3319,8 +3409,8 @@ export function WatchPage({
 
           {/* 2x Hold Boost Badge */}
           {(holding2x || roomState?.boost) && (
-            <div className="absolute left-1/2 top-3 z-20 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-black/75 px-3 py-1 text-xs font-semibold text-white">
-              <FastForward className="h-3.5 w-3.5" /> 2×
+            <div className="sang-over absolute left-1/2 top-3 z-21 -translate-x-1/2 flex h-7 items-center gap-1.5">
+              <FastForward className="h-5 w-5" fill="currentColor" /> 2×
             </div>
           )}
 
@@ -3336,8 +3426,9 @@ export function WatchPage({
                   void videoRef.current?.play().then(() => setNeedsTap(false)).catch(() => {});
                 }
               }}
-              className="absolute inset-0 z-25 m-auto h-fit w-fit rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#0f0f0f] shadow-xl cursor-pointer"
+              className="sang-over absolute inset-0 z-25 m-auto flex h-fit w-fit flex-col items-center gap-2 cursor-pointer"
             >
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-black/45"><Play className="ml-1 h-8 w-8" fill="currentColor" /></span>
               Tap to join playback
             </button>
           ) : (
@@ -3358,9 +3449,9 @@ export function WatchPage({
 
           {/* The folder's next episode, when one ends and nothing is queued */}
           {endedPrompt && upNext && (
-            <div className="absolute bottom-16 right-4 z-25 flex items-center gap-3 rounded-xl bg-black/85 p-3 text-white shadow-xl backdrop-blur-md border border-white/15">
+            <div className="sang-over absolute bottom-16 right-4 z-25 flex items-center gap-3 text-right">
               <div className="min-w-0">
-                <div className="text-[11px] uppercase tracking-wider text-zinc-400">Next episode</div>
+                <div className="text-xs">Next episode</div>
                 <div className="max-w-[200px] truncate text-sm font-medium">{tidyTitle(upNext.name)}</div>
               </div>
               <button
@@ -3369,7 +3460,7 @@ export function WatchPage({
                   e.stopPropagation();
                   selectMovie(upNext);
                 }}
-                className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#0f0f0f] cursor-pointer"
+                className="sang-chip-btn !bg-[#f1f1f1] !text-[#0f0f0f]"
               >
                 Play now
               </button>
@@ -3379,7 +3470,7 @@ export function WatchPage({
           {/* Chat Toasts over film when chat is closed */}
           {chatToasts.length > 0 && (
             <div
-              className={`pointer-events-none absolute left-3 z-20 flex max-w-[min(360px,calc(100%-24px))] flex-col gap-1.5 transition-transform duration-200 ${
+              className={`pointer-events-none absolute left-3 z-21 flex max-w-[min(360px,calc(100%-24px))] flex-col gap-1.5 transition-transform duration-200 ${
                 controlsShown ? 'bottom-16' : 'bottom-4'
               }`}
             >
@@ -3396,11 +3487,11 @@ export function WatchPage({
                     setUnread(0);
                     setChatToasts([]);
                   }}
-                  className="pointer-events-auto flex max-w-full items-center gap-2 self-start rounded-full bg-black/75 px-2.5 py-1.5 text-left text-xs text-white backdrop-blur-md cursor-pointer"
+                  className="sang-over pointer-events-auto flex max-w-full items-center gap-2 self-start py-1 text-left cursor-pointer"
                 >
                   <Avatar name={ct.from} size="xs" />
                   <span className="truncate">
-                    <b className="mr-1.5 font-medium text-zinc-300">{ct.from}</b>
+                    <b className="mr-1.5 font-semibold">{ct.from}</b>
                     {ct.text}
                   </span>
                 </button>
@@ -3489,6 +3580,16 @@ export function WatchPage({
             )}
           </Presence>
 
+          {/* No video, so no controls: the call and queue buttons are still here */}
+          {(!mediaSrc || videoError || prepStatus) && !screenLocked && (
+            <div className="sang-idle-bar absolute inset-x-0 bottom-0 z-26 flex h-11 items-center gap-0.5 px-3 pb-1" onClick={(e) => e.stopPropagation()}>
+              {callState.joined && soundButton}
+              <span className="flex-1" />
+              {callButton}
+              {(mediaSrc || queueLength > 0) && queueButton}
+            </div>
+          )}
+
           {/* Smooth GPU Controls Overlay — works over HTML5 video AND synced YouTube! */}
           {mediaSrc && !screenLocked && !videoError && !prepStatus && (
             <div
@@ -3516,7 +3617,7 @@ export function WatchPage({
                   <button
                     type="button"
                     onClick={() => { setVideoScale(1); setVideoPan({ x: 0, y: 0 }); }}
-                    className="rounded-full bg-black/60 px-2.5 py-0.5 text-xs text-white hover:bg-black/80 cursor-pointer"
+                    className="h-10 shrink-0 rounded-full px-2.5 text-[13px] font-medium text-white/95 tabular-nums hover:bg-white/15 cursor-pointer"
                   >
                     Reset {videoScale.toFixed(1)}×
                   </button>
@@ -3529,10 +3630,10 @@ export function WatchPage({
                         ? `Peer-to-peer · ${p2pState.peerCount} viewer${p2pState.peerCount === 1 ? '' : 's'}`
                         : `Peer-to-peer from ${roomState?.p2p?.hostName || 'host'}`
                     }
-                    className="inline-flex h-7 items-center gap-1 rounded-full bg-black/50 px-2 text-[11px] font-medium text-white/90"
+                    className="inline-flex shrink-0 items-center text-white/95"
                   >
-                    <Radio className="h-3 w-3 text-[var(--ok)]" />
-                    <span>P2P</span>
+                    <span className="grid h-10 w-10 place-items-center"><Radio className="h-5 w-5" /></span>
+                    <span className="sr-only">Peer-to-peer</span>
                     {isP2pHost && (
                       <button
                         type="button"
@@ -3542,9 +3643,9 @@ export function WatchPage({
                         }}
                         title="Stop P2P share"
                         aria-label="Stop P2P share"
-                        className="-mr-1.5 grid h-6 w-6 place-items-center rounded-full hover:bg-white/20 cursor-pointer"
+                        className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/15 cursor-pointer"
                       >
-                        <X className="h-3 w-3" />
+                        <X className="h-5 w-5" />
                       </button>
                     )}
                   </span>
@@ -3552,21 +3653,29 @@ export function WatchPage({
                 {!isP2p && !isYouTube && saveStatus?.state !== 'saved' && (
                   <button
                     type="button"
-                    onClick={startExplicitDownload}
+                    onClick={() => {
+                      if (downloading && saveStatus?.state === 'saving') saverRef.current?.pause();
+                      else if (saveStatus?.state === 'paused') saverRef.current?.resume();
+                      else startExplicitDownload();
+                    }}
                     title={
-                      saveStatus?.state === 'saving'
-                        ? `Downloading ${Math.round(saveStatus.pct)}%`
+                      downloading
+                        ? downloadLabel
                         : saveStatus?.state === 'buffered'
                           ? `Buffered ~${saveStatus.aheadMin || 3}m · Tap to save full video`
                           : 'Download video for offline watching'
                     }
-                    aria-label={saveStatus?.state === 'saving' ? `Downloading ${Math.round(saveStatus.pct)}%` : 'Download for offline'}
+                    aria-label={downloading ? downloadLabel : 'Download for offline'}
                     className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
                   >
-                    {saveStatus?.state === 'saving' ? (
+                    {downloading && saveStatus ? (
                       <span className="relative grid h-7 w-7 place-items-center">
                         <Ring pct={saveStatus.pct} size={28} />
-                        <span className="relative text-[10px] font-semibold tabular-nums leading-none">{Math.round(saveStatus.pct)}</span>
+                        {saveStatus.state === 'paused' ? (
+                          <Pause className="relative h-3 w-3" fill="currentColor" />
+                        ) : (
+                          <span className="relative text-[10px] font-semibold tabular-nums leading-none">{Math.round(saveStatus.pct)}</span>
+                        )}
                       </span>
                     ) : (
                       <Download className="h-5 w-5" />
@@ -3670,7 +3779,7 @@ export function WatchPage({
                   />
                 </div>
 
-                <div className="flex h-11 items-center gap-0.5">
+                <div className="@container flex h-11 items-center gap-0.5">
                   <button
                     type="button"
                     onClick={togglePlay}
@@ -3684,15 +3793,8 @@ export function WatchPage({
                     )}
                   </button>
 
-                  <div className="group/vol flex items-center">
-                    <button
-                      type="button"
-                      onClick={() => setMuted((v) => !v)}
-                      aria-label={muted ? 'Unmute' : 'Mute'}
-                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
-                    >
-                      {muted || volume === 0 ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-                    </button>
+                  <div className="group/vol flex shrink-0 items-center">
+                    {soundButton}
                     <input
                       type="range"
                       min={0}
@@ -3710,32 +3812,27 @@ export function WatchPage({
                   </div>
 
                   <span className="px-1.5 sm:px-2 text-[12px] sm:text-[13px] whitespace-nowrap shrink-0 tabular-nums text-[#eee]">
-                    {formatClock(currentTime)} / {formatClock(duration)}
+                    {formatClock(currentTime)}
+                    {/* A narrow screen keeps its room for the buttons. */}
+                    <span className={inAnyFullscreen ? '@max-[350px]:hidden' : '@max-[320px]:hidden'}> / {formatClock(duration)}</span>
                   </span>
                   {roomState?.rate && roomState.rate !== 1 && (
-                    <span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                      {roomState.rate}×
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => send({ type: 'rate', rate: 1 })}
+                      title="Back to normal speed"
+                      aria-label={`Speed ${roomState.rate}×: back to normal`}
+                      className="group/rate grid h-10 shrink-0 place-items-center px-0.5 cursor-pointer"
+                    >
+                      <span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-semibold text-white group-hover/rate:bg-white/25">{roomState.rate}×</span>
+                    </button>
                   )}
 
                   <span className="flex-1" />
 
-                  {/* Fullscreen: join or leave the call. The mic and camera are on your own circle. */}
-                  {inAnyFullscreen && !solo && (
-                    <button
-                      type="button"
-                      onClick={pressCall}
-                      disabled={callState.joining}
-                      title={callTitle}
-                      aria-label={callTitle}
-                      className={`relative grid h-10 w-10 place-items-center rounded-full text-white transition-colors cursor-pointer ${callState.joined ? 'bg-[#d93025] hover:bg-[#b3261e]' : 'hover:bg-white/10'}`}
-                    >
-                      {callState.joined ? <PhoneOff className="h-5 w-5" /> : <Phone className="h-5 w-5 text-[#2ba640]" fill="currentColor" />}
-                      {!callState.joined && activeCallPeers > 0 && (
-                        <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#2ba640] px-1 text-[10px] font-bold text-white">{activeCallPeers}</span>
-                      )}
-                    </button>
-                  )}
+                  {/* The call (its mic and camera are on your own circle) and the queue */}
+                  {callButton}
+                  {queueButton}
 
                   {/* Emoji button: ONLY when NOT vertical small screen AND side chat is OFF! */}
                   {showVideoEmojiBtn && (
@@ -3747,20 +3844,6 @@ export function WatchPage({
                       className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
                     >
                       {prefs.emojiRow ? <SmileFilled className="h-5 w-5" /> : <SmilePlus className="h-5 w-5" />}
-                    </button>
-                  )}
-
-                  {/* The queue, only while there is one */}
-                  {(inAnyFullscreen || isDesktop) && syncedQueue.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => (chatOpen && queueOpen ? hideQueue() : showQueue())}
-                      title={`Queue (${syncedQueue.length})`}
-                      aria-label="Queue"
-                      aria-pressed={chatOpen && queueOpen}
-                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
-                    >
-                      {chatOpen && queueOpen ? <ListVideoFilled className="h-5 w-5" /> : <ListVideo className="h-5 w-5" />}
                     </button>
                   )}
 
@@ -3854,7 +3937,7 @@ export function WatchPage({
           </div>
         )}
 
-        {/* 2. BELOW-PLAYER INFO BAR — the title, then one row: room picture, its name over who is watching, and the call and queue buttons */}
+        {/* 2. BELOW-PLAYER INFO BAR — the title, then one row: the room's picture, and its name over who is watching */}
         {!minimized && (
         <section
           className={`sang-watch-info min-w-0 px-3 py-2 lg:px-0 lg:pt-3 lg:pb-0 border-b border-border lg:border-b-0 ${isDesktop ? '' : 'touch-none'} transition-transform duration-150`}
@@ -3909,55 +3992,6 @@ export function WatchPage({
             </button>
             )}
 
-            {solo && <span className="min-w-2 flex-1" />}
-
-            <div
-              role="toolbar"
-              aria-label="Room actions"
-              className="flex items-center gap-1.5 shrink-0"
-            >
-              {!solo && (
-                <button
-                  type="button"
-                  onClick={pressCall}
-                  disabled={callState.joining}
-                  title={callTitle}
-                  aria-label={callTitle}
-                  className={`relative sang-chip-btn icon-only !h-9 !w-9 ${callState.joined ? '!bg-[#d93025] !text-white hover:!bg-[#b3261e]' : ''}`}
-                >
-                  {callState.joined ? <PhoneOff className="h-4 w-4" /> : <Phone className="h-4 w-4 text-[var(--ok)]" fill="currentColor" />}
-                  {!callState.joined && activeCallPeers > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--ok)] px-1 text-[10px] font-bold text-white">
-                      {activeCallPeers}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {/* The queue; while it's empty, straight to what can go in it. */}
-              {!solo && queueLength > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => (isDesktop && chatOpen && queueOpen ? hideQueue() : showQueue())}
-                  title={`Queue (${queueLength})`}
-                  aria-label="Queue"
-                  aria-pressed={chatOpen && queueOpen}
-                  className="sang-chip-btn icon-only !h-9 !w-9"
-                >
-                  <ListVideo className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setLibOpen(true)}
-                  title="Add videos"
-                  aria-label="Add videos"
-                  className="sang-chip-btn icon-only !h-9 !w-9"
-                >
-                  <ListPlus className="h-4 w-4" />
-                </button>
-              )}
-            </div>
           </div>
 
           {callState.joined && audioHw.hasBluetoothMic && !prefs.avoidBluetoothMic && (
@@ -3992,6 +4026,8 @@ export function WatchPage({
                       ? 'Downloaded: plays offline on this device'
                       : saveStatus.state === 'saving'
                         ? `Saving ${Math.round(saveStatus.pct)}%`
+                      : saveStatus.state === 'paused'
+                        ? `Download paused at ${Math.round(saveStatus.pct)}%`
                         : saveStatus.state === 'buffered'
                           ? 'Buffering ahead'
                           : 'Streaming only'}
@@ -4283,7 +4319,10 @@ export function WatchPage({
           minimized={minimized}
           onMute={(uid) => callRef.current?.muteOther(uid)}
           onOwnMic={() => void callRef.current?.toggleMic()}
+          onCamOff={(uid) => callRef.current?.camOffOther(uid)}
           onOwnCam={() => void callRef.current?.toggleCam()}
+          onTalk={(on) => void callRef.current?.talk(on)}
+          deaf={deaf}
         />
 
       {/* SHEETS LIVE INSIDE <main ref={stageRef}> SO SETTINGS & MENUS WORK IN NATIVE FULLSCREEN! */}

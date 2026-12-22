@@ -209,6 +209,44 @@ body {
     cursor: not-allowed;
   }
 
+  /* Words over the video, like the player's own buttons: white, and a shadow instead of a box. */
+  .sang-over {
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 500;
+    text-shadow: 0 0 2px rgba(0, 0, 0, 0.85), 0 1px 8px rgba(0, 0, 0, 0.75);
+  }
+  .sang-over svg {
+    flex: none;
+    filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7));
+  }
+  .sang-over-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 18px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .sang-over-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+  }
+  .sang-over-chip {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(8px);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .sang-over-chip:hover {
+    background: rgba(255, 255, 255, 0.3);
+  }
+
   /* Unified Design System Toasts (Sonner) */
   .sang-toast {
     background: var(--menu) !important;

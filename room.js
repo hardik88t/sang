@@ -49,7 +49,7 @@ export function cleanMax(v, siteMax) {
 // site that allows no more than that needs no limit on the room itself.
 export const NEW_ROOM_MAX = 4;
 export const newMax = (v, siteMax) => (v === undefined ? (siteMax > NEW_ROOM_MAX ? NEW_ROOM_MAX : null) : cleanMax(v, siteMax));
-export const waitingFor = (room) => (room.movie ? people(room).filter((c) => c.loading && !c.quiet).map((c) => c.name) : []);
+export const waitingFor = (room) => (room.movie ? people(room).filter((c) => c.loading && !c.quiet && !c.skipped).map((c) => c.name) : []);
 export const running = (room) => Boolean(room.movie && room.playing && !room.hold && waitingFor(room).length === 0);
 export const position = (room, now = Date.now()) => room.pos + (running(room) ? ((now - room.at) / 1000) * room.rate : 0);
 // Messages come from anyone: only real strings and finite numbers are read
@@ -155,7 +155,7 @@ export function createRoomEngine(hooks) {
 
   // Start something new for everyone (a pick, a link, a file from a phone).
   function start(room, movie, { playing = false, pos = 0 } = {}) {
-    for (const c of room.clients.values()) { c.loading = false; c.prep = null; }
+    for (const c of room.clients.values()) { c.loading = false; c.skipped = false; c.prep = null; }
     update(room, () => Object.assign(room, { movie, playing, pos, hold: null, p2p: null }));
     hooks.remember?.(room);
   }
@@ -417,11 +417,14 @@ export function createRoomEngine(hooks) {
       case 'loading': {
         const loading = Boolean(msg.loading);
         const prep = loading && Number.isFinite(msg.prep) ? Math.max(0, Math.min(100, Math.round(msg.prep))) : null;
+        if (!loading && msg.movie === room.movie) me.skipped = false; // caught up: waited for again next time
         if (msg.movie === room.movie && (me.loading !== loading || (me.prep ?? null) !== prep)) update(room, () => { me.loading = loading; me.prep = prep; });
         return true;
       }
       case 'force':                             // "play anyway"
-        update(room, () => { for (const c of room.clients.values()) c.loading = false; });
+        // Whoever is behind stays skipped until their video is ready: a stuck player
+        // says it's loading again and again.
+        update(room, () => { for (const c of room.clients.values()) if (c.loading) { c.loading = false; c.skipped = true; } });
         return true;
       // Voice chat. Each browser connects straight to the others (WebRTC);
       // the server only says who has their mic on and passes the setup
@@ -452,7 +455,9 @@ export function createRoomEngine(hooks) {
         const media = { cam: msg.cam !== false, mic: msg.mic !== false };
         // Muted by someone: only their own press of the mic (`unmute`) ends it,
         // not a camera switched on or a message sent before they heard of it.
+        // The same for a camera someone turned off (`uncam`).
         if (me.call?.muted && !msg.unmute) Object.assign(media, { mic: false, muted: true });
+        if (me.call?.camOff && !msg.uncam) Object.assign(media, { cam: false, camOff: true });
         if (!me.call) {
           const n = inCall(room).length;
           if (n >= f.callMax) { send(conn, { type: 'call-full', max: f.callMax }); return true; }
@@ -471,6 +476,17 @@ export function createRoomEngine(hooks) {
         them.call = { ...them.call, mic: false, muted: true };
         send(conn2, { type: 'call-muted', by: me.name });
         system(room, `${me.name} muted ${them.name}`);
+        broadcastState(room);
+        return true;
+      }
+      // The same for someone else's camera.
+      case 'call-cam-off': {
+        if (!f.calls || !me.call) return true;
+        const [conn2, them] = [...room.clients].find(([, c]) => c.id === msg.id && c.call) || [];
+        if (!them || them === me || !them.call.cam) return true;
+        them.call = { ...them.call, cam: false, camOff: true };
+        send(conn2, { type: 'call-cam-off', by: me.name });
+        system(room, `${me.name} turned off ${them.name}’s camera`);
         broadcastState(room);
         return true;
       }
@@ -559,7 +575,7 @@ export function createRoomEngine(hooks) {
       case 'p2p-start': {
         const title = text(msg.title).trim().slice(0, 140) || 'Local video';
         const duration = Number.isFinite(msg.duration) && msg.duration > 0 ? Number(msg.duration) : null;
-        for (const c of room.clients.values()) { c.loading = false; c.prep = null; }
+        for (const c of room.clients.values()) { c.loading = false; c.skipped = false; c.prep = null; }
         update(room, () => {
           room.p2p = { hostId: me.id, hostName: me.name, title, duration };
           room.movie = `p2p:${me.id}`;

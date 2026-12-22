@@ -236,9 +236,9 @@ export function SoloPlayerPage() {
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); setLocked(false); setUnlockHint(false); wake(); }}
-            className="absolute bottom-14 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-sm font-medium text-white shadow-xl cursor-pointer"
+            className="sang-over sang-over-btn absolute bottom-28 left-1/2 z-30 -translate-x-1/2"
           >
-            <Unlock className="h-4 w-4" /> Tap to unlock
+            <Unlock className="h-5 w-5" /> Tap to unlock
           </button>
         )}
 

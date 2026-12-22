@@ -116,7 +116,7 @@ export function useMediaMenu(lib: LibraryActions) {
     }
     if (job && downloadsSupported()) {
       if (busy) actions.push({ label: `Stop downloading (${dl?.pct || 0}%)`, icon: X, onClick: () => cancelDownload(job.movie) });
-      else if ((m.savedPct || 0) < 100) actions.push({ label: 'Download', icon: Download, onClick: () => enqueueDownload(job) });
+      else if ((m.savedPct || 0) < 100) actions.push({ label: dl?.state === 'paused' ? `Carry on downloading (${dl.pct}%)` : 'Download', icon: Download, onClick: () => enqueueDownload(job) });
     }
     if (own?.visibility && own.mediaId && !own.lists?.length) {
       const level = own.visibility;

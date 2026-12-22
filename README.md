@@ -714,6 +714,12 @@ hidden, filled white when it shows) puts it away so the film takes the whole
 screen. Sideways in fullscreen, drag the chat by its header to float it over
 the film; drop it on the right edge to dock it again.
 
+On a phone held sideways, a normal keyboard covers half the film. The small
+**i** at the top right of the chat shows, in four pictures, how to make the
+keyboard float and fit it over the chat instead. **Show me where** marks the
+spot on the chat itself while you drag the keyboard into it. A web page can't
+turn floating mode on, so that part is yours to do.
+
 Notes that pop up (the banner over the video, Undo in the library, the home
 page's note) all go away with their × or a swipe sideways or up. A dismissed
 banner stays away until something new happens; the soft ones (offline,

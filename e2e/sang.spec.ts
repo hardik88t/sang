@@ -98,11 +98,10 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   await expect(page.getByRole('link', { name: 'Back to Home' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Focus mode' })).toBeDisabled();
 
-  // Pick Sintel from inline Library panel (switches dynamic area inline without modal!)
-  await page.getByRole('button', { name: 'Library', exact: true }).first().click();
-  await page.locator('[data-panel="library"]').getByRole('button', { name: 'Play', exact: true }).first().click();
-  // Switch back to Chat panel (filled Chat icon)
-  await page.getByRole('button', { name: 'Chat', exact: true }).first().click();
+  // One panel, the chat: nothing queued means no queue anywhere. Pick Sintel from Add videos.
+  await expect(page.getByRole('button', { name: /queue/i })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add videos', exact: true }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).first().click();
 
   // Verify real <video> loads and decodes frames
   const video = page.locator('video').first();

@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { tidyTitle, type RoomSummary } from '@sang/core';
 import { api } from '@/lib/api';
 import { roomSocket } from '@/lib/roomSocket';
+import { playAllAfter, queueMessage, type PlayAllItem } from '@/lib/playAll';
 import { listSavedFilms, type SavedFilmEntry } from '@/lib/saver';
 import { useDownloads } from '@/lib/downloads';
 import { useShell } from '@/components/ShellContext';
@@ -21,6 +22,9 @@ interface Pick {
   path: string;
   title: string;
   pos?: number;
+  /** Play all: what comes after it, and from which playlist. */
+  rest?: PlayAllItem[];
+  from?: string;
 }
 
 export function usePlayLauncher() {
@@ -49,7 +53,8 @@ export function usePlayLauncher() {
   const savedFor = (path: string) => saved.find((s) => s.movie === path || s.path === path) || saved.find((s) => s.path.includes(encodeURIComponent(path)));
   const at = (pos?: number) => (pos && pos > 30 ? { t: Math.floor(pos) } : {});
 
-  const startWatch = async (path: string, title: string, pos?: number) => {
+  const startWatch = async ({ path, title, pos, rest = [], from = '' }: Pick) => {
+    playAllAfter(path, from, rest);
     try {
       const created = await api.createRoom({ name: (title.trim() || 'Watch party').slice(0, 20), ephemeral: true });
       void qc.invalidateQueries({ queryKey: ['rooms'] });
@@ -58,21 +63,24 @@ export function usePlayLauncher() {
       toast.error((e as Error).message);
     }
   };
-  const playIn = (roomId: string, path: string, pos?: number) =>
+  const playIn = (roomId: string, { path, pos, rest = [], from = '' }: Pick) => {
+    playAllAfter(path, from, rest);
     void navigate({ to: '/r/$roomId', params: { roomId }, search: { play: path, ...at(pos) } });
+  };
   const playSolo = (path: string, title: string, pos?: number) => {
     const sv = savedFor(path);
     if (sv) void navigate({ to: '/solo', search: { src: sv.path, movie: path, title, ...at(pos) } });
   };
 
-  const launch = (path: string, title: string, pos?: number) => {
+  const launch = (path: string, title: string, pos?: number, rest?: PlayAllItem[], from?: string) => {
+    const it: Pick = { path, title, pos, rest, from };
     if (offline) {
       if (savedFor(path)) playSolo(path, title, pos);
-      else toast.info('You are offline — only saved films can play right now.');
+      else toast.info('You are offline — only downloaded films can play right now.');
       return;
     }
     if (mini) {
-      setPick({ path, title, pos });
+      setPick(it);
       return;
     }
     // Never straight into a public room of someone else's that you haven't been in.
@@ -80,9 +88,9 @@ export function usePlayLauncher() {
     const lastId = localStorage.getItem('wp-last-room');
     const candidate = eligible.find((r) => r.id === lastId) || (eligible.length === 1 ? eligible[0] : null);
     const busyElsewhere = Boolean(candidate && candidate.people > 0 && candidate.watching && candidate.watching !== path);
-    if (candidate && !busyElsewhere) return playIn(candidate.id, path, pos);
-    if (eligible.length === 0) return void startWatch(path, title, pos);
-    setPick({ path, title, pos });
+    if (candidate && !busyElsewhere) return playIn(candidate.id, it);
+    if (eligible.length === 0) return void startWatch(it);
+    setPick(it);
   };
 
   const describeRoom = (r: RoomSummary) => {
@@ -105,8 +113,9 @@ export function usePlayLauncher() {
               <Button
                 className="w-full justify-start"
                 onClick={() => {
-                  roomSocket.send({ type: 'queue-add', movie: pick.path, title: pick.title });
-                  toast.success(`Added "${pick.title}" to Up Next in ${mini.roomName}`);
+                  if (pick.rest?.length) roomSocket.send(queueMessage(pick.from || '', [pick, ...pick.rest]));
+                  else roomSocket.send({ type: 'queue-add', ...(pick.path.startsWith('url:') ? { url: pick.path.slice(4) } : { movie: pick.path }), title: pick.title });
+                  toast.success(`Added ${pick.rest?.length ? `${pick.rest.length + 1} videos` : `“${pick.title}”`} to Up Next in ${mini.roomName}`);
                   setPick(null);
                 }}
               >
@@ -118,7 +127,7 @@ export function usePlayLauncher() {
                 className="w-full justify-start"
                 onClick={() => {
                   setPick(null);
-                  playIn(mini.roomId, pick.path, pick.pos);
+                  playIn(mini.roomId, pick);
                 }}
               >
                 <Play className="h-4 w-4" />
@@ -129,7 +138,7 @@ export function usePlayLauncher() {
                 className="w-full justify-start"
                 onClick={() => {
                   setPick(null);
-                  void startWatch(pick.path, pick.title, pick.pos);
+                  void startWatch(pick);
                 }}
               >
                 <Plus className="h-4 w-4" />
@@ -142,7 +151,7 @@ export function usePlayLauncher() {
                 type="button"
                 onClick={() => {
                   setPick(null);
-                  void startWatch(pick.path, pick.title, pick.pos);
+                  void startWatch(pick);
                 }}
                 className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
               >
@@ -167,7 +176,7 @@ export function usePlayLauncher() {
                     <User className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[15px] font-medium">Watch solo (saved offline)</div>
+                    <div className="text-[15px] font-medium">Watch solo (downloaded)</div>
                     <div className="text-xs text-muted-foreground">Instant local playback · no room needed</div>
                   </div>
                 </button>
@@ -180,7 +189,7 @@ export function usePlayLauncher() {
                     type="button"
                     onClick={() => {
                       setPick(null);
-                      playIn(r.id, pick.path, pick.pos);
+                      playIn(r.id, pick);
                     }}
                     className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
                   >

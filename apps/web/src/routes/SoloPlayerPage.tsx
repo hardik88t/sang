@@ -60,7 +60,7 @@ export function SoloPlayerPage() {
   const [videoErr, setVideoErr] = useState('');
   const [offline, setOffline] = useState(() => !navigator.onLine);
 
-  const title = search.title || 'Saved video';
+  const title = search.title || 'Downloaded video';
   const src = search.src || '';
 
   useEffect(() => {
@@ -100,6 +100,7 @@ export function SoloPlayerPage() {
   useEffect(() => {
     const key = search.movie || src;
     if (!key) return;
+    api.watching(key);
     const persist = () => {
       const v = videoRef.current;
       if (!v || !Number.isFinite(v.currentTime) || v.currentTime < 5) return;
@@ -163,7 +164,7 @@ export function SoloPlayerPage() {
     return (
       <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-sm text-muted-foreground">No video selected for solo playback.</p>
-        <Button onClick={() => void navigate({ to: '/saved' })}>Back to Saved</Button>
+        <Button onClick={() => void navigate({ to: '/saved' })}>Back to Downloads</Button>
       </div>
     );
   }
@@ -226,7 +227,7 @@ export function SoloPlayerPage() {
           <div data-theme="dark" className="absolute inset-0 z-20 grid place-items-center bg-black/85 p-6 text-center">
             <div className="max-w-sm space-y-3">
               <p className="text-sm font-medium">{videoErr}</p>
-              <Button variant="secondary" onClick={() => void navigate({ to: '/saved' })}>Back to Saved</Button>
+              <Button variant="secondary" onClick={() => void navigate({ to: '/saved' })}>Back to Downloads</Button>
             </div>
           </div>
         )}

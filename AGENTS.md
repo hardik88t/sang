@@ -28,14 +28,16 @@ is **public and open source**: read "Privacy" before every commit.
   read a path that isn't inside a library folder. A new folder by path comes
   only from the PC itself (loopback) or the admin API. Media is served only
   for video extensions; keep `..` and unknown folders at 404.
-- **Libraries** hold media items, in order: PC folders, Drive folders, Drive
-  videos, YouTube videos and plain video links. An item in no library is
-  whoever added it's own ("Your media": with the account on the hosted
-  Sang, on each device on the PC). Anyone but internet visitors may manage
-  libraries; a room plays only from its libraries (`canSelect`). Tests point
+- **The Library** is media items (PC folders, Drive folders, Drive videos,
+  YouTube videos, plain video links) and **playlists** of them, in order. Code,
+  API and database call a playlist a *library*, its old name; the pages never
+  do. A link played in a room, or a video watched, becomes an item of whoever
+  did it, once (`keepWatched`; on the PC each device keeps its own list).
+  Leaving a playlist never deletes the item. Anyone but internet visitors may
+  manage playlists; a room plays only from its own (`canSelect`). Tests point
   `SANG_DRIVE_API` at a stand-in, never the real Drive API.
 - **Private, unlisted, public (hosted Sang).** `worker/src/access.js` says who
-  may open or list a room, library or media item. Every new route or query
+  may open or list a room, playlist or media item. Every new route or query
   that returns one goes through `canOpen` or `listedFor`, with a test in
   `test/worker-visibility.test.js` for another person *and* for the admin. The
   PC's Sang has no accounts, so the levels don't exist there.

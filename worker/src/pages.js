@@ -9,7 +9,7 @@ export const LOGIN_PAGE = ({ first = false, signups = false, invite = '', next =
     ? 'Make the first account: it runs this Sang. You need the setup code.'
     : invite
       ? 'You’ve been invited to Sang. Pick a username and password to join.'
-      : 'Sign in to watch together, browse libraries, and join rooms.';
+      : 'Sign in to watch together, browse playlists, and join rooms.';
 
   return `<!DOCTYPE html>
 <html lang="en">

@@ -217,7 +217,7 @@ test('a room plays from the libraries it uses, and only those', async () => {
 
   const c = await client(room.id);
   c.send({ type: 'select', movie: 'Local One.mp4' });
-  assert.match((await c.next((m) => m.type === 'error')).text, /this room’s libraries/);
+  assert.match((await c.next((m) => m.type === 'error')).text, /this room’s playlists/);
   c.send({ type: 'select', movie: `drive:${MOON}`, play: true });
   const s = await c.next((m) => m.type === 'state' && m.movie === `drive:${MOON}`);
   assert.equal(s.media.title, 'Moon Walk (2001)');

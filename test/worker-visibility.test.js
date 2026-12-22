@@ -405,7 +405,7 @@ test('migration 0006: everything that exists comes through, owned by who made it
   const [a, b, c] = await Promise.all([1, 2, 3].map(async (id) => `sang_session=${await startSession(env, id)}`));
   assert.deepEqual((await roomsOf(a)).sort(), ['All', 'Some']);
   assert.deepEqual(await libsOf(a), ['Films']);
-  assert.deepEqual((await get('/api/libraries', a)).media.map((m) => m.name), ['Two']);
+  assert.deepEqual((await get('/api/libraries', a)).media.map((m) => [m.name, m.lists]).sort(), [['One', ['films']], ['Two', []]]);
   assert.deepEqual((await get('/api/movies?room=some-abcdefgh', a)).libraries.map((l) => l.name), ['Films']);
   assert.deepEqual([await roomsOf(b), await libsOf(b)], [['Odd'], ['Ashas']]);
   assert.deepEqual([await roomsOf(c), await libsOf(c)], [['All'], []]);

@@ -42,6 +42,19 @@ const CACHE_ME_KEY = 'sang-cache-me';
 const CACHE_MOVIES_KEY = 'sang-cache-movies';
 const PENDING_PROGRESS_KEY = 'sang-pending-progress';
 
+interface ProgressEntry {
+  movie: string;
+  title?: string;
+  pos: number;
+  duration?: number;
+  /** When it was watched; left out for "now". Undo sends the old time. */
+  at?: number;
+}
+
+// Videos taken off Continue watching while they still play on this device (in
+// the mini player, say): their place isn't saved until they are opened again.
+const forgotten = new Set<string>();
+
 function readCache<T>(key: string): T | null {
   try {
     const raw = localStorage.getItem(key);
@@ -57,15 +70,15 @@ function writeCache(key: string, val: unknown): void {
   } catch { /* quota */ }
 }
 
-function queueOfflineProgress(entry: { movie: string; title?: string; pos: number; duration?: number }) {
-  const list = readCache<Array<{ movie: string; title?: string; pos: number; duration?: number }>>(PENDING_PROGRESS_KEY) || [];
+function queueOfflineProgress(entry: ProgressEntry) {
+  const list = readCache<ProgressEntry[]>(PENDING_PROGRESS_KEY) || [];
   const next = [entry, ...list.filter((x) => x.movie !== entry.movie)].slice(0, 20);
   writeCache(PENDING_PROGRESS_KEY, next);
 }
 
 export async function flushOfflineProgress(): Promise<void> {
   if (!navigator.onLine) return;
-  const list = readCache<Array<{ movie: string; title?: string; pos: number; duration?: number }>>(PENDING_PROGRESS_KEY);
+  const list = readCache<ProgressEntry[]>(PENDING_PROGRESS_KEY);
   if (!list?.length) return;
   writeCache(PENDING_PROGRESS_KEY, []);
   for (const item of list) {
@@ -160,7 +173,33 @@ export const api = {
     });
   },
 
-  async saveProgress(input: { movie: string; title?: string; pos: number; duration?: number }): Promise<{ ok: boolean }> {
+  /** Call when a video is opened: from here on its place is saved again. */
+  watching(movie: string): void {
+    forgotten.delete(movie);
+  },
+
+  /** Take a video off your Continue watching. Throws when it couldn't. */
+  async forgetProgress(movie: string): Promise<{ ok: boolean }> {
+    const had = forgotten.has(movie);
+    forgotten.add(movie);
+    try {
+      const res = await reqJson<{ ok: boolean }>('/api/progress/forget', { method: 'POST', body: JSON.stringify({ movie }) });
+      api.notWatching(movie);     // a place noted while offline must not bring it back later
+      return res;
+    } catch (err) {
+      if (!had) forgotten.delete(movie);
+      throw err;
+    }
+  },
+
+  /** Undo of forgetProgress: back in its old place in the list. */
+  async restoreProgress(entry: ProgressEntry): Promise<{ ok: boolean }> {
+    forgotten.delete(entry.movie);
+    return api.saveProgress(entry);
+  },
+
+  async saveProgress(input: ProgressEntry): Promise<{ ok: boolean }> {
+    if (forgotten.has(input.movie)) return { ok: true };
     if (!navigator.onLine) {
       queueOfflineProgress(input);
       return { ok: true };
@@ -252,7 +291,7 @@ export const api = {
     return LibrariesResponseSchema.parse(raw);
   },
 
-  async createLibrary(input: { name: string; sources?: Array<{ drive?: string; path?: string; folder?: string }>; add?: { link: string; title?: string } | { folder: string } | { path: string } }): Promise<LibrariesResponse> {
+  async createLibrary(input: { name: string; media?: string[]; visibility?: Visibility; sources?: Array<{ drive?: string; path?: string; folder?: string }>; add?: { link: string; title?: string } | { folder: string } | { path: string } }): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>('/api/libraries', { method: 'POST', body: JSON.stringify(input) });
     return LibrariesResponseSchema.parse(raw);
   },
@@ -271,7 +310,7 @@ export const api = {
     return LibrariesResponseSchema.parse(raw);
   },
 
-  // Your media on the hosted Sang (kept with your account).
+  // Your Library on the hosted Sang (kept with your account).
   async addMedia(input: { link: string; title?: string }): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>('/api/media', { method: 'POST', body: JSON.stringify(input) });
     return LibrariesResponseSchema.parse(raw);
@@ -282,12 +321,19 @@ export const api = {
     return LibrariesResponseSchema.parse(raw);
   },
 
+  /** A removed video that still plays here (in the mini player) doesn't come back by itself. */
+  notWatching(movie: string): void {
+    forgotten.add(movie);
+    const waiting = readCache<ProgressEntry[]>(PENDING_PROGRESS_KEY);
+    if (waiting?.length) writeCache(PENDING_PROGRESS_KEY, waiting.filter((x) => x.movie !== movie));
+  },
+
   async setMediaVisibility(id: string, visibility: Visibility): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>(`/api/media/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ visibility }) });
     return LibrariesResponseSchema.parse(raw);
   },
 
-  // Someone else's unlisted library or item, off your own pages.
+  // Someone else's unlisted playlist or item, off your own pages.
   async forgetShared(kind: 'libraries' | 'media', id: string): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>(`/api/${kind}/${encodeURIComponent(id)}/forget`, { method: 'POST', body: '{}' });
     return LibrariesResponseSchema.parse(raw);
@@ -298,7 +344,7 @@ export const api = {
     return { kind: raw.kind, id: raw.id, name: raw.name, libraries: LibrariesResponseSchema.parse(raw) };
   },
 
-  // On the PC's Sang: what a link is, for this device's own Your media list.
+  // On the PC's Sang: what a link is, for this device's own Library.
   async resolveMedia(input: { link: string; title?: string }): Promise<{ item: LibrarySource }> {
     return reqJson('/api/media/resolve', { method: 'POST', body: JSON.stringify(input) });
   },

@@ -106,7 +106,7 @@ test('hosted libraries: Drive folders, each room its own', { skip: !sqlite && 'n
   assert.deepEqual((await get(`/api/movies?room=${room.id}`)).movies, []);
 });
 
-test('hosted media: a library mixes items, and items in no library stay private', { skip: !sqlite && 'needs node:sqlite (Node 22+)' }, async () => {
+test('hosted media: a playlist mixes items, and every item is in its owner’s Library', { skip: !sqlite && 'needs node:sqlite (Node 22+)' }, async () => {
   // A library with a Drive folder, then a plain video link and a Drive video added to it.
   let res = await call('/api/libraries', { name: 'Mixed', add: { link: `https://drive.google.com/drive/folders/${FOLDER}` } });
   assert.equal(res.status, 201);
@@ -125,22 +125,31 @@ test('hosted media: a library mixes items, and items in no library stay private'
   assert.equal(inFolder.colName, 'Our films');
   assert.ok(films.some((m) => m.path === 'url:https://cdn.example/show/Episode.One.mp4' && m.link));
 
-  // Your media: only whoever added it sees it, on Home too.
+  // The Library: only whoever added it sees it, on Home too. What was added to the playlist is there as well.
+  assert.deepEqual((await get('/api/libraries')).media.map((m) => [m.type, m.name, m.lists]).sort(),
+    [['drive', 'Our films', [lib.id]], ['driveFile', 'Moon Walk (2001)', [lib.id]], ['link', 'Episode One', [lib.id]]]);
   res = await call('/api/media', { link: 'https://cdn.example/private/Trailer.mp4', title: 'My trailer' });
   assert.equal(res.status, 201);
-  const mine = (await res.json()).media;
+  const mine = (await res.json()).media.filter((m) => !m.lists.length);
   assert.deepEqual(mine.map((m) => [m.type, m.name]), [['link', 'My trailer']]);
   assert.deepEqual((await get('/api/libraries', otherCookie)).media, []);
   assert.ok((await get('/api/movies')).movies.some((m) => m.in.some((w) => w.lib === '@mine')));
   assert.ok(!(await get('/api/movies', otherCookie)).movies.some((m) => m.in.some((w) => w.lib === '@mine')));
   assert.equal((await call(`/api/media/${mine[0].mediaId}/delete`, {}, otherCookie)).status, 404);
 
-  // Moving it into a library takes it out of Your media; removing it from the library drops it.
+  // Saving it to a playlist keeps it in the Library, and so does taking it out again.
+  const trailer = (data) => data.media.find((m) => m.mediaId === mine[0].mediaId);
   res = await call(`/api/libraries/${lib.id}`, { add: { media: mine[0].mediaId } });
-  assert.deepEqual((await res.json()).media, []);
+  assert.deepEqual(trailer(await res.json()).lists, [lib.id]);
   res = await call(`/api/libraries/${lib.id}`, { remove: mine[0].mediaId });
-  assert.equal((await res.json()).libraries.find((l) => l.id === lib.id).items.length, 3);
-  assert.equal((await call(`/api/libraries/${lib.id}`, { add: { media: mine[0].mediaId } })).status, 404);
+  let data = await res.json();
+  assert.equal(data.libraries.find((l) => l.id === lib.id).items.length, 3);
+  assert.deepEqual(trailer(data).lists, []);
+  // Deleting the whole playlist leaves its items in the Library too.
+  data = await (await call(`/api/libraries/${lib.id}/delete`, {})).json();
+  assert.equal(data.libraries.some((l) => l.id === lib.id), false);
+  assert.equal(data.media.length, 4);
+  assert.ok(data.media.every((m) => !m.lists.length && m.visibility === 'private'));
 });
 
 test('migration 0005 turns each library’s Drive folders into media items', { skip: !sqlite && 'needs node:sqlite (Node 22+)' }, () => {

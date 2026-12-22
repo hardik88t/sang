@@ -14,7 +14,7 @@
 import { Room, siteSwitches } from './room.js';
 import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
 import { canOpen, forget, isLevel, listedFor, remember } from './access.js';
-import { canSeeDriveFilm, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
+import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { lookUpDrive, driveMedia } from '../../sources.js';
 
@@ -327,10 +327,10 @@ async function rooms(env, req, user, id, action, ctx) {
   }
   if (action === 'libraries') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
-    if (user.id !== room.owner_id) return json(403, { error: 'Only whoever made the room chooses its libraries' });
+    if (user.id !== room.owner_id) return json(403, { error: 'Only whoever made the room chooses its playlists' });
     const body = await readJson(req);
     const want = body?.libraries;
-    if (want !== null && !Array.isArray(want)) return json(400, { error: 'Say which libraries (a list), or null for each person’s own' });
+    if (want !== null && !Array.isArray(want)) return json(400, { error: 'Say which playlists (a list), or null for each person’s own' });
     const ids = want ? await usableLibraries(env, user, want) : null;
     await env.DB.prepare('UPDATE rooms SET libraries = ? WHERE id = ?').bind(ids ? JSON.stringify(ids) : null, room.id).run();
     await roomStub(env, room.id, room.name)('/library', { method: 'POST' }).catch(() => {});
@@ -531,10 +531,26 @@ export default {
       const title = String(body?.title ?? '').trim().slice(0, 140) || mediaKey;
       const pos = Math.max(0, Math.floor(Number(body?.pos) || 0));
       const dur = Number.isFinite(body?.duration) && Number(body.duration) > 0 ? Math.floor(Number(body.duration)) : null;
+      // `at` puts a removed entry back where it was (Undo); never in the future.
+      const at = Number(body?.at) > 0 ? Math.min(Date.now(), Math.floor(Number(body.at))) : Date.now();
       if (!mediaKey || mediaKey.startsWith('p2p:')) return json(200, { ok: true });
+      // The first time they watch it, it goes in their Library too.
+      const [, site, ref] = /^(yt|drive):(.+)$/.exec(mediaKey) || [];
+      const before = site && await env.DB.prepare('SELECT 1 FROM watch_progress WHERE user_id = ? AND media_key = ?').bind(user.id, mediaKey).first().catch(() => true);
+      if (site && !before) await keepWatched(env, user.id, { kind: site === 'yt' ? 'youtube' : 'drive_file', ref, title }).catch((err) => console.error(err));
       await env.DB.prepare(
-        'INSERT INTO watch_progress (user_id, media_key, title, position, duration, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, media_key) DO UPDATE SET title = excluded.title, position = excluded.position, duration = COALESCE(excluded.duration, watch_progress.duration), updated_at = excluded.updated_at',
-      ).bind(user.id, mediaKey, title, pos, dur, Date.now()).run().catch(() => {});
+        'INSERT INTO watch_progress (user_id, media_key, title, position, duration, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, media_key) DO UPDATE SET title = excluded.title, position = excluded.position, duration = COALESCE(excluded.duration, watch_progress.duration), updated_at = excluded.updated_at WHERE excluded.updated_at >= watch_progress.updated_at',
+      ).bind(user.id, mediaKey, title, pos, dur, at).run().catch(() => {});
+      return json(200, { ok: true });
+    }
+    // Take one video off your own Continue watching. Only your place in it goes:
+    // the item in your Library and everyone else's progress stay as they are.
+    if (p === '/api/progress/forget') {
+      if (!user) return json(401, { error: 'Sign in first' });
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const mediaKey = String((await readJson(req))?.movie ?? '').trim().slice(0, 500);
+      if (!mediaKey) return json(400, { error: 'Which video?' });
+      await env.DB.prepare('DELETE FROM watch_progress WHERE user_id = ? AND media_key = ?').bind(user.id, mediaKey).run();
       return json(200, { ok: true });
     }
     // What a room would load for one Drive film (src, size, version), so a
@@ -618,7 +634,7 @@ export default {
       if (user) return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/index.html');
     }
-    if (p === '/' || p === '/libraries' || p === '/saved' || p === '/admin' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
+    if (p === '/' || p === '/library' || p === '/libraries' || /^\/playlist\/[a-z0-9-]+\/?$/.test(p) || p === '/saved' || p === '/admin' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
       if (!user) {
         const next = p === '/' ? '' : `?next=${encodeURIComponent(p + url.search)}`;
         return Response.redirect(new URL(`/login${next}`, url), 303);

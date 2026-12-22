@@ -76,7 +76,7 @@ export const MovieItemSchema = z.object({
 });
 export type MovieItem = z.infer<typeof MovieItemSchema>;
 
-// One item of a library (or of Your media): a PC folder, a Drive folder, a
+// One media item, in the Library or in a playlist (a library, in the API): a PC folder, a Drive folder, a
 // Drive video, a YouTube video or a plain video link.
 export const LibrarySourceSchema = z.object({
   key: z.string().optional(),
@@ -97,6 +97,8 @@ export const LibrarySourceSchema = z.object({
   owned: z.boolean().optional(),
   by: z.string().optional(),
   share: z.string().optional(),       // the key of its link, /l/<share>
+  lists: z.array(z.string()).optional(),   // the playlists this item of yours is in
+  added: z.number().optional(),            // when it came into the Library
 });
 export type LibrarySource = z.infer<typeof LibrarySourceSchema>;
 

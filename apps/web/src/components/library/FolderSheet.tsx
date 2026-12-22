@@ -4,27 +4,26 @@ import { useMemo, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Play, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { epLabel, formatClock, parseItem, type MovieItem } from '@sang/core';
+import { formatClock, type MovieItem } from '@sang/core';
 import { api } from '@/lib/api';
 import { downloadJobFor } from '@/lib/downloads';
 import { DownloadButton } from '@/components/DownloadButton';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/primitives';
 import { CoverThumb } from './CoverThumb';
+import { MenuButton } from './MenuSheet';
+import { folderRows, type FolderRow } from './items';
 
 export interface FolderView {
   name: string;
-  libId: string;
+  /** The playlist it's opened from; left out in the Library. */
+  libId?: string;
   films: MovieItem[];
   url?: string;
   drive?: boolean;
 }
 
-interface Row {
-  movie: MovieItem;
-  playPath: string | null;
-  title: string;
-  tag: string;
+interface Row extends FolderRow {
   thumb: string | null;
 }
 
@@ -38,6 +37,7 @@ export function FolderSheet({
   savedPct,
   posOf,
   downloadAll,
+  onMore,
 }: {
   folder: FolderView | null;
   onClose: () => void;
@@ -45,6 +45,7 @@ export function FolderSheet({
   savedPct: (movie: string) => number;
   posOf: (path: string) => number | undefined;
   downloadAll?: ReactNode;
+  onMore?: (r: FolderRow) => void;
 }) {
   const qc = useQueryClient();
   const convert = useMutation({
@@ -56,23 +57,10 @@ export function FolderSheet({
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const rows = useMemo<Row[]>(() => {
-    if (!folder) return [];
-    const list = folder.films.map((m) => {
-      const rel = m.in?.find((w) => w.lib === folder.libId)?.rel || m.name;
-      const info = parseItem(m.name, rel);
-      const playPath = m.playable || m.drive || m.yt || m.link ? m.path : m.convertedTo || null;
-      return { movie: m, playPath, title: info.title, season: info.season ?? 0, episode: info.episode ?? 0, rel };
-    });
-    list.sort((a, b) => a.season - b.season || a.episode - b.episode || a.rel.localeCompare(b.rel, undefined, { numeric: true }));
-    return list.map((x, i) => ({
-      movie: x.movie,
-      playPath: x.playPath,
-      title: x.title,
-      tag: x.season || x.episode ? epLabel(x.season, x.episode) : `#${i + 1}`,
-      thumb: filmThumb(x.movie),
-    }));
-  }, [folder]);
+  const rows = useMemo<Row[]>(
+    () => (folder ? folderRows(folder.films, folder.libId).map((r) => ({ ...r, thumb: filmThumb(r.movie) })) : []),
+    [folder],
+  );
 
   const play = (r: Row) => {
     if (!r.playPath || !folder) return;
@@ -104,7 +92,7 @@ export function FolderSheet({
 
           {rows.length === 0 ? (
             <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-              {folder.drive ? 'No videos listed yet. Try Refresh on the library.' : 'No videos in this folder.'}
+              {folder.drive ? 'No videos listed yet. Try Refresh in the ⋮ menu.' : 'No videos in this folder.'}
             </p>
           ) : (
             <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border">
@@ -139,6 +127,7 @@ export function FolderSheet({
                         </div>
                       </div>
                     </button>
+                    {onMore && r.playPath && <MenuButton name={r.title} onClick={() => onMore(r)} className="!h-9 !w-9" />}
                     {r.playPath ? (
                       <DownloadButton job={job} savedPct={job ? savedPct(job.movie) : 0} variant="row" />
                     ) : r.movie.job?.state === 'running' || r.movie.job?.state === 'queued' ? (

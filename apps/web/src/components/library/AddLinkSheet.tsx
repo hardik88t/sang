@@ -52,8 +52,8 @@ export function AddLinkSheet({
   }, [open, initialTarget]);
 
   const kind = linkKind(link);
-  // The PC's Sang keeps a device's own media on the device, single videos only:
-  // a Drive folder there goes in a library.
+  // The PC's Sang keeps a device's own list on the device, single videos only:
+  // a Drive folder there goes in a playlist.
   const mineTakesIt = hosted || kind !== 'drive_folder';
   useEffect(() => {
     if (!mineTakesIt && target === MINE) setTarget(libraries[0]?.id ?? NEW);
@@ -105,7 +105,7 @@ export function AddLinkSheet({
         )}
         <Input placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} aria-label="Name" />
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground" htmlFor="add-link-target">Put it in</label>
+          <label className="text-xs font-medium text-muted-foreground" htmlFor="add-link-target">Save to playlist</label>
           <select
             id="add-link-target"
             value={target}
@@ -113,16 +113,16 @@ export function AddLinkSheet({
             className="h-10 w-full rounded-xl border border-[var(--input-line)] bg-[var(--input)] px-3 text-sm text-foreground"
           >
             <option value={MINE} disabled={!mineTakesIt}>
-              {hosted ? 'Your media (only you)' : 'Your media (this device)'}
+              {hosted ? 'Library only' : 'Library only (this device)'}
             </option>
             {libraries.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            <option value={NEW}>New library…</option>
+            <option value={NEW}>New playlist…</option>
           </select>
-          {hosted && target === NEW && <p className="text-xs text-muted-foreground">Only you see a new library until you change that on it.</p>}
-          {!mineTakesIt && <p className="text-xs text-muted-foreground">On the PC’s Sang a Drive folder goes in a library.</p>}
+          {hosted && target === NEW && <p className="text-xs text-muted-foreground">Only you see a new playlist until you change that on it.</p>}
+          {!mineTakesIt && <p className="text-xs text-muted-foreground">On the PC’s Sang a Drive folder goes in a playlist.</p>}
         </div>
         {target === NEW && (
-          <Input placeholder="Library name" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={40} aria-label="Library name" />
+          <Input placeholder="Playlist name" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={40} aria-label="Playlist name" />
         )}
         {error && (
           <p role="alert" className="rounded-xl border border-[var(--bad)]/30 bg-[var(--bad-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--bad)]">

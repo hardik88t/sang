@@ -6,8 +6,9 @@
 // Uses Cloudflare's WebSocket Hibernation API (state.acceptWebSocket + alarm)
 // so idle or empty rooms hibernate at near-$0 DO duration cost.
 import { createRoomEngine, makeRoom, people, running, position, TIMING } from '../../room.js';
-import { parseDrive, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
+import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
+import { keepWatched } from './libraries.js';
 
 const TICK_MS = 10_000;
 const IDLE_CLOSE_MS = 30 * 60_000;
@@ -460,6 +461,17 @@ export class Room {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  // Whoever plays a link has it in their own Library from then on. Nobody else
+  // in the room is told, or gets it from here.
+  keep(me, item) {
+    if (!me.account || !this.env?.DB) return;
+    const task = (async () => {
+      const row = await this.env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(me.account).first();
+      if (row) await keepWatched(this.env, row.id, item);
+    })().catch((err) => console.error(err));     // the film plays either way
+    this.state?.waitUntil?.(task);
+  }
+
   async link(ws, me, msg) {
     const room = this.room;
     const status = (m) => { try { ws.send(JSON.stringify({ type: 'link-status', ...m })); } catch { /* gone */ } };
@@ -474,6 +486,7 @@ export class Room {
         this.known.drive[gd.id] = await lookUpDrive(gd.id, this.env.SANG_DRIVE_KEY, `${this.env.SANG_PUBLIC_URL || 'https://localhost'}/`);
         this.engine.start(room, `drive:${gd.id}`, { playing: true, pos: startPos });
         const title = this.media(`drive:${gd.id}`).title;
+        this.keep(me, { kind: 'drive_file', ref: gd.id, title, info: { size: this.known.drive[gd.id]?.size, version: this.known.drive[gd.id]?.version } });
         status({ ok: true, text: `Playing "${title}" from Google Drive for everyone.` });
         return this.engine.system(room, `${me.name} started ${title} (Google Drive)`);
       }
@@ -481,6 +494,7 @@ export class Room {
         status({ ok: true, pending: true, text: 'Checking the YouTube video…' });
         this.known.yt[yt.id] = await lookUpYouTube(yt.id);
         this.engine.start(room, `yt:${yt.id}`, { playing: true, pos: startPos || yt.start });
+        this.keep(me, { kind: 'youtube', ref: yt.id, title: this.known.yt[yt.id] });
         status({ ok: true, text: `Playing "${this.known.yt[yt.id]}" for everyone.` });
         return this.engine.system(room, `${me.name} started ${this.known.yt[yt.id]} (YouTube)`);
       }
@@ -494,6 +508,7 @@ export class Room {
       const lid = crypto.randomUUID().slice(0, 8);
       this.known.links[lid] = link;
       this.engine.start(room, `link:${lid}`, { playing: true });
+      this.keep(me, { kind: 'link', ref: parseMediaLink(found[0]).ref, title: link.title });
       status({ ok: true, text: `Playing "${link.title}" for everyone.` });
       return this.engine.system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);
     } catch (err) {

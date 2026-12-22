@@ -34,9 +34,9 @@ without your own movies.
   it streams and fetches the rest in the background; once it's all there it plays
   from the device, so a slow or dropping connection stops mattering. See below.
 - **Google Drive links** play the original file straight from Google, not from this PC.
-- **Libraries.** Make as many as you like on the home page, each from PC
-  folders and shared Google Drive folders; rename, edit, hide films, delete.
-  Each room chooses the libraries it plays from. See below.
+- **Library and playlists.** Every link you play is kept in your Library.
+  Collect videos, PC folders and shared Google Drive folders into playlists,
+  play one through, and choose which ones a room may use. See below.
 - **Mini player.** Swipe down on the video (or press `i`, or Home) and the film
   shrinks to the corner and keeps playing while you browse the home page.
 - **Library with Convert:** **Library** lists everything in the movies folder,
@@ -304,8 +304,8 @@ when that isn't one of the allowed addresses.
 Drive may refuse a public file that has been downloaded a great deal in a day
 ("too many downloads"); Sang says so. Try later, or upload a fresh copy.
 
-**A whole Drive folder** can be a library: share the folder as **Anyone with
-the link**, then on the home page **Libraries → New library → Drive folder**
+**A whole Drive folder** can go in a playlist: share the folder as **Anyone with
+the link**, then in the **Library** press **Add link**
 and paste its link (`drive.google.com/drive/folders/…`). Films in its
 folders count too (three levels deep), and shows are grouped by season the
 same way as on the PC. Sang lists the folder with the same API key, keeps the
@@ -387,25 +387,36 @@ host refused (HTTP 403), open **Headers** and add, for example,
 Sang says why when a link can't play (expired, refused, web page
 instead of video, DASH).
 
-## Libraries
+## Library and playlists
 
-A library is a named set of films from one or more places: folders on the PC
-and shared Google Drive folders. On the home page, **Libraries** shows them
-all:
+The **Library** has every video you have, set out the way YouTube does it:
 
-- **New library**: a name, then add a **Drive folder** link or a **PC folder**
-  (pick one of the folders already added, or, on the PC itself, type a path).
-- **Edit**: rename, add or take away a place, or **Delete** the library (the
-  films themselves are never touched).
-- **Hide films**: click films to hide them from this library; they wait in
-  **Hidden** until you show them again.
-- On first start, Sang makes one library per folder it already had ("Films"
-  for the movies folder).
+- **History:** what you were watching, with your place in each.
+- **Playlists:** collections of videos, Drive folders and (on the PC) PC
+  folders. **Downloads**, what's kept on this device, is the first of them.
+- **Videos:** every link you've played or added, and on the hosted Sang every
+  YouTube or Drive video you've watched, once each. Newest first, or by name.
 
-Each room chooses its libraries: in the room's Library, **Libraries in this
-room → Choose**. A room with none chosen uses all of them, and a film from
-another library can't be played in it. Anyone on the PC or the tailnet can
-manage libraries; visitors from the internet can only browse. The PC's Sang
+Each video has a **⋮** menu: **Save to playlist** (tick as many as you like, or
+make a new one), Download, and the ways to remove it. Taking a video out of a
+playlist, deleting the playlist, or clearing it from History leaves it in the
+Library. **Remove from Library** takes it out of all of them.
+
+A playlist's page has **Play all** and **Shuffle** (the rest goes to the room's
+Up Next, at most 50), and you drag a video by its handle to move it. Its ⋮ menu
+renames it, adds a link or a PC folder, or deletes it; the films themselves are
+never touched. On first start, the PC's Sang makes one playlist per folder it
+already had ("Films" for the movies folder).
+
+The PC's Sang has no accounts, so its playlists belong to the PC, and each
+device keeps its own list of single videos.
+
+Each room can use some playlists only. On the PC, a room with none chosen uses
+all of them, and a film from another playlist can't be played in it. (The API
+and the settings file still call a playlist a library, its old name.)
+
+Anyone on the PC or the tailnet can
+manage playlists; visitors from the internet can only browse. The PC's Sang
 has no accounts, so nothing there is private to one person: a room's password
 is what keeps others out of it. (The hosted Sang has private, unlisted and
 public instead: see [Host it on Cloudflare](#host-it-on-cloudflare-optional).)
@@ -768,26 +779,27 @@ going with your PC off.
   email. The first account is the admin and needs the setup code
   (`SANG_SETUP_CODE`). After that, sign-ups are closed unless `SANG_SIGNUPS`
   is `open`.
-- **Who sees what:** every room, library and media item is **private** (only
+- **Who sees what:** every room, playlist and video is **private** (only
   you), **unlisted** (anyone with an account and its link; it's listed only for
   people who have opened it) or **public** (listed for every account). New
-  rooms are unlisted, new libraries and media private. Only the owner changes
+  rooms are unlisted, new playlists and videos private. Only the owner changes
   it, and the Worker enforces it, for the admin too: the admin page shows
   other people's unlisted and private rooms only as "Unlisted room" or
   "Private room", with whose it is, how many are in it and a Close button.
   Making a room private sends everyone else in it out.
-- **Sharing a library with a room:** a room's owner picks the libraries it
-  shares (the room's menu → **Libraries shared here**). People in the room
+- **Sharing a playlist with a room:** a room's owner picks the playlists it
+  shares (the room's menu → **Playlists shared here**). People in the room
   can pick from them there, private ones included, and see them nowhere else.
-  With none picked, each person sees only their own. An item in a library is
-  seen by whoever sees the library.
+  With none picked, each person sees only their own. A video in a playlist is
+  seen by whoever sees the playlist. Playing a link in a room puts it in the
+  Library of whoever played it, and shows the others nothing of that Library.
 - **What it can't do:** a film plays straight from Drive, YouTube or its own
   link, so someone who has already been shown it may still open it there.
 - **Switches:** `SANG_SWITCHES` (JSON, e.g. `{"videoCalls":false}`), the same
   ones as on the PC. Uploads are always off.
-- **Libraries** hold links only: Drive folders and videos, YouTube videos and
-  video links. Anyone signed in can make one; only its maker, or the admin if
-  the admin can see it, can change it.
+- **The Library** holds links only: Drive folders and videos, YouTube videos and
+  video links. Anyone signed in can make a playlist; only its maker, or the
+  admin if the admin can see it, can change it.
 
 To run your own:
 

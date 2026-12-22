@@ -60,12 +60,12 @@ export function DownloadButton({
   const quietUntilHover = thumb && !busy && !saved && dl?.state !== 'error' && !(savedPct > 0) ? 'md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100' : '';
 
   if (saved) {
-    // Cards already say "✓ Saved" in their badge.
+    // Cards already say "✓ Downloaded" in their badge.
     if (thumb) return null;
     return (
-      <span title="Saved on this device: plays offline" className={cn(shell, 'cursor-default hover:!bg-transparent', className)}>
+      <span title="Downloaded: plays offline" className={cn(shell, 'cursor-default hover:!bg-transparent', className)}>
         <CircleCheck className="h-[18px] w-[18px] text-[var(--ok)]" />
-        <span className="sr-only">Saved on this device</span>
+        <span className="sr-only">Downloaded</span>
       </span>
     );
   }

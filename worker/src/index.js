@@ -16,6 +16,7 @@ import { Room, siteSwitches } from './room.js';
 import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
 import { canOpen, forget, isLevel, listedFor, remember } from './access.js';
 import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
+import { playApi } from './play.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { cleanMax } from '../../room.js';
 import { lookUpDrive, driveMedia } from '../../sources.js';
@@ -602,6 +603,7 @@ export default {
         return json(400, { error: err?.message || 'Drive refused' });
       }
     }
+    if (p === '/api/play') return playApi(env, req, user);
     if (p === '/api/movies') {
       if (!user) return json(401, { error: 'Sign in to browse films' });
       let room = null;

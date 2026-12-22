@@ -86,11 +86,14 @@ import {
 import { createUnifiedCall, detectAudioHardware, type CallStatus } from '@/lib/call';
 import { createFilmSaver, findSavedFilmForMedia, listSavedFilms, primeFilm, readSavedFilmBlob, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
-import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError } from '@/lib/prepare';
+import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError, preparedTracks } from '@/lib/prepare';
+import { followFilm, useFilmAudio } from '@/lib/useFilmAudio';
 import { itemFromKey, useLibrary } from '@/lib/media';
 import { queueMessage, takePlayAll } from '@/lib/playAll';
 import { nextInFolder } from '@/lib/queue';
 import { roomSocket } from '@/lib/roomSocket';
+import { isSolo, takeCarried } from '@/lib/soloRoom';
+import { WatchTogetherSheet } from '@/components/WatchTogetherSheet';
 import { subtitleFileToVttUrl } from '@/lib/subtitles';
 import { YouTubeController, type YtCaptionTrack } from '@/lib/youtube';
 import { LEVEL_LABEL, LEVEL_TEXT, roomLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
@@ -200,6 +203,7 @@ export interface WatchPageProps {
   roomId: string;
   play?: string;
   link?: string;
+  title?: string;
   t?: number;
   launchNonce?: number;
   minimized?: boolean;
@@ -209,6 +213,7 @@ export function WatchPage({
   roomId,
   play: launchPlay,
   link: launchLink,
+  title: launchTitle,
   t: launchT,
   launchNonce = 0,
   minimized = false,
@@ -217,6 +222,10 @@ export function WatchPage({
   const qc = useQueryClient();
   const [prefs, setPref] = usePrefs();
   const { setMini, leaveWatch } = useShell();
+  // Watching solo: no people, chat or call, and the room picture's place offers a room (lib/soloRoom.ts).
+  const solo = isSolo(roomId);
+  const [togetherOpen, setTogetherOpen] = useState(false);
+  const openRoute = solo ? { to: '/solo' as const } : { to: '/r/$roomId' as const, params: { roomId } };
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
@@ -265,6 +274,7 @@ export function WatchPage({
   const prepAbortRef = useRef<AbortController | null>(null);
   const localPauseRef = useRef(false);
   const prepBlobUrlRef = useRef<string | null>(null);
+  const prepTracksRef = useRef<number[] | null>(null);
   const autoRetrySrcRef = useRef<{ src: string; count: number }>({ src: '', count: 0 });
   // Touch & gesture refs (YT swipe up/down, pinch-zoom & pan, horizontal scrub, 2x hold, double-tap streak)
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -293,6 +303,7 @@ export function WatchPage({
   const { data: roomMeta } = useQuery({
     queryKey: ['room', roomId],
     queryFn: () => api.room(roomId),
+    enabled: !solo,
   });
   const { data: allRooms = [] } = useQuery({
     queryKey: ['rooms'],
@@ -301,14 +312,14 @@ export function WatchPage({
   });
   const { data: moviesData, refetch: refetchMovies } = useQuery({
     queryKey: ['movies', roomId],
-    queryFn: () => api.movies({ room: roomId }),
+    queryFn: () => api.movies(solo ? undefined : { room: roomId }),
     staleTime: 20_000,
   });
 
   // Identity
   const [localName, setLocalName] = useState(() => localStorage.getItem('wp-name') || '');
   const [nameInput, setNameInput] = useState(() => localStorage.getItem('wp-name') || '');
-  const myName = me?.user?.name || localName;
+  const myName = me?.user?.name || localName || (solo ? 'You' : '');
   const needsName = Boolean(me && !me.hosted && !myName);
 
   // Shared single Room WebSocket state (ZERO ghost peers on minimize/expand!)
@@ -361,7 +372,6 @@ export function WatchPage({
   const [endedPrompt, setEndedPrompt] = useState(false);
   const [activeCaption, setActiveCaption] = useState<number>(-1);
   const [customSub, setCustomSub] = useState<{ label: string; src: string } | null>(null);
-  const [activeAudio, setActiveAudio] = useState<number>(0);
   const [sleepAt, setSleepAt] = useState<number | null>(null);
   const [audioHw, setAudioHw] = useState<{ hasBluetoothMic: boolean; hasWiredHeadset: boolean }>({
     hasBluetoothMic: false,
@@ -474,7 +484,6 @@ export function WatchPage({
   const syncedQueueLenRef = useRef(0);
   const hasUpNextRef = useRef(false);
   const durationRef = useRef(duration);
-  const activeAudioRef = useRef(activeAudio);
   // True while this device watches someone else's P2P share: its <video> plays a live
   // MediaStream, so its currentTime is time-since-stream-start, never the film position.
   const p2pViewerRef = useRef(false);
@@ -493,14 +502,13 @@ export function WatchPage({
   useEffect(() => { minimizedRef.current = minimized; }, [minimized]);
   useEffect(() => { verticalFsRef.current = verticalFs; }, [verticalFs]);
   useEffect(() => { durationRef.current = duration; }, [duration]);
-  useEffect(() => { activeAudioRef.current = activeAudio; }, [activeAudio]);
 
   const emojiRow = myEmojis(prefs);
 
   // Remember last room
   useEffect(() => {
-    localStorage.setItem('wp-last-room', roomId);
-  }, [roomId]);
+    if (!solo) localStorage.setItem('wp-last-room', roomId);
+  }, [roomId, solo]);
 
   // Track wide desktop layout & landscape phone vs vertical mobile portrait so emoji controls NEVER leak onto small vertical video
   useEffect(() => {
@@ -654,14 +662,27 @@ export function WatchPage({
   }, []);
 
   // Connect via single persistent RoomSocket (stays alive across Watch <-> Mini-Player/PiP!)
-  const pendingLaunchRef = useRef<{ play?: string; link?: string; t?: number } | null>(
-    launchPlay || launchLink || launchT ? { play: launchPlay, link: launchLink, t: launchT } : null,
+  const pendingLaunchRef = useRef<{ play?: string; link?: string; title?: string; t?: number } | null>(
+    launchPlay || launchLink || launchT ? { play: launchPlay, link: launchLink, title: launchTitle, t: launchT } : null,
   );
 
   const flushPendingLaunch = useCallback(() => {
+    // Coming from watching solo: the same film, second and queue.
+    for (const msg of takeCarried(roomId)) roomSocket.send(msg);
     const launch = pendingLaunchRef.current;
     if (!launch) return;
     pendingLaunchRef.current = null;
+    if (solo) {
+      // A new pick starts over: what was queued behind the last one goes.
+      roomSocket.send({ type: 'queue-clear' });
+      const at = launch.t ? { pos: launch.t } : {};
+      if (launch.link) roomSocket.send({ type: 'link', url: launch.link, title: launch.title, ...at });
+      else if (launch.play) roomSocket.send({ type: 'select', movie: launch.play, title: launch.title, play: true, ...at });
+      if (launch.link) keepPastedRef.current(launch.link);
+      const rest = launch.play ? takePlayAll(launch.play) : null;
+      if (rest) roomSocket.send(rest);
+      return;
+    }
     if (launch.link) {
       roomSocket.send({ type: 'link', url: launch.link });
       keepPastedRef.current(launch.link);
@@ -688,7 +709,7 @@ export function WatchPage({
     } else if (launch.t && launch.t > 0) {
       roomSocket.send({ type: 'seek', pos: launch.t });
     }
-  }, []);
+  }, [roomId, solo]);
 
   // Handle subsequent play/link launches into this already-open Watch session
   const lastLaunchNonceRef = useRef(launchNonce);
@@ -696,12 +717,12 @@ export function WatchPage({
     if (launchNonce === lastLaunchNonceRef.current) return;
     lastLaunchNonceRef.current = launchNonce;
     if (launchPlay || launchLink || launchT) {
-      pendingLaunchRef.current = { play: launchPlay, link: launchLink, t: launchT };
+      pendingLaunchRef.current = { play: launchPlay, link: launchLink, title: launchTitle, t: launchT };
       if (roomSocket.getSnapshot().connState === 'open' && roomSocket.getSnapshot().myId !== null) {
         flushPendingLaunch();
       }
     }
-  }, [launchNonce, launchPlay, launchLink, launchT, flushPendingLaunch]);
+  }, [launchNonce, launchPlay, launchLink, launchTitle, launchT, flushPendingLaunch]);
 
   useEffect(() => {
     myIdRef.current = myId;
@@ -733,7 +754,7 @@ export function WatchPage({
         flushPendingLaunch();
       } else if (t === 'chat') {
         const cm = msg as unknown as ChatMessage;
-        if ((!chatOpenRef.current || queueOpenRef.current) && cm.fromId !== myIdRef.current) {
+        if (!solo && (!chatOpenRef.current || queueOpenRef.current) && cm.fromId !== myIdRef.current) {
           setUnread((u) => u + 1);
           if (prefsRef.current.toasts && !cm.system && cm.from && !minimizedRef.current) {
             const tid = nextIdRef.current++;
@@ -750,8 +771,8 @@ export function WatchPage({
       } else if (t === 'link-status') {
         const txt = String(msg.text || '');
         if (msg.ok === false) toast.error(txt);
-        else if (!msg.pending && txt) {
-          toast.success(txt);
+        else if (!msg.pending) {
+          if (txt) toast.success(txt);
           // Whoever plays a link has it in their Library from then on.
           void qc.invalidateQueries({ queryKey: ['libraries'] });
         }
@@ -929,7 +950,7 @@ export function WatchPage({
     }
     setMini({
       roomId,
-      roomName: roomState?.room?.name || roomMeta?.name || roomId,
+      roomName: solo ? 'Solo' : roomState?.room?.name || roomMeta?.name || roomId,
       userName: myName,
       title: tidyTitle(roomState?.media?.title || roomState?.movie || '') || (callState.joined ? 'In call' : 'Playing'),
       playing: Boolean(roomState?.running),
@@ -962,7 +983,19 @@ export function WatchPage({
     return customSub ? [...base, customSub] : base;
   }, [roomState?.media, customSub]);
 
-  const audioTracks = useMemo(() => roomState?.media?.audioTracks || [], [roomState?.media]);
+  const sidecarAudio = useMemo(() => roomState?.media?.audioTracks || [], [roomState?.media]);
+  const filmAudio = useFilmAudio({
+    videoRef,
+    audioRef: altAudioRef,
+    src: isYouTube || (isP2p && !isP2pHost) || roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc || '') ? null : mediaSrc,
+    sidecars: sidecarAudio,
+    preparedUrlRef: prepBlobUrlRef,
+    preparedTracksRef: prepTracksRef,
+  });
+  const lookForAudio = filmAudio.look;
+  useEffect(() => {
+    if (videoSettingsOpen) lookForAudio();
+  }, [videoSettingsOpen, lookForAudio, mediaSrc]);
 
   // Mount synced YouTube IFrame API controller (YT.Player) inside ytHostRef
   useEffect(() => {
@@ -1079,6 +1112,7 @@ export function WatchPage({
           if (prepBlobUrlRef.current) URL.revokeObjectURL(prepBlobUrlRef.current);
           const url = URL.createObjectURL(cached);
           prepBlobUrlRef.current = url;
+          prepTracksRef.current = preparedTracks(key);
           setPrepStatus(null);
           videoRef.current.src = url;
           videoRef.current.load();
@@ -1102,7 +1136,7 @@ export function WatchPage({
           return;
         }
 
-        const { file, lostSound } = await prepareDriveFilm(
+        const { file, lostSound, tracks } = await prepareDriveFilm(
           { key, src, size, title, plan },
           (step, frac) => {
             if (ctl.signal.aborted) return;
@@ -1121,6 +1155,7 @@ export function WatchPage({
         if (prepBlobUrlRef.current) URL.revokeObjectURL(prepBlobUrlRef.current);
         const url = URL.createObjectURL(file);
         prepBlobUrlRef.current = url;
+        prepTracksRef.current = tracks;
         setPrepStatus(null);
         if (lostSound) toast.warning('Prepared video without audio (audio track was unsupported on this device)');
         videoRef.current.src = url;
@@ -1162,7 +1197,6 @@ export function WatchPage({
     setVideoScale(1);
     setVideoPan({ x: 0, y: 0 });
     setFillMode(false);
-    setActiveAudio(0);
 
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -1235,22 +1269,6 @@ export function WatchPage({
     });
   }, [activeCaption, subtitleTracks]);
 
-  // Sync alternate audio track when selected
-  useEffect(() => {
-    const alt = altAudioRef.current;
-    const vid = videoRef.current;
-    if (!alt || !vid) return;
-    if (activeAudio <= 0 || !audioTracks[activeAudio - 1]) {
-      alt.pause();
-      alt.removeAttribute('src');
-      return;
-    }
-    alt.src = audioTracks[activeAudio - 1]!.src;
-    alt.currentTime = vid.currentTime;
-    alt.playbackRate = vid.playbackRate;
-    if (!vid.paused) void alt.play().catch(() => {});
-  }, [activeAudio, audioTracks]);
-
   // Server-authoritative playback clock sync (drives BOTH <video> AND YouTube YT.Player!)
   // Reads only refs, so the same function serves new room state, the 1 s tick,
   // a return to the tab, and pauses/plays this page didn't ask for.
@@ -1320,16 +1338,7 @@ export function WatchPage({
     }
 
     // Keep alternate language audio track tightly synced with <video> (H5 fix)
-    const alt = altAudioRef.current;
-    if (alt && activeAudioRef.current > 0 && alt.getAttribute('src')) {
-      if (alt.playbackRate !== vid.playbackRate) alt.playbackRate = vid.playbackRate;
-      if (Math.abs(alt.currentTime - vid.currentTime) > 0.3) alt.currentTime = vid.currentTime;
-      if (st.running && !vid.paused) {
-        if (alt.paused) void alt.play().catch(() => {});
-      } else if (!alt.paused) {
-        alt.pause();
-      }
-    }
+    if (altAudioRef.current) followFilm(altAudioRef.current, vid);
   }, [roomClockPos, audioOffsetSec]);
 
   useEffect(() => {
@@ -1338,7 +1347,7 @@ export function WatchPage({
     syncPlayer();
     // (Not on `seeking`: the room hasn't heard the new position yet when a drag ends,
     // so syncing then would yank the player back; the 1 s tick and the next state cover it.)
-  }, [roomState, isYouTube, ytReadyTick, isP2p, isP2pHost, prefs.audioOffsetMs, activeAudio, syncPlayer]);
+  }, [roomState, isYouTube, ytReadyTick, isP2p, isP2pHost, prefs.audioOffsetMs, syncPlayer]);
 
   // The room only sends state when something changes, so keep this player tight
   // to the room clock between messages, and catch up on returning to the tab.
@@ -1404,14 +1413,13 @@ export function WatchPage({
     const vid = videoRef.current;
     const alt = altAudioRef.current;
     if (!vid) return;
-    const useAlt = activeAudio > 0 && Boolean(audioTracks[activeAudio - 1]);
-    vid.muted = muted || useAlt;
+    vid.muted = muted || filmAudio.separate;
     vid.volume = effVol;
     if (alt) {
       alt.muted = muted;
       alt.volume = effVol;
     }
-  }, [isYouTube, ytReadyTick, muted, volume, prefs.duck, callState.focus, callState.othersTalking, activeAudio, audioTracks]);
+  }, [isYouTube, ytReadyTick, muted, volume, prefs.duck, callState.focus, callState.othersTalking, filmAudio.separate]);
 
   // Smooth ~2.2s controls auto-hide (matching YouTube APK; never flips off in <1s!)
   const scheduleHide = useCallback(() => {
@@ -1738,8 +1746,8 @@ export function WatchPage({
   };
 
   const sendReact = useCallback((emoji: string) => {
-    send({ type: 'react', emoji });
-  }, [send]);
+    if (!solo) send({ type: 'react', emoji });
+  }, [send, solo]);
 
   // The system picture-in-picture window (floats over other apps). Separate
   // from the in-app mini player, which swipe-down, Back and ⌄ open.
@@ -2006,7 +2014,7 @@ export function WatchPage({
   };
   const hideQueue = () => {
     setQueueOpen(false);
-    if (chatBeforeQueueRef.current) return;
+    if (chatBeforeQueueRef.current && !solo) return;
     if (verticalFsRef.current) closeVerticalChat();
     else setChatOpen(false);
   };
@@ -2019,6 +2027,14 @@ export function WatchPage({
   };
   const queueLength = roomState?.queue?.length ?? 0;
   useEffect(() => { if (!queueLength) setQueueOpen(false); }, [queueLength]);
+  // Solo has no chat, so its queue takes that place by itself.
+  const hasQueue = queueLength > 0;
+  useEffect(() => {
+    if (!solo || !hasQueue || document.fullscreenElement || verticalFsRef.current || isLandscapePhone) return;
+    setChatOpen(true);
+    setQueueOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [solo, hasQueue]);
 
   // Swipe right from the side chat's left edge: it follows the finger and closes.
   // Never from the reactions row or while typing, and up or down still scrolls.
@@ -2231,7 +2247,7 @@ export function WatchPage({
       const snapY = Math.max(60, Math.min(window.innerHeight - boxH - bottomPad, pipPos.y));
       setPipPos({ x: snapX, y: snapY });
     } else if (!(e.target as HTMLElement).closest('[data-pip-btn]')) {
-      void navigate({ to: '/r/$roomId', params: { roomId } });
+      void navigate(openRoute);
     }
   };
 
@@ -2595,7 +2611,7 @@ export function WatchPage({
     );
   }
 
-  const roomName = roomState?.room?.name || roomMeta?.name || roomId;
+  const roomName = solo ? 'Solo' : roomState?.room?.name || roomMeta?.name || roomId;
   const watchTitle = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Nothing playing';
   const peopleCount = roomState?.users.length ?? 0;
   const emptyLibraryText = roomMeta?.mine === false && !(moviesData?.movies || []).length
@@ -2615,19 +2631,19 @@ export function WatchPage({
   const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap && controlsShown);
   const inAnyFullscreen = isFullscreen || verticalFs || isLandscapePhone;
   const isVerticalSmall = !inAnyFullscreen && !isDesktop;
-  const sideChatVisible = chatOpen;
+  const sideChatVisible = chatOpen && (!solo || queueLength > 0);
 
   // Beside the video on a touch screen, a keyboard that isn't floating covers half of both.
-  const keyboardHelpFits = sideChatVisible && !minimized && !queueOpen && !verticalFs && inAnyFullscreen
+  const keyboardHelpFits = sideChatVisible && !solo && !minimized && !queueOpen && !verticalFs && inAnyFullscreen
     && window.matchMedia('(pointer: coarse) and (orientation: landscape)').matches;
 
   // On-screen movable/attachable emoji bar NEVER shows in vertical portrait mode OR when side chat is open!
   // Paused with the controls tapped away, nothing stays on the frame.
   const cleanFrame = !controlsShown && Boolean(roomState?.media) && !roomState?.playing;
   // Upright fullscreen is only the video until a tap, so the bar comes with the controls there.
-  const showOnScreenEmojiBar = Boolean(prefs.emojiRow && !isVerticalSmall && !sideChatVisible && !cleanFrame && (!verticalFs || controlsShown));
+  const showOnScreenEmojiBar = Boolean(!solo && prefs.emojiRow && !isVerticalSmall && !sideChatVisible && !cleanFrame && (!verticalFs || controlsShown));
   const chatEmojiShown = inAnyFullscreen ? prefs.emojiRow : chatEmojiOpen;
-  const showVideoEmojiBtn = Boolean(!isVerticalSmall && !sideChatVisible);
+  const showVideoEmojiBtn = Boolean(!solo && !isVerticalSmall && !sideChatVisible);
   // Plain value, not useMemo: hooks can't follow the `needsName` early return above.
   const allRailEmojis = railEmojis(prefs);
   // Same backing docked or floating; even "Subtle" stays readable over a bright film.
@@ -2803,7 +2819,7 @@ export function WatchPage({
       {/* Main 3-Layout Watch Stage (stays mounted during minimize -> zero cut, zero call drop!) */}
       <main
         ref={stageRef}
-        className={`sang-watch-stage ${!chatOpen ? 'chat-off' : ''} ${verticalFs ? 'is-vertical-fs' : ''} ${verticalFs && chatOpen ? 'has-chat' : ''} ${verticalFs && chatLeaving ? 'chat-leaving' : ''}`}
+        className={`sang-watch-stage ${!sideChatVisible ? 'chat-off' : ''} ${verticalFs ? 'is-vertical-fs' : ''} ${verticalFs && sideChatVisible ? 'has-chat' : ''} ${verticalFs && chatLeaving ? 'chat-leaving' : ''}`}
       >
         {/* 1. VIDEO PLAYER (SAME DOM element smoothly becomes floating movable PiP when minimized!) */}
         <section
@@ -2913,6 +2929,7 @@ export function WatchPage({
               const dur = e.currentTarget.duration || 0;
               setDuration(dur);
               saverRef.current?.setDuration(dur);
+              syncPlayer();     // a paused room says nothing more: go to its second now
             }}
             onTimeUpdate={(e) => {
               if (isYouTubeRef.current) return;
@@ -3078,17 +3095,11 @@ export function WatchPage({
                   leaveWatch();
                 }}
                 className="absolute right-2 top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm hover:bg-black/85 cursor-pointer"
-                title="Leave room & close mini player"
+                title={solo ? 'Close mini player' : 'Leave room & close mini player'}
                 aria-label="Close mini player"
               >
                 <X className="h-4 w-4" />
               </button>
-
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/80 via-black/30 to-transparent px-2.5 pb-2 pt-5">
-                <div className="truncate text-[11px] font-medium text-white drop-shadow">
-                  {mediaSrc ? watchTitle : `${roomName} · Call`}
-                </div>
-              </div>
 
               {mediaSrc && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[3px] bg-white/25">
@@ -3204,6 +3215,7 @@ export function WatchPage({
                 </button>
                 <button
                   type="button"
+                  hidden={solo}
                   onClick={(e) => {
                     e.stopPropagation();
                     p2pFileInputRef.current?.click();
@@ -3706,7 +3718,7 @@ export function WatchPage({
                   <span className="flex-1" />
 
                   {/* FULLSCREEN: Movie audio only (Ear), Voice, Video */}
-                  {inAnyFullscreen && (
+                  {inAnyFullscreen && !solo && (
                     <>
                       <button
                         type="button"
@@ -3782,7 +3794,7 @@ export function WatchPage({
                   )}
 
                   {/* Chat toggle (Fullscreen & Desktop — filled when open!) */}
-                  {(inAnyFullscreen || isDesktop) && (
+                  {(inAnyFullscreen || isDesktop) && !solo && (
                     <button
                       type="button"
                       onClick={toggleChat}
@@ -3887,6 +3899,9 @@ export function WatchPage({
           </h1>
 
           {/* Row 2: Small font Room Name · users list (tap to open Room Menu) */}
+          {solo ? (
+            <p className="m-0 mt-0.5 text-[12px] text-muted-foreground">Watching solo</p>
+          ) : (
           <button
             type="button"
             onClick={() => {
@@ -3900,9 +3915,22 @@ export function WatchPage({
             <span className="font-medium text-foreground/90">{roomName}</span>
             <span> · {peopleCount} watching{peopleNames ? ` · ${peopleNames}` : ''}</span>
           </button>
+          )}
 
           {/* Row 3: Single horizontal line: [Room Icon/PFP] <empty flex-1> [Ear, Voice, Video, Add videos] */}
           <div className="mt-2 flex items-center gap-1.5 min-w-0">
+            {solo ? (
+              <button
+                type="button"
+                onClick={() => setTogetherOpen(true)}
+                disabled={!mediaSrc}
+                title="Watch in a room"
+                aria-label="Watch in a room"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--chip)] hover:bg-[var(--chip-hover)] active:scale-95 transition-transform cursor-pointer disabled:opacity-40"
+              >
+                <Users className="h-5 w-5" />
+              </button>
+            ) : (
             <button
               type="button"
               onClick={() => {
@@ -3920,6 +3948,7 @@ export function WatchPage({
                 }`}
               />
             </button>
+            )}
 
             <span className="flex-1 min-w-2" />
 
@@ -3928,6 +3957,7 @@ export function WatchPage({
               aria-label="Room actions"
               className="flex items-center gap-1.5 shrink-0"
             >
+              {!solo && (<>
               <button
                 type="button"
                 disabled={!callState.voice}
@@ -3971,6 +4001,7 @@ export function WatchPage({
               >
                 {callState.cam ? <VideoFilled className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
               </button>
+              </>)}
 
               <button
                 type="button"
@@ -3982,7 +4013,7 @@ export function WatchPage({
                 <ListPlus className="h-4 w-4" />
               </button>
 
-              {isDesktop && (
+              {isDesktop && !solo && (
                 <button
                   type="button"
                   onClick={toggleChat}
@@ -4040,7 +4071,7 @@ export function WatchPage({
               </div>
             </div>
 
-            {(roomState?.users.length ?? 0) > 0 && (
+            {!solo && (roomState?.users.length ?? 0) > 0 && (
               <div className="flex flex-wrap gap-3 pt-0.5">
                 {roomState!.users.map((u) => (
                   <span key={u.id} className="inline-flex items-center gap-1.5 text-[13px]">
@@ -4056,7 +4087,7 @@ export function WatchPage({
             )}
 
             <p className="m-0 text-xs text-muted-foreground">
-              Everyone here sees the same moment. Press{' '}
+              {solo ? 'The room icon carries this on with others.' : 'Everyone here sees the same moment.'} Press{' '}
               <kbd className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px]">?</kbd> for keyboard
               shortcuts.
             </p>
@@ -4068,7 +4099,7 @@ export function WatchPage({
         {!minimized && (
         <aside
           ref={chatRef}
-          data-panel="chat"
+          data-panel={solo ? 'next' : 'chat'}
           className={`sang-watch-chat relative flex flex-col min-h-0 min-w-0 overflow-hidden bg-background ${inAnyFullscreen && !verticalFs ? 'touch-pan-y' : ''}`}
           onPointerDown={onChatPointerDown}
           onPointerMove={onChatPointerMove}
@@ -4109,6 +4140,7 @@ export function WatchPage({
                 </button>
               )}
               {keyboardHelpFits && keyboardHelp === 'spot' && <KeyboardSpot onDone={() => setKeyboardHelp(null)} />}
+              {!solo && (<>
               <ol ref={messagesListRef} data-hold-menu className="m-0 flex-1 touch-pan-y list-none overflow-y-auto overscroll-contain py-2">
                 {messages.map((m, idx) =>
                   m.system ? (
@@ -4252,6 +4284,7 @@ export function WatchPage({
                   <ArrowUp className="h-4 w-4 stroke-[2.5]" />
                 </button>
               </form>
+              </>)}
         </aside>
         )}
 
@@ -4286,6 +4319,7 @@ export function WatchPage({
           myName={myName}
           playerRef={playerRef}
           minimized={minimized}
+          onMute={(uid, on) => callRef.current?.setMuted(uid, on)}
         />
 
       {/* SHEETS LIVE INSIDE <main ref={stageRef}> SO SETTINGS & MENUS WORK IN NATIVE FULLSCREEN! */}
@@ -4319,7 +4353,7 @@ export function WatchPage({
       <SaveQueueSheet
         open={savingQueue}
         onClose={() => setSavingQueue(false)}
-        suggested={roomName}
+        suggested={solo ? watchTitle : roomName}
         playing={Boolean(roomState?.movie)}
         now={nowPlaying}
         queue={syncedQueue}
@@ -4590,6 +4624,13 @@ export function WatchPage({
           }}
         />
       )}
+      {solo && (
+        <WatchTogetherSheet
+          open={togetherOpen}
+          onClose={() => setTogetherOpen(false)}
+          onSave={nowPlaying && canSaveToPlaylist ? () => { setTogetherOpen(false); setSavingItem(nowPlaying); } : undefined}
+        />
+      )}
       <SaveToPlaylistSheet item={savingItem} onClose={() => setSavingItem(null)} />
       <Sheet open={roomLibsOpen} onClose={() => setRoomLibsOpen(false)} title="Playlists shared here" subtitle="People in this room can pick from these, your private ones included. Nobody sees them anywhere else because of it.">
         <div className="px-5 pb-4">
@@ -4677,18 +4718,21 @@ export function WatchPage({
               <ChevronRight className="h-4 w-4 text-muted-foreground" />
             </button>
 
-            {audioTracks.length > 0 && (
+            {(filmAudio.choices.length > 0 || ['idle', 'checking', 'done'].includes(filmAudio.status)) && (
               <button
                 type="button"
+                disabled={filmAudio.choices.length === 0}
                 onClick={() => setVideoSettingsPage('audio')}
                 className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
               >
                 <Headphones className="h-5 w-5 shrink-0" />
                 <span className="flex-1 text-[15px] font-medium">Audio track</span>
                 <span className="text-sm text-muted-foreground">
-                  {activeAudio === 0 ? 'Default' : audioTracks[activeAudio - 1]?.label || 'Track'}
+                  {filmAudio.choices.length === 0
+                    ? filmAudio.status === 'done' ? 'Only one' : 'Checking…'
+                    : filmAudio.active === 0 ? filmAudio.defaultLabel : filmAudio.choices[filmAudio.active - 1]!.label}
                 </span>
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                {filmAudio.choices.length > 0 && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
               </button>
             )}
 
@@ -4882,23 +4926,26 @@ export function WatchPage({
             </button>
             <button
               type="button"
-              onClick={() => { setActiveAudio(0); setVideoSettingsOpen(false); }}
+              onClick={() => { filmAudio.pick(0); setVideoSettingsOpen(false); }}
               className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
             >
-              <Check className={`h-5 w-5 text-[var(--coral)] ${activeAudio === 0 ? 'opacity-100' : 'opacity-0'}`} />
-              <span className="text-[15px]">Default</span>
+              <Check className={`h-5 w-5 text-[var(--coral)] ${filmAudio.active === 0 ? 'opacity-100' : 'opacity-0'}`} />
+              <span className="text-[15px]">{filmAudio.defaultLabel}</span>
             </button>
-            {audioTracks.map((tr, i) => (
+            {filmAudio.choices.map((tr, i) => (
               <button
-                key={tr.src}
+                key={tr.src || tr.track!.number}
                 type="button"
-                onClick={() => { setActiveAudio(i + 1); setVideoSettingsOpen(false); }}
+                onClick={() => { filmAudio.pick(i + 1); setVideoSettingsOpen(false); }}
                 className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
               >
-                <Check className={`h-5 w-5 text-[var(--coral)] ${activeAudio === i + 1 ? 'opacity-100' : 'opacity-0'}`} />
+                <Check className={`h-5 w-5 text-[var(--coral)] ${filmAudio.active === i + 1 ? 'opacity-100' : 'opacity-0'}`} />
                 <span className="text-[15px]">{tr.label}</span>
               </button>
             ))}
+            <p className="px-5 pt-2 text-xs text-muted-foreground">
+              Only you hear this. Another language can use more data, unless the film is saved on this device.
+            </p>
           </div>
         )}
 

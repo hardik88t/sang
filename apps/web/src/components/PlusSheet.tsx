@@ -69,7 +69,7 @@ export function PlusSheet({ open, onClose, onNewRoom, onAdd }: { open: boolean; 
         </button>
         <button type="button" onClick={onAdd} className={row}>
           <ListPlus className="h-5 w-5 shrink-0" />
-          <span className="flex-1"><b className="block text-[15px] font-medium">Add to Library</b><small className="block text-xs text-muted-foreground">A video link or a Google Drive folder</small></span>
+          <span className="flex-1"><b className="block text-[15px] font-medium">Add to Library</b><small className="block text-xs text-muted-foreground">A video, a YouTube playlist or a Drive folder</small></span>
           <ChevronRight className="h-4 w-4 text-muted-foreground" />
         </button>
       </div>

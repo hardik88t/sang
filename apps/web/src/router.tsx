@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   createRootRoute,
   createRoute,
@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { SOLO_ROOM } from '@/lib/soloRoom';
 import { AppShell } from '@/components/AppShell';
 import { ShellProvider, useShell } from '@/components/ShellContext';
 import { HomePage } from '@/routes/HomePage';
@@ -170,19 +171,43 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+// Watching without a room: the same player page, on a room inside this tab
+// (lib/soloRoom.ts). A copy saved on this device plays in the plain offline
+// player when there's no internet, or nothing to ask Sang for but the copy.
+function SoloRoute() {
+  const search = soloRoute.useSearch();
+  const navigate = useNavigate();
+  const { openWatch, leaveWatch, activeWatch } = useShell();
+  const known = search.play || (search.movie !== search.src ? search.movie : undefined);
+  const { src, link, title, t } = search;
+  const [offline] = useState(() => !navigator.onLine);
+  const copyOnly = Boolean(src && (offline || !(known || link)));
+  const open = activeWatch?.roomId === SOLO_ROOM;
+
+  useEffect(() => {
+    if (copyOnly) leaveWatch();
+    else if (known || link) openWatch({ roomId: SOLO_ROOM, play: known, link, title, t });
+    else if (!open) void navigate({ to: '/', replace: true });
+  }, [copyOnly, known, link, title, t, open, openWatch, leaveWatch, navigate]);
+
+  return copyOnly ? <SoloPlayerPage /> : null;
+}
+
 const soloRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/solo',
-  validateSearch: (s: Record<string, unknown>): { src?: string; movie?: string; title?: string; t?: number } => {
+  validateSearch: (s: Record<string, unknown>): { src?: string; movie?: string; play?: string; link?: string; title?: string; t?: number } => {
     const tNum = typeof s.t === 'number' ? s.t : typeof s.t === 'string' && /^\d+$/.test(s.t) ? Number(s.t) : undefined;
     return {
       ...(typeof s.src === 'string' ? { src: s.src } : {}),
       ...(typeof s.movie === 'string' ? { movie: s.movie } : {}),
+      ...(typeof s.play === 'string' ? { play: s.play } : {}),
+      ...(typeof s.link === 'string' ? { link: s.link } : {}),
       ...(typeof s.title === 'string' ? { title: s.title } : {}),
       ...(tNum !== undefined && Number.isFinite(tNum) ? { t: tNum } : {}),
     };
   },
-  component: SoloPlayerPage,
+  component: SoloRoute,
 });
 
 const routeTree = rootRoute.addChildren([

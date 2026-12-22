@@ -32,13 +32,13 @@ import {
 } from '@sang/core';
 import { api } from '@/lib/api';
 import { useLibrary } from '@/lib/media';
-import { roomSocket } from '@/lib/roomSocket';
 import { listSavedFilms, type SavedFilmEntry } from '@/lib/saver';
 import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDownloads, type DownloadJob } from '@/lib/downloads';
 import { DownloadButton } from '@/components/DownloadButton';
 import { useShell } from '@/components/ShellContext';
+import { usePlayLauncher } from '@/components/library/usePlayLauncher';
 import { Avatar } from '@/components/Avatar';
-import { describeRoom, RoomCard } from '@/components/RoomCard';
+import { RoomCard } from '@/components/RoomCard';
 import { CardSkeletonGrid, Thumb } from '@/components/Thumb';
 import { Button } from '@/components/ui/button';
 import { Banner, Sheet } from '@/components/ui/primitives';
@@ -76,9 +76,9 @@ export function HomePage() {
   const qc = useQueryClient();
   const { searchQuery, setNewRoomOpen, activeShow, setActiveShow, mini } = useShell();
   const mine = useLibrary();
+  const { launch, sheet: playSheet } = usePlayLauncher();
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'convert'>('all');
-  const [pickMovie, setPickMovie] = useState<{ path: string; title: string; pos?: number; libs?: string[] } | null>(null);
   const [showSheet, setShowSheet] = useState<{ name: string; episodes: ParsedFilm[]; next: ParsedFilm } | null>(null);
   const [savedList, setSavedList] = useState<SavedFilmEntry[]>([]);
   const [offline, setOffline] = useState(() => !navigator.onLine);
@@ -374,68 +374,12 @@ export function HomePage() {
     return out;
   }, [recent, parsedItems, q]);
 
-  // Context-Aware Play Rule + Ephemeral Watch-on-Play + Offline Solo launch!
-  const startEphemeralWatch = async (path: string, title: string, t?: number) => {
-    try {
-      const created = await api.createRoom({ name: (title.trim() || 'Watch party').slice(0, 20), ephemeral: true });
-      void qc.invalidateQueries({ queryKey: ['rooms'] });
-      void navigate({
-        to: '/r/$roomId',
-        params: { roomId: created.id },
-        search: { play: path, ...(t ? { t } : {}) },
-      });
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  };
-
-  const launchFilm = (path: string, title: string, pos?: number, fromLibs?: string[]) => {
-    const t = pos && pos > 30 ? Math.floor(pos) : undefined;
-    const saved = savedEntryFor(path);
-
-    // 100% Offline: play cached copy directly in Solo Player with zero WebSocket!
-    if (offline) {
-      if (saved) {
-        void navigate({ to: '/solo', search: { src: saved.path, movie: path, title, ...(t ? { t } : {}) } });
-      } else {
-        toast.info('You are offline — only downloaded films can play right now.');
-      }
-      return;
-    }
-
-    // Context-aware when minimized inside an active Watch -> NEVER hijack! Offer '+ Add to Up Next' first!
-    if (mini) {
-      setPickMovie({ path, title, pos, libs: fromLibs });
-      return;
-    }
-
-    const eligible = rooms.filter((r) => {
-      if (r.locked && !r.access) return false;
-      // Never straight into a public room of someone else's that you haven't been in.
-      return r.mine !== false || Boolean(r.joined);
-    });
-
-    const lastId = localStorage.getItem('wp-last-room');
-    const candidate = eligible.find((r) => r.id === lastId) || (eligible.length === 1 ? eligible[0] : null);
-    const occupiedOnOther = Boolean(
-      candidate && candidate.people > 0 && candidate.watching && candidate.watching !== path,
-    );
-
-    if (candidate && !occupiedOnOther) {
-      void navigate({
-        to: '/r/$roomId',
-        params: { roomId: candidate.id },
-        search: { play: path, ...(t ? { t } : {}) },
-      });
-      return;
-    }
-
-    if (eligible.length === 0) {
-      void startEphemeralWatch(path, title, t);
-      return;
-    }
-
-    setPickMovie({ path, title, pos, libs: fromLibs });
+  // An episode takes the ones after it along, as the queue.
+  const launchEpisode = (name: string, eps: ParsedFilm[], ep: ParsedFilm) => {
+    const pathOf = (e: ParsedFilm) => e.playPath || e.movie.path;
+    const titleOf = (e: ParsedFilm) => `${name} · ${epTag(e, eps.indexOf(e))}`;
+    const rest = eps.slice(eps.indexOf(ep) + 1).filter((e) => e.playPath).map((e) => ({ path: pathOf(e), title: titleOf(e) }));
+    launch(pathOf(ep), titleOf(ep), posOf(pathOf(ep))?.pos, rest, name);
   };
 
   const showRooms = !activeLib && activeShow === 'all';
@@ -663,11 +607,11 @@ export function HomePage() {
                 key={c.key}
                 role="button"
                 tabIndex={0}
-                onClick={() => launchFilm(c.path, c.title, c.pos, c.libs)}
+                onClick={() => launch(c.path, c.title, c.pos)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    launchFilm(c.path, c.title, c.pos, c.libs);
+                    launch(c.path, c.title, c.pos);
                   }
                 }}
                 className="sang-card group"
@@ -756,7 +700,7 @@ export function HomePage() {
               const it = cd.film;
               const job = it.movie.job;
               const play = () => {
-                if (it.playPath) launchFilm(it.playPath, it.title, posOf(it.playPath)?.pos, it.libs);
+                if (it.playPath) launch(it.playPath, it.title, posOf(it.playPath)?.pos);
                 else convertMut.mutate(it.movie.path);
               };
               const Icon = it.movie.yt ? Youtube : it.movie.link ? Link2 : it.movie.drive ? Cloud : Film;
@@ -857,10 +801,8 @@ export function HomePage() {
             <Button
               className="w-full"
               onClick={() => {
-                const ep = showSheet.next;
-                const p = ep.playPath || ep.movie.path;
                 setShowSheet(null);
-                launchFilm(p, `${showSheet.name} · ${epTag(ep, showSheet.episodes.indexOf(ep))}`, posOf(p)?.pos, ep.libs);
+                launchEpisode(showSheet.name, showSheet.episodes, showSheet.next);
               }}
             >
               <Play className="h-4 w-4" />
@@ -878,7 +820,7 @@ export function HomePage() {
                       type="button"
                       onClick={() => {
                         setShowSheet(null);
-                        launchFilm(p, `${showSheet.name} · ${epTag(ep, showSheet.episodes.indexOf(ep))}`, posOf(p)?.pos, ep.libs);
+                        launchEpisode(showSheet.name, showSheet.episodes, ep);
                       }}
                       className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
                     >
@@ -904,159 +846,7 @@ export function HomePage() {
         )}
       </Sheet>
 
-      {/* Context-Aware Watch / Room Picker Sheet (Safe '+ Add to Up Next' default when minimized!) */}
-      <Sheet
-        open={Boolean(pickMovie)}
-        onClose={() => setPickMovie(null)}
-        title={mini ? `Currently in ${mini.roomName}` : 'How would you like to watch?'}
-        subtitle={pickMovie?.title}
-      >
-        {pickMovie && (
-          <div className="space-y-2 px-5 pb-4">
-            {mini ? (
-              <>
-                <Button
-                  className="w-full justify-start"
-                  onClick={() => {
-                    roomSocket.send({
-                      type: 'queue-add',
-                      movie: pickMovie.path,
-                      title: pickMovie.title,
-                    });
-                    toast.success(`Added "${pickMovie.title}" to Up Next in ${mini.roomName}`);
-                    setPickMovie(null);
-                  }}
-                >
-                  <ListPlus className="h-4 w-4" />
-                  Add to Up Next (doesn’t interrupt friends)
-                </Button>
-                <Button
-                  variant="secondary"
-                  className="w-full justify-start"
-                  onClick={() => {
-                    const target = pickMovie;
-                    const rid = mini.roomId;
-                    setPickMovie(null);
-                    void navigate({
-                      to: '/r/$roomId',
-                      params: { roomId: rid },
-                      search: {
-                        play: target.path,
-                        ...(target.pos && target.pos > 30 ? { t: Math.floor(target.pos) } : {}),
-                      },
-                    });
-                  }}
-                >
-                  <Play className="h-4 w-4" />
-                  Play now for everyone in {mini.roomName}
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start"
-                  onClick={() => {
-                    const target = pickMovie;
-                    setPickMovie(null);
-                    void startEphemeralWatch(
-                      target.path,
-                      target.title,
-                      target.pos && target.pos > 30 ? Math.floor(target.pos) : undefined,
-                    );
-                  }}
-                >
-                  <Plus className="h-4 w-4" />
-                  Start a separate Watch
-                </Button>
-              </>
-            ) : (
-              <div className="-mx-5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = pickMovie;
-                    setPickMovie(null);
-                    void startEphemeralWatch(
-                      target.path,
-                      target.title,
-                      target.pos && target.pos > 30 ? Math.floor(target.pos) : undefined,
-                    );
-                  }}
-                  className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-                >
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--chip-on)] text-[var(--chip-on-text)]">
-                    <Play className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[15px] font-medium">Start new Watch Together</div>
-                    <div className="text-xs text-muted-foreground">Instant live watch — auto-clears when empty</div>
-                  </div>
-                </button>
-
-                {savedEntryFor(pickMovie.path) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = pickMovie;
-                      const sv = savedEntryFor(target.path)!;
-                      setPickMovie(null);
-                      void navigate({
-                        to: '/solo',
-                        search: {
-                          src: sv.path,
-                          movie: target.path,
-                          title: target.title,
-                          ...(target.pos && target.pos > 30 ? { t: Math.floor(target.pos) } : {}),
-                        },
-                      });
-                    }}
-                    className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-                  >
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--ok-soft)] text-[var(--ok)]">
-                      <User className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[15px] font-medium">Watch solo (downloaded)</div>
-                      <div className="text-xs text-muted-foreground">Instant local playback · no room needed</div>
-                    </div>
-                  </button>
-                )}
-
-                {rooms
-                  .filter((r) => !r.locked || r.access)
-                  .map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => {
-                        const target = pickMovie;
-                        setPickMovie(null);
-                        void navigate({
-                          to: '/r/$roomId',
-                          params: { roomId: r.id },
-                          search: {
-                            play: target.path,
-                            ...(target.pos && target.pos > 30 ? { t: Math.floor(target.pos) } : {}),
-                          },
-                        });
-                      }}
-                      className="flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-                    >
-                      <Avatar kind="room" name={r.name} size="md" />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[15px] font-medium">{r.name}</div>
-                        <div className="truncate text-xs text-muted-foreground">{describeRoom(r)}</div>
-                      </div>
-                      {r.people > 0 && (
-                        <span className="rounded bg-[var(--live)] px-1.5 py-0.5 text-[11px] font-medium text-white">
-                          {r.people} live
-                        </span>
-                      )}
-                    </button>
-                  ))}
-              </div>
-            )}
-          </div>
-        )}
-      </Sheet>
+      {playSheet}
     </div>
   );
 }

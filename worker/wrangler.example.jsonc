@@ -8,7 +8,7 @@
   "assets": {
     "directory": ".assets",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/login", "/invite/*", "/library", "/libraries", "/playlist/*", "/l/*", "/saved", "/admin", "/settings", "/solo", "/share", "/ws", "/api/*", "/r/*"],
+    "run_worker_first": ["/", "/login", "/invite/*", "/library", "/libraries", "/playlist/*", "/l/*", "/saved", "/admin", "/settings", "/solo", "/rooms", "/rooms/*", "/share", "/ws", "/api/*", "/r/*"],
     "html_handling": "none",
     "not_found_handling": "none"
   },

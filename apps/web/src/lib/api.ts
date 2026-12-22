@@ -152,11 +152,16 @@ export const api = {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}`);
   },
 
-  async createRoom(input: { name: string; password?: string; libraries?: string[]; ephemeral?: boolean; visibility?: Visibility }): Promise<{ id: string; name: string; locked: boolean; pinned?: boolean }> {
+  async createRoom(input: { name: string; password?: string; libraries?: string[]; ephemeral?: boolean; visibility?: Visibility; maxPeople?: number | null }): Promise<{ id: string; name: string; locked: boolean; pinned?: boolean }> {
     return reqJson('/api/rooms', {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  },
+
+  /** A room's name and limit. `over`: more people are in it than the new limit (they stay). */
+  async updateRoom(id: string, input: { name?: string; maxPeople?: number | null }): Promise<{ ok: boolean; name: string; maxPeople: number | null; people: number; over: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/edit`, { method: 'POST', body: JSON.stringify(input) });
   },
 
   async pinRoom(id: string, pinned: boolean): Promise<{ ok: boolean; pinned: boolean }> {

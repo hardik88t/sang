@@ -243,6 +243,7 @@ class RoomSocketManager {
         this.emitSnap();
       } else if (t === 'state') {
         this.roomState = {
+          room: (msg.room as RoomState['room']) ?? null,
           movie: (msg.movie as string | null) ?? null,
           media: (msg.media as RoomState['media']) ?? null,
           pos: Number(msg.pos ?? 0),

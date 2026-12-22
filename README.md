@@ -703,7 +703,9 @@ put each bubble and how big it is, on this device. They stay in place over the
 whole app while the film is in the mini player.
 
 Tap a bubble for a corner to drag it bigger or smaller; on anyone else's, the
-other corner mutes them for you only, and their ring changes colour a little.
+other corner, the mic, mutes them for everyone, and their ring changes colour a
+little. Anyone in the call can mute someone; only that person can turn their own
+mic back on, with the mic button under the film.
 The ear button silences the whole call for you, and your mic with it; the others
 go on hearing each other. Your mic and camera are under the film and, in
 fullscreen, in its control bar; `Shift M` does the mic too. Muting yourself always works, whatever else is going on. Out of a call

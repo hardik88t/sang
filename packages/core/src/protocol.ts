@@ -214,7 +214,8 @@ export interface RoomUser {
   loading?: boolean;
   ready?: boolean;
   voice?: boolean;
-  call?: { cam: boolean; mic: boolean } | null;
+  /** `muted`: someone else turned their mic off; only they can turn it back on. */
+  call?: { cam: boolean; mic: boolean; muted?: boolean } | null;
   progress?: number | null;
 }
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MoveDiagonal2, Volume2, VolumeX } from 'lucide-react';
+import { Mic, MicOff, MoveDiagonal2 } from 'lucide-react';
 import type { RoomUser } from '@sang/core';
 import type { CallStatus } from '@/lib/call';
 import { Avatar } from '@/components/Avatar';
@@ -60,7 +60,8 @@ interface CallBubblesLayerProps {
   myName: string;
   playerRef: React.RefObject<HTMLElement | null>;
   minimized: boolean;
-  onMute: (uid: number, on: boolean) => void;
+  /** Turn someone's mic off, for everyone. */
+  onMute: (uid: number) => void;
 }
 
 function BubbleVideo({
@@ -200,7 +201,7 @@ export function CallBubblesLayer({
         camOn: Boolean(u?.call?.cam && hasLiveVideo),
         micOn: u?.call?.mic !== false,
         speaking: peer.speaking,
-        muted: peer.muted,
+        muted: Boolean(u?.call?.muted),
         connecting: peer.state !== 'connected',
       });
     }
@@ -289,8 +290,8 @@ export function CallBubblesLayer({
         const isDragging = draggingKey === item.storageKey;
         const isResizing = resizingKey === item.storageKey;
         const effectiveCamOff = !item.camOn;
-        // Movie-audio-only (focus), local voice off or this person muted here silences them on this device.
-        const muteIncoming = !item.isMe && (callState.focus || !callState.voice || item.muted);
+        // Movie-audio-only (focus), local voice off or this person's mic off: nothing of theirs plays here.
+        const muteIncoming = !item.isMe && (callState.focus || !callState.voice || !item.micOn);
         const videoMuted = item.isMe || muteIncoming;
         const dimmed = overVideo && !isDragging && !isResizing && !isSelected;
 
@@ -439,16 +440,16 @@ export function CallBubblesLayer({
               <button
                 type="button"
                 data-mute-button
-                aria-pressed={item.muted}
-                aria-label={item.muted ? `Hear ${item.name} again` : `Mute ${item.name}, only for you`}
-                title={item.muted ? 'Hear them again' : 'Mute, only for you'}
+                disabled={!item.micOn}
+                aria-label={item.micOn ? `Mute ${item.name} for everyone` : `${item.name}’s mic is off`}
+                title={item.micOn ? 'Mute for everyone' : 'Only they can turn it back on'}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onMute(item.uid, !item.muted);
+                  onMute(item.uid);
                 }}
-                className="absolute -left-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none"
+                className="absolute -bottom-2 -left-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none disabled:cursor-default"
               >
-                {item.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                {item.micOn ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
               </button>
             )}
           </div>

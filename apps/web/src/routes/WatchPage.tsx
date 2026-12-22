@@ -461,6 +461,7 @@ export function WatchPage({
     hasCam: false,
     mic: false,
     focus: false,
+    hushed: false,
     error: '',
     speaking: new Set(),
     othersTalking: false,
@@ -784,6 +785,9 @@ export function WatchPage({
           Number(msg.from),
           msg.data as { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit },
         );
+      } else if (t === 'call-muted') {
+        callRef.current?.hush();
+        toast.info(`${String(msg.by || 'Someone')} muted you. Press the mic to talk again.`);
       } else if (t === 'call-full') {
         callRef.current?.full(Number(msg.max || 4));
       } else if (t === 'p2p-rtc') {
@@ -3084,10 +3088,10 @@ export function WatchPage({
                     void callRef.current?.toggleVoice();
                   }}
                   className={`absolute ${mediaSrc ? 'left-11' : 'left-2'} top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm hover:bg-black/85 cursor-pointer`}
-                  aria-label={callState.voice ? 'Turn off voice' : 'Turn on voice'}
-                  title={callState.voice ? 'Voice on' : 'Voice off'}
+                  aria-label={callState.hushed ? 'Unmute yourself' : callState.voice ? 'Turn off voice' : 'Turn on voice'}
+                  title={callState.hushed ? 'You’re muted: press to talk' : callState.voice ? 'Voice on' : 'Voice off'}
                 >
-                  {callState.voice ? <MicFilled className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                  {callState.voice && !callState.hushed ? <MicFilled className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
                 </button>
               )}
 
@@ -3747,11 +3751,11 @@ export function WatchPage({
                         type="button"
                         onClick={() => void callRef.current?.toggleVoice()}
                         disabled={callState.joining}
-                        title={callState.voice ? 'Turn off voice' : activeCallPeers > 0 ? `Join voice (${activeCallPeers} in call)` : 'Start voice'}
-                        aria-label={callState.voice ? 'Turn off voice' : 'Voice'}
+                        title={callState.hushed ? 'You’re muted: press to talk' : callState.voice ? 'Turn off voice' : activeCallPeers > 0 ? `Join voice (${activeCallPeers} in call)` : 'Start voice'}
+                        aria-label={callState.hushed ? 'Unmute yourself' : callState.voice ? 'Turn off voice' : 'Voice'}
                         className="relative grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
                       >
-                        {callState.voice ? <MicFilled className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
+                        {callState.voice && !callState.hushed ? <MicFilled className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
                         {!callState.joined && activeCallPeers > 0 && (
                           <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#2ba640]" />
                         )}
@@ -3983,11 +3987,11 @@ export function WatchPage({
                 type="button"
                 onClick={() => void callRef.current?.toggleVoice()}
                 disabled={callState.joining}
-                title={callState.voice ? 'Turn off voice' : activeCallPeers > 0 ? `Join voice (${activeCallPeers} in call)` : 'Start voice'}
-                aria-label={callState.voice ? 'Turn off voice' : 'Voice'}
+                title={callState.hushed ? 'You’re muted: press to talk' : callState.voice ? 'Turn off voice' : activeCallPeers > 0 ? `Join voice (${activeCallPeers} in call)` : 'Start voice'}
+                aria-label={callState.hushed ? 'Unmute yourself' : callState.voice ? 'Turn off voice' : 'Voice'}
                 className="relative sang-chip-btn icon-only !h-9 !w-9"
               >
-                {callState.voice ? <MicFilled className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+                {callState.voice && !callState.hushed ? <MicFilled className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
                 {!callState.joined && activeCallPeers > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--ok)] px-1 text-[10px] font-bold text-white">
                     {activeCallPeers}
@@ -4356,7 +4360,7 @@ export function WatchPage({
           myName={myName}
           playerRef={playerRef}
           minimized={minimized}
-          onMute={(uid, on) => callRef.current?.setMuted(uid, on)}
+          onMute={(uid) => callRef.current?.muteOther(uid)}
         />
 
       {/* SHEETS LIVE INSIDE <main ref={stageRef}> SO SETTINGS & MENUS WORK IN NATIVE FULLSCREEN! */}

@@ -72,32 +72,43 @@ describe('a new pair on a call', () => {
   });
 });
 
-describe('muting one person for yourself', () => {
-  it('mutes only them, and tells nobody', async () => {
-    const call = await inCall(1, [user(2, 'Bob'), user(3, 'Cat')]);
-    const before = sent.length;
-    call.setMuted(3, true);
-    expect([st.remote.get(2)!.muted, st.remote.get(3)!.muted]).toEqual([false, true]);
-    expect(sent.length).toBe(before);
-    call.setMuted(3, false);
-    expect(st.remote.get(3)!.muted).toBe(false);
+describe('muting someone for everyone', () => {
+  const mics = () => sent.filter((m) => m.type === 'call').map((m) => [m.mic, m.unmute ?? false]);
+
+  it('asks the server, and changes nothing here by itself', async () => {
+    const call = await inCall(1, [user(2, 'Bob')]);
+    call.muteOther(2);
+    call.muteOther(9);
+    expect(sent.filter((m) => m.type === 'call-mute')).toEqual([{ type: 'call-mute', id: 2 }]);
+    expect([st.mic, st.hushed]).toEqual([true, false]);
   });
 
-  it('stays while they drop and come back, or this device does', async () => {
-    const call = await inCall(1, [user(2, 'Bob'), user(3, 'Cat')]);
-    call.setMuted(3, true);
-    call.setRoom(1, [user(2, 'Bob')]);
-    call.setRoom(1, [user(2, 'Bob'), user(7, 'Cat')]);
-    expect(st.remote.get(7)!.muted).toBe(true);
-    call.setRoom(9, [user(2, 'Bob'), user(7, 'Cat')]);
-    expect([st.remote.get(2)!.muted, st.remote.get(7)!.muted]).toEqual([false, true]);
+  it('muted by someone: the mic closes, the call and its sound go on', async () => {
+    const call = await inCall(1, [user(2, 'Bob')]);
+    call.hush();
+    expect([st.joined, st.voice, st.mic, st.hushed]).toEqual([true, true, false, true]);
+    expect(st.local?.getAudioTracks() ?? []).toHaveLength(0);
+    await call.setFocus(true);
+    await call.setFocus(false);
+    expect([st.mic, st.hushed]).toEqual([false, true]);
+    expect(mics().at(-1)).toEqual([false, false]);
   });
 
-  it('ends with the call', async () => {
-    const call = await inCall(1, [user(3, 'Cat')]);
-    call.setMuted(3, true);
+  it('their own press of the mic talks again, the next one leaves', async () => {
+    const call = await inCall(1, [user(2, 'Bob')]);
+    call.hush();
+    await call.toggleVoice();
+    expect([st.joined, st.mic, st.hushed]).toEqual([true, true, false]);
+    expect(mics().at(-1)).toEqual([true, true]);
+    await call.toggleVoice();
+    expect(st.joined).toBe(false);
+  });
+
+  it('leaving ends it', async () => {
+    const call = await inCall(1, [user(2, 'Bob')]);
+    call.hush();
     call.leave();
     await call.toggleVoice();
-    expect(st.remote.get(3)!.muted).toBe(false);
+    expect([st.mic, st.hushed]).toEqual([true, false]);
   });
 });

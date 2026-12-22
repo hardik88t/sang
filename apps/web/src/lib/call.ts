@@ -73,8 +73,6 @@ export interface RemotePeerView {
   stream: MediaStream | null;
   state: RTCPeerConnectionState;
   speaking: boolean;
-  /** Muted on this device only: nobody else hears a difference. */
-  muted: boolean;
 }
 
 export interface CallStatus {
@@ -85,6 +83,8 @@ export interface CallStatus {
   hasCam: boolean;
   mic: boolean;
   focus: boolean;
+  /** Someone in the call muted this person; their mic is off until they press it. */
+  hushed: boolean;
   error: string;
   speaking: Set<number>;
   othersTalking: boolean;
@@ -132,17 +132,14 @@ export function createUnifiedCall(opts: {
   let voice = false;
   let cam = false;
   let focus = false;
+  let hushed = false;
   let ctx: AudioContext | null = null;
   let filterNodes: { src: MediaStreamAudioSourceNode; hp: BiquadFilterNode } | null = null;
   let meterTimer: number | null = null;
   let error = '';
-  // People muted for this device: by id while they're here, by name while they're
-  // gone, so whoever reconnects comes back muted. Cleared when this device leaves.
-  const muted = new Set<number>();
-  const mutedAway = new Set<string>();
 
   const changed = () => opts.onChange(api.status());
-  const tell = () => opts.send({ type: 'call', on: true, cam: Boolean(cam && videoTrack), mic: Boolean(voice && !focus) });
+  const tell = (unmute = false) => opts.send({ type: 'call', on: true, cam: Boolean(cam && videoTrack), mic: Boolean(voice && !focus && !hushed), ...(unmute ? { unmute } : {}) });
   const signal = (to: number, data: unknown) => opts.send({ type: 'call-rtc', to, data });
 
   function rebuildLocalStream(): MediaStream {
@@ -328,10 +325,11 @@ export function createUnifiedCall(opts: {
     }
   }
 
+  const micOpen = (id: number) => users.find((u) => u.id === id)?.call?.mic !== false;
+
   function addPeer(id: number): PeerEntry {
     const pc = new RTCPeerConnection({ iceServers: iceServers() });
     const name = users.find((u) => u.id === id)?.name || '';
-    if (mutedAway.delete(name)) muted.add(id);
     const p: PeerEntry = {
       id,
       name,
@@ -407,7 +405,6 @@ export function createUnifiedCall(opts: {
     window.clearTimeout(p.timer);
     p.pc.close();
     peers.delete(id);
-    if (muted.delete(id) && p.name) mutedAway.add(p.name);
     runMeters();
   }
 
@@ -492,6 +489,12 @@ export function createUnifiedCall(opts: {
         joined = true;
         tell();
         reconcile();
+        return;
+      }
+
+      // Muted by someone: the first press talks again.
+      if (voice && hushed) {
+        await api.unmute();
         return;
       }
 
@@ -593,7 +596,7 @@ export function createUnifiedCall(opts: {
       cam = false;
       focus = false;
       for (const pid of [...peers.keys()]) dropPeer(pid);
-      mutedAway.clear();
+      hushed = false;
       stopStreams();
       if (ctx) {
         ctx.close().catch(() => {});
@@ -617,7 +620,7 @@ export function createUnifiedCall(opts: {
       focus = on;
       if (focus) {
         releaseAudioTracks();
-      } else {
+      } else if (!hushed) {
         const ok = await acquireAudioTrack();
         if (!ok) focus = true;
       }
@@ -625,11 +628,26 @@ export function createUnifiedCall(opts: {
       changed();
     },
 
-    /** Stop hearing one person, on this device only. Their mic and everyone else are untouched. */
-    setMuted(id: number, on: boolean) {
-      if (!peers.has(id) || muted.has(id) === on) return;
-      if (on) muted.add(id);
-      else muted.delete(id);
+    /** Turn someone's mic off for the whole call. The server decides, and tells them. */
+    muteOther(id: number) {
+      if (joined && peers.has(id)) opts.send({ type: 'call-mute', id });
+    },
+
+    /** Someone turned this device's mic off: it closes, the call and its sound go on. */
+    hush() {
+      if (!joined || !voice || hushed) return;
+      hushed = true;
+      releaseAudioTracks();
+      changed();
+    },
+
+    async unmute() {
+      if (!joined || !hushed || joining) return;
+      const g = gen;
+      hushed = false;
+      if (!focus && !(await acquireAudioTrack())) hushed = true;
+      if (g !== gen) return;
+      if (!hushed) tell(true);
       changed();
     },
 
@@ -641,15 +659,16 @@ export function createUnifiedCall(opts: {
 
     status(): CallStatus {
       const speaking = new Set<number>();
-      for (const p of peers.values()) if (p.meter?.speaking && !muted.has(p.id)) speaking.add(p.id);
+      for (const p of peers.values()) if (p.meter?.speaking && micOpen(p.id)) speaking.add(p.id);
       return {
         joined,
         joining,
         voice: joined && voice,
         cam: Boolean(joined && cam && videoTrack),
         hasCam: Boolean(videoTrack),
-        mic: Boolean(joined && voice && !focus),
+        mic: Boolean(joined && voice && !focus && !hushed),
         focus: Boolean(joined && voice && focus),
+        hushed: Boolean(joined && voice && hushed),
         error,
         speaking,
         othersTalking: speaking.size > 0,
@@ -657,7 +676,7 @@ export function createUnifiedCall(opts: {
         remote: new Map(
           [...peers].map(([id, p]) => [
             id,
-            { stream: p.stream, state: p.pc.connectionState, speaking: speaking.has(id), muted: muted.has(id) },
+            { stream: p.stream, state: p.pc.connectionState, speaking: speaking.has(id) },
           ]),
         ),
       };

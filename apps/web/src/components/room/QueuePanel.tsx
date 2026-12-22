@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type PointerEvent as Pointer } from 'react
 import { GripVertical, ListPlus, ListVideo, Play, Save, Trash2, X } from 'lucide-react';
 import type { LibrarySource, QueueItem } from '@sang/core';
 import { queueSource, movedTo } from '@/lib/queue';
+import { usePullDown } from '@/lib/usePullDown';
 import { coverIcon } from '@/components/library/items';
 import { CoverThumb } from '@/components/library/CoverThumb';
 
@@ -87,6 +88,7 @@ function Row({ item, index, dragging, shift, onHandle, onPlay, onRemove }: {
           role="button"
           tabIndex={0}
           data-queue-handle
+          data-no-pull
           aria-label={`Move ${item.title}: drag, or press the up and down arrows`}
           title="Drag to move"
           onPointerDown={(e) => onHandle.down(e, index)}
@@ -141,7 +143,6 @@ export function QueuePanel({ items, now, leaving, canSave, onClose, onPlay, onRe
   const box = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; from: number; y0: number; y: number; s0: number; frame: number } | null>(null);
-  const pull = useRef<{ id: number; y0: number } | null>(null);
   const [at, setAt] = useState<{ from: number; dy: number } | null>(null);
   // The new order shows at once; the room's own answer takes over when it comes.
   const [order, setOrder] = useState<string[] | null>(null);
@@ -219,33 +220,12 @@ export function QueuePanel({ items, now, leaving, canSave, onClose, onPlay, onRe
     key: (i: number, by: number) => moveTo(i, i + by),
   };
 
-  // Pull its top edge down to put it away.
-  const pullMove = (e: Pointer) => {
-    if (pull.current?.id !== e.pointerId || !box.current) return;
-    box.current.style.setProperty('--drag', `${Math.max(0, e.clientY - pull.current.y0)}px`);
-  };
-  const pullEnd = (e: Pointer) => {
-    const p = pull.current;
-    if (p?.id !== e.pointerId || !box.current) return;
-    pull.current = null;
-    if (e.type === 'pointerup' && e.clientY - p.y0 > 60) onClose();
-    else box.current.style.removeProperty('--drag');
-  };
+  usePullDown(box, onClose);
 
   return (
     <section ref={box} aria-label="Queue" className={`sang-watch-queue ${leaving ? 'is-leaving' : ''} flex min-h-0 min-w-0 flex-col overflow-hidden bg-background`}>
-      <div
-        onPointerDown={(e) => {
-          if ((e.target as HTMLElement).closest('button')) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          pull.current = { id: e.pointerId, y0: e.clientY };
-        }}
-        onPointerMove={pullMove}
-        onPointerUp={pullEnd}
-        onPointerCancel={pullEnd}
-        className="sang-sheet-top shrink-0 touch-none select-none border-b border-border"
-      >
-        <div className="sang-sheet-grip mx-auto mt-2 h-1 w-9 rounded-full bg-[var(--chip-hover)]" aria-hidden />
+      <div className="sang-sheet-top shrink-0 touch-none select-none border-b border-border">
+        <div className="sang-sheet-grip mx-auto mt-3 h-1 w-9 rounded-full bg-[var(--chip-hover)]" aria-hidden />
         <div className="flex h-12 items-center gap-1 pl-4 pr-1.5">
           <h2 className="min-w-0 flex-1 truncate text-base font-semibold">
             Queue <span className="text-sm font-normal text-muted-foreground">· {shown.length}</span>
@@ -264,7 +244,7 @@ export function QueuePanel({ items, now, leaving, canSave, onClose, onPlay, onRe
         </div>
       </div>
 
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
+      <div ref={scroller} data-pull-list className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
         {now && (
           <div className="flex h-16 items-center gap-1 bg-[var(--chip)] pr-3" aria-current="true">
             <span className="grid w-11 shrink-0 place-items-center text-[var(--coral)]"><Play className="h-4 w-4" fill="currentColor" /></span>

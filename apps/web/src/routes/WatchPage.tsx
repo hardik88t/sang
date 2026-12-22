@@ -101,6 +101,7 @@ import { RoomLibrariesPicker } from '@/components/library/RoomLibraries';
 import { SaveToPlaylistSheet } from '@/components/library/SaveToPlaylistSheet';
 import { AddVideosSheet } from '@/components/room/AddVideosSheet';
 import { NextInQueue, QueuePanel } from '@/components/room/QueuePanel';
+import { openLayer, useBackLayer } from '@/lib/backLayer';
 import { SaveQueueSheet } from '@/components/room/SaveQueueSheet';
 import { Avatar } from '@/components/Avatar';
 import { CallBubblesLayer } from '@/components/CallBubblesLayer';
@@ -490,7 +491,7 @@ export function WatchPage({
   const mouseBoostingRef = useRef(false);
   const localSeekAtRef = useRef(0);
   const customSubUrlRef = useRef<string | null>(null);
-  useEffect(() => { chatOpenRef.current = chatOpen; if (!chatOpen) setQueueOpen(false); }, [chatOpen]);
+  useEffect(() => { chatOpenRef.current = chatOpen; if (!chatOpen) { setQueueOpen(false); if (!isDesktop) setLibOpen(false); } }, [chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { queueOpenRef.current = queueOpen; if (!queueOpen) setUnread(0); }, [queueOpen]);
   useEffect(() => { prefsRef.current = prefs; }, [prefs]);
   useEffect(() => { roomStateRef.current = roomState; }, [roomState]);
@@ -1493,15 +1494,14 @@ export function WatchPage({
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, [lockOrientation]);
 
-  const vfsPushedRef = useRef(false);
+  // Back leaves upright fullscreen for the room, not the room itself.
+  const vfsLayerRef = useRef<((stepBack?: boolean) => void) | null>(null);
+  const exitFsRef = useRef<(() => Promise<void>) | null>(null);
 
   const enterVerticalFullscreen = useCallback(async () => {
     const el = stageRef.current;
-    if (!verticalFsRef.current && typeof history !== 'undefined') {
-      try {
-        history.pushState({ ...(history.state || {}), sangVfs: true }, '');
-        vfsPushedRef.current = true;
-      } catch { /* ignore */ }
+    if (!verticalFsRef.current) {
+      vfsLayerRef.current = openLayer(() => { vfsLayerRef.current = null; void exitFsRef.current?.(); });
     }
     setVerticalFs(true);
     verticalFsRef.current = true;
@@ -1519,19 +1519,15 @@ export function WatchPage({
     }
   }, [lockOrientation]);
 
-  const exitAnyFullscreen = useCallback(async (fromPopState = false) => {
+  const exitAnyFullscreen = useCallback(async (leaving = false) => {
     lastFsExitAtRef.current = Date.now();
     setVerticalFs(false);
     verticalFsRef.current = false;
     if (!window.matchMedia('(min-width: 1000px) and (min-height: 560px)').matches) {
       setChatOpen(true);
     }
-    if (vfsPushedRef.current) {
-      vfsPushedRef.current = false;
-      if (!fromPopState) {
-        try { history.back(); } catch { /* ignore */ }
-      }
-    }
+    vfsLayerRef.current?.(!leaving);
+    vfsLayerRef.current = null;
     if (document.fullscreenElement) {
       await document.exitFullscreen().catch(() => {});
     } else {
@@ -1542,16 +1538,7 @@ export function WatchPage({
     }
   }, []);
 
-  // Browser/hardware Back exits vertical fullscreen back to portrait room view instead of leaving the room!
-  useEffect(() => {
-    const onPop = () => {
-      if (verticalFsRef.current) {
-        void exitAnyFullscreen(true);
-      }
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, [exitAnyFullscreen]);
+  exitFsRef.current = exitAnyFullscreen;
 
   const toggleFullscreen = useCallback(async () => {
     const el = stageRef.current;
@@ -1622,7 +1609,7 @@ export function WatchPage({
   // Smooth Minimize to Floating PiP (NEVER unmounts <video>, YT.Player, or WebRTC call!)
   const enterMiniPlayer = useCallback(() => {
     if (document.fullscreenElement || verticalFsRef.current) {
-      void exitAnyFullscreen();
+      void exitAnyFullscreen(true);
     }
     if (!mediaSrc && !callState.joined) {
       leaveWatch();
@@ -1635,7 +1622,7 @@ export function WatchPage({
   const handleLeaveRoom = useCallback(() => {
     setMenuOpen(false);
     if (document.fullscreenElement || verticalFsRef.current) {
-      void exitAnyFullscreen();
+      void exitAnyFullscreen(true);
     }
     leaveWatch();
     void navigate({ to: '/' });
@@ -2025,6 +2012,22 @@ export function WatchPage({
     else if (chatOpen && verticalFs) closeVerticalChat();
     else setChatOpen(!chatOpen);
   };
+  // On a phone, Add videos takes the chat's place, like the queue.
+  const addPanel = libOpen && !isDesktop;
+  useEffect(() => {
+    if (!addPanel) return;
+    const before = chatOpenRef.current;
+    setChatOpen(true);
+    return () => {
+      if (before || queueOpenRef.current) return;
+      if (verticalFsRef.current) closeVerticalChat();
+      else setChatOpen(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addPanel]);
+  useEffect(() => { if (minimized) setLibOpen(false); }, [minimized]);
+  useBackLayer(!minimized && !isDesktop && chatOpen && queueOpen, hideQueue);
+  useBackLayer(!minimized && addPanel, () => setLibOpen(false));
   const queueLength = roomState?.queue?.length ?? 0;
   useEffect(() => { if (!queueLength) setQueueOpen(false); }, [queueLength]);
   // Solo has no chat, so beside the video its queue takes that place by itself.
@@ -2632,7 +2635,7 @@ export function WatchPage({
   const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap && controlsShown);
   const inAnyFullscreen = isFullscreen || verticalFs || isLandscapePhone;
   const isVerticalSmall = !inAnyFullscreen && !isDesktop;
-  const sideChatVisible = chatOpen && (!solo || queueLength > 0);
+  const sideChatVisible = chatOpen && (!solo || queueLength > 0 || addPanel);
 
   // Beside the video on a touch screen, a keyboard that isn't floating covers half of both.
   const keyboardHelpFits = sideChatVisible && !solo && !minimized && !queueOpen && !verticalFs && inAnyFullscreen
@@ -4312,6 +4315,39 @@ export function WatchPage({
           </Presence>
         )}
 
+        {/* What this room can play: under the video on a phone, over the queue if that's open. */}
+        {!minimized && (
+          <Presence show={libOpen} ms={isDesktop ? 0 : 200}>
+            {(leaving) => (
+            <AddVideosSheet
+              panel={!isDesktop}
+              leaving={leaving}
+              onClose={() => setLibOpen(false)}
+              movies={moviesData?.movies || []}
+              libraries={moviesData?.libraries || []}
+              playing={roomState?.movie}
+              query={libQuery}
+              setQuery={setLibQuery}
+              emptyText={emptyLibraryText}
+              onPlay={selectMovie}
+              onQueue={(m) => {
+                send({ type: 'queue-add', ...(m.path.startsWith('url:') ? { url: m.link || m.path.slice(4) } : { movie: m.path }), title: tidyTitle(m.name) });
+                toast.success(`Added ${tidyTitle(m.name)} to the queue`);
+              }}
+              onPlayAll={(name, films) => {
+                const [first, ...rest] = films.filter((m) => m.playable || m.drive || m.yt || m.link);
+                if (!first) return;
+                selectMovie(first);
+                if (rest.length) send({ ...queueMessage(name, rest.map((m) => ({ path: m.path, title: tidyTitle(m.name) }))), replace: true });
+              }}
+              onLink={() => { setLibOpen(false); setLinkOpen(true); }}
+              onFile={() => { setLibOpen(false); p2pFileInputRef.current?.click(); }}
+              onRefresh={() => void refetchMovies()}
+            />
+            )}
+          </Presence>
+        )}
+
         {/* 4. FLOATING MOVABLE, RESIZABLE CALL BUBBLES (no action buttons on circles — Voice/Video/Ear icons control call!) */}
         <CallBubblesLayer
           callState={callState}
@@ -4326,31 +4362,6 @@ export function WatchPage({
       {/* SHEETS LIVE INSIDE <main ref={stageRef}> SO SETTINGS & MENUS WORK IN NATIVE FULLSCREEN! */}
       {!minimized && (
       <>
-      {/* SHEET 1: what this room can play */}
-      <AddVideosSheet
-        open={libOpen}
-        onClose={() => setLibOpen(false)}
-        movies={moviesData?.movies || []}
-        libraries={moviesData?.libraries || []}
-        playing={roomState?.movie}
-        query={libQuery}
-        setQuery={setLibQuery}
-        emptyText={emptyLibraryText}
-        onPlay={selectMovie}
-        onQueue={(m) => {
-          send({ type: 'queue-add', ...(m.path.startsWith('url:') ? { url: m.link || m.path.slice(4) } : { movie: m.path }), title: tidyTitle(m.name) });
-          toast.success(`Added ${tidyTitle(m.name)} to the queue`);
-        }}
-        onPlayAll={(name, films) => {
-          const [first, ...rest] = films.filter((m) => m.playable || m.drive || m.yt || m.link);
-          if (!first) return;
-          selectMovie(first);
-          if (rest.length) send({ ...queueMessage(name, rest.map((m) => ({ path: m.path, title: tidyTitle(m.name) }))), replace: true });
-        }}
-        onLink={() => { setLibOpen(false); setLinkOpen(true); }}
-        onFile={() => { setLibOpen(false); p2pFileInputRef.current?.click(); }}
-        onRefresh={() => void refetchMovies()}
-      />
       <SaveQueueSheet
         open={savingQueue}
         onClose={() => setSavingQueue(false)}

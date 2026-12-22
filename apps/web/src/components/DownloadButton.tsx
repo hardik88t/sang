@@ -5,7 +5,7 @@ import { AlertCircle, CircleCheck, Clock, Download } from 'lucide-react';
 import { cancelDownload, downloadsSupported, enqueueDownload, useDownloads, type DownloadJob } from '@/lib/downloads';
 import { cn } from '@/lib/utils';
 
-function Ring({ pct, size }: { pct: number; size: number }) {
+export function Ring({ pct, size }: { pct: number; size: number }) {
   const r = size / 2 - 2;
   const c = 2 * Math.PI * r;
   return (

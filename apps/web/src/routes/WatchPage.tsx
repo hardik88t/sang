@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowUp,
   Check,
+  CircleCheck,
   ChevronDown,
   ChevronRight,
   Captions,
@@ -82,6 +83,7 @@ import {
   type EmojiBarSize,
   type ThemeChoice,
 } from '@/lib/prefs';
+import { Ring } from '@/components/DownloadButton';
 import { createUnifiedCall, detectAudioHardware, lastCall, rememberCall, type CallStatus } from '@/lib/call';
 import { createFilmSaver, findSavedFilmForMedia, listSavedFilms, primeFilm, readSavedFilmBlob, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
@@ -2286,7 +2288,7 @@ export function WatchPage({
       return;
     }
     if (screenLocked) {
-      if (!(e.target as HTMLElement).closest('[data-unlock-btn]')) {
+      if (!(e.target as HTMLElement).closest('[data-unlock-btn], [data-chat-pop]')) {
         setUnlockHint(true);
         window.setTimeout(() => setUnlockHint(false), 2400);
       }
@@ -3291,7 +3293,8 @@ export function WatchPage({
                 setUnlockHint(false);
                 wakeControls();
               }}
-              className="absolute bottom-14 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full bg-black/75 px-4 py-2 text-sm font-medium text-white shadow-xl cursor-pointer"
+              // Clear of the progress bar that comes back: a second tap must not skip.
+              className={`absolute ${inAnyFullscreen ? 'bottom-28' : 'bottom-14'} left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full bg-black/75 px-4 py-2 text-sm font-medium text-white shadow-xl cursor-pointer`}
             >
               <Unlock className="h-4 w-4" /> Tap to unlock
             </button>
@@ -3381,21 +3384,26 @@ export function WatchPage({
               }`}
             >
               {chatToasts.map((ct) => (
-                <div
+                <button
                   key={ct.id}
-                  onClick={() => {
+                  type="button"
+                  data-chat-pop
+                  title="Open the chat"
+                  onClick={(e) => {
+                    e.stopPropagation();
                     setQueueOpen(false);
                     setChatOpen(true);
                     setUnread(0);
+                    setChatToasts([]);
                   }}
-                  className="pointer-events-auto flex items-center gap-2 rounded-full bg-black/75 px-2.5 py-1.5 text-xs text-white backdrop-blur-md cursor-pointer"
+                  className="pointer-events-auto flex max-w-full items-center gap-2 self-start rounded-full bg-black/75 px-2.5 py-1.5 text-left text-xs text-white backdrop-blur-md cursor-pointer"
                 >
                   <Avatar name={ct.from} size="xs" />
                   <span className="truncate">
                     <b className="mr-1.5 font-medium text-zinc-300">{ct.from}</b>
                     {ct.text}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -3552,23 +3560,23 @@ export function WatchPage({
                           ? `Buffered ~${saveStatus.aheadMin || 3}m · Tap to save full video`
                           : 'Download video for offline watching'
                     }
-                    aria-label="Download for offline"
-                    className="inline-flex h-8 items-center gap-1 rounded-full bg-black/55 px-2.5 text-xs text-white/95 hover:bg-black/75 cursor-pointer tabular-nums"
+                    aria-label={saveStatus?.state === 'saving' ? `Downloading ${Math.round(saveStatus.pct)}%` : 'Download for offline'}
+                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
                   >
-                    <Download className={`h-3.5 w-3.5 ${saveStatus?.state === 'saving' ? 'text-[var(--coral)] animate-pulse' : ''}`} />
                     {saveStatus?.state === 'saving' ? (
-                      <span>{Math.round(saveStatus.pct)}%</span>
-                    ) : (
-                      <span className="hidden sm:inline">
-                        {saveStatus?.state === 'buffered' ? `~${saveStatus.aheadMin || 3}m` : 'Save'}
+                      <span className="relative grid h-7 w-7 place-items-center">
+                        <Ring pct={saveStatus.pct} size={28} />
+                        <span className="relative text-[10px] font-semibold tabular-nums leading-none">{Math.round(saveStatus.pct)}</span>
                       </span>
+                    ) : (
+                      <Download className="h-5 w-5" />
                     )}
                   </button>
                 )}
                 {!isYouTube && saveStatus?.state === 'saved' && (
-                  <span className="inline-flex h-8 items-center gap-1 rounded-full bg-black/55 px-2.5 text-xs font-medium text-[#2ba640]">
-                    <Check className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Downloaded</span>
+                  <span title="Downloaded: plays offline" className="grid h-10 w-10 place-items-center rounded-full text-white/95">
+                    <CircleCheck className="h-5 w-5" />
+                    <span className="sr-only">Downloaded</span>
                   </span>
                 )}
                 <button

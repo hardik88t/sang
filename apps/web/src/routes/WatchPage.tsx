@@ -55,6 +55,7 @@ import {
   Trash2,
   Unlock,
   Upload,
+  Users,
   VideoOff,
   Volume2,
   VolumeX,
@@ -815,6 +816,10 @@ export function WatchPage({
       void qc.invalidateQueries({ queryKey: ['rooms'] });
       leaveWatch();
       void navigate({ to: '/' });
+    } else if (connState === 'full') {
+      // The server's message says so: show who's in it instead of an empty player.
+      leaveWatch();
+      void navigate({ to: '/rooms/$roomId', params: { roomId } });
     } else if (connState === 'kicked') {
       toast.error('You were removed from this room');
     } else if (connState === 'locked') {
@@ -954,7 +959,7 @@ export function WatchPage({
     }
     setMini({
       roomId,
-      roomName: roomMeta?.name || roomId,
+      roomName: roomState?.room?.name || roomMeta?.name || roomId,
       userName: myName,
       title: tidyTitle(roomState?.media?.title || roomState?.movie || '') || (callState.joined ? 'In call' : 'Playing'),
       playing: Boolean(roomState?.running),
@@ -966,6 +971,7 @@ export function WatchPage({
     mediaSrc,
     callState.joined,
     roomId,
+    roomState?.room?.name,
     roomMeta?.name,
     myName,
     roomState?.media?.title,
@@ -2576,7 +2582,7 @@ export function WatchPage({
     );
   }
 
-  const roomName = roomMeta?.name || roomId;
+  const roomName = roomState?.room?.name || roomMeta?.name || roomId;
   const watchTitle = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Nothing playing';
   const peopleCount = roomState?.users.length ?? 0;
   const emptyLibraryText = roomMeta?.mine === false && !(moviesData?.movies || []).length
@@ -4805,7 +4811,7 @@ export function WatchPage({
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={roomName} subtitle={connState === 'open' ? 'Connected · in sync' : 'Connecting…'}>
         <div className="pb-2">
           <div className="flex items-center gap-2 px-5 pb-3 border-b border-border">
-            <Link to="/" className="sang-chip-btn !h-8 !text-xs">
+            <Link to="/rooms" className="sang-chip-btn !h-8 !text-xs">
               <Home className="h-3.5 w-3.5" /> All rooms
             </Link>
             <button type="button" onClick={() => void shareRoom()} className="sang-chip-btn !h-8 !text-xs">
@@ -4821,6 +4827,14 @@ export function WatchPage({
               <small className="block text-xs text-muted-foreground">Pick something to watch or reorder the queue</small>
             </span>
           </button>
+
+          <Link to="/rooms/$roomId" params={{ roomId }} onClick={() => setMenuOpen(false)} className="flex w-full items-center gap-4 px-5 py-3 hover:bg-[var(--hover)]">
+            <Users className="h-5 w-5 shrink-0" />
+            <span>
+              <b className="block text-[15px] font-medium">Room details{roomState?.room?.maxPeople ? `: ${roomState.room.maxPeople} people at most` : ''}</b>
+              <small className="block text-xs text-muted-foreground">Its name, how many people it holds, who’s inside</small>
+            </span>
+          </Link>
 
           <Link to="/saved" onClick={() => setMenuOpen(false)} className="flex w-full items-center gap-4 px-5 py-3 hover:bg-[var(--hover)]">
             <Download className="h-5 w-5 shrink-0" />

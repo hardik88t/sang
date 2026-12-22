@@ -16,6 +16,8 @@ import { LoginPage } from '@/routes/LoginPage';
 import { LibraryPage } from '@/routes/LibraryPage';
 import { PlaylistPage } from '@/routes/PlaylistPage';
 import { OpenLinkPage } from '@/routes/OpenLinkPage';
+import { RoomPage } from '@/routes/RoomPage';
+import { RoomsPage } from '@/routes/RoomsPage';
 import { SavedPage } from '@/routes/SavedPage';
 import { AdminPage } from '@/routes/AdminPage';
 import { SettingsPage } from '@/routes/SettingsPage';
@@ -104,6 +106,21 @@ const roomRoute = createRoute({
   component: WatchRouteBridge,
 });
 
+const roomsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/rooms',
+  component: RoomsPage,
+});
+
+const roomDetailsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/rooms/$roomId',
+  component: function RoomDetailsWrapper() {
+    const { roomId } = roomDetailsRoute.useParams();
+    return <RoomPage key={roomId} roomId={roomId} />;
+  },
+});
+
 const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/library',
@@ -173,6 +190,8 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   inviteRoute,
   roomRoute,
+  roomsRoute,
+  roomDetailsRoute,
   libraryRoute,
   librariesRoute,
   playlistRoute,

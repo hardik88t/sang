@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -10,13 +10,11 @@ import {
   FolderOpen,
   Link2,
   ListPlus,
-  Lock,
   Play,
   Plus,
   RefreshCw,
   Tv,
   User,
-  Users,
   Wand2,
   WifiOff,
   X,
@@ -31,7 +29,6 @@ import {
   tidyTitle,
   type MovieItem,
   type LibrarySource,
-  type RoomSummary,
 } from '@sang/core';
 import { api } from '@/lib/api';
 import { useLibrary } from '@/lib/media';
@@ -41,7 +38,8 @@ import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDo
 import { DownloadButton } from '@/components/DownloadButton';
 import { useShell } from '@/components/ShellContext';
 import { Avatar } from '@/components/Avatar';
-import { LEVEL_LABEL, VisibilityIcon } from '@/components/Visibility';
+import { describeRoom, RoomCard } from '@/components/RoomCard';
+import { CardSkeletonGrid, Thumb } from '@/components/Thumb';
 import { Button } from '@/components/ui/button';
 import { Banner, Sheet } from '@/components/ui/primitives';
 
@@ -71,79 +69,6 @@ interface RecentEntry {
   movie: string;
   pos: number;
   title?: string;
-}
-
-function Thumb({
-  src,
-  name,
-  badge,
-  live,
-  pct,
-  overlay,
-}: {
-  src?: string | null;
-  name: string;
-  badge?: string;
-  live?: boolean;
-  pct?: number;
-  overlay?: ReactNode;
-}) {
-  const [imgErr, setImgErr] = useState(false);
-  const h = nameHue(name);
-  const initial = [...(name || '?').trim()][0] || '?';
-
-  return (
-    <div className="sang-thumb" style={{ ['--h' as string]: h }}>
-      <span className="absolute inset-0 grid place-items-center text-[clamp(30px,5vw,52px)] font-bold uppercase text-white/85 select-none">
-        {initial}
-      </span>
-      {src && !imgErr && (
-        <img
-          src={src}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onError={() => setImgErr(true)}
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-        />
-      )}
-      {badge && (
-        <span
-          className={`absolute bottom-2 right-2 flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium leading-[18px] tabular-nums text-white ${
-            live ? 'bg-[var(--live)] uppercase tracking-wide' : 'bg-black/80'
-          }`}
-        >
-          {live && <Users className="h-3.5 w-3.5" />}
-          {badge}
-        </span>
-      )}
-      {pct && pct > 0 ? (
-        <div className="absolute inset-x-0 bottom-0 h-1 bg-white/35">
-          <div className="h-full bg-[var(--bar)]" style={{ width: `${Math.min(100, Math.max(3, pct * 100))}%` }} />
-        </div>
-      ) : null}
-      {overlay}
-    </div>
-  );
-}
-
-function CardSkeletonGrid() {
-  return (
-    <div className="sang-grid">
-      {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="space-y-3 animate-pulse">
-          <div className="aspect-video rounded-[12px] max-[520px]:rounded-none bg-[var(--chip)]" />
-          <div className="flex gap-3 px-3 sm:px-0">
-            <div className="h-9 w-9 shrink-0 rounded-full bg-[var(--chip)]" />
-            <div className="flex-1 space-y-2 py-0.5">
-              <div className="h-4 w-3/4 rounded bg-[var(--chip)]" />
-              <div className="h-3 w-1/2 rounded bg-[var(--chip)]" />
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 export function HomePage() {
@@ -513,15 +438,7 @@ export function HomePage() {
     setPickMovie({ path, title, pos, libs: fromLibs });
   };
 
-  const describeRoom = (r: RoomSummary) => {
-    if (r.locked && !r.access) {
-      return r.people ? `${r.people} ${r.people === 1 ? 'person' : 'people'} inside` : 'Nobody here';
-    }
-    if (r.watching) return `${r.playing ? 'Watching' : 'Paused on'} ${tidyTitle(r.watching)}`;
-    return r.names.length ? r.names.join(', ') : 'Nobody here';
-  };
-
-  const showRooms = !activeLib && (activeShow === 'all' || activeShow === 'rooms');
+  const showRooms = !activeLib && activeShow === 'all';
   const showContinue = !activeLib && (activeShow === 'all' || activeShow === 'continue') && continueList.length > 0;
   // On the whole Home, your videos leave out those already under Continue
   // watching just above, and stop at a dozen: the Library has them all.
@@ -532,6 +449,8 @@ export function HomePage() {
     return cards.length ? [{ ...s, cards }] : [];
   });
   const visibleShelves = activeLib ? shelves.filter((s) => s.id === activeLib.id) : activeShow === 'all' ? homeShelves : [];
+  // A short row: the busiest first. The Rooms page has them all; a search shows every match.
+  const homeRooms = q ? filteredRooms : filteredRooms.slice(0, 4);
   const liveCount = rooms.filter((r) => r.people > 0).length;
 
   const nothingMatches =
@@ -565,7 +484,6 @@ export function HomePage() {
         <div className="flex gap-2.5 md:hidden">
           {[
             ['all', 'All'],
-            ['rooms', 'Rooms'],
             ...(continueList.length ? [['continue', 'Continue']] : []),
           ].map(([k, label]) => (
             <button
@@ -695,11 +613,10 @@ export function HomePage() {
       {/* ROOMS SHELF — exact docs/home.png visual parity */}
       {showRooms && (
         <section className="mb-10 mt-2">
-          <div className="mx-3 sm:mx-0 mb-4 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <h2 className="text-[20px] font-bold leading-7">Rooms</h2>
-              {liveCount > 0 && <small className="text-sm text-muted-foreground">{liveCount} live</small>}
-            </div>
+          <div className="mx-3 sm:mx-0 mb-4 flex items-center gap-3">
+            <h2 className="text-[20px] font-bold leading-7">Rooms</h2>
+            {liveCount > 0 && <small className="text-sm text-muted-foreground">{liveCount} live</small>}
+            <span className="flex-1" />
             <button
               type="button"
               onClick={() => setNewRoomOpen(true)}
@@ -709,6 +626,7 @@ export function HomePage() {
               <Plus className="h-4 w-4" />
               <span>New room</span>
             </button>
+            <Link to="/rooms" className="sang-chip-btn !h-8 !text-[13px]">See all{rooms.length > homeRooms.length ? ` (${rooms.length})` : ''}</Link>
           </div>
 
           {roomsLoading ? (
@@ -726,55 +644,8 @@ export function HomePage() {
               </div>
             )
           ) : (
-            <div className={activeShow === 'all' ? 'sang-grid sang-rooms-carousel' : 'sang-grid'}>
-              {filteredRooms.map((r) => {
-                const isMiniHere = mini?.roomId === r.id;
-                const people = Math.max(r.people || 0, isMiniHere ? 1 : 0);
-                const playing = Boolean(r.playing || (isMiniHere && mini?.playing));
-                const live = people > 0;
-                const names = r.names.length ? r.names : isMiniHere && mini?.userName ? [mini.userName] : [];
-                const effectiveRoom: RoomSummary = isMiniHere
-                  ? { ...r, people, playing, names, watching: r.watching || mini?.title || null }
-                  : r;
-                const badge = live
-                  ? playing
-                    ? `Live · ${people}`
-                    : `${people} here`
-                  : 'Empty';
-                return (
-                  <Link
-                    key={r.id}
-                    to="/r/$roomId"
-                    params={{ roomId: r.id }}
-                    className={activeShow === 'all' ? 'sang-card sang-room-carousel-card group' : 'sang-card group'}
-                  >
-                    <Thumb src={r.thumb} name={r.name} badge={badge} live={live && playing} />
-                    <div className="flex gap-3 min-w-0 px-3 sm:px-0">
-                      <Avatar kind="room" name={r.name} size="md" />
-                      <div className="min-w-0 flex-1">
-                        <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">
-                          {r.name}
-                          {r.locked && <Lock className="ml-1.5 inline h-3.5 w-3.5 text-muted-foreground" />}
-                          {r.visibility && (
-                            <span title={`${LEVEL_LABEL[r.visibility]}${r.by ? ` · by ${r.by}` : ''}`} className="ml-1.5 inline-block text-muted-foreground">
-                              <VisibilityIcon level={r.visibility} className="inline h-3.5 w-3.5" />
-                              <span className="sr-only">{LEVEL_LABEL[r.visibility]}</span>
-                            </span>
-                          )}
-                        </h3>
-                        {effectiveRoom.watching && (
-                          <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">
-                            {names.length ? names.join(', ') : 'Nobody here'}
-                          </p>
-                        )}
-                        <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">
-                          {describeRoom(effectiveRoom)}
-                        </p>
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
+            <div className="sang-grid sang-rooms-carousel">
+              {homeRooms.map((r) => <RoomCard key={r.id} room={r} className="sang-room-carousel-card" />)}
             </div>
           )}
         </section>

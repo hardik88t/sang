@@ -4031,7 +4031,7 @@ export function WatchPage({
         <aside data-panel={panelTab} className="sang-watch-chat flex flex-col min-h-0 min-w-0 overflow-hidden bg-background">
           {panelTab === 'chat' ? (
             <>
-              <ol ref={messagesListRef} className="m-0 flex-1 list-none overflow-y-auto overscroll-contain py-2">
+              <ol ref={messagesListRef} data-hold-menu className="m-0 flex-1 list-none overflow-y-auto overscroll-contain py-2">
                 {messages.map((m, idx) =>
                   m.system ? (
                     <li key={idx} className="px-4 py-1 pl-[52px] text-xs text-muted-foreground">

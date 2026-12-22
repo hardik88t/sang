@@ -940,3 +940,28 @@ video.cc-huge::cue {
     transform: none;
   }
 }
+
+/* On a touch screen, holding something never selects its label, drags it or
+   opens the iPhone's link and image popup (lib/touchHold.ts stops Android's).
+   Chat text, typing boxes and links that leave Sang keep it. */
+@media (hover: none) and (pointer: coarse) {
+  body {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  a:not([target="_blank"]),
+  img,
+  video {
+    -webkit-user-drag: none;
+  }
+  [data-hold-menu],
+  input,
+  textarea,
+  [contenteditable],
+  a[target="_blank"] {
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}

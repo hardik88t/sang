@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { ThemedToaster } from './components/ThemedToaster';
+import { installTouchHold } from './lib/touchHold';
 import { router } from './router';
 import './index.css';
 
@@ -14,6 +15,8 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+installTouchHold();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

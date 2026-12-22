@@ -533,7 +533,7 @@ video.cc-huge::cue {
     gap: 0 24px;
     padding: 20px 24px 24px;
     grid-template-columns: var(--pw) var(--chat-w);
-    grid-template-rows: auto auto;
+    grid-template-rows: auto 1fr; /* a taller chat adds its space under the info, not above it */
     grid-template-areas:
       "player chat"
       "info chat";

@@ -4555,7 +4555,7 @@ export function WatchPage({
           name={roomName}
           value={roomMeta.visibility}
           link={roomLink(roomId)}
-          note="Making it private sends anyone else in it out at once."
+          note={roomMeta.added?.length ? `Making it private sends out everyone but you and the people you added: ${roomMeta.added.join(', ')}.` : 'Making it private sends anyone else in it out at once.'}
           onChange={async (level) => {
             await api.setRoomVisibility(roomId, level);
             await qc.invalidateQueries({ queryKey: ['room', roomId] });

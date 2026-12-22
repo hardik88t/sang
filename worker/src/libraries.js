@@ -28,7 +28,7 @@ import {
   listDriveFolder, listYouTubePlaylist, youTubeAt, lookUpDrive, lookUpYouTube, parseMediaLink, linkTitle, driveThumb, isSource,
   DRIVE_PLAYABLE, DriveError, YouTubeError,
 } from '../../sources.js';
-import { canOpen, forget, isLevel, listedFor, newShareKey, remember, SHARE_KEY } from './access.js';
+import { canOpen, forget, isAdded, isLevel, listedFor, newShareKey, remember, SHARE_KEY } from './access.js';
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const STALE_MS = 30 * 60_000;
@@ -603,7 +603,7 @@ export async function canSeeDriveFilm(env, user, fileId) {
       SELECT 1 FROM library_items li JOIN libraries l ON l.id = li.library_id
       WHERE li.media_id = m.id AND (${listedFor('l', 'library')} OR EXISTS (
         SELECT 1 FROM rooms r JOIN opened o ON o.kind = 'room' AND o.item_id = r.id AND o.user_id = ?1
-        WHERE r.visibility <> 'private' AND (l.visibility <> 'private' OR l.owner_id = r.owner_id)
+        WHERE (r.visibility <> 'private' OR ${isAdded('r')}) AND (l.visibility <> 'private' OR l.owner_id = r.owner_id)
           AND l.id IN (SELECT value FROM json_each(r.libraries))))))
     LIMIT 1`).bind(user.id, fileId, `"${fileId}"`).first();
   if (row) return true;

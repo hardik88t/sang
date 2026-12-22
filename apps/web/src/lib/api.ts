@@ -175,6 +175,10 @@ export const api = {
     });
   },
 
+  async changeRoomPeople(id: string, input: { add: string } | { remove: string }): Promise<{ ok: boolean; added: string[] }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/people`, { method: 'POST', body: JSON.stringify(input) });
+  },
+
   async setRoomVisibility(id: string, visibility: Visibility): Promise<{ ok: boolean }> {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}/visibility`, {
       method: 'POST',

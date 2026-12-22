@@ -827,13 +827,17 @@ going with your PC off.
   (`SANG_SETUP_CODE`). After that, sign-ups are closed unless `SANG_SIGNUPS`
   is `open`.
 - **Who sees what:** every room, playlist and video is **private** (only
-  you), **unlisted** (anyone with an account and its link; it's listed only for
+  you, and for a room the people you add), **unlisted** (anyone with an account and its link; it's listed only for
   people who have opened it) or **public** (listed for every account). New
   rooms are unlisted, new playlists and videos private. Only the owner changes
   it, and the Worker enforces it, for the admin too: the admin page shows
   other people's unlisted and private rooms only as "Unlisted room" or
   "Private room", with whose it is, how many are in it and a Close button.
   Making a room private sends everyone else in it out.
+- **Adding people to a room:** its owner adds them by username on the room's
+  page (**People added**). They can then open it even when it's private, and
+  it's on their Home. Taking someone off a private room sends them out at once.
+  The room's limit on people still counts.
 - **Sharing a playlist with a room:** a room's owner picks the playlists it
   shares (the room's menu → **Playlists shared here**). People in the room
   can pick from them there, private ones included, and see them nowhere else.

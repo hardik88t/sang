@@ -2027,14 +2027,15 @@ export function WatchPage({
   };
   const queueLength = roomState?.queue?.length ?? 0;
   useEffect(() => { if (!queueLength) setQueueOpen(false); }, [queueLength]);
-  // Solo has no chat, so its queue takes that place by itself.
+  // Solo has no chat, so beside the video its queue takes that place by itself.
+  // On a phone it would cover the room icon: there it opens from its own line.
   const hasQueue = queueLength > 0;
   useEffect(() => {
-    if (!solo || !hasQueue || document.fullscreenElement || verticalFsRef.current || isLandscapePhone) return;
+    if (!solo || !hasQueue || !isDesktop || document.fullscreenElement) return;
     setChatOpen(true);
     setQueueOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [solo, hasQueue]);
+  }, [solo, hasQueue, isDesktop]);
 
   // Swipe right from the side chat's left edge: it follows the finger and closes.
   // Never from the reactions row or while typing, and up or down still scrolls.

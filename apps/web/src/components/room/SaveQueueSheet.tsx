@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import type { LibrarySource, QueueItem } from '@sang/core';
 import { useLibrary } from '@/lib/media';
-import { queueToSave, saveQueue } from '@/lib/queue';
+import { queueToSave } from '@/lib/queue';
 import { Button } from '@/components/ui/button';
 import { Input, Sheet } from '@/components/ui/primitives';
 
@@ -29,9 +29,8 @@ export function SaveQueueSheet({ open, onClose, suggested, playing, now, queue }
     if (!name.trim() || !items.length || busy) return;
     setBusy(true);
     try {
-      const { saved, failed } = await saveQueue(lib, name.trim(), items);
-      if (failed) toast.error(`Saved ${videos(saved)} to ${name.trim()}. ${videos(failed)} couldn’t be added.`);
-      else toast.success(`Saved ${videos(saved)} to ${name.trim()} in your Library`);
+      await lib.create(name.trim(), items);
+      toast.success(`Saved ${videos(items.length)} to ${name.trim()} in your Library`);
       onClose();
     } catch (err) {
       toast.error((err as Error).message || 'That didn’t work');
@@ -48,7 +47,7 @@ export function SaveQueueSheet({ open, onClose, suggested, playing, now, queue }
         )}
         {left > 0 && (
           <p className="m-0 text-xs text-muted-foreground">
-            {items.length ? `${videos(left)} from the PC’s own folders or shared from a device won’t be in it.` : 'These videos come from the PC’s own folders or a device, so a playlist can’t hold them.'}
+            {items.length ? `${videos(left)} shared from someone’s device won’t be in it.` : 'These are shared from someone’s device, so a playlist can’t hold them.'}
           </p>
         )}
         <div className="flex justify-end gap-2">

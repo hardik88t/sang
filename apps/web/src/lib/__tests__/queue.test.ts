@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { MovieItem, QueueItem } from '@sang/core';
-import { api } from '../api';
 import { itemFromKey } from '../media';
-import { keyOfLink, movedTo, nextInFolder, pickerGroups, queueSource, queueToSave, saveQueue } from '../queue';
+import { keyOfLink, movedTo, nextInFolder, pickerGroups, queueSource, queueToSave } from '../queue';
 
 const q = (id: string, over: Partial<QueueItem>): QueueItem => ({ id, movie: null, url: null, title: id, ...over });
 const drive = 'd'.repeat(28);
@@ -13,7 +12,8 @@ describe('the room’s queue', () => {
     expect(keyOfLink('https://m.youtube.com/watch?app=desktop&v=abcdefghij1')).toBe('yt:abcdefghij1');
     expect(keyOfLink(`https://drive.google.com/file/d/${drive}/view`)).toBe(`drive:${drive}`);
     expect(keyOfLink('https://x.example/a.mp4')).toBe('url:https://x.example/a.mp4');
-    expect(queueSource(q('a', { movie: 'Folder/Film.mp4' }))).toBeNull();
+    expect(queueSource(q('a', { movie: 'p2p:3' }))).toBeNull();
+    expect(queueSource(q('a', { movie: 'Folder/Film.mp4' }))?.type).toBe('film');
   });
 
   it('moves one video to its new place', () => {
@@ -23,26 +23,13 @@ describe('the room’s queue', () => {
 
   it('saves what plays, then the queue, each once, and says how many can’t be saved', () => {
     const now = itemFromKey('yt:abcdefghij1', 'Now');
-    const list = [q('b', { url: 'https://x.example/b.mp4', title: 'B' }), q('pc', { movie: 'Film.mp4' }), q('again', { url: 'https://youtu.be/abcdefghij1' }), q('c', { movie: `drive:${drive}`, title: 'C' })];
+    const list = [q('b', { url: 'https://x.example/b.mp4', title: 'B' }), q('shared', { movie: 'p2p:3' }), q('again', { url: 'https://youtu.be/abcdefghij1' }), q('c', { movie: `drive:${drive}`, title: 'C' })];
     const { items, left } = queueToSave(now, list);
     expect(items.map((x) => x.name)).toEqual(['Now', 'B', 'C']);
     expect(left).toBe(1);
     expect(queueToSave(null, [list[1]!], true)).toEqual({ items: [], left: 2 });
   });
 
-  it('makes the playlist in order, using what’s in the Library already, and carries on past one that fails', async () => {
-    const add = vi.spyOn(api, 'updateLibrary').mockImplementation(async (_id, input) => {
-      if ('link' in (input.add || {}) && (input.add as { link: string }).link.includes('gone')) throw new Error('gone');
-      return {} as never;
-    });
-    const mine = { ...itemFromKey('yt:abcdefghij1', 'Mine')!, mediaId: 'm1' };
-    const lib = { hosted: true, videos: [mine], create: vi.fn(async () => 'new'), refresh: vi.fn() };
-    const items = [itemFromKey('yt:abcdefghij1', 'Mine')!, itemFromKey('url:https://x.example/gone.mp4', 'Gone')!, itemFromKey('url:https://x.example/b.mp4', 'B')!];
-    expect(await saveQueue(lib, 'Friday', items)).toEqual({ id: 'new', saved: 2, failed: 1 });
-    expect(add.mock.calls.map((c) => c[1].add)).toEqual([{ media: 'm1' }, { link: 'https://x.example/gone.mp4', title: 'Gone' }, { link: 'https://x.example/b.mp4', title: 'B' }]);
-    expect(lib.refresh).toHaveBeenCalled();
-    add.mockRestore();
-  });
 });
 
 describe('what a room can pick from', () => {

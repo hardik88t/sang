@@ -2,8 +2,7 @@
 // away with it; a playlist is the kept kind. Here: what a queued video is, and
 // the groups the room's picker shows.
 import type { LibrarySource, LibrarySummary, MovieItem, QueueItem } from '@sang/core';
-import { api } from './api';
-import { itemFromKey, refOf, type LibraryActions } from './media';
+import { itemFromKey, refOf } from './media';
 import { folderRows } from '@/components/library/items';
 
 const YOUTUBE = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#\s]*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([\w-]{11})/;
@@ -16,7 +15,7 @@ export function keyOfLink(url: string): string {
   return yt ? `yt:${yt[1]}` : drive ? `drive:${drive[1]}` : `url:${url}`;
 }
 
-/** A queued video as something a playlist can hold. null for the PC's own files. */
+/** A queued video as something a playlist can hold. null for one shared from someone's device. */
 export const queueSource = (q: Pick<QueueItem, 'movie' | 'url' | 'title'>): LibrarySource | null =>
   itemFromKey(q.movie || (q.url ? keyOfLink(q.url) : ''), q.title || undefined);
 
@@ -36,24 +35,6 @@ export function queueToSave(now: LibrarySource | null, queue: QueueItem[], playi
     else if (!items.some((x) => refOf(x) === refOf(s))) items.push(s);
   }
   return { items, left };
-}
-
-/** Make the playlist, one video at a time in order, so one that can't be added doesn't stop the rest. */
-export async function saveQueue(lib: Pick<LibraryActions, 'create' | 'refresh' | 'videos' | 'hosted'>, name: string, items: LibrarySource[]): Promise<{ id: string; saved: number; failed: number }> {
-  const id = await lib.create(name);
-  let saved = 0;
-  try {
-    for (const s of items) {
-      const mine = lib.hosted ? lib.videos.find((v) => v.mediaId && refOf(v) === refOf(s)) : undefined;
-      try {
-        await api.updateLibrary(id, { add: mine?.mediaId ? { media: mine.mediaId } : { link: s.url || s.id || '', ...(s.name ? { title: s.name } : {}) } });
-        saved++;
-      } catch { /* counted below */ }
-    }
-  } finally {
-    lib.refresh();
-  }
-  return { id, saved, failed: items.length - saved };
 }
 
 export interface PickerGroup {

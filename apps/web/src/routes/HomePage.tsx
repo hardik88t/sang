@@ -53,6 +53,8 @@ interface ParsedFilm {
   libs: string[];
   hidden: boolean;
   rel?: string;
+  /** Its place in a YouTube playlist, which keeps its own order. */
+  n?: number;
 }
 
 type ShelfCard =
@@ -256,7 +258,7 @@ export function HomePage() {
   // "S1 E5" for episodes, else the video's place in its folder.
   const epTag = (e: ParsedFilm, i: number) => (e.season || e.episode ? epLabel(e.season, e.episode) : `#${i + 1}`);
   const byEpisode = (a: ParsedFilm, b: ParsedFilm) =>
-    a.season - b.season || a.episode - b.episode || (a.rel || a.title).localeCompare(b.rel || b.title, undefined, { numeric: true });
+    (a.n || 0) - (b.n || 0) || a.season - b.season || a.episode - b.episode || (a.rel || a.title).localeCompare(b.rel || b.title, undefined, { numeric: true });
 
   // Where to carry on in a folder: the next one after the last watched.
   const nextUp = (eps: ParsedFilm[]) => {
@@ -286,7 +288,7 @@ export function HomePage() {
         const lib = w.lib || '';
         if (!buckets.has(lib)) buckets.set(lib, { order: [], cols: new Map(), films: new Map() });
         const b = buckets.get(lib)!;
-        const p = toParsed(m, w.rel, [lib]);
+        const p = { ...toParsed(m, w.rel, [lib]), n: w.n };
         if (!applyStatusFilter(p)) continue;
         if (w.col) {
           if (!b.cols.has(w.col)) { b.cols.set(w.col, { name: w.colName || 'Folder', eps: [] }); b.order.push(`c:${w.col}`); }

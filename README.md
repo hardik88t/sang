@@ -34,8 +34,10 @@ without your own movies.
   it streams and fetches the rest in the background; once it's all there it plays
   from the device, so a slow or dropping connection stops mattering. See below.
 - **Google Drive links** play the original file straight from Google, not from this PC.
+- **Solo first.** Tap a video to watch it alone, then carry on in a room from the
+  same second.
 - **Library and playlists.** Every link you play is kept in your Library.
-  Collect videos, PC folders and shared Google Drive folders into playlists,
+  Collect videos into playlists, follow a Drive folder or a YouTube playlist,
   play one through, and choose which ones a room may use. See below.
 - **Mini player.** Swipe down on the video (or press `i`, or Home) and the film
   shrinks to the corner and keeps playing while you browse the home page.
@@ -392,20 +394,37 @@ instead of video, DASH).
 The **Library** has every video you have, set out the way YouTube does it:
 
 - **History:** what you were watching, with your place in each.
-- **Playlists:** collections of videos, Drive folders and (on the PC) PC
-  folders. **Downloads**, what's kept on this device, is the first of them.
+- **Playlists:** lists of videos. **Downloads**, what's kept on this device, is
+  the first of them.
 - **Videos:** every link you've played or added, and on the hosted Sang every
-  YouTube or Drive video you've watched, once each. Newest first, or by name.
+  YouTube or Drive video you've watched, once each, in a playlist or not.
+  Newest first, or by name; **Not in a playlist** narrows it to the rest.
+
+A playlist is one of two kinds:
+
+- **Your own** holds videos from anywhere (Drive, YouTube, links and, on the
+  PC, its films), up to 500, in your order. **Save all to a playlist** copies
+  one playlist's videos into another.
+- **An imported one** shows what's in its source: add the link of a shared
+  Drive folder or a YouTube playlist, or a PC folder, and it follows it.
+  Nothing is added to it or taken out here; rename, share, refresh or delete
+  it, or save any of its videos to a playlist of your own.
+
+A long YouTube playlist (up to 1,000 videos) needs the **YouTube Data API v3**
+switched on in the Google Cloud project of `SANG_DRIVE_KEY`, and ticked in that
+key's API restrictions if it has any; or a key of its own, `SANG_YOUTUBE_KEY`,
+which stays on the server. Without it only 15 of its videos show, and the page
+says so. Private lists, Watch later and Mixes can't be read.
 
 Each video has a **⋮** menu: **Save to playlist** (tick as many as you like, or
 make a new one), Download, and the ways to remove it. Taking a video out of a
 playlist, deleting the playlist, or clearing it from History leaves it in the
 Library. **Remove from Library** takes it out of all of them.
 
-A playlist's page has **Play all** and **Shuffle** (the rest goes to the room's
-Up Next, at most 50), and you drag a video by its handle to move it. Its ⋮ menu
-renames it, adds a link or a PC folder, or deletes it; the films themselves are
-never touched. On first start, the PC's Sang makes one playlist per folder it
+A playlist's page has **Play all** and **Shuffle** (the rest becomes the queue,
+at most 50), and in your own you drag a video by its handle to move it. Its ⋮
+menu renames it, adds a link, or deletes it; the films themselves are never
+touched. On first start, the PC's Sang makes one playlist per folder it
 already had ("Films" for the movies folder).
 
 The PC's Sang has no accounts, so its playlists belong to the PC, and each
@@ -501,15 +520,38 @@ ffmpeg -i "Movie.mkv" -map 0:s:0 "Movie.vtt"
 (That works for text subtitles such as SRT or ASS. Picture-based ones, PGS or
 VobSub, can't be converted this way.)
 
+## Watch solo, then with others
+
+Tap a video anywhere and it plays for you alone, with no room; from a playlist,
+the rest of it is the queue. The room icon under the video carries on in a room
+you have or a new one, from the same second and with the same queue. With a room
+open in the mini player, tapping a video asks: add it to that room's queue, play
+it there for everyone, or watch it solo.
+
+## The queue
+
+A queue is what plays after this video. It belongs to the room and goes away
+with it; a playlist is what you keep. With nothing queued, no queue shows. With
+one, a **Next** line above the chat opens it over the chat, and in fullscreen a
+button beside the chat's does. Drag a video by its handle to move it, swipe it
+sideways to take it out (of the queue only), or tap it to play it now. Starting a
+playlist replaces the queue; adding one video puts it at the end. **Save** keeps
+the video playing and its queue as a playlist in your own Library.
+
 ## Rooms and passwords
 
-The home page (`/`) lists every room with how many people are inside and
+**Rooms** (`/rooms`, in the menu under your picture, and **See all** on the home
+page) lists every room with how many people are inside and
 whether it has a password. **New room** asks for a name and an optional
-password. Each room has a plain link, `/r/<name>` (for example
+password. A room's **ⓘ** opens its own page: rename it, choose how many people it
+holds, what it shares, or delete it. Each room has a plain link, `/r/<name>` (for example
 `https://<machine>.<tailnet>.ts.net/r/movie-night`): send it to whoever
 should join. The first run makes one room, "Movie night".
 
 - Each room has its own film, position, speed, chat and voice chat.
+- **Size:** a room can hold fewer people than Sang allows; **Couple mode** is two.
+  Someone whose connection drops keeps their place for 30 seconds. Lowering
+  it sends nobody out.
 - **Password:** whoever opens a locked room types it once; that device then
   stays signed in to the room for 30 days (an HttpOnly cookie signed by the
   server, so no accounts). Who is inside a locked room is hidden from the
@@ -586,8 +628,12 @@ holding. If the holder leaves mid-hold, the speed goes back too.
 
 The gear on the video opens: playback speed (0.25× to 2×, the same for
 everyone, mpv included), captions (off or which track) and their size, audio
-track (when there is more than one), fit or fill, and a screen lock that
-ignores touches until you tap Unlock.
+track, and fit or fill. The lock beside the gear ignores touches until you tap
+Unlock.
+
+**Audio track** is yours alone: each person in a room can listen in another
+language. It lists the languages inside the film's own file (Drive, a link or a
+converted copy) and any files next to it on the PC.
 
 Extra tracks are files next to the video: `Film.vtt` and `Film.<name>.vtt`
 are subtitles (a `WEBVTT English` first line names `Film.vtt`), and
@@ -609,8 +655,9 @@ it on a phone held upright). **Cinema** (`t`) makes the film the full width
 and dims the rest while it plays.
 
 The controls show when you move the mouse or tap the film and fade after
-three seconds; they stay while the film is paused, while you're using one of
-them, or while a menu is open.
+three seconds; they stay while you're using one of them or a menu is open.
+Paused, a tap beside the play button puts them away for a clean frame, and
+another brings them back.
 
 **Your settings** (the gear at the top, or *Your settings* in the player's
 gear) are kept on each device:
@@ -651,17 +698,15 @@ Everyone in the call shows as a round bubble floating over the film, in the
 normal view, in landscape and in fullscreen. The bubbles start in a row at
 the film's top right; drag one anywhere on the screen. Over the film they
 dim so the film shows through, and brighten under the pointer or while you
-drag. Someone with their camera off shows as their initial, and a small red
-badge means their mic is off. Sang remembers where you put each bubble and
-how big it is, on this device. In the mini player the call goes on but the
-bubbles wait until you're back.
+drag. Someone with their camera off shows as their picture. Sang remembers where you
+put each bubble and how big it is, on this device. They stay in place over the
+whole app while the film is in the mini player.
 
-Tap a bubble for its card. On your own: your mic and camera, smaller and
-bigger, and leave the call. On anyone else's: mute them or hide their video
-for you only, smaller and bigger, and leave. A crossed-out button on white
-means off. While you're in a call or on voice, a mic button (and a camera
-button in a call) also sits in the player's control bar; `Shift M` does the
-same. Muting yourself always works, whatever else is going on. Out of a call
+Tap a bubble for a corner to drag it bigger or smaller; on anyone else's, the
+other corner mutes them for you only, and their ring changes colour a little.
+The ear button silences the whole call for you, and your mic with it; the others
+go on hearing each other. Your mic and camera are under the film and, in
+fullscreen, in its control bar; `Shift M` does the mic too. Muting yourself always works, whatever else is going on. Out of a call
 that's going, a small camera chip over the film's top right joins it, so you
 can join from fullscreen too.
 
@@ -711,8 +756,14 @@ The layout follows how the screen is held, not its width. Held upright
 column beside it. Turning the phone switches between the two at any time, in
 fullscreen or not. In fullscreen the chat button (an outline when the chat is
 hidden, filled white when it shows) puts it away so the film takes the whole
-screen. Sideways in fullscreen, drag the chat by its header to float it over
-the film; drop it on the right edge to dock it again.
+screen. Sideways in fullscreen, swipe the chat right from its left
+edge to close it.
+
+Held upright, swipe down on the title or the buttons under the video for
+fullscreen without turning the phone: only the video, in the middle. The chat
+slides up from the bottom, with the video above it, below the camera cutout; pull
+its top edge down to close it. Swiping down on the video itself still makes it
+the mini player.
 
 On a phone held sideways, a normal keyboard covers half the film. The small
 **i** at the top right of the chat shows, in four pictures, how to make the
@@ -731,7 +782,7 @@ Swipe down on the video, press `i`, or click Home or the Sang logo: the film
 shrinks to a small player in the corner (a strip along the bottom on a
 phone) and keeps playing, in sync, while you browse the home page. The home
 page there shows this room's libraries; pick a film and it plays in the
-room. Tap the mini player, its open button or Back to bring the room back;
+room. Tap the mini player or Back to bring the room back;
 its × leaves the room.
 
 ## How the sync works
@@ -816,6 +867,7 @@ echo 'SANG_WORKER_DOMAIN=sang.example.com' >> .env   # a domain on your Cloudfla
 pnpm worker:deploy                           # builds, migrates D1, deploys
 npx wrangler secret put SANG_SETUP_CODE -c worker/wrangler.jsonc
 npx wrangler secret put SANG_DRIVE_KEY -c worker/wrangler.jsonc   # optional, for Drive links
+npx wrangler secret put SANG_YOUTUBE_KEY -c worker/wrangler.jsonc # optional, a separate key for YouTube playlists
 ```
 
 `pnpm worker:build` writes `worker/wrangler.jsonc` from

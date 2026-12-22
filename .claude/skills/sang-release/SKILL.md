@@ -1,18 +1,23 @@
 ---
 name: sang-release
-description: Release a new version of Sang (and, when it changed, the Omarchy plugin submodule). Use when asked to tag, release or publish a version.
+description: Tag and publish a GitHub release of Sang (and, when it changed, the Omarchy plugin submodule), and what Sang's version numbers mean. Use when asked to tag, release or publish a version, or about versions.
 ---
 
 # Release Sang
 
-1. `npm test` passes and the `sang-privacy-check` skill is clean.
-2. Pick the version (semver): bump `version` in `package.json`
-   (`npm version <x.y.z> --no-git-tag-version`), and `CACHE` in `public/sw.js`.
-3. Plugin changed? Release it first in `plugins/omarchy` (bump `version` in its
+Sang's version is the date it went live (`2026.12.23`, then `2026.12.23.2` for
+the second one that day). Every push to `main` goes live and names itself, so
+there is nothing to bump: see "Versions" in `AGENTS.md`. A GitHub release is
+extra, for a version worth pointing people to.
+
+1. The Deploy Worker run for `main` is green. Read the version it became:
+   `curl -s https://<your domain>/version.json`.
+2. Plugin changed? Release it first in `plugins/omarchy` (bump `version` in its
    `manifest.json`, commit, `git tag v<x.y.z>`, push with tags), then in Sang
-   `git add plugins/omarchy` to point the submodule at that commit.
-4. Commit "Sang <x.y.z>", tag `v<x.y.z>`, push the branch and the tag.
-   The Release workflow checks the tag matches `package.json`, runs the tests and
-   publishes a GitHub release with generated notes.
-5. On the PC: `git pull && npm ci && sang restart` (check `pgrep -x ffmpeg`
-   first: a restart starts a running conversion over).
+   `git add plugins/omarchy` to point the submodule at that commit. That goes
+   live too, so read the version again.
+3. Tag that commit `v<version>` and push the tag. The Release workflow checks
+   the tag is a date, runs the tests and publishes a GitHub release with
+   generated notes.
+4. On the PC: `git pull && pnpm install && pnpm build && sang restart` (check
+   `pgrep -x ffmpeg` first: a restart starts a running conversion over).

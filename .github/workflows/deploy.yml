@@ -69,6 +69,9 @@ jobs:
           SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
           SANG_D1_ID: ${{ secrets.SANG_D1_ID }}
         run: |
+          SANG_VERSION="$(node worker/version.mjs)"
+          echo "SANG_VERSION=$SANG_VERSION" >> "$GITHUB_ENV"
+          export SANG_VERSION
           pnpm build
           node worker/build.mjs
       - name: Apply remote D1 migrations
@@ -82,4 +85,6 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx -y wrangler deploy -c worker/wrangler.jsonc
+        run: |
+          npx -y wrangler deploy -c worker/wrangler.jsonc
+          echo "Live: Sang $SANG_VERSION" >> "$GITHUB_STEP_SUMMARY"

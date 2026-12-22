@@ -819,6 +819,11 @@ links, add `https://<your domain>/*` to the API key's website restrictions.
 `pnpm worker:dev` runs it locally (put `SANG_SETUP_CODE=…` in
 `worker/.dev.vars`).
 
+**Versions** are dates: `2026.12.23` is what went live that day (India's time),
+and `2026.12.23.2` the second one that day. Your picture at the top right shows
+the one you are using, under Sign out, and `/version.json` says it too. Every
+deploy names itself, going by what the site ran before.
+
 ## Tests
 
 ```sh

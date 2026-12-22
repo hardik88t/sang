@@ -101,6 +101,7 @@ const newLibrary = async (as, name, extra = {}) => {
   const data = await (await call('/api/libraries', as, { name, add: { link: `https://drive.google.com/drive/folders/${FOLDER}` }, ...extra })).json();
   return data.libraries.find((l) => l.name === name);
 };
+const ownList = async (as, name) => (await (await call('/api/libraries', as, { name })).json()).libraries.find((l) => l.name === name);
 // Opening a room's socket: true when it was let in, else the close code.
 async function join(id, as) {
   closed = null;
@@ -298,7 +299,7 @@ test('your media: private, then unlisted by link, then public; in a library it f
   assert.deepEqual(await shared(asha), [], 'your own aren’t listed twice');
 
   // Into a private library: nobody else sees it any more, by link or otherwise.
-  const lib = await newLibrary(asha, 'Trips');
+  const lib = await ownList(asha, 'Trips');
   assert.equal(await status(`/api/libraries/${lib.id}`, asha, { add: { media: item.mediaId } }), 200);
   assert.deepEqual(await shared(admin), []);
   assert.equal(await status('/api/open', ben, { key: item.share }), 404);
@@ -307,7 +308,7 @@ test('your media: private, then unlisted by link, then public; in a library it f
 
 test('nobody can put someone else’s item in a library, not even the admin', skip, async () => {
   const data = await (await call('/api/media', asha, { link: 'https://cdn.example/Goa.mp4', visibility: 'public' })).json();
-  const lib = await newLibrary(admin, 'Admin lib');
+  const lib = await ownList(admin, 'Admin lib');
   assert.equal(await status(`/api/libraries/${lib.id}`, admin, { add: { media: data.media[0].mediaId } }), 404);
 });
 

@@ -10,7 +10,8 @@
 //
 // Bindings (see wrangler.example.jsonc): DB (D1), ROOMS (the Room class),
 // ASSETS (Sang's public/ folder). Settings: SANG_PUBLIC_URL, SANG_SWITCHES,
-// SANG_SIGNUPS ("open" or "closed"). Secrets: SANG_DRIVE_KEY, SANG_SETUP_CODE.
+// SANG_SIGNUPS ("open" or "closed"). Secrets: SANG_DRIVE_KEY, SANG_YOUTUBE_KEY
+// (optional), SANG_SETUP_CODE.
 import { Room, siteSwitches } from './room.js';
 import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
 import { canOpen, forget, isLevel, listedFor, remember } from './access.js';

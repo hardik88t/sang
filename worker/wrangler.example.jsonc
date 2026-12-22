@@ -1,6 +1,7 @@
 // Copy to wrangler.jsonc (git-ignored), or let `npm run worker:config` write
 // it from Sang's .env (SANG_WORKER_DOMAIN, SANG_D1_ID). Secrets are set with
-// `wrangler secret put SANG_DRIVE_KEY` and `wrangler secret put SANG_SETUP_CODE`.
+// `wrangler secret put SANG_DRIVE_KEY` and `wrangler secret put SANG_SETUP_CODE`
+// (and SANG_YOUTUBE_KEY, only if YouTube playlists use a key of their own).
 {
   "name": "sang",
   "main": "src/index.js",

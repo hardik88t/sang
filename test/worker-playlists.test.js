@@ -117,12 +117,14 @@ test('the same link again is the same item, and keeps its name', skip, async () 
 
 test('a video watched for the first time goes in the watcher’s Library, unless a Drive folder of theirs has it', skip, async () => {
   db.exec(`INSERT INTO media (id, owner_id, kind, ref, title, created_at) VALUES ('f1', 2, 'drive_folder', '${FOLDER}', 'Films', 0);
+    INSERT INTO libraries (id, name, owner_id, created_at) VALUES ('films', 'Films', 2, 0);
+    INSERT INTO library_items (library_id, media_id, position, added_at) VALUES ('films', 'f1', 0, 0);
     INSERT INTO drive_folders (id, name, files, listed_at) VALUES ('${FOLDER}', 'Films', '[{"id":"${IN_FOLDER}","name":"a.mp4","rel":"a.mp4"}]', ${Date.now()})`);
   const watch = (as, movie, title) => call('/api/progress', as, { movie, title, pos: 60 });
   await watch(asha, `drive:${IN_FOLDER}`, 'In the folder');
   await watch(asha, `drive:${LOOSE}`, 'Loose one');
   await watch(asha, `yt:${YT}`, 'Moon landing');
-  assert.deepEqual(await names(asha), ['Films', 'Loose one', 'Moon landing']);
+  assert.deepEqual(await names(asha), ['Loose one', 'Moon landing']);
   await watch(ben, `drive:${IN_FOLDER}`, 'In the folder');
   assert.deepEqual(await names(ben), ['In the folder'], 'the folder isn’t his');
   // Not things that can't be played again, nor made-up keys.
@@ -195,7 +197,7 @@ test('migration 0007 adds what people had watched to their Library, and changes 
   const rows = (sql) => old.prepare(sql).all().map((r) => ({ ...r }));
   const tables = ['users', 'libraries', 'library_items', 'drive_folders', 'watch_progress', 'rooms', 'opened'];
   const before = JSON.stringify([tables.map((t) => rows(`SELECT * FROM ${t}`)), rows("SELECT * FROM media WHERE id IN ('m1', 'm2')")]);
-  migrate(old, (f) => f >= '0007');
+  migrate(old, (f) => f >= '0007' && f < '0008');
   assert.equal(JSON.stringify([tables.map((t) => rows(`SELECT * FROM ${t}`)), rows("SELECT * FROM media WHERE id IN ('m1', 'm2')")]), before);
   const added = rows("SELECT * FROM media WHERE id NOT IN ('m1', 'm2') ORDER BY created_at");
   assert.deepEqual(added.map((m) => [m.owner_id, m.kind, m.ref, m.title, m.visibility, m.created_at]), [

@@ -5,7 +5,7 @@
 //
 // Uses Cloudflare's WebSocket Hibernation API (state.acceptWebSocket + alarm)
 // so idle or empty rooms hibernate at near-$0 DO duration cost.
-import { createRoomEngine, makeRoom, people, running, position, TIMING } from '../../room.js';
+import { createRoomEngine, headcount, makeRoom, people, running, position, TIMING } from '../../room.js';
 import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { keepWatched } from './libraries.js';
@@ -110,11 +110,12 @@ export class Room {
     const media = this.media(r.movie);
     const thumb = /^yt:[\w-]{11}$/.test(r.movie || '') ? `https://i.ytimg.com/vi/${r.movie.slice(3)}/mqdefault.jpg`
       : /^drive:[\w-]{20,}$/.test(r.movie || '') ? driveThumb(r.movie.slice(6)) : null;
-    const names = JSON.stringify(list.map((c) => c.name));
+    const n = headcount(r);
+    const names = JSON.stringify([...new Set(list.map((c) => c.name))]);
     const watching = media ? media.title : null;
     const playingFlag = running(r) ? 1 : 0;
     const sum = this.summary;
-    const key = JSON.stringify([r.id, list.length, names, watching, thumb, playingFlag]);
+    const key = JSON.stringify([r.id, n, names, watching, thumb, playingFlag]);
     if (key === sum.last) return;
     const now = Date.now();
     const wait = sum.at + SUMMARY_MIN_MS - now;
@@ -127,7 +128,7 @@ export class Room {
     sum.at = now;
     const task = this.env.DB.prepare(
       'UPDATE rooms SET active_people = ?, active_names = ?, watching = ?, watching_thumb = ?, playing = ?, last_used_at = ? WHERE id = ?',
-    ).bind(list.length, names, watching, thumb, playingFlag, now, r.id).run().catch(() => {});
+    ).bind(n, names, watching, thumb, playingFlag, now, r.id).run().catch(() => {});
     this.state?.waitUntil?.(task);
   }
 
@@ -143,6 +144,7 @@ export class Room {
       rate: saved.rate || 1,
       chat: saved.chat || [],
       queue: Array.isArray(saved.queue) ? saved.queue : [],
+      maxPeople: saved.maxPeople || null,
       playing: savedPlaying,
       at: savedPlaying ? savedAt : Date.now(),
     });
@@ -179,7 +181,7 @@ export class Room {
       if (!r) return;
       this.pruneKnown();
       await this.state.storage.put('room', {
-        id: r.id, name: r.name, movie: r.movie, pos: position(r), rate: r.rate,
+        id: r.id, name: r.name, maxPeople: r.maxPeople || null, movie: r.movie, pos: position(r), rate: r.rate,
         playing: r.playing, at: Date.now(),
         chat: r.chat.slice(-100), queue: (r.queue || []).slice(0, 50), known: this.known,
       });
@@ -371,6 +373,15 @@ export class Room {
     const changed = sw ? await this.setSwitches(sw) : false;
 
     if (url.pathname === '/switches') return Response.json({ ok: true, changed });
+    // A new name or limit, from its maker's page. `people`: who's in it now.
+    if (url.pathname === '/edit') {
+      const body = await req.json().catch(() => ({}));
+      this.engine.edit(room, body);
+      return Response.json({ ok: true, people: headcount(room) });
+    }
+    // The limit as D1 has it (0: none), on every join.
+    const max = req.headers.get('X-Sang-Room-Max');
+    if (max !== null) room.maxPeople = Number(max) || null;
 
     if (url.pathname === '/info') {
       const media = this.media(room.movie);

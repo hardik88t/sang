@@ -12,6 +12,7 @@ export const MeSchema = z.object({
     .nullable()
     .default(null),
   signups: z.boolean().optional(),
+  maxPeople: z.number().optional(),   // the most people any room here holds
 });
 export type MeResponse = z.infer<typeof MeSchema>;
 
@@ -35,6 +36,8 @@ export const RoomSummarySchema = z.object({
   rate: z.number().default(1),
   created: z.number().optional(),
   libraries: z.array(z.string()).nullable().optional(),
+  maxPeople: z.number().nullable().optional(),   // its own limit; null: only the site's
+  canEdit: z.boolean().optional(),               // may change its name and limit (one room's own answer)
   // Hosted: its level, whether it's yours, whether you've been in it, and whose it is.
   visibility: VisibilitySchema.optional(),
   mine: z.boolean().optional(),
@@ -253,6 +256,8 @@ export interface RoomMedia {
 }
 
 export interface RoomState {
+  /** Its name and limit as they are now: they can change while you're in it. */
+  room?: { id: string; name: string; maxPeople: number | null } | null;
   movie: string | null;
   media: RoomMedia | null;
   pos: number;

@@ -4,7 +4,7 @@
 // and lets Home browse safely send '+ Add to Up Next' directly into the active Watch!
 import type { ChatMessage, RoomState } from '@sang/core';
 
-export type ConnState = 'idle' | 'connecting' | 'open' | 'closed' | 'locked' | 'missing' | 'kicked';
+export type ConnState = 'idle' | 'connecting' | 'open' | 'closed' | 'locked' | 'missing' | 'kicked' | 'full';
 
 export interface RoomSessionSnapshot {
   roomId: string | null;
@@ -243,6 +243,7 @@ class RoomSocketManager {
         this.emitSnap();
       } else if (t === 'state') {
         this.roomState = {
+          room: (msg.room as RoomState['room']) ?? null,
           movie: (msg.movie as string | null) ?? null,
           media: (msg.media as RoomState['media']) ?? null,
           pos: Number(msg.pos ?? 0),
@@ -300,7 +301,7 @@ class RoomSocketManager {
         return;
       }
       if (ev.code === 4003 || ev.code === 4403 || ev.code === 4029) {
-        this.connState = ev.code === 4003 ? 'kicked' : 'closed';
+        this.connState = ev.code === 4003 ? 'kicked' : ev.reason === 'The room is full' ? 'full' : 'closed';
         this.wantConnected = false;
         this.emitSnap();
         return;

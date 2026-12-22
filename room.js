@@ -32,6 +32,19 @@ export function makeRoom({ id, name, pass = null, version = 1, created = Date.no
 
 export const people = (room) => [...room.clients.values()].filter((c) => c.name);
 export const inCall = (room) => people(room).filter((c) => c.call);
+// One person may be here more than once (a second tab, or a phone still
+// letting go of its old connection). With accounts that's the account; without
+// them, the same name from the same address.
+export const personOf = (c) => (c.account ? `u:${c.account}` : `n:${c.name}|${c.address || ''}`);
+export const headcount = (room) => new Set(people(room).map(personOf)).size;
+// How many people a room holds: its own limit (null: none), never past the site's.
+export const roomMax = (room, f) => Math.min(room.maxPeople || Infinity, f.maxPeople);
+// A limit someone asked for: null for none, else a whole number from 2 to the
+// site's most. undefined when it isn't one.
+export function cleanMax(v, siteMax) {
+  if (v === null) return null;
+  return Number.isInteger(v) ? Math.max(2, Math.min(siteMax, v)) : undefined;
+}
 export const waitingFor = (room) => (room.movie ? people(room).filter((c) => c.loading && !c.quiet).map((c) => c.name) : []);
 export const running = (room) => Boolean(room.movie && room.playing && !room.hold && waitingFor(room).length === 0);
 export const position = (room, now = Date.now()) => room.pos + (running(room) ? ((now - room.at) / 1000) * room.rate : 0);
@@ -95,7 +108,7 @@ export function createRoomEngine(hooks) {
     const f = feat();
     return {
       type: 'state',
-      room: { id: room.id, name: room.name, locked: Boolean(room.pass) },
+      room: { id: room.id, name: room.name, locked: Boolean(room.pass), maxPeople: room.maxPeople ?? null },
       movie: room.movie,
       media: hooks.media(room.movie),
       playing: room.playing,
@@ -274,6 +287,30 @@ export function createRoomEngine(hooks) {
     return false;
   }
 
+  // Is there room for this person? Yes if they're already in it. Someone whose
+  // connection just dropped keeps their place while the room waits for them.
+  function fits(room, who, max, now = Date.now()) {
+    const here = new Set(people(room).map(personOf));
+    if (here.has(personOf(who))) return true;
+    const names = new Set(people(room).map((c) => c.name));
+    const away = [...room.dropped].filter(([name, since]) => name !== who.name && !names.has(name) && now - since < TIMING.dropPauseMs);
+    return here.size + away.length < max;
+  }
+
+  // A new name or limit, for everyone in it at once. Nobody is sent out: a
+  // lower limit only stops others coming in.
+  function edit(room, { name, maxPeople }) {
+    const renamed = name !== undefined && name !== room.name;
+    const resized = maxPeople !== undefined && maxPeople !== (room.maxPeople ?? null);
+    if (renamed) room.name = name;
+    if (resized) room.maxPeople = maxPeople;
+    if (!renamed && !resized) return;
+    if (renamed) system(room, `This room is now called ${name}`);
+    if (resized) system(room, maxPeople ? `This room now holds ${maxPeople} people at most` : 'This room has no limit of its own any more');
+    hooks.changed?.(room);
+    broadcastState(room);
+  }
+
   // The messages every Sang understands. Returns false for one it doesn't
   // (the server handles those: links, the library, conversions).
   function handle(room, conn, me, msg) {
@@ -302,8 +339,9 @@ export function createRoomEngine(hooks) {
         }
       }
       const f = feat();
-      if (!me.name && !replaced && people(room).length >= f.maxPeople) {
-        send(conn, { type: 'error', text: `This room is full (${f.maxPeople} people at most).` });
+      const max = roomMax(room, f);
+      if (!me.name && !replaced && !fits(room, { ...me, name }, max)) {
+        send(conn, { type: 'error', text: max === 2 ? 'This room is for two people, and it’s full.' : `This room is full (${max} people at most).` });
         hooks.close?.(conn, 4029, 'The room is full');
         return true;
       }
@@ -539,5 +577,5 @@ export function createRoomEngine(hooks) {
     return false;
   }
 
-  return { stateMessage, broadcast, broadcastState, update, postChat, system, start, endBoost, connect, disconnect, allow, heard, tick, applySettings, kick, isKicked, handle, features: feat };
+  return { stateMessage, broadcast, broadcastState, update, postChat, system, start, endBoost, connect, disconnect, allow, heard, tick, applySettings, edit, kick, isKicked, handle, features: feat };
 }

@@ -21,7 +21,7 @@ import { parseDrive, parseDriveFolder, createDrive, DriveError } from './drive.j
 import { DRIVE_PLAYABLE, driveThumb, parseMediaLink, linkTitle } from './sources.js';
 import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
 import { createSettings, LIBRARY_ID, MAX_ITEMS, sourceKey, cleanSource, isFolderSource, followed } from './settings.js';
-import { createRoomEngine, makeRoom, people, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
+import { createRoomEngine, makeRoom, people, headcount, cleanMax, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -291,7 +291,7 @@ async function route(req, res) {
   }
 
   // The hosted Sang has accounts; this one doesn't (the home page asks).
-  if (url.pathname === '/api/me') return sendJson(res, 200, { hosted: false });
+  if (url.pathname === '/api/me') return sendJson(res, 200, { hosted: false, maxPeople: settings.get().maxPeople });
   // What a room would load for one film (src, size, version), so a device can
   // download it ahead into Saved. Only PC films and Drive videos can be saved.
   if (url.pathname === '/api/film') {
@@ -369,7 +369,7 @@ async function route(req, res) {
   }
 
   // SPA routes (apps/web/dist) or legacy pages (public/).
-  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/library' || url.pathname === '/libraries' || /^\/playlist\/[a-z0-9-]+\/?$/.test(url.pathname) || url.pathname === '/saved' || url.pathname === '/solo' || url.pathname === '/admin' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
+  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/library' || url.pathname === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(url.pathname) || /^\/playlist\/[a-z0-9-]+\/?$/.test(url.pathname) || url.pathname === '/saved' || url.pathname === '/solo' || url.pathname === '/admin' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
     return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'), 'no-cache');
   }
   if (url.pathname === '/') return sendFile(req, res, path.join(PUBLIC_DIR, 'home.html'), 'no-cache');
@@ -923,7 +923,7 @@ let nextId = 1;
 const newVersion = () => crypto.randomInt(1e9, 2 ** 47);
 
 function saveRooms() {
-  const list = [...rooms.values()].map(({ id, name, pass, version, created, libraries: libs }) => ({ id, name, pass, version, created, libraries: libs ?? null }));
+  const list = [...rooms.values()].map(({ id, name, pass, version, created, libraries: libs, maxPeople }) => ({ id, name, pass, version, created, libraries: libs ?? null, maxPeople: maxPeople ?? null }));
   fs.mkdirSync(STATE_DIR, { recursive: true });
   const tmp = ROOMS_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(list, null, 1), { mode: 0o600 });
@@ -933,7 +933,7 @@ function saveRooms() {
 try {
   for (const r of JSON.parse(fs.readFileSync(ROOMS_FILE, 'utf8'))) {
     if (r && /^[a-z0-9-]{1,40}$/.test(r.id) && typeof r.name === 'string') {
-      rooms.set(r.id, makeRoom({ ...r, libraries: Array.isArray(r.libraries) ? r.libraries.filter((l) => LIBRARY_ID.test(l)) : null }));
+      rooms.set(r.id, makeRoom({ ...r, libraries: Array.isArray(r.libraries) ? r.libraries.filter((l) => LIBRARY_ID.test(l)) : null, maxPeople: Number.isInteger(r.maxPeople) && r.maxPeople >= 2 ? r.maxPeople : null }));
     }
   }
 } catch { /* first run */ }
@@ -1041,6 +1041,7 @@ function mediaFor(key) {
   };
 }
 
+const insideNames = (room) => [...new Set(people(room).map((c) => c.name))];
 const roomInfo = (room) => ({ id: room.id, name: room.name, locked: Boolean(room.pass) });
 
 function send(ws, msg) {
@@ -1112,12 +1113,14 @@ function kick(room, code, reason, keep = null) {
 
 // ------------------------------------------------------------- rooms API
 //   GET  /api/rooms                  the home page's list
-//   POST /api/rooms                  {name, password?}  make a room
+//   POST /api/rooms                  {name, password?, maxPeople?}  make a room
 //   GET  /api/rooms/<id>             {id, name, locked, access}
 //   POST /api/rooms/<id>/join        {password}  sign this device in
 //   POST /api/rooms/<id>/password    {password}  set, change ('' removes); needs access
 //   POST /api/rooms/<id>/leave       sign this device out
+//   POST /api/rooms/<id>/edit        {name?, maxPeople?}  needs access
 //   POST /api/rooms/<id>/delete      needs access
+const BAD_MAX = 'A room’s limit is a whole number of people, 2 or more';
 async function roomsApi(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean);    // ['api', 'rooms', id?, action?]
   const [, , id, action] = parts;
@@ -1132,8 +1135,9 @@ async function roomsApi(req, res, url) {
           return {
             ...roomInfo(room),
             access: open,
-            people: people(room).length,
-            names: open ? people(room).map((c) => c.name) : [],
+            people: headcount(room),
+            names: open ? insideNames(room) : [],
+            maxPeople: room.maxPeople ?? null,
             watching: media ? media.title : null,
             thumb: open ? thumbUrl(room.movie) : null,
             playing: open && running(room),
@@ -1154,8 +1158,10 @@ async function roomsApi(req, res, url) {
     if (body.password != null && typeof body.password !== 'string') return sendJson(res, 400, { error: 'A password is text' });
     const password = body.password ?? '';
     if (password.length > 200) return sendJson(res, 400, { error: 'That password is too long' });
+    const maxPeople = cleanMax(body?.maxPeople ?? null, settings.get().maxPeople);
+    if (maxPeople === undefined) return sendJson(res, 400, { error: BAD_MAX });
     const libs = Array.isArray(body?.libraries) ? body.libraries.filter((l) => libraries().some((x) => x.id === l)) : null;
-    const room = makeRoom({ id: newRoomId(name), name, pass: password ? await hashPassword(password) : null, version: newVersion(), libraries: libs?.length ? libs : null });
+    const room = makeRoom({ id: newRoomId(name), name, pass: password ? await hashPassword(password) : null, version: newVersion(), libraries: libs?.length ? libs : null, maxPeople });
     rooms.set(room.id, room);
     saveRooms();
     return sendJson(res, 201, roomInfo(room), room.pass ? { 'Set-Cookie': accessCookie(req, room) } : {});
@@ -1167,7 +1173,7 @@ async function roomsApi(req, res, url) {
   if (!action) {
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'Not allowed' });
     const open = hasAccess(req, room);
-    return sendJson(res, 200, { ...roomInfo(room), access: open, ...(open ? { libraries: room.libraries ?? null } : {}) });
+    return sendJson(res, 200, { ...roomInfo(room), access: open, ...(open ? { libraries: room.libraries ?? null, maxPeople: room.maxPeople ?? null, people: headcount(room), names: insideNames(room), canEdit: true } : {}) });
   }
   if (action === 'upload') {
     if (req.method !== 'PUT') return sendJson(res, 405, { error: 'Not allowed' });
@@ -1249,6 +1255,19 @@ async function roomsApi(req, res, url) {
     saveRooms();
     broadcast(room, { type: 'library' });
     return sendJson(res, 200, { ok: true, libraries: room.libraries });
+  }
+
+  // Its name and how many people it holds (null: only this Sang's limit). Its
+  // address stays the same.
+  if (action === 'edit') {
+    const name = body.name === undefined ? room.name : text(body.name).replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) return sendJson(res, 400, { error: 'Give the room a name' });
+    const maxPeople = body.maxPeople === undefined ? room.maxPeople ?? null : cleanMax(body.maxPeople, settings.get().maxPeople);
+    if (maxPeople === undefined) return sendJson(res, 400, { error: BAD_MAX });
+    engine.edit(room, { name, maxPeople });
+    saveRooms();
+    const n = headcount(room);
+    return sendJson(res, 200, { ok: true, id: room.id, name, maxPeople, people: n, over: Boolean(maxPeople && n > maxPeople) });
   }
 
   if (action === 'delete') {

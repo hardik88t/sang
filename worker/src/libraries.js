@@ -372,6 +372,10 @@ async function makePlaylist(env, user, { name, visibility = 'private', list }) {
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM libraries WHERE owner_id = ?').bind(user.id).first();
   if (n >= MAX_LIBRARIES) throw new MediaError('That’s a lot of playlists: delete one first');
   const source = list.length === 1 && isSource(list[0].kind) ? list[0] : null;
+  if (source) {
+    const had = (await librariesWhere(env, 'l.owner_id = ?', user.id)).find((l) => sourceOf(l)?.kind === source.kind && sourceOf(l).ref === source.ref);
+    if (had) throw new MediaError(`You already have that, as “${had.name}”`);
+  }
   const called = String(name || source?.title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!called) throw new MediaError('Give the playlist a name');
   // Random, so an id is never used twice and says nothing about other people's libraries.

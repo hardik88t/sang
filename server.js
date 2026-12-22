@@ -798,6 +798,8 @@ async function librariesApi(req, res, url) {
       if (made.sources.length > 1 && made.sources.some(isFolderSource)) throw new Error(ALONE);
     } catch (err) { return sendJson(res, 400, { error: err.message }); }
     const source = followed(made);
+    const had = source && source.folder === undefined && list.find((l) => followed(l) && sourceKey(followed(l)) === sourceKey(source));
+    if (had) return sendJson(res, 400, { error: `You already have that, as “${had.name}”` });
     const name = (text(body.name).trim() || (source ? sourceName(source) : '')).replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return sendJson(res, 400, { error: 'Give the playlist a name' });
     const lib = { id: newLibraryId(name, libraries()), name, sources: made.sources, hidden: [] };

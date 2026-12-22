@@ -149,6 +149,8 @@ test('a folder or a YouTube playlist becomes a playlist that shows what its sour
   const { movies } = await get(`/api/movies?library=${walks.id}`, asha);
   assert.deepEqual(movies.map((m) => [m.path, m.name, m.in[0].n, m.in[0].colName]), [0, 1, 2].map((n) => [`yt:${vid(n)}`, `Walk ${n}`, n, 'Moon walks']));
 
+  assert.equal(await status('/api/media', asha, { link: listLink }), 400, 'once is enough');
+
   // It follows the source.
   size = 5;
   await call(`/api/libraries/${walks.id}/refresh`, asha, {});

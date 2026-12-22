@@ -61,6 +61,7 @@ test('a YouTube playlist is a playlist of its own; without a key it says it isn�
   const { movies } = await get(`/api/movies?library=${l.id}`);
   assert.deepEqual(movies.map((m) => m.in[0].n), Array.from({ length: 15 }, (_, n) => n));
   assert.equal((await post(`/api/libraries/${l.id}`, { add: { link: 'https://cdn.example/A.mp4' } })).status, 400);
+  assert.match((await post('/api/libraries', { name: 'Again', add: { link: `https://www.youtube.com/playlist?list=${LIST}` } })).error, /already have that, as “Moon walks”/);
   assert.equal((await post('/api/media/resolve', { link: `https://www.youtube.com/playlist?list=${LIST}` })).status, 400);
 });
 

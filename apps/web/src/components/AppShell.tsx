@@ -349,13 +349,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </Link>
                       )}
                       <Link
-                        to="/rooms"
-                        onClick={() => setAccountOpen(false)}
-                        className="flex items-center gap-3 px-3.5 py-2 text-sm hover:bg-[var(--hover)]"
-                      >
-                        <Users className="h-4 w-4" /> Rooms
-                      </Link>
-                      <Link
                         to="/settings"
                         onClick={() => setAccountOpen(false)}
                         className="flex items-center gap-3 px-3.5 py-2 text-sm hover:bg-[var(--hover)]"
@@ -558,20 +551,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => goSection('all')}
               className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium cursor-pointer ${
-                pathname === '/' || pathname.startsWith('/rooms') ? 'text-foreground' : 'text-muted-foreground'
+                pathname === '/' ? 'text-foreground' : 'text-muted-foreground'
               }`}
             >
               <Home className="h-5 w-5" />
               <span>Home</span>
             </button>
             <Link
-              to="/library"
+              to="/rooms"
               className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${
-                pathname === '/library' || pathname === '/libraries' || pathname.startsWith('/playlist/') ? 'text-foreground' : 'text-muted-foreground'
+                pathname.startsWith('/rooms') ? 'text-foreground' : 'text-muted-foreground'
               }`}
             >
-              <Library className="h-5 w-5" />
-              <span>Library</span>
+              <Users className="h-5 w-5" />
+              <span>Rooms</span>
             </Link>
             <button
               type="button"
@@ -584,6 +577,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Plus className="h-5 w-5" />
               </span>
             </button>
+            <Link
+              to="/library"
+              className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${
+                pathname === '/library' || pathname === '/libraries' || pathname.startsWith('/playlist/') ? 'text-foreground' : 'text-muted-foreground'
+              }`}
+            >
+              <Library className="h-5 w-5" />
+              <span>Library</span>
+            </Link>
             <Link
               to="/saved"
               className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${

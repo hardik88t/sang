@@ -43,7 +43,7 @@ declare global {
 }
 
 export interface SaveStatus {
-  state: 'off' | 'saving' | 'buffered' | 'saved' | 'error';
+  state: 'off' | 'saving' | 'paused' | 'buffered' | 'saved' | 'error';
   pct: number;
   mode: 'full' | 'buffer' | 'stream';
   aheadMin?: number;
@@ -284,6 +284,9 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
   let receivingRef = -1;
   let restartAt: number | null = null;
   let reportRef: (() => void) | null = null;
+  // Paused by hand: nothing more is fetched until resume(), or another film.
+  let paused = false;
+  let wake: (() => void) | null = null;
 
   const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sang-films') : null;
   if (channel) {
@@ -313,6 +316,8 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
   function stop() {
     stopped = true;
     forceFull = false;
+    paused = false;
+    wake?.();
     abort?.abort();
     abort = null;
     activeKey = null;
@@ -397,7 +402,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
           onChange({ state, pct: total ? Math.round((have.size / total) * 100) : 0, mode: modeNow(), aheadMin: aheadMin(), ...(reason ? { reason } : {}) });
         }
       };
-      reportRef = () => report(have.size >= total ? 'saved' : 'saving');
+      reportRef = () => report(have.size >= total ? 'saved' : paused ? 'paused' : 'saving');
 
       // First missing piece we can take (another fetcher may hold a piece's lock).
       const claimNext = async (from: number, limit: number, wrap: boolean): Promise<{ n: number; release: () => void } | null | 'busy'> => {
@@ -418,6 +423,12 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
       };
 
       while (live() && activeKey === key) {
+        if (paused) {
+          report('paused');
+          await new Promise<void>((r) => { wake = r; });
+          wake = null;
+          continue;
+        }
         const m = modeNow();
         if (m === 'stream') { report('off'); return; }
         const from = restartAt ?? nextChunk;
@@ -437,6 +448,8 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         let savedAny = false;
         const ctl = new AbortController();
         abort = ctl;
+        // Paused while the piece was being claimed.
+        if (paused) { release(); abort = null; continue; }
         receivingRef = n;
         report('saving');
         try {
@@ -517,6 +530,15 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
   return {
     start,
     stop,
+    pause() {
+      if (stopped || !activeKey) return;
+      paused = true;
+      abort?.abort();
+    },
+    resume() {
+      paused = false;
+      wake?.();
+    },
     promoteFull() {
       forceFull = true;
     },

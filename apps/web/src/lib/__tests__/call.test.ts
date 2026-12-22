@@ -168,3 +168,63 @@ describe('muting someone for everyone', () => {
     expect(st.speaking.size).toBe(0);
   });
 });
+
+describe('turning someone’s camera off for everyone', () => {
+  it('asks the server; here, only their own press turns it back on', async () => {
+    const call = await inCall(1, [user(2, 'Bob')], { mic: true, cam: true });
+    call.camOffOther(2);
+    call.camOffOther(9);
+    expect(sent.filter((m) => m.type === 'call-cam-off')).toEqual([{ type: 'call-cam-off', id: 2 }]);
+    call.hushCam();
+    expect([st.joined, st.mic, st.cam]).toEqual([true, true, false]);
+    expect(st.local!.getTracks().map((t) => t.kind)).toEqual(['audio']);
+    await call.toggleMic();
+    expect(left).toEqual([{ mic: false, cam: true }]); // off by someone else isn't how they left it
+    await call.toggleCam();
+    expect(sent.filter((m) => m.type === 'call').at(-1)).toMatchObject({ cam: true, mic: false, uncam: true });
+  });
+});
+
+describe('hold to talk', () => {
+  it('on while held, off after, and not how they left their mic', async () => {
+    const call = await inCall(1, [user(2, 'Bob')], { mic: false, cam: false });
+    await call.talk(true);
+    expect([st.mic, st.talking]).toEqual([true, true]);
+    expect(st.local!.getTracks().map((t) => t.kind)).toEqual(['audio']);
+    await call.talk(false);
+    expect([st.joined, st.mic, st.talking]).toEqual([true, false, false]);
+    expect(st.local!.getTracks()).toHaveLength(0);
+    expect(told()).toEqual([[false, false, false], [true, false, true], [false, false, false]]);
+    expect(left).toEqual([]);
+  });
+
+  it('let go before the mic was there: nothing goes out', async () => {
+    const call = await inCall(1, [user(2, 'Bob')], { mic: false, cam: false });
+    const going = call.talk(true);
+    void call.talk(false);
+    await going;
+    expect([st.mic, st.talking, st.joining]).toEqual([false, false, false]);
+    expect(st.local!.getTracks()).toHaveLength(0);
+    expect(told()).toEqual([[false, false, false]]);
+  });
+
+  it('does nothing with the mic already on, or outside the call', async () => {
+    const call = await inCall(1, [user(2, 'Bob')]);
+    await call.talk(true);
+    await call.talk(false);
+    expect(st.mic).toBe(true);
+    call.leave();
+    await call.talk(true);
+    expect(st.mic).toBe(false);
+  });
+
+  it('muted by someone while holding: off at once, and letting go is quiet', async () => {
+    const call = await inCall(1, [user(2, 'Bob')], { mic: false, cam: false });
+    await call.talk(true);
+    call.hush();
+    const n = told().length;
+    await call.talk(false);
+    expect([st.mic, st.talking]).toEqual([false, false]);
+    expect(told()).toHaveLength(n);
+  });
+});

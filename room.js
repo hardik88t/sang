@@ -452,7 +452,9 @@ export function createRoomEngine(hooks) {
         const media = { cam: msg.cam !== false, mic: msg.mic !== false };
         // Muted by someone: only their own press of the mic (`unmute`) ends it,
         // not a camera switched on or a message sent before they heard of it.
+        // The same for a camera someone turned off (`uncam`).
         if (me.call?.muted && !msg.unmute) Object.assign(media, { mic: false, muted: true });
+        if (me.call?.camOff && !msg.uncam) Object.assign(media, { cam: false, camOff: true });
         if (!me.call) {
           const n = inCall(room).length;
           if (n >= f.callMax) { send(conn, { type: 'call-full', max: f.callMax }); return true; }
@@ -471,6 +473,17 @@ export function createRoomEngine(hooks) {
         them.call = { ...them.call, mic: false, muted: true };
         send(conn2, { type: 'call-muted', by: me.name });
         system(room, `${me.name} muted ${them.name}`);
+        broadcastState(room);
+        return true;
+      }
+      // The same for someone else's camera.
+      case 'call-cam-off': {
+        if (!f.calls || !me.call) return true;
+        const [conn2, them] = [...room.clients].find(([, c]) => c.id === msg.id && c.call) || [];
+        if (!them || them === me || !them.call.cam) return true;
+        them.call = { ...them.call, cam: false, camOff: true };
+        send(conn2, { type: 'call-cam-off', by: me.name });
+        system(room, `${me.name} turned off ${them.name}’s camera`);
         broadcastState(room);
         return true;
       }

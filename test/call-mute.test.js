@@ -1,5 +1,5 @@
-// Muting someone in a call: anyone in it may, for everyone; only the person
-// muted turns their own mic back on.
+// Turning off someone's mic or camera in a call: anyone in it may, for everyone;
+// only that person turns their own back on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomEngine, makeRoom } from '../room.js';
@@ -64,4 +64,29 @@ test('only from inside the call, only someone in it, and not yourself', () => {
   site.videoCalls = false;
   ben.say({ type: 'call-mute', id: asha.me.id });
   assert.equal(asha.mic().mic, true);
+});
+
+test('the same for a camera: off for everyone, back only by their own press', () => {
+  const { enter, site } = call();
+  const [asha, ben] = ['asha', 'ben'].map((n) => enter(n, { cam: true, mic: true }));
+  const cara = enter('cara', null);
+  cara.say({ type: 'call-cam-off', id: ben.me.id });
+  ben.say({ type: 'call-cam-off', id: ben.me.id });
+  assert.equal(ben.mic().cam, true, 'not from outside, and not your own this way');
+  asha.say({ type: 'call-cam-off', id: ben.me.id });
+  asha.say({ type: 'call-cam-off', id: ben.me.id });
+  for (const c of [asha, ben, cara]) assert.deepEqual(seen(c, ben), { cam: false, mic: true, camOff: true });
+  assert.deepEqual(ben.heard('call-cam-off'), [{ type: 'call-cam-off', by: 'asha' }]);
+  assert.equal(ben.heard('call-muted').length, 0, 'the mic is left alone');
+  // The mic going off and on, or a message that crossed with it, doesn't undo it.
+  ben.say({ type: 'call', on: true, cam: true, mic: false });
+  ben.say({ type: 'call', on: true, cam: true, mic: true, unmute: true });
+  assert.deepEqual(seen(asha, ben), { cam: false, mic: true, camOff: true });
+  // Muted as well: each comes back by its own press.
+  asha.say({ type: 'call-mute', id: ben.me.id });
+  ben.say({ type: 'call', on: true, cam: true, mic: true, uncam: true });
+  assert.deepEqual(seen(asha, ben), { cam: true, mic: false, muted: true });
+  site.videoCalls = false;
+  asha.say({ type: 'call-cam-off', id: ben.me.id });
+  assert.equal(ben.mic().cam, true);
 });

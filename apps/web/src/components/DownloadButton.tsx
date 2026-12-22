@@ -1,8 +1,8 @@
 // The Download button on a film: download, its progress (ring + percent, tap
-// to cancel), waiting, failed (tap to try again) and saved. See lib/downloads.ts.
+// to pause, tap again to carry on), waiting (tap to cancel), failed (tap to try again) and saved. See lib/downloads.ts.
 import type { MouseEvent } from 'react';
-import { AlertCircle, CircleCheck, Clock, Download } from 'lucide-react';
-import { cancelDownload, downloadsSupported, enqueueDownload, useDownloads, type DownloadJob } from '@/lib/downloads';
+import { AlertCircle, CircleCheck, Clock, Download, Pause } from 'lucide-react';
+import { cancelDownload, downloadsSupported, enqueueDownload, pauseDownload, useDownloads, type DownloadJob } from '@/lib/downloads';
 import { cn } from '@/lib/utils';
 
 export function Ring({ pct, size }: { pct: number; size: number }) {
@@ -49,7 +49,8 @@ export function DownloadButton({
   const supported = downloadsSupported();
   const saved = savedPct >= 100 || dl?.state === 'done';
   const busy = dl?.state === 'downloading' || dl?.state === 'queued';
-  const pct = dl?.state === 'downloading' ? dl.pct : savedPct;
+  const paused = dl?.state === 'paused';
+  const pct = dl?.state === 'downloading' || paused ? dl.pct : savedPct;
 
   const thumb = variant === 'thumb';
   const size = 32;
@@ -57,7 +58,7 @@ export function DownloadButton({
     ? 'absolute right-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-full bg-black/70 text-white backdrop-blur-sm transition-opacity'
     : 'sang-icon-btn relative !h-8 !w-8 text-muted-foreground';
   // On a pointer screen an idle button shows on hover; on touch it always shows.
-  const quietUntilHover = thumb && !busy && !saved && dl?.state !== 'error' && !(savedPct > 0) ? 'md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100' : '';
+  const quietUntilHover = thumb && !busy && !paused && !saved && dl?.state !== 'error' && !(savedPct > 0) ? 'md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100' : '';
 
   if (saved) {
     // Cards already say "✓ Downloaded" in their badge.
@@ -92,13 +93,14 @@ export function DownloadButton({
 
   if (busy) {
     const waiting = dl?.state === 'queued';
-    const label = waiting ? `Waiting to download “${job.title}”. Tap to cancel` : `Downloading “${job.title}”: ${pct}%. Tap to cancel`;
+    const label = waiting ? `Waiting to download “${job.title}”. Tap to cancel` : `Downloading “${job.title}”: ${pct}%. Tap to pause`;
     return (
       <button
         type="button"
         onClick={(e) => {
           stop(e);
-          cancelDownload(job.movie);
+          if (waiting) cancelDownload(job.movie);
+          else pauseDownload(job.movie);
         }}
         title={label}
         aria-label={label}
@@ -119,6 +121,8 @@ export function DownloadButton({
   const failed = dl?.state === 'error';
   const label = failed
     ? `${dl?.error || 'The download failed'}. Tap to try again`
+    : paused
+      ? `“${job.title}” is paused at ${pct}%. Tap to carry on`
     : savedPct > 0
       ? `Finish downloading “${job.title}” (${savedPct}% saved)`
       : `Download “${job.title}” to watch offline`;
@@ -133,8 +137,8 @@ export function DownloadButton({
       aria-label={label}
       className={cn(shell, quietUntilHover, className)}
     >
-      {savedPct > 0 && !failed && <Ring pct={savedPct} size={size} />}
-      {failed ? <AlertCircle className="relative h-4 w-4 text-[var(--warn)]" /> : <Download className="relative h-4 w-4" />}
+      {(paused || savedPct > 0) && !failed && <Ring pct={pct} size={size} />}
+      {failed ? <AlertCircle className="relative h-4 w-4 text-[var(--warn)]" /> : paused ? <Pause className="relative h-3.5 w-3.5" fill="currentColor" /> : <Download className="relative h-4 w-4" />}
     </button>
   );
 }

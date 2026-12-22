@@ -80,6 +80,8 @@ export interface CallStatus {
   mic: boolean;
   /** Someone in the call turned this person's mic off. */
   hushed: boolean;
+  /** Holding their own circle to talk while muted, and live. */
+  talking: boolean;
   error: string;
   speaking: Set<number>;
   othersTalking: boolean;
@@ -144,14 +146,19 @@ export function createUnifiedCall(opts: {
   let mic = false;
   let cam = false;
   let hushed = false;
+  let camHushed = false;
+  let talking = false;
   let ctx: AudioContext | null = null;
   let filterNodes: { src: MediaStreamAudioSourceNode; hp: BiquadFilterNode } | null = null;
   let meterTimer: number | null = null;
   let error = '';
 
   const changed = () => opts.onChange(api.status());
-  // `unmute`: they pressed their own mic, which also ends a mute by someone else.
-  const tell = (unmute = false) => opts.send({ type: 'call', on: true, cam: Boolean(cam && videoTrack), mic, ...(unmute ? { unmute } : {}) });
+  // `unmute`, `uncam`: they turned their own mic or camera on, which also ends it
+  // being off by someone else.
+  const tell = (own: { unmute?: true; uncam?: true } = {}) => opts.send({ type: 'call', on: true, cam: Boolean(cam && videoTrack), mic, ...own });
+  // Turned off by someone else isn't how they left it.
+  const left = () => opts.onLeft?.({ mic: mic || hushed, cam: cam || camHushed });
   const signal = (to: number, data: unknown) => opts.send({ type: 'call-rtc', to, data });
 
   function rebuildLocalStream(): MediaStream {
@@ -513,6 +520,7 @@ export function createUnifiedCall(opts: {
       mic = gotMic;
       cam = gotCam;
       hushed = false;
+      camHushed = false;
       tell();
       reconcile();
     },
@@ -521,15 +529,39 @@ export function createUnifiedCall(opts: {
       if (!joined || joining) return;
       if (mic) {
         mic = false;
+        talking = false;
         releaseAudioTracks();
         tell();
       } else {
         if (!(await turnOn(acquireAudioTrack))) return;
         mic = true;
         hushed = false;
-        tell(true);
+        tell({ unmute: true });
       }
-      opts.onLeft?.({ mic, cam });
+      left();
+      changed();
+    },
+
+    /** Hold to talk: the mic is on from pressing until letting go. Not how they left it. */
+    async talk(on: boolean) {
+      if (on) {
+        if (!joined || joining || mic || talking) return;
+        talking = true;
+        const ok = await turnOn(acquireAudioTrack);
+        if (!ok) { talking = false; return; }
+        // Let go before the mic was there.
+        if (!talking) { releaseAudioTracks(); changed(); return; }
+        mic = true;
+        hushed = false;
+        tell({ unmute: true });
+      } else {
+        if (!talking) return;
+        talking = false;
+        if (!mic) return;
+        mic = false;
+        releaseAudioTracks();
+        tell();
+      }
       changed();
     },
 
@@ -538,13 +570,14 @@ export function createUnifiedCall(opts: {
       if (cam) {
         cam = false;
         releaseVideoTrack();
+        tell();
       } else {
         if (!(await turnOn(acquireVideoTrack))) return;
         cam = true;
+        camHushed = false;
+        tell({ uncam: true });
       }
-      tell();
-      // Muted by someone isn't how they left their mic.
-      opts.onLeft?.({ mic: mic || hushed, cam });
+      left();
       changed();
     },
 
@@ -556,6 +589,8 @@ export function createUnifiedCall(opts: {
       mic = false;
       cam = false;
       hushed = false;
+      camHushed = false;
+      talking = false;
       for (const pid of [...peers.keys()]) dropPeer(pid);
       stopStreams();
       if (ctx) {
@@ -572,12 +607,27 @@ export function createUnifiedCall(opts: {
       if (joined && peers.has(id)) opts.send({ type: 'call-mute', id });
     },
 
+    /** The same for someone's camera. */
+    camOffOther(id: number) {
+      if (joined && peers.has(id)) opts.send({ type: 'call-cam-off', id });
+    },
+
     /** Someone turned this device's mic off. */
     hush() {
       if (!joined || !mic) return;
       mic = false;
       hushed = true;
+      talking = false;
       releaseAudioTracks();
+      changed();
+    },
+
+    /** Someone turned this device's camera off. */
+    hushCam() {
+      if (!joined || !cam) return;
+      cam = false;
+      camHushed = true;
+      releaseVideoTrack();
       changed();
     },
 
@@ -597,6 +647,7 @@ export function createUnifiedCall(opts: {
         hasCam: Boolean(videoTrack),
         mic: joined && mic,
         hushed: joined && hushed,
+        talking: joined && talking && mic,
         error,
         speaking,
         othersTalking: speaking.size > 0,

@@ -27,7 +27,7 @@ export interface DownloadJob {
   src?: string;
 }
 
-export type DownloadState = 'queued' | 'downloading' | 'done' | 'error';
+export type DownloadState = 'queued' | 'downloading' | 'paused' | 'done' | 'error';
 
 export interface DownloadInfo {
   movie: string;
@@ -76,11 +76,13 @@ class DownloadError extends Error {
 
 let persisted = '';
 function persist() {
-  const text = JSON.stringify(queue.map(({ movie, title, duration, size, src }) => ({ movie, title, duration, size, src })));
+  const kept = ({ movie, title, duration, size, src }: DownloadJob) => ({ movie, title, duration, size, src });
+  const paused = [...items.values()].filter((d) => d.state === 'paused');
+  const text = JSON.stringify([...queue.map(kept), ...paused.map((d) => ({ ...kept(d.job), paused: d.pct }))]);
   if (text === persisted) return; // progress alone changes nothing kept
   persisted = text;
   try {
-    if (queue.length) localStorage.setItem(STORE, text);
+    if (queue.length || paused.length) localStorage.setItem(STORE, text);
     else localStorage.removeItem(STORE);
   } catch { /* quota */ }
 }
@@ -147,8 +149,9 @@ export function enqueueDownloads(jobs: DownloadJob[]): number {
   let added = 0;
   for (const job of jobs) {
     if (isDownloading(job.movie) || queue.some((q) => q.movie === job.movie)) continue;
-    queue.push(job);
-    items.set(job.movie, { movie: job.movie, title: job.title, state: 'queued', pct: 0, job });
+    const was = items.get(job.movie);
+    queue.push({ ...job }); // its own copy: this press, not an earlier one of the same film
+    items.set(job.movie, { movie: job.movie, title: job.title, state: 'queued', pct: was?.state === 'paused' ? was.pct : 0, job });
     added++;
   }
   if (added) {
@@ -163,6 +166,15 @@ export function enqueueDownload(job: DownloadJob): void {
   if (enqueueDownloads([job])) {
     toast.success(queue.length > 1 ? `“${job.title}” will download after the others` : `Downloading “${job.title}” for offline watching`);
   }
+}
+
+/** Stop a download where it is. enqueueDownload carries on from there, after any others waiting. */
+export function pauseDownload(movie: string): void {
+  if (!isDownloading(movie)) return;
+  const i = queue.findIndex((q) => q.movie === movie);
+  if (i >= 0) queue.splice(i, 1);
+  if (movie === activeMovie) cancelActive?.();
+  set(movie, { state: 'paused' });
 }
 
 /** Stop and forget these downloads. Pieces already saved stay (Saved lists them; a new press carries on). */
@@ -229,22 +241,23 @@ const reasonText = (reason: SaveStatus['reason']) =>
         ? 'Google Drive is limiting downloads right now. Try again later'
         : 'The download failed. Check your connection and try again';
 
-function runOne(job: DownloadJob): Promise<void> {
+// True once the whole film is here; false when it was paused or cancelled on the way.
+function runOne(job: DownloadJob): Promise<boolean> {
   return (async () => {
     const target = await resolve(job);
-    if (!items.has(job.movie)) return; // cancelled while asking
+    if (!queue.includes(job)) return false; // paused or cancelled while asking
     const s = getSaver();
-    await new Promise<void>((done, fail) => {
+    return new Promise<boolean>((done, fail) => {
       let settled = false;
       let best = -1;
       let fails = 0;
-      const finish = (err?: DownloadError) => {
+      const finish = (err?: DownloadError | null, whole = false) => {
         if (settled) return;
         settled = true;
         onStatus = () => {};
         cancelActive = null;
         if (err) fail(err);
-        else done();
+        else done(whole);
       };
       cancelActive = () => {
         finish();
@@ -262,7 +275,7 @@ function runOne(job: DownloadJob): Promise<void> {
         }
         if (st.state === 'saved') {
           set(job.movie, { state: 'downloading', pct: 100 });
-          finish();
+          finish(null, true);
           return;
         }
         if (st.state === 'off') {
@@ -299,8 +312,7 @@ async function pump() {
       activeMovie = job.movie;
       set(job.movie, { state: 'downloading', title: job.title });
       try {
-        await runOne(job);
-        if (items.has(job.movie)) {
+        if (await runOne(job)) {
           driveRefusals = 0;
           finished++;
           set(job.movie, { state: 'done', pct: 100 });
@@ -308,7 +320,7 @@ async function pump() {
         }
       } catch (err) {
         const e = err instanceof DownloadError ? err : new DownloadError(reasonText('failed'));
-        if (items.has(job.movie)) {
+        if (queue.includes(job)) {
           set(job.movie, { state: 'error', error: e.message });
           toast.error(`“${job.title}”: ${e.message}`);
         }
@@ -366,17 +378,22 @@ export async function downloadAll(jobs: DownloadJob[], label: string): Promise<v
 // A reload carries on with the films that were waiting.
 (() => {
   if (typeof window === 'undefined') return;
-  let saved: DownloadJob[] = [];
+  let saved: (DownloadJob & { paused?: number })[] = [];
   try {
     const raw = JSON.parse(localStorage.getItem(STORE) || '[]');
     saved = Array.isArray(raw) ? raw.filter((j) => j && typeof j.movie === 'string' && typeof j.title === 'string') : [];
   } catch { /* ignore */ }
   if (!saved.length) return;
-  for (const job of saved) {
+  for (const { paused, ...job } of saved) {
+    if (paused !== undefined) {
+      items.set(job.movie, { movie: job.movie, title: job.title, state: 'paused', pct: Number(paused) || 0, job });
+      continue;
+    }
     queue.push(job);
     items.set(job.movie, { movie: job.movie, title: job.title, state: 'queued', pct: 0, job });
   }
   snapshot = { items: new Map(items), finished };
+  if (!queue.length) return;
   const go = () => {
     if (!navigator.onLine) {
       window.addEventListener('online', go, { once: true });

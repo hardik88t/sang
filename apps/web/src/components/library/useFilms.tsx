@@ -49,7 +49,7 @@ export function useFilms(saved: SavedFilmEntry[]) {
     const pos = movie ? posOf(movie.path) : undefined;
     const got = job ? savedPct(job.movie) : 0;
     const dl = job ? downloads.items.get(job.movie) : undefined;
-    const state = dl?.state === 'downloading' ? ` · Downloading ${dl.pct}%` : dl?.state === 'queued' ? ' · Waiting to download' : got >= 100 ? ' · Downloaded' : '';
+    const state = dl?.state === 'downloading' ? ` · Downloading ${dl.pct}%` : dl?.state === 'queued' ? ' · Waiting to download' : dl?.state === 'paused' ? ` · Download paused at ${dl.pct}%` : got >= 100 ? ' · Downloaded' : '';
     const src = s.thumb || movie?.thumb || null;
     const working = film?.job?.state === 'running' ? `Converting ${Math.floor(film.job.pct || 0)}%` : film?.job?.state === 'queued' ? 'Waiting to convert' : '';
     const dur = film?.duration || recent.find((r) => r.movie === movie?.path)?.duration || 0;

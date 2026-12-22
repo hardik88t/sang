@@ -6,6 +6,9 @@ import { Avatar } from '@/components/Avatar';
 
 const MIN_DIAMETER = 48;
 const MAX_DIAMETER = 180;
+// Hold to talk: a finger still for this long. Once live, a small wiggle is still a hold.
+const TALK_AFTER_MS = 300;
+const TALK_WIGGLE = 24;
 
 function defaultDiameter(): number {
   if (typeof window === 'undefined') return 68;
@@ -64,8 +67,14 @@ interface CallBubblesLayerProps {
   onMute: (uid: number) => void;
   /** Their own mic, on or off. */
   onOwnMic: () => void;
+  /** Turn someone's camera off, for everyone. */
+  onCamOff: (uid: number) => void;
   /** Their own camera, on or off. */
   onOwnCam: () => void;
+  /** Holding their own circle while muted: the mic is on until they let go. */
+  onTalk: (on: boolean) => void;
+  /** They chose not to hear the call: nobody's sound plays here. */
+  deaf: boolean;
 }
 
 function BubbleVideo({
@@ -112,7 +121,8 @@ function BubbleVideo({
  * - Voice-only shows PFP circle; Video-only shows live video circle; Both shows full video + voice.
  * - Movable anywhere on screen, semi-transparent when placed over the video.
  * - Tap a circle to reveal a sleek 1-finger corner resize handle (or scroll wheel on desktop),
- *   and on someone else's a mute button in the opposite corner, for this device only.
+ *   and the mic and camera buttons in two other corners. On someone else's, they turn theirs off for everyone.
+ * - Hold your own while muted to talk; let go and the mic is off again.
  * - They stay where they are over the rest of the app while the video is in the mini player.
  */
 export function CallBubblesLayer({
@@ -124,7 +134,10 @@ export function CallBubblesLayer({
   minimized,
   onMute,
   onOwnMic,
+  onCamOff,
   onOwnCam,
+  onTalk,
+  deaf,
 }: CallBubblesLayerProps) {
   const [geoms, setGeoms] = useState<Record<string, SavedBubbleGeom>>({});
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -140,6 +153,8 @@ export function CallBubblesLayer({
     dx: number;
     dy: number;
     moved: boolean;
+    hold: number;
+    talking: boolean;
   } | null>(null);
 
   const resizeRef = useRef<{
@@ -297,14 +312,10 @@ export function CallBubblesLayer({
         const isResizing = resizingKey === item.storageKey;
         const effectiveCamOff = !item.camOn;
         // Someone's mic off: nothing of theirs plays here.
-        const muteIncoming = !item.isMe && !item.micOn;
-        // The camera button sits between the mic and the resize corner. On a small circle
-        // there's no room for three in a row, so it hangs lower, or goes on top at the
-        // bottom of the screen.
-        const camDrop = Math.sqrt(Math.max(0, 31 ** 2 - (d / 2 - 6) ** 2));
-        const camTop = top + d - 6 + camDrop + 14 < vh ? d - 20 + camDrop : -8;
+        const muteIncoming = !item.isMe && (deaf || !item.micOn);
+        const live = item.isMe && callState.talking;
         const videoMuted = item.isMe || muteIncoming;
-        const dimmed = overVideo && !isDragging && !isResizing && !isSelected;
+        const dimmed = overVideo && !isDragging && !isResizing && !isSelected && !live;
 
         return (
           <div
@@ -323,14 +334,27 @@ export function CallBubblesLayer({
                 dx: e.clientX - cx,
                 dy: e.clientY - cy,
                 moved: false,
+                talking: false,
+                hold: item.isMe && !item.micOn
+                  ? window.setTimeout(() => {
+                      if (!dragRef.current) return;
+                      dragRef.current.talking = true;
+                      onTalk(true);
+                    }, TALK_AFTER_MS)
+                  : 0,
               };
             }}
             onPointerMove={(e) => {
               e.stopPropagation();
               const dr = dragRef.current;
               if (!dr || dr.pointerId !== e.pointerId || dr.key !== item.storageKey) return;
-              if (!dr.moved && Math.hypot(e.clientX - dr.x0, e.clientY - dr.y0) < 7) return;
+              if (!dr.moved && Math.hypot(e.clientX - dr.x0, e.clientY - dr.y0) < (dr.talking ? TALK_WIGGLE : 7)) return;
               dr.moved = true;
+              window.clearTimeout(dr.hold);
+              if (dr.talking) {
+                dr.talking = false;
+                onTalk(false);
+              }
               if (draggingKey !== item.storageKey) setDraggingKey(item.storageKey);
               const nx = Math.max(0.02, Math.min(0.98, (e.clientX - dr.dx) / Math.max(1, window.innerWidth)));
               const ny = Math.max(0.02, Math.min(0.98, (e.clientY - dr.dy) / Math.max(1, window.innerHeight)));
@@ -345,7 +369,10 @@ export function CallBubblesLayer({
               if (!dr || dr.pointerId !== e.pointerId || dr.key !== item.storageKey) return;
               dragRef.current = null;
               setDraggingKey(null);
-              if (dr.moved) {
+              window.clearTimeout(dr.hold);
+              if (dr.talking) {
+                onTalk(false);
+              } else if (dr.moved) {
                 const nx = Math.max(0.02, Math.min(0.98, (e.clientX - dr.dx) / Math.max(1, window.innerWidth)));
                 const ny = Math.max(0.02, Math.min(0.98, (e.clientY - dr.dy) / Math.max(1, window.innerHeight)));
                 saveGeom(item.storageKey, { x: nx, y: ny, d });
@@ -356,6 +383,8 @@ export function CallBubblesLayer({
             onPointerCancel={(e) => {
               e.stopPropagation();
               if (dragRef.current?.pointerId === e.pointerId) {
+                window.clearTimeout(dragRef.current.hold);
+                if (dragRef.current.talking) onTalk(false);
                 dragRef.current = null;
                 setDraggingKey(null);
               }
@@ -370,7 +399,7 @@ export function CallBubblesLayer({
             }}
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            title={`${item.isMe ? 'You' : item.name} · Drag to move · Tap for its buttons`}
+            title={`${item.isMe ? 'You' : item.name} · Drag to move · Tap for its buttons${item.isMe && !callState.mic ? ' · Hold to talk' : ''}`}
             className={`pointer-events-auto fixed select-none touch-none rounded-full ${
               isDragging ? 'cursor-grabbing scale-[1.03]' : 'cursor-grab'
             } ${dimmed ? 'opacity-55 hover:opacity-100' : 'opacity-100'} ${
@@ -380,8 +409,13 @@ export function CallBubblesLayer({
             }`}
           >
             <div
-              className={`relative h-full w-full overflow-hidden rounded-full bg-zinc-900 shadow-[0_4px_16px_rgba(0,0,0,0.55)] ${
-                isSelected
+              data-live={live || undefined}
+              className={`relative h-full w-full overflow-hidden rounded-full bg-zinc-900 ${
+                live ? 'shadow-[0_0_0_4px_rgba(43,166,64,0.45),0_0_24px_8px_rgba(43,166,64,0.7)]' : 'shadow-[0_4px_16px_rgba(0,0,0,0.55)]'
+              } ${
+                live
+                  ? 'ring-[2.5px] ring-[#2ba640]'
+                  : isSelected
                   ? 'ring-[2.5px] ring-[var(--coral)]'
                   : item.speaking && !muteIncoming
                     ? 'ring-[2.5px] ring-[#2ba640]'
@@ -464,18 +498,19 @@ export function CallBubblesLayer({
                 {item.micOn ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
               </button>
             )}
-            {isSelected && item.isMe && (
+            {isSelected && (
               <button
                 type="button"
                 data-cam-button
-                aria-label={item.camOn ? 'Turn your camera off' : 'Turn your camera on'}
-                title={item.camOn ? 'Turn your camera off' : 'Turn your camera on'}
+                disabled={!item.isMe && !item.camOn}
+                aria-label={item.isMe ? (item.camOn ? 'Turn your camera off' : 'Turn your camera on') : item.camOn ? `Turn off ${item.name}’s camera for everyone` : `${item.name}’s camera is off`}
+                title={item.isMe ? (item.camOn ? 'Turn your camera off' : 'Turn your camera on') : item.camOn ? 'Turn their camera off for everyone' : 'Only they can turn it back on'}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onOwnCam();
+                  if (item.isMe) onOwnCam();
+                  else onCamOff(item.uid);
                 }}
-                style={{ top: camTop, left: d / 2 - 14 }}
-                className="absolute grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none"
+                className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none disabled:cursor-default"
               >
                 {item.camOn ? <Video className="h-3.5 w-3.5" /> : <VideoOff className="h-3.5 w-3.5" />}
               </button>

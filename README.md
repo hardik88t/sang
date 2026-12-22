@@ -416,6 +416,8 @@ key's API restrictions if it has any; or a key of its own, `SANG_YOUTUBE_KEY`,
 which stays on the server. Without it only 15 of its videos show, and the page
 says so. Private lists, Watch later and Mixes can't be read.
 
+A download shows its progress as a ring; tap it to pause, and again to carry on.
+
 Each video has a **⋮** menu: **Save to playlist** (tick as many as you like, or
 make a new one), Download, and the ways to remove it. Taking a video out of a
 playlist, deleting the playlist, or clearing it from History leaves it in the
@@ -629,7 +631,7 @@ holding. If the holder leaves mid-hold, the speed goes back too.
 The gear on the video opens: playback speed (0.25× to 2×, the same for
 everyone, mpv included), captions (off or which track) and their size, audio
 track, and fit or fill. The lock beside the gear ignores touches until you tap
-Unlock.
+Unlock. While the speed isn't normal it shows beside the time; tap it to go back.
 
 **Audio track** is yours alone: each person in a room can listen in another
 language. It lists the languages inside the film's own file (Drive, a link or a
@@ -673,8 +675,8 @@ Sang follows the device's *reduce motion* and *more contrast* settings.
 
 ## Calls
 
-The green **call button** under the film starts a call in the room, or joins the
-one that's going (it shows how many are in it). It turns red while you're in the
+The green **call button** in the film's controls, beside the queue, starts a call in
+the room, or joins the one that's going (it shows how many are in it). It turns red while you're in the
 call; pressing it then leaves. You join with your mic and camera the way you last
 left them on that device; the first time, the mic is on and the camera off. The
 server turns away whoever comes once the call is full (`callMax`).
@@ -689,10 +691,16 @@ whole app while the film is in the mini player.
 
 Tap a bubble for its buttons. The bottom right corner drags it bigger or smaller.
 On your own, the mic and the camera go on and off by themselves; with both off
-you're still in the call and hear everyone. On anyone else's, the mic mutes them
-for everyone, and their ring changes colour a little. Anyone in the call can mute
-someone; only that person can turn their own mic back on. In fullscreen the call
-button is in the control bar.
+you're still in the call and hear everyone. On anyone else's, the same two turn
+their mic or camera off for everyone, and a muted person's ring changes colour a
+little. Anyone in the call can do it; only that person can turn theirs back on.
+
+**Hold to talk:** while you're muted, press and hold your own bubble with a still
+finger. It glows while your mic is on; let go and it's off again.
+
+**Not hearing the call:** press and hold the sound button in the film's controls.
+Only you stop hearing it, nobody is told, and holding again brings it back. A tap
+is the film's sound, as always.
 
 A green ring shows who is talking. If you turn on *Lower the film while people
 talk*, the film dips to a quarter of its volume while someone else talks.

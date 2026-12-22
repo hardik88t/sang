@@ -1,9 +1,6 @@
-// Unified WebRTC Call controller with independent Voice (mic) & Video (cam) toggles.
-// - Voice ON + Video OFF -> voice-only call (floating PFP circle).
-// - Voice OFF + Video ON -> video-only call (floating video circle, no mic).
-// - Both ON -> full video + audio call.
-// - Both OFF -> automatically leaves the call.
-// - Focus mode ("movie audio only") releases mic + mutes all incoming call audio while voice is active.
+// One WebRTC call per room. You are in it from joining until you leave; your mic
+// and camera are each on or off by themselves meanwhile, both off included, and
+// the others are heard either way.
 import type { RoomUser } from '@sang/core';
 
 const VIDEO: MediaTrackConstraints = {
@@ -78,12 +75,10 @@ export interface RemotePeerView {
 export interface CallStatus {
   joined: boolean;
   joining: boolean;
-  voice: boolean;
   cam: boolean;
   hasCam: boolean;
   mic: boolean;
-  focus: boolean;
-  /** Muted, by themself or by someone in the call: still in it, mic off until they press it. */
+  /** Someone in the call turned this person's mic off. */
   hushed: boolean;
   error: string;
   speaking: Set<number>;
@@ -113,11 +108,28 @@ interface PeerEntry {
   timer: number;
 }
 
+// How they last left their mic and camera on this device: that's how they join.
+// The first time, the mic is on and the camera off.
+const LAST = 'wp-call';
+export function lastCall(): { mic: boolean; cam: boolean } {
+  try {
+    const was = JSON.parse(localStorage.getItem(LAST) || '{}') as { mic?: unknown; cam?: unknown };
+    return { mic: was.mic !== false, cam: was.cam === true };
+  } catch {
+    return { mic: true, cam: false };
+  }
+}
+export function rememberCall(left: { mic: boolean; cam: boolean }) {
+  try { localStorage.setItem(LAST, JSON.stringify(left)); } catch { /* private mode */ }
+}
+
 export function createUnifiedCall(opts: {
   send: (msg: Record<string, unknown>) => void;
   onChange: (st: CallStatus) => void;
   getHeadphones: () => boolean;
   getAvoidBluetoothMic?: () => boolean;
+  /** They turned their own mic or camera on or off: how they'll join next time. */
+  onLeft?: (left: { mic: boolean; cam: boolean }) => void;
 }) {
   const peers = new Map<number, PeerEntry>();
   let myId: number | null = null;
@@ -129,9 +141,8 @@ export function createUnifiedCall(opts: {
   let filteredAudioTrack: MediaStreamTrack | null = null;
   let videoTrack: MediaStreamTrack | null = null;
   let localStream: MediaStream | null = null;
-  let voice = false;
+  let mic = false;
   let cam = false;
-  let focus = false;
   let hushed = false;
   let ctx: AudioContext | null = null;
   let filterNodes: { src: MediaStreamAudioSourceNode; hp: BiquadFilterNode } | null = null;
@@ -139,7 +150,8 @@ export function createUnifiedCall(opts: {
   let error = '';
 
   const changed = () => opts.onChange(api.status());
-  const tell = (unmute = false) => opts.send({ type: 'call', on: true, cam: Boolean(cam && videoTrack), mic: Boolean(voice && !focus && !hushed), ...(unmute ? { unmute } : {}) });
+  // `unmute`: they pressed their own mic, which also ends a mute by someone else.
+  const tell = (unmute = false) => opts.send({ type: 'call', on: true, cam: Boolean(cam && videoTrack), mic, ...(unmute ? { unmute } : {}) });
   const signal = (to: number, data: unknown) => opts.send({ type: 'call-rtc', to, data });
 
   function rebuildLocalStream(): MediaStream {
@@ -360,8 +372,10 @@ export function createUnifiedCall(opts: {
     pc.onnegotiationneeded = () => { if (!theirsFirst()) void offer(); };
     const watch = () => {
       if (peers.get(id) !== p || pc.connectionState === 'connected') return;
-      if (theirsFirst()) void offer();
-      else if (pc.connectionState === 'new' && !p.polite) pc.restartIce();
+      if (theirsFirst()) {
+        if (!pc.getTransceivers().length) pc.addTransceiver('audio', { direction: 'recvonly' });
+        void offer();
+      } else if (pc.connectionState === 'new' && !p.polite) pc.restartIce();
       p.timer = window.setTimeout(watch, STUCK_MS);
     };
     p.timer = window.setTimeout(watch, p.polite ? WAIT_FOR_OFFER_MS : STUCK_MS);
@@ -395,6 +409,8 @@ export function createUnifiedCall(opts: {
         sender.setParameters(params).catch(() => {});
       }
     }
+    // Nothing of ours to send yet: still offer, to hear them.
+    if (!p.polite && !p.audioSender && !p.videoSender) pc.addTransceiver('audio', { direction: 'recvonly' });
     return p;
   }
 
@@ -426,6 +442,22 @@ export function createUnifiedCall(opts: {
     releaseAudioTracks();
     releaseVideoTrack();
     localStream = null;
+  }
+
+  // A mic or camera switched on during the call: false when it can't be, or they left meanwhile.
+  async function turnOn(acquire: () => Promise<boolean>): Promise<boolean> {
+    const g = gen;
+    joining = true;
+    error = '';
+    changed();
+    const ok = await acquire();
+    if (g !== gen) {
+      stopStreams();
+      return false;
+    }
+    joining = false;
+    if (!ok) changed();
+    return ok;
   }
 
   const api = {
@@ -460,130 +492,59 @@ export function createUnifiedCall(opts: {
       } catch { /* ignore */ }
     },
 
-    async join(withCam: boolean) {
-      if (withCam) await api.toggleVideo();
-      else await api.toggleVoice();
+    /** Into the call, with the mic and camera as asked. One that can't be had stays off. */
+    async join(want: { mic: boolean; cam: boolean }) {
+      if (joined || joining) return;
+      const g = gen;
+      joining = true;
+      error = '';
+      changed();
+      const gotMic = want.mic && await acquireAudioTrack();
+      const micError = error;
+      const gotCam = g === gen && want.cam && await acquireVideoTrack();
+      if (g !== gen) {
+        stopStreams();
+        changed();
+        return;
+      }
+      if (micError) error = error && error !== micError ? `${micError}. ${error}` : micError;
+      joining = false;
+      joined = true;
+      mic = gotMic;
+      cam = gotCam;
+      hushed = false;
+      tell();
+      reconcile();
     },
 
-    async toggleVoice() {
-      if (joining) return;
-      const g = gen;
-      if (!joined) {
-        joining = true;
-        error = '';
-        changed();
-        const ok = await acquireAudioTrack();
-        joining = false;
-        if (g !== gen) {
-          stopStreams();
-          changed();
-          return;
-        }
-        if (!ok) {
-          changed();
-          return;
-        }
-        voice = true;
-        cam = false;
-        focus = false;
-        joined = true;
-        tell();
-        reconcile();
-        return;
-      }
-
-      // Muted: the first press talks again.
-      if (voice && hushed) {
-        await api.unmute();
-        return;
-      }
-
-      if (voice) {
-        // Turning voice off: if video is also off, leave the call completely!
-        if (!cam) {
-          api.leave();
-          return;
-        }
-        voice = false;
-        focus = false;
+    async toggleMic() {
+      if (!joined || joining) return;
+      if (mic) {
+        mic = false;
         releaseAudioTracks();
         tell();
-        changed();
-        return;
+      } else {
+        if (!(await turnOn(acquireAudioTrack))) return;
+        mic = true;
+        hushed = false;
+        tell(true);
       }
-
-      // Currently in video-only call -> add voice
-      joining = true;
-      changed();
-      const ok = await acquireAudioTrack();
-      joining = false;
-      if (g !== gen) {
-        stopStreams();
-        changed();
-        return;
-      }
-      if (ok) {
-        voice = true;
-        focus = false;
-        tell();
-      }
+      opts.onLeft?.({ mic, cam });
       changed();
     },
 
-    async toggleVideo() {
-      if (joining) return;
-      const g = gen;
-      if (!joined) {
-        joining = true;
-        error = '';
-        changed();
-        const ok = await acquireVideoTrack();
-        joining = false;
-        if (g !== gen) {
-          stopStreams();
-          changed();
-          return;
-        }
-        if (!ok) {
-          changed();
-          return;
-        }
-        cam = true;
-        voice = false;
-        focus = false;
-        joined = true;
-        tell();
-        reconcile();
-        return;
-      }
-
+    async toggleCam() {
+      if (!joined || joining) return;
       if (cam) {
-        // Turning video off: if voice is also off, leave the call completely!
-        if (!voice) {
-          api.leave();
-          return;
-        }
         cam = false;
         releaseVideoTrack();
-        tell();
-        changed();
-        return;
-      }
-
-      // Currently in voice-only call -> add video
-      joining = true;
-      changed();
-      const ok = await acquireVideoTrack();
-      joining = false;
-      if (g !== gen) {
-        stopStreams();
-        changed();
-        return;
-      }
-      if (ok) {
+      } else {
+        if (!(await turnOn(acquireVideoTrack))) return;
         cam = true;
-        tell();
       }
+      tell();
+      // Muted by someone isn't how they left their mic.
+      opts.onLeft?.({ mic: mic || hushed, cam });
       changed();
     },
 
@@ -592,11 +553,10 @@ export function createUnifiedCall(opts: {
       const wasJoined = joined;
       joining = false;
       joined = false;
-      voice = false;
+      mic = false;
       cam = false;
-      focus = false;
-      for (const pid of [...peers.keys()]) dropPeer(pid);
       hushed = false;
+      for (const pid of [...peers.keys()]) dropPeer(pid);
       stopStreams();
       if (ctx) {
         ctx.close().catch(() => {});
@@ -607,56 +567,17 @@ export function createUnifiedCall(opts: {
       reconcile();
     },
 
-    toggleMic() {
-      void api.toggleVoice();
-    },
-
-    async toggleCam() {
-      await api.toggleVideo();
-    },
-
-    async setFocus(on: boolean) {
-      if (!joined || !voice || focus === on) return;
-      focus = on;
-      if (focus) {
-        releaseAudioTracks();
-      } else if (!hushed) {
-        const ok = await acquireAudioTrack();
-        if (!ok) focus = true;
-      }
-      tell();
-      changed();
-    },
-
     /** Turn someone's mic off for the whole call. The server decides, and tells them. */
     muteOther(id: number) {
       if (joined && peers.has(id)) opts.send({ type: 'call-mute', id });
     },
 
-    /** This device's mic closes; the call and its sound go on. */
+    /** Someone turned this device's mic off. */
     hush() {
-      if (!joined || !voice || hushed) return;
+      if (!joined || !mic) return;
+      mic = false;
       hushed = true;
       releaseAudioTracks();
-      changed();
-    },
-
-    /** The mic on their own circle: on or off, without leaving the call or its sound. */
-    async toggleOwnMic() {
-      if (!joined || joining || (voice && focus)) return;
-      if (voice && !hushed) {
-        api.hush();
-        tell();
-      } else await api.toggleVoice();
-    },
-
-    async unmute() {
-      if (!joined || !hushed || joining) return;
-      const g = gen;
-      hushed = false;
-      if (!focus && !(await acquireAudioTrack())) hushed = true;
-      if (g !== gen) return;
-      if (!hushed) tell(true);
       changed();
     },
 
@@ -672,12 +593,10 @@ export function createUnifiedCall(opts: {
       return {
         joined,
         joining,
-        voice: joined && voice,
         cam: Boolean(joined && cam && videoTrack),
         hasCam: Boolean(videoTrack),
-        mic: Boolean(joined && voice && !focus && !hushed),
-        focus: Boolean(joined && voice && focus),
-        hushed: Boolean(joined && voice && hushed),
+        mic: joined && mic,
+        hushed: joined && hushed,
         error,
         speaking,
         othersTalking: speaking.size > 0,

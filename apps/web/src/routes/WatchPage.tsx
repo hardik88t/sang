@@ -13,7 +13,6 @@ import {
   Captions,
   Copy,
   Download,
-  Ear,
   FastForward,
   Gauge,
   GripHorizontal,
@@ -32,11 +31,12 @@ import {
   Maximize2,
   Menu,
   MessageSquare,
-  Mic,
   MicOff,
   Minimize,
   Moon,
   Pause,
+  Phone,
+  PhoneOff,
   PictureInPicture2,
   Pin,
   PinOff,
@@ -53,7 +53,6 @@ import {
   Unlock,
   Upload,
   Users,
-  VideoOff,
   Volume2,
   VolumeX,
   X,
@@ -83,7 +82,7 @@ import {
   type EmojiBarSize,
   type ThemeChoice,
 } from '@/lib/prefs';
-import { createUnifiedCall, detectAudioHardware, type CallStatus } from '@/lib/call';
+import { createUnifiedCall, detectAudioHardware, lastCall, rememberCall, type CallStatus } from '@/lib/call';
 import { createFilmSaver, findSavedFilmForMedia, listSavedFilms, primeFilm, readSavedFilmBlob, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
 import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError, preparedTracks } from '@/lib/prepare';
@@ -106,7 +105,6 @@ import { SaveQueueSheet } from '@/components/room/SaveQueueSheet';
 import { Avatar } from '@/components/Avatar';
 import { CallBubblesLayer } from '@/components/CallBubblesLayer';
 import {
-  EarFilled,
   LibraryFilled,
   ListVideoFilled,
   MessageSquareFilled,
@@ -114,7 +112,6 @@ import {
   PictureInPictureFilled,
   RectangleHorizontalFilled,
   SmileFilled,
-  VideoFilled,
 } from '@/components/icons';
 import { InstallButton } from '@/components/InstallButton';
 import { KeyboardGuide, KeyboardSpot } from '@/components/KeyboardGuide';
@@ -456,11 +453,9 @@ export function WatchPage({
   const [callState, setCallState] = useState<CallStatus>({
     joined: false,
     joining: false,
-    voice: false,
     cam: false,
     hasCam: false,
     mic: false,
-    focus: false,
     hushed: false,
     error: '',
     speaking: new Set(),
@@ -589,6 +584,7 @@ export function WatchPage({
       onChange: (st) => setCallState(st),
       getHeadphones: () => prefsRef.current.headphones,
       getAvoidBluetoothMic: () => prefsRef.current.avoidBluetoothMic,
+      onLeft: rememberCall,
     });
     callRef.current = c;
     const s = createFilmSaver((st) => setSaveStatus(st));
@@ -787,7 +783,7 @@ export function WatchPage({
         );
       } else if (t === 'call-muted') {
         callRef.current?.hush();
-        toast.info(`${String(msg.by || 'Someone')} muted you. Press the mic to talk again.`);
+        toast.info(`${String(msg.by || 'Someone')} muted you. Tap your circle and press the mic to talk again.`);
       } else if (t === 'call-full') {
         callRef.current?.full(Number(msg.max || 4));
       } else if (t === 'p2p-rtc') {
@@ -1409,7 +1405,7 @@ export function WatchPage({
 
   // Apply volume & film ducking (drives both <video> and YouTube!)
   useEffect(() => {
-    const duckMult = prefs.duck && !callState.focus && callState.othersTalking ? 0.28 : 1;
+    const duckMult = prefs.duck && callState.othersTalking ? 0.28 : 1;
     const effVol = Math.max(0, Math.min(1, volume * duckMult));
     if (isYouTube) {
       ytRef.current?.setVolume(effVol, muted);
@@ -1424,7 +1420,7 @@ export function WatchPage({
       alt.muted = muted;
       alt.volume = effVol;
     }
-  }, [isYouTube, ytReadyTick, muted, volume, prefs.duck, callState.focus, callState.othersTalking, filmAudio.separate]);
+  }, [isYouTube, ytReadyTick, muted, volume, prefs.duck, callState.othersTalking, filmAudio.separate]);
 
   // Smooth ~2.2s controls auto-hide (matching YouTube APK; never flips off in <1s!)
   const scheduleHide = useCallback(() => {
@@ -2627,13 +2623,11 @@ export function WatchPage({
     : 'No videos here yet.';
   const peopleNames = (roomState?.users || []).map((u) => (u.id === myId ? 'You' : u.name)).join(', ');
   const activeCallPeers = (roomState?.users || []).filter((u) => u.call).length;
-  const talkingNames = callState.focus
-    ? [...callState.remote.entries()]
-        .filter(([, p]) => p.speaking)
-        .map(([uid]) => roomState?.users.find((u) => u.id === uid)?.name || 'Someone')
-        .join(', ')
-    : '';
-
+  const callTitle = callState.joined ? 'Leave the call' : activeCallPeers > 0 ? `Join the call (${activeCallPeers} in it)` : 'Start a call';
+  const pressCall = () => {
+    if (callState.joined) callRef.current?.leave();
+    else void callRef.current?.join(lastCall());
+  };
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const isAtEnd = duration > 0 && currentTime >= duration - 0.2;
   const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap && controlsShown);
@@ -3085,13 +3079,13 @@ export function WatchPage({
                   data-pip-btn
                   onClick={(e) => {
                     e.stopPropagation();
-                    void callRef.current?.toggleVoice();
+                    void callRef.current?.toggleMic();
                   }}
                   className={`absolute ${mediaSrc ? 'left-11' : 'left-2'} top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm hover:bg-black/85 cursor-pointer`}
-                  aria-label={callState.hushed ? 'Unmute yourself' : callState.voice ? 'Turn off voice' : 'Turn on voice'}
-                  title={callState.hushed ? 'You’re muted: press to talk' : callState.voice ? 'Voice on' : 'Voice off'}
+                  aria-label={callState.mic ? 'Mute yourself' : 'Turn your mic on'}
+                  title={callState.mic ? 'Mic on' : 'Mic off'}
                 >
-                  {callState.voice && !callState.hushed ? <MicFilled className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                  {callState.mic ? <MicFilled className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
                 </button>
               )}
 
@@ -3324,13 +3318,6 @@ export function WatchPage({
           {(holding2x || roomState?.boost) && (
             <div className="absolute left-1/2 top-3 z-20 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-black/75 px-3 py-1 text-xs font-semibold text-white">
               <FastForward className="h-3.5 w-3.5" /> 2×
-            </div>
-          )}
-
-          {/* Call Muted Speaking Alert */}
-          {talkingNames && (
-            <div className="absolute left-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-3 py-1 text-xs font-medium text-emerald-300 border border-emerald-400/35">
-              <Mic className="h-3.5 w-3.5" /> {talkingNames} talking (Call muted)
             </div>
           )}
 
@@ -3725,53 +3712,21 @@ export function WatchPage({
 
                   <span className="flex-1" />
 
-                  {/* FULLSCREEN: Movie audio only (Ear), Voice, Video */}
+                  {/* Fullscreen: join or leave the call. The mic and camera are on your own circle. */}
                   {inAnyFullscreen && !solo && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={!callState.voice}
-                        onClick={() => void callRef.current?.setFocus(!callState.focus)}
-                        title={
-                          !callState.voice
-                            ? 'Movie audio only (turn on voice first)'
-                            : callState.focus
-                              ? 'Unmute call audio'
-                              : 'Movie audio only (mute all call audio)'
-                        }
-                        aria-label={callState.focus ? 'Unmute call audio' : 'Focus mode'}
-                        className={`grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors ${
-                          !callState.voice ? 'opacity-35 cursor-not-allowed' : 'hover:bg-white/10 cursor-pointer'
-                        }`}
-                      >
-                        {callState.focus ? <EarFilled className="h-5 w-5" /> : <Ear className="h-5 w-5" />}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => void callRef.current?.toggleVoice()}
-                        disabled={callState.joining}
-                        title={callState.hushed ? 'You’re muted: press to talk' : callState.voice ? 'Turn off voice' : activeCallPeers > 0 ? `Join voice (${activeCallPeers} in call)` : 'Start voice'}
-                        aria-label={callState.hushed ? 'Unmute yourself' : callState.voice ? 'Turn off voice' : 'Voice'}
-                        className="relative grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
-                      >
-                        {callState.voice && !callState.hushed ? <MicFilled className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
-                        {!callState.joined && activeCallPeers > 0 && (
-                          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#2ba640]" />
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => void callRef.current?.toggleVideo()}
-                        disabled={callState.joining}
-                        title={callState.cam ? 'Turn off camera' : 'Turn on camera'}
-                        aria-label={callState.cam ? 'Turn off video' : 'Video'}
-                        className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
-                      >
-                        {callState.cam ? <VideoFilled className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={pressCall}
+                      disabled={callState.joining}
+                      title={callTitle}
+                      aria-label={callTitle}
+                      className={`relative grid h-10 w-10 place-items-center rounded-full text-white transition-colors cursor-pointer ${callState.joined ? 'bg-[#d93025] hover:bg-[#b3261e]' : 'hover:bg-white/10'}`}
+                    >
+                      {callState.joined ? <PhoneOff className="h-5 w-5" /> : <Phone className="h-5 w-5 text-[#2ba640]" fill="currentColor" />}
+                      {!callState.joined && activeCallPeers > 0 && (
+                        <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#2ba640] px-1 text-[10px] font-bold text-white">{activeCallPeers}</span>
+                      )}
+                    </button>
                   )}
 
                   {/* Emoji button: ONLY when NOT vertical small screen AND side chat is OFF! */}
@@ -3891,7 +3846,7 @@ export function WatchPage({
           </div>
         )}
 
-        {/* 2. BELOW-PLAYER INFO BAR — exact vertical wireframe: Title -> small Room · users -> single line [Room PFP] ... [Ear, Voice, Video, Add videos] */}
+        {/* 2. BELOW-PLAYER INFO BAR — the title, then one row: room picture, its name over who is watching, and the call and queue buttons */}
         {!minimized && (
         <section
           className={`sang-watch-info min-w-0 px-3 py-2 lg:px-0 lg:pt-3 lg:pb-0 border-b border-border lg:border-b-0 ${isDesktop ? '' : 'touch-none'} transition-transform duration-150`}
@@ -3906,27 +3861,9 @@ export function WatchPage({
             {watchTitle}
           </h1>
 
-          {/* Row 2: Small font Room Name · users list (tap to open Room Menu) */}
-          {solo ? (
-            <p className="m-0 mt-0.5 text-[12px] text-muted-foreground">Watching solo</p>
-          ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmDelete(false);
-              setMenuOpen(true);
-            }}
-            title={`${roomName} · Room menu`}
-            aria-label={`${roomName} room menu`}
-            className="mt-0.5 block max-w-full truncate text-left text-[12px] text-muted-foreground hover:text-foreground cursor-pointer"
-          >
-            <span className="font-medium text-foreground/90">{roomName}</span>
-            <span> · {peopleCount} watching{peopleNames ? ` · ${peopleNames}` : ''}</span>
-          </button>
-          )}
+          {solo && <p className="m-0 mt-0.5 text-[12px] text-muted-foreground">Watching solo</p>}
 
-          {/* Row 3: Single horizontal line: [Room Icon/PFP] <empty flex-1> [Ear, Voice, Video, Add videos] */}
-          <div className="mt-2 flex items-center gap-1.5 min-w-0">
+          <div className="mt-2 flex min-w-0 items-center gap-2.5">
             {solo ? (
               <button
                 type="button"
@@ -3946,94 +3883,70 @@ export function WatchPage({
                 setMenuOpen(true);
               }}
               title={`${roomName} · Room menu`}
-              aria-label="Room menu"
-              className="relative shrink-0 rounded-xl cursor-pointer hover:opacity-90 active:scale-95 transition-transform"
+              aria-label={`${roomName} room menu`}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left hover:opacity-90"
             >
-              <Avatar kind="room" name={roomName} size="md" className="h-9 w-9 rounded-xl" />
-              <span
-                className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-background ${
-                  connState === 'open' ? 'bg-[var(--ok)]' : connState === 'connecting' ? 'bg-[var(--warn)]' : 'bg-[var(--coral)]'
-                }`}
-              />
+              <span className="relative shrink-0">
+                <Avatar kind="room" name={roomName} size="md" className="h-9 w-9 rounded-xl" />
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-background ${
+                    connState === 'open' ? 'bg-[var(--ok)]' : connState === 'connecting' ? 'bg-[var(--warn)]' : 'bg-[var(--coral)]'
+                  }`}
+                />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-medium leading-[18px]">{roomName}</span>
+                <span className="block truncate text-[12px] leading-4 text-muted-foreground">{peopleCount} watching{peopleNames ? ` · ${peopleNames}` : ''}</span>
+              </span>
             </button>
             )}
 
-            <span className="flex-1 min-w-2" />
+            {solo && <span className="min-w-2 flex-1" />}
 
             <div
               role="toolbar"
               aria-label="Room actions"
               className="flex items-center gap-1.5 shrink-0"
             >
-              {!solo && (<>
-              <button
-                type="button"
-                disabled={!callState.voice}
-                onClick={() => void callRef.current?.setFocus(!callState.focus)}
-                title={
-                  !callState.voice
-                    ? 'Movie audio only (turn on voice first)'
-                    : callState.focus
-                      ? 'Unmute call audio'
-                      : 'Movie audio only (mute all call audio)'
-                }
-                aria-label={callState.focus ? 'Unmute call audio' : 'Focus mode'}
-                className={`sang-chip-btn icon-only !h-9 !w-9 ${!callState.voice ? 'opacity-40 !cursor-not-allowed' : ''}`}
-              >
-                {callState.focus ? <EarFilled className="h-4 w-4" /> : <Ear className="h-4 w-4" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void callRef.current?.toggleVoice()}
-                disabled={callState.joining}
-                title={callState.hushed ? 'You’re muted: press to talk' : callState.voice ? 'Turn off voice' : activeCallPeers > 0 ? `Join voice (${activeCallPeers} in call)` : 'Start voice'}
-                aria-label={callState.hushed ? 'Unmute yourself' : callState.voice ? 'Turn off voice' : 'Voice'}
-                className="relative sang-chip-btn icon-only !h-9 !w-9"
-              >
-                {callState.voice && !callState.hushed ? <MicFilled className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
-                {!callState.joined && activeCallPeers > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--ok)] px-1 text-[10px] font-bold text-white">
-                    {activeCallPeers}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void callRef.current?.toggleVideo()}
-                disabled={callState.joining}
-                title={callState.cam ? 'Turn off camera' : 'Turn on camera'}
-                aria-label={callState.cam ? 'Turn off video' : 'Video'}
-                className="sang-chip-btn icon-only !h-9 !w-9"
-              >
-                {callState.cam ? <VideoFilled className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
-              </button>
-              </>)}
-
-              <button
-                type="button"
-                onClick={() => setLibOpen(true)}
-                title="Add videos"
-                aria-label="Add videos"
-                className="sang-chip-btn icon-only !h-9 !w-9"
-              >
-                <ListPlus className="h-4 w-4" />
-              </button>
-
-              {isDesktop && !solo && (
+              {!solo && (
                 <button
                   type="button"
-                  onClick={toggleChat}
-                  title="Chat"
-                  aria-label="Chat"
-                  aria-pressed={chatOpen && !queueOpen}
-                  className="relative sang-chip-btn icon-only !h-9 !w-9"
+                  onClick={pressCall}
+                  disabled={callState.joining}
+                  title={callTitle}
+                  aria-label={callTitle}
+                  className={`relative sang-chip-btn icon-only !h-9 !w-9 ${callState.joined ? '!bg-[#d93025] !text-white hover:!bg-[#b3261e]' : ''}`}
                 >
-                  {chatOpen && !queueOpen ? <MessageSquareFilled className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
-                  {unread > 0 && (!chatOpen || queueOpen) && (
-                    <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[var(--bar)]" />
+                  {callState.joined ? <PhoneOff className="h-4 w-4" /> : <Phone className="h-4 w-4 text-[var(--ok)]" fill="currentColor" />}
+                  {!callState.joined && activeCallPeers > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--ok)] px-1 text-[10px] font-bold text-white">
+                      {activeCallPeers}
+                    </span>
                   )}
+                </button>
+              )}
+
+              {/* The queue; while it's empty, straight to what can go in it. */}
+              {!solo && queueLength > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => (isDesktop && chatOpen && queueOpen ? hideQueue() : showQueue())}
+                  title={`Queue (${queueLength})`}
+                  aria-label="Queue"
+                  aria-pressed={chatOpen && queueOpen}
+                  className="sang-chip-btn icon-only !h-9 !w-9"
+                >
+                  <ListVideo className="h-4 w-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setLibOpen(true)}
+                  title="Add videos"
+                  aria-label="Add videos"
+                  className="sang-chip-btn icon-only !h-9 !w-9"
+                >
+                  <ListPlus className="h-4 w-4" />
                 </button>
               )}
             </div>
@@ -4352,7 +4265,7 @@ export function WatchPage({
           </Presence>
         )}
 
-        {/* 4. FLOATING MOVABLE, RESIZABLE CALL BUBBLES (no action buttons on circles — Voice/Video/Ear icons control call!) */}
+        {/* 4. FLOATING MOVABLE, RESIZABLE CALL BUBBLES (tap one for its buttons) */}
         <CallBubblesLayer
           callState={callState}
           users={roomState?.users || []}
@@ -4361,10 +4274,8 @@ export function WatchPage({
           playerRef={playerRef}
           minimized={minimized}
           onMute={(uid) => callRef.current?.muteOther(uid)}
-          onOwnMic={() => {
-            if (callState.focus) toast.info('The ear button has your mic off. Press it to talk.');
-            else void callRef.current?.toggleOwnMic();
-          }}
+          onOwnMic={() => void callRef.current?.toggleMic()}
+          onOwnCam={() => void callRef.current?.toggleCam()}
         />
 
       {/* SHEETS LIVE INSIDE <main ref={stageRef}> SO SETTINGS & MENUS WORK IN NATIVE FULLSCREEN! */}

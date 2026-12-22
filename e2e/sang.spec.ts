@@ -93,10 +93,11 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   await page.addInitScript(() => { localStorage.setItem('wp-name', 'Asha'); });
   await page.goto(`${baseUrl}/r/movie-night`);
   await expect(page.getByRole('button', { name: /Movie night/i })).toBeVisible();
-  // Verify vertical watch cleanup: no "Live chat" header row, no ← back button, Ear focus button disabled when not in call
+  // Verify vertical watch cleanup: no "Live chat" header row, no ← back button, one call button, and no mic, camera or ear beside it
   await expect(page.getByText('Live chat', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Back to Home' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Focus mode' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Start a call' })).toBeVisible();
+  for (const name of ['Voice', 'Video', 'Focus mode']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
 
   // One panel, the chat: nothing queued means no queue anywhere. Pick Sintel from Add videos.
   await expect(page.getByRole('button', { name: /queue/i })).toHaveCount(0);

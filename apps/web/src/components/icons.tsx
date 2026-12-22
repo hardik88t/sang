@@ -34,30 +34,6 @@ export function MicFilled(props: IconProps) {
   );
 }
 
-export function VideoFilled(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" fill="currentColor" />
-      <rect x="2" y="6" width="14" height="12" rx="2" fill="currentColor" />
-    </Svg>
-  );
-}
-
-export function EarFilled(props: IconProps) {
-  const id = useId();
-  return (
-    <Svg {...props}>
-      <defs>
-        <mask id={id}>
-          <rect width="24" height="24" fill="white" stroke="none" />
-          <path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4" stroke="black" strokeWidth={2} fill="none" />
-        </mask>
-      </defs>
-      <path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 1 1-7 0Z" fill="currentColor" stroke="none" mask={`url(#${id})`} />
-    </Svg>
-  );
-}
-
 export function MessageSquareFilled(props: IconProps) {
   return (
     <Svg {...props}>

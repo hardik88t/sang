@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Mic, MicOff, MoveDiagonal2 } from 'lucide-react';
+import { Mic, MicOff, MoveDiagonal2, Video, VideoOff } from 'lucide-react';
 import type { RoomUser } from '@sang/core';
 import type { CallStatus } from '@/lib/call';
 import { Avatar } from '@/components/Avatar';
@@ -64,6 +64,8 @@ interface CallBubblesLayerProps {
   onMute: (uid: number) => void;
   /** Their own mic, on or off. */
   onOwnMic: () => void;
+  /** Their own camera, on or off. */
+  onOwnCam: () => void;
 }
 
 function BubbleVideo({
@@ -122,6 +124,7 @@ export function CallBubblesLayer({
   minimized,
   onMute,
   onOwnMic,
+  onOwnCam,
 }: CallBubblesLayerProps) {
   const [geoms, setGeoms] = useState<Record<string, SavedBubbleGeom>>({});
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -216,7 +219,7 @@ export function CallBubblesLayer({
       isMe: true,
       stream: callState.local,
       camOn: callState.cam,
-      micOn: callState.mic && !callState.focus,
+      micOn: callState.mic,
       speaking: false,
       muted: false,
       connecting: false,
@@ -293,8 +296,13 @@ export function CallBubblesLayer({
         const isDragging = draggingKey === item.storageKey;
         const isResizing = resizingKey === item.storageKey;
         const effectiveCamOff = !item.camOn;
-        // Movie-audio-only (focus), local voice off or this person's mic off: nothing of theirs plays here.
-        const muteIncoming = !item.isMe && (callState.focus || !callState.voice || !item.micOn);
+        // Someone's mic off: nothing of theirs plays here.
+        const muteIncoming = !item.isMe && !item.micOn;
+        // The camera button sits between the mic and the resize corner. On a small circle
+        // there's no room for three in a row, so it hangs lower, or goes on top at the
+        // bottom of the screen.
+        const camDrop = Math.sqrt(Math.max(0, 31 ** 2 - (d / 2 - 6) ** 2));
+        const camTop = top + d - 6 + camDrop + 14 < vh ? d - 20 + camDrop : -8;
         const videoMuted = item.isMe || muteIncoming;
         const dimmed = overVideo && !isDragging && !isResizing && !isSelected;
 
@@ -304,7 +312,7 @@ export function CallBubblesLayer({
             data-call-bubble
             style={{ left, top, width: d, height: d }}
             onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest('[data-resize-handle], [data-mute-button]')) return;
+              if ((e.target as HTMLElement).closest('[data-resize-handle], [data-mute-button], [data-cam-button]')) return;
               e.stopPropagation();
               (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
               dragRef.current = {
@@ -362,7 +370,7 @@ export function CallBubblesLayer({
             }}
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            title={`${item.isMe ? 'You' : item.name} · Drag to move · Tap to resize or mute`}
+            title={`${item.isMe ? 'You' : item.name} · Drag to move · Tap for its buttons`}
             className={`pointer-events-auto fixed select-none touch-none rounded-full ${
               isDragging ? 'cursor-grabbing scale-[1.03]' : 'cursor-grab'
             } ${dimmed ? 'opacity-55 hover:opacity-100' : 'opacity-100'} ${
@@ -454,6 +462,22 @@ export function CallBubblesLayer({
                 className="absolute -bottom-2 -left-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none disabled:cursor-default"
               >
                 {item.micOn ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+              </button>
+            )}
+            {isSelected && item.isMe && (
+              <button
+                type="button"
+                data-cam-button
+                aria-label={item.camOn ? 'Turn your camera off' : 'Turn your camera on'}
+                title={item.camOn ? 'Turn your camera off' : 'Turn your camera on'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOwnCam();
+                }}
+                style={{ top: camTop, left: d / 2 - 14 }}
+                className="absolute grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none"
+              >
+                {item.camOn ? <Video className="h-3.5 w-3.5" /> : <VideoOff className="h-3.5 w-3.5" />}
               </button>
             )}
           </div>

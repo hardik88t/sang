@@ -251,10 +251,19 @@ async function route(req, res) {
   if (url.pathname === '/api/progress' && req.method === 'POST') {
     const body = await readJson(req);
     if (body && typeof body.movie === 'string' && !body.movie.startsWith('p2p:')) {
-      const entry = { movie: body.movie, pos: Math.max(0, Math.floor(num(body.pos) || 0)), at: Date.now() };
-      recent = [entry, ...recent.filter((r) => r.movie !== entry.movie)].slice(0, 12);
+      // `at` puts a removed entry back where it was (Undo); never in the future.
+      const entry = { movie: body.movie, pos: Math.max(0, Math.floor(num(body.pos) || 0)), at: Math.min(Date.now(), num(body.at) || Date.now()) };
+      for (const room of rooms.values()) if (room.forgot === entry.movie) room.forgot = null;
+      recent = [entry, ...recent.filter((r) => r.movie !== entry.movie)].sort((a, b) => b.at - a.at).slice(0, 12);
       saveRecent();
     }
+    return sendJson(res, 200, { ok: true });
+  }
+  // Take one off Continue watching, which every device of this Sang shares.
+  if (url.pathname === '/api/progress/forget' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (!body || typeof body.movie !== 'string' || !body.movie) return sendJson(res, 400, { error: 'Which video?' });
+    forgetRecent(body.movie);
     return sendJson(res, 200, { ok: true });
   }
   if (url.pathname.startsWith('/api/rooms')) return roomsApi(req, res, url);
@@ -266,7 +275,7 @@ async function route(req, res) {
     const body = await readJson(req, 4096);
     let src;
     try { src = await linkSource(body?.link, body?.title); } catch (err) { return sendJson(res, 400, { error: err.message }); }
-    if (src.drive) return sendJson(res, 400, { error: 'Put a Drive folder in a library: Your media holds single videos here' });
+    if (src.drive) return sendJson(res, 400, { error: 'On the PC’s Sang a Drive folder goes in a playlist' });
     return sendJson(res, 200, { item: sourceView(src) });
   }
   if (url.pathname === '/api/convert' && req.method === 'POST') return convertApi(req, res);
@@ -360,7 +369,7 @@ async function route(req, res) {
   }
 
   // SPA routes (apps/web/dist) or legacy pages (public/).
-  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/libraries' || url.pathname === '/saved' || url.pathname === '/solo' || url.pathname === '/admin' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
+  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/library' || url.pathname === '/libraries' || /^\/playlist\/[a-z0-9-]+\/?$/.test(url.pathname) || url.pathname === '/saved' || url.pathname === '/solo' || url.pathname === '/admin' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
     return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'), 'no-cache');
   }
   if (url.pathname === '/') return sendFile(req, res, path.join(PUBLIC_DIR, 'home.html'), 'no-cache');
@@ -534,7 +543,7 @@ function addFolder(input, { reuse = false } = {}) {
 }
 
 // ------------------------------------------------------------ libraries
-// A library is a name over some sources: PC folders (above) and shared
+// The page calls these playlists. A library is a name over some sources: PC folders (above) and shared
 // Google Drive folders. Rooms pick the libraries they use. The first time,
 // each PC folder becomes a library of its own.
 function newLibraryId(name, list) {
@@ -689,7 +698,7 @@ async function readSource(req, s) {
   throw new Error('Each item is a PC folder or a link');
 }
 async function readSources(req, list) {
-  if (!Array.isArray(list) || list.length > 100) throw new Error('A library holds up to 100 items');
+  if (!Array.isArray(list) || list.length > 100) throw new Error('A playlist holds up to 100 videos');
   const out = [];
   for (const s of list) out.push(await readSource(req, s));
   return out;
@@ -700,7 +709,7 @@ async function readSources(req, list) {
 //   POST /api/libraries/<id>/refresh    list its Drive folders again
 //   POST /api/libraries/<id>/delete     (the films stay where they are)
 async function librariesApi(req, res, url) {
-  if (!canManage(req)) return sendJson(res, 403, { error: 'Libraries are managed from the PC’s own devices' });
+  if (!canManage(req)) return sendJson(res, 403, { error: 'Playlists are managed from the PC’s own devices' });
   const [, , id, action, extra] = url.pathname.split('/').filter(Boolean);
   if (extra !== undefined) return notFound(res);
   const body = await readJson(req, 16_384);
@@ -710,8 +719,8 @@ async function librariesApi(req, res, url) {
 
   if (!id) {
     const name = text(body.name).replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (!name) return sendJson(res, 400, { error: 'Give the library a name' });
-    if (list.length >= 50) return sendJson(res, 400, { error: 'That’s a lot of libraries: delete one first' });
+    if (!name) return sendJson(res, 400, { error: 'Give the playlist a name' });
+    if (list.length >= 50) return sendJson(res, 400, { error: 'That’s a lot of playlists: delete one first' });
     let sources;
     try { sources = await readSources(req, [...(body.sources ?? []), ...(body.add ? [body.add] : [])]); } catch (err) { return sendJson(res, 400, { error: err.message }); }
     const lib = { id: newLibraryId(name, list), name, sources, hidden: [] };
@@ -719,7 +728,7 @@ async function librariesApi(req, res, url) {
     return done(201);
   }
   const lib = list.find((l) => l.id === id);
-  if (!lib) return sendJson(res, 404, { error: 'There’s no library by that name any more' });
+  if (!lib) return sendJson(res, 404, { error: 'There’s no playlist by that name any more' });
 
   if (action === 'delete') {
     settings.setLibraries(list.filter((l) => l.id !== id));
@@ -742,16 +751,16 @@ async function librariesApi(req, res, url) {
   const next = { ...lib };
   if (body.name !== undefined) {
     next.name = text(body.name).replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (!next.name) return sendJson(res, 400, { error: 'Give the library a name' });
+    if (!next.name) return sendJson(res, 400, { error: 'Give the playlist a name' });
   }
   if (body.sources !== undefined) {
     try { next.sources = await readSources(req, body.sources); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   }
   if (body.add) {
-    if (next.sources.length >= 100) return sendJson(res, 400, { error: 'A library holds up to 100 items' });
+    if (next.sources.length >= 100) return sendJson(res, 400, { error: 'A playlist holds up to 100 videos' });
     let src;
     try { src = await readSource(req, body.add); } catch (err) { return sendJson(res, 400, { error: err.message }); }
-    if (next.sources.some((x) => sourceKey(x) === sourceKey(src))) return sendJson(res, 400, { error: 'That’s already in this library' });
+    if (next.sources.some((x) => sourceKey(x) === sourceKey(src))) return sendJson(res, 400, { error: 'That’s already in this playlist' });
     next.sources = [...next.sources, src];
   }
   if (typeof body.remove === 'string') next.sources = next.sources.filter((x) => sourceKey(x) !== body.remove);
@@ -880,9 +889,19 @@ const shownRecent = () => recent
   .map((r) => (remoteTitle(r.movie) ? { ...r, title: remoteTitle(r.movie) } : r));
 function remember(room) {
   if (!room.movie || room.movie.startsWith('link:')) return;   // links expire; only files are worth resuming
+  if (room.forgot === room.movie) return;                      // taken off the list while it plays here
+  room.forgot = null;
   const entry = { movie: room.movie, pos: Math.floor(position(room)), at: Date.now() };
   recent = [entry, ...recent.filter((r) => r.movie !== room.movie)].slice(0, 12);
   saveRecent();
+}
+
+// Off the list, and a room still playing it doesn't put it straight back.
+function forgetRecent(movie) {
+  recent = recent.filter((r) => r.movie !== movie);
+  for (const room of rooms.values()) if (room.movie === movie) room.forgot = movie;
+  saveRecent();
+  broadcastAll({ type: 'recent', recent: shownRecent() });
 }
 
 // A picture for a room's card: the film's own frame, or YouTube's.
@@ -1135,9 +1154,9 @@ async function roomsApi(req, res, url) {
 
   // Which libraries the room's films come from: a list of ids, or null for all.
   if (action === 'libraries') {
-    if (!canManage(req)) return sendJson(res, 403, { error: 'Only people on the PC’s own devices choose a room’s libraries' });
+    if (!canManage(req)) return sendJson(res, 403, { error: 'Only people on the PC’s own devices choose a room’s playlists' });
     const want = body.libraries;
-    if (want !== null && !Array.isArray(want)) return sendJson(res, 400, { error: 'Say which libraries (a list), or null for all' });
+    if (want !== null && !Array.isArray(want)) return sendJson(res, 400, { error: 'Say which playlists (a list), or null for all' });
     const ids = want ? [...new Set(want)].filter((l) => libraries().some((x) => x.id === l)) : null;
     room.libraries = ids?.length ? ids : null;
     saveRooms();
@@ -1386,9 +1405,9 @@ async function handle(room, ws, me, msg) {
     case 'restore-recent': {
       const movie = typeof msg.movie === 'string' ? msg.movie : '';
       if (!movie) return;
-      if (msg.type === 'forget-recent') {
-        recent = recent.filter((r) => r.movie !== movie);
-      } else if (!recent.some((r) => r.movie === movie) && (remoteTitle(movie) || resolveKey(movie))) {
+      if (msg.type === 'forget-recent') return forgetRecent(movie);
+      for (const r of rooms.values()) if (r.forgot === movie) r.forgot = null;
+      if (!recent.some((r) => r.movie === movie) && (remoteTitle(movie) || resolveKey(movie))) {
         const entry = { movie, pos: Math.max(0, Math.floor(num(msg.pos) || 0)), at: Math.min(Date.now(), num(msg.at) || Date.now()) };
         recent = [...recent, entry].sort((a, b) => b.at - a.at).slice(0, 12);
       }

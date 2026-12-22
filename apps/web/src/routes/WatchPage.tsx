@@ -68,6 +68,7 @@ import {
   parseItem,
   tidyTitle,
   type ChatMessage,
+  type LibrarySource,
   type MovieItem,
 } from '@sang/core';
 import { api } from '@/lib/api';
@@ -88,11 +89,14 @@ import { createUnifiedCall, detectAudioHardware, type CallStatus } from '@/lib/c
 import { createFilmSaver, findSavedFilmForMedia, listSavedFilms, primeFilm, readSavedFilmBlob, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
 import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError } from '@/lib/prepare';
+import { itemFromKey, useLibrary } from '@/lib/media';
+import { takePlayAll } from '@/lib/playAll';
 import { roomSocket } from '@/lib/roomSocket';
 import { subtitleFileToVttUrl } from '@/lib/subtitles';
 import { YouTubeController, type YtCaptionTrack } from '@/lib/youtube';
 import { LEVEL_LABEL, LEVEL_TEXT, roomLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import { RoomLibrariesPicker } from '@/components/library/RoomLibraries';
+import { SaveToPlaylistSheet } from '@/components/library/SaveToPlaylistSheet';
 import { Avatar } from '@/components/Avatar';
 import { CallBubblesLayer } from '@/components/CallBubblesLayer';
 import {
@@ -401,7 +405,15 @@ export function WatchPage({
   const [menuOpen, setMenuOpen] = useState(false);
   const [shareFallback, setShareFallback] = useState(false);
   const [levelOpen, setLevelOpen] = useState(false);      // who can open this room
-  const [roomLibsOpen, setRoomLibsOpen] = useState(false); // which libraries it shares
+  const [savingItem, setSavingItem] = useState<LibrarySource | null>(null); // the Save to playlist sheet
+  const { canManage: canSaveToPlaylist, hosted: hostedSang, add: addToLibrary } = useLibrary();
+  // A link pasted to play is kept in the Library: by the server on the hosted
+  // Sang, and on the PC's (which has no accounts) in this device's own list.
+  const keepPastedRef = useRef<(link: string, title?: string) => void>(() => {});
+  keepPastedRef.current = (link, title) => {
+    if (!hostedSang && canSaveToPlaylist) void addToLibrary(link, title).catch(() => { /* there already, or not a video link: the room says so */ });
+  };
+  const [roomLibsOpen, setRoomLibsOpen] = useState(false); // which playlists it shares
   const [savingLibs, setSavingLibs] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [libOpen, setLibOpen] = useState(false);
@@ -677,6 +689,7 @@ export function WatchPage({
     pendingLaunchRef.current = null;
     if (launch.link) {
       roomSocket.send({ type: 'link', url: launch.link });
+      keepPastedRef.current(launch.link);
     } else if (launch.play) {
       if (launch.play.startsWith('drive:')) {
         roomSocket.send({
@@ -695,6 +708,8 @@ export function WatchPage({
       } else {
         roomSocket.send({ type: 'select', movie: launch.play, play: true, ...(launch.t ? { pos: launch.t } : {}) });
       }
+      const rest = takePlayAll(launch.play);     // the rest of a playlist, into Up Next
+      if (rest) roomSocket.send(rest);
     } else if (launch.t && launch.t > 0) {
       roomSocket.send({ type: 'seek', pos: launch.t });
     }
@@ -754,13 +769,17 @@ export function WatchPage({
       } else if (t === 'react') {
         pushReaction(String(msg.emoji || ''), String(msg.from || ''));
       } else if (t === 'library') {
-        // Its libraries changed, or who may see them.
+        // Its playlists changed, or who may see them.
         void qc.invalidateQueries({ queryKey: ['movies', roomId] });
         void qc.invalidateQueries({ queryKey: ['room', roomId] });
       } else if (t === 'link-status') {
         const txt = String(msg.text || '');
         if (msg.ok === false) toast.error(txt);
-        else if (!msg.pending && txt) toast.success(txt);
+        else if (!msg.pending && txt) {
+          toast.success(txt);
+          // Whoever plays a link has it in their Library from then on.
+          void qc.invalidateQueries({ queryKey: ['libraries'] });
+        }
       } else if (t === 'error') {
         toast.error(String(msg.text || 'Error'));
       } else if (t === 'call-rtc') {
@@ -846,6 +865,7 @@ export function WatchPage({
   useEffect(() => {
     const movieKey = roomState?.movie;
     if (!movieKey || movieKey.startsWith('p2p:')) return;
+    api.watching(movieKey);
     const title = tidyTitle(roomState?.media?.title || movieKey) || 'Film';
     const save = () => {
       const pos = Math.floor(getActiveTime());
@@ -1718,6 +1738,7 @@ export function WatchPage({
       ...(linkTitle.trim() ? { title: linkTitle.trim() } : {}),
       ...(linkHeaders.trim() ? { headers: linkHeaders.trim() } : {}),
     });
+    keepPastedRef.current(u, linkTitle.trim() || undefined);
     setLinkUrl('');
     setLinkTitle('');
     setLinkHeaders('');
@@ -1980,6 +2001,12 @@ export function WatchPage({
   }, [minimized, exitAnyFullscreen, togglePlay, seekTo, currentTime, prefs.cinema, setPref, enterMiniPlayer, toggleOsPip, toggleFullscreen, chatOpen, emojiRow, sendReact, send, subtitleTracks.length]);
 
   // Up Next queue helpers
+  // What's playing, as something to save to a playlist (not the PC's own files or a P2P film).
+  const nowPlaying = (() => {
+    const key = roomState?.movie || '';
+    const src = roomState?.media?.url || roomState?.media?.src;
+    return itemFromKey(key.startsWith('link:') && src && /^https?:/.test(src) ? `url:${src}` : key, tidyTitle(roomState?.media?.title || '') || undefined);
+  })();
   const isPlayingLibraryItem = Boolean(roomState?.movie && queue.some((m) => m.path === roomState.movie));
   const currentIdx = useMemo(() => queue.findIndex((m) => m.path === roomState?.movie), [queue, roomState?.movie]);
   const upNext = currentIdx >= 0 && currentIdx + 1 < queue.length ? queue[currentIdx + 1]! : null;
@@ -2549,8 +2576,8 @@ export function WatchPage({
   const watchTitle = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Nothing playing';
   const peopleCount = roomState?.users.length ?? 0;
   const emptyLibraryText = roomMeta?.mine === false && !(moviesData?.movies || []).length
-    ? 'Nothing to pick from here. Whoever made the room can share a library with it.'
-    : 'No videos in this library yet.';
+    ? 'Nothing to pick from here. Whoever made the room can share a playlist with it.'
+    : 'No videos here yet.';
   const peopleNames = (roomState?.users || []).map((u) => (u.id === myId ? 'You' : u.name)).join(', ');
   const activeCallPeers = (roomState?.users || []).filter((u) => u.call).length;
   const talkingNames = callState.focus
@@ -2714,7 +2741,7 @@ export function WatchPage({
               <Library className="h-5 w-5" /> Library
             </button>
             <Link to="/saved" className="flex h-10 items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)]">
-              <Download className="h-5 w-5" /> Saved films
+              <Download className="h-5 w-5" /> Downloads
             </Link>
             <button type="button" onClick={() => { setGuideOpen(false); setLinkOpen(true); }} className="flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-sm hover:bg-[var(--hover)] cursor-pointer">
               <Link2 className="h-5 w-5" /> Play a link
@@ -3085,7 +3112,7 @@ export function WatchPage({
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {localSavedMatch && (
                   <Button size="sm" onClick={() => void startSavedP2p(localSavedMatch)}>
-                    <Radio className="h-3.5 w-3.5" /> Stream my saved copy (P2P)
+                    <Radio className="h-3.5 w-3.5" /> Stream my download (P2P)
                   </Button>
                 )}
                 <Button
@@ -3103,7 +3130,7 @@ export function WatchPage({
                   Retry
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => void openSavedPicker()}>
-                  Saved films (P2P)
+                  Downloads (P2P)
                 </Button>
                 <Button
                   size="sm"
@@ -3509,7 +3536,7 @@ export function WatchPage({
                 {!isYouTube && saveStatus?.state === 'saved' && (
                   <span className="inline-flex h-8 items-center gap-1 rounded-full bg-black/55 px-2.5 text-xs font-medium text-[#2ba640]">
                     <Check className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Saved</span>
+                    <span className="hidden sm:inline">Downloaded</span>
                   </span>
                 )}
                 {/* Top-right Video Settings gear (always visible in vertical, desktop & fullscreen — Captions inside!) */}
@@ -3999,7 +4026,7 @@ export function WatchPage({
                   <span>
                     ·{' '}
                     {saveStatus.state === 'saved'
-                      ? 'Saved offline on this device'
+                      ? 'Downloaded: plays offline on this device'
                       : saveStatus.state === 'saving'
                         ? `Saving ${Math.round(saveStatus.pct)}%`
                         : saveStatus.state === 'buffered'
@@ -4105,7 +4132,7 @@ export function WatchPage({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => send({ type: 'link', url: sharedUrl })}
+                                  onClick={() => { send({ type: 'link', url: sharedUrl }); keepPastedRef.current(sharedUrl); }}
                                   className="rounded-full bg-[var(--chip-on)] px-2 py-0.5 font-medium text-[var(--chip-on-text)] cursor-pointer"
                                 >
                                   Play
@@ -4772,10 +4799,20 @@ export function WatchPage({
           <Link to="/saved" onClick={() => setMenuOpen(false)} className="flex w-full items-center gap-4 px-5 py-3 hover:bg-[var(--hover)]">
             <Download className="h-5 w-5 shrink-0" />
             <span>
-              <b className="block text-[15px] font-medium">Saved films</b>
+              <b className="block text-[15px] font-medium">Downloads</b>
               <small className="block text-xs text-muted-foreground">On this device, to watch even offline</small>
             </span>
           </Link>
+
+          {nowPlaying && canSaveToPlaylist && (
+            <button type="button" onClick={() => { setMenuOpen(false); setSavingItem(nowPlaying); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
+              <ListPlus className="h-5 w-5 shrink-0" />
+              <span className="min-w-0">
+                <b className="block text-[15px] font-medium">Save to playlist</b>
+                <small className="block truncate text-xs text-muted-foreground">{nowPlaying.name}</small>
+              </span>
+            </button>
+          )}
 
           <button type="button" onClick={() => { setMenuOpen(false); setLinkOpen(true); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
             <Link2 className="h-5 w-5 shrink-0" />
@@ -4788,7 +4825,7 @@ export function WatchPage({
           <button type="button" onClick={() => { setMenuOpen(false); void openSavedPicker(); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
             <Radio className="h-5 w-5 shrink-0" />
             <span>
-              <b className="block text-[15px] font-medium">Share saved film (P2P)</b>
+              <b className="block text-[15px] font-medium">Share a downloaded film (P2P)</b>
               <small className="block text-xs text-muted-foreground">Stream a film already downloaded on this device (works even if Drive is down)</small>
             </span>
           </button>
@@ -4823,7 +4860,7 @@ export function WatchPage({
               <button type="button" onClick={() => { setMenuOpen(false); setRoomLibsOpen(true); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
                 <LibraryFilled className="h-5 w-5 shrink-0" />
                 <span>
-                  <b className="block text-[15px] font-medium">Libraries shared here{roomMeta.libraries?.length ? `: ${roomMeta.libraries.length}` : ': none'}</b>
+                  <b className="block text-[15px] font-medium">Playlists shared here{roomMeta.libraries?.length ? `: ${roomMeta.libraries.length}` : ': none'}</b>
                   <small className="block text-xs text-muted-foreground">What people in this room can pick from</small>
                 </span>
               </button>
@@ -4920,7 +4957,8 @@ export function WatchPage({
           }}
         />
       )}
-      <Sheet open={roomLibsOpen} onClose={() => setRoomLibsOpen(false)} title="Libraries shared here" subtitle="People in this room can pick from these, your private ones included. Nobody sees them anywhere else because of it.">
+      <SaveToPlaylistSheet item={savingItem} onClose={() => setSavingItem(null)} />
+      <Sheet open={roomLibsOpen} onClose={() => setRoomLibsOpen(false)} title="Playlists shared here" subtitle="People in this room can pick from these, your private ones included. Nobody sees them anywhere else because of it.">
         <div className="px-5 pb-4">
           <RoomLibrariesPicker
             value={roomMeta?.libraries ?? null}
@@ -5430,7 +5468,7 @@ export function WatchPage({
       </Sheet>
 
       {/* SHEET 6: Saved Films P2P Picker (stream downloaded films even when Drive is down!) */}
-      <Sheet open={savedPickerOpen} onClose={() => setSavedPickerOpen(false)} title="Share saved film (P2P)" subtitle="Streams straight from this device to everyone in the room.">
+      <Sheet open={savedPickerOpen} onClose={() => setSavedPickerOpen(false)} title="Share a downloaded film (P2P)" subtitle="Streams straight from this device to everyone in the room.">
         <div className="space-y-2 px-4 pb-4 max-h-[60vh] overflow-y-auto">
           {savedFilms.length === 0 ? (
             <div className="py-6 text-center text-sm text-muted-foreground space-y-3">

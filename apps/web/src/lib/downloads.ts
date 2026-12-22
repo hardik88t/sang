@@ -222,7 +222,7 @@ async function resolve(job: DownloadJob): Promise<{ src: string; size?: number; 
 
 const reasonText = (reason: SaveStatus['reason']) =>
   reason === 'quota'
-    ? 'Storage is full on this device. Remove some saved films and try again'
+    ? 'Storage is full on this device. Remove some downloads and try again'
     : reason === 'refused'
       ? 'Google Drive refused this download (it may be over its daily limit). Try again later'
       : reason === 'limited'
@@ -304,7 +304,7 @@ async function pump() {
           driveRefusals = 0;
           finished++;
           set(job.movie, { state: 'done', pct: 100 });
-          toast.success(`Saved “${job.title}” on this device`);
+          toast.success(`Downloaded “${job.title}”`);
         }
       } catch (err) {
         const e = err instanceof DownloadError ? err : new DownloadError(reasonText('failed'));
@@ -348,7 +348,7 @@ export function sizeOf(jobs: DownloadJob[]): { bytes: number; known: boolean } {
 /** Queue every film given (skipping saved ones), with a heads-up when they won't fit. */
 export async function downloadAll(jobs: DownloadJob[], label: string): Promise<void> {
   if (!jobs.length) {
-    toast.info(`Everything in ${label} is already saved`);
+    toast.info(`Everything in ${label} is already downloaded`);
     return;
   }
   const { bytes } = sizeOf(jobs);

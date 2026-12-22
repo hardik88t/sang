@@ -137,7 +137,7 @@ export function AdminPage() {
         </Card>
         <Card className="p-3.5 text-center">
           <div className="text-2xl font-bold">{data.libraries}</div>
-          <div className="text-xs text-muted-foreground">Libraries</div>
+          <div className="text-xs text-muted-foreground">Playlists</div>
         </Card>
         <Card className="p-3.5 text-center">
           <div className="text-2xl font-bold">{data.media ?? 0}</div>
@@ -161,7 +161,7 @@ export function AdminPage() {
           <span>YouTube and video links</span>
           <Badge variant="success">Ready</Badge>
         </div>
-        <Link to="/libraries" className="inline-block pt-1 text-xs font-medium text-[var(--link)] hover:underline">Manage libraries</Link>
+        <Link to="/library" className="inline-block pt-1 text-xs font-medium text-[var(--link)] hover:underline">Open the Library</Link>
       </Card>
 
       {/* Sign-ups & Invites */}

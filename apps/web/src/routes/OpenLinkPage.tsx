@@ -1,5 +1,5 @@
-// /l/<key>: the link of an unlisted (or public) library or item. Opening it
-// puts it on your Libraries page, then goes there.
+// /l/<key>: the link of an unlisted (or public) playlist or item. Opening it
+// puts it in your Library, then goes to it.
 import { useEffect } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,11 +19,12 @@ export function OpenLinkPage({ shareKey }: { shareKey: string }) {
         qc.setQueryData(['libraries'], found.libraries);
         void qc.invalidateQueries({ queryKey: ['movies'] });
         toast.success(`Opened ${found.name}`);
-        void navigate({ to: '/libraries', hash: found.kind === 'library' ? `lib-${found.id}` : 'shared-media', replace: true });
+        if (found.kind === 'library') void navigate({ to: '/playlist/$id', params: { id: found.id }, replace: true });
+        else void navigate({ to: '/library', hash: 'shared-media', replace: true });
       } catch (e) {
         if (gone) return;
         toast.error(e instanceof Error && e.message ? e.message : 'That link didn’t open');
-        void navigate({ to: '/libraries', replace: true });
+        void navigate({ to: '/library', replace: true });
       }
     })();
     return () => { gone = true; };

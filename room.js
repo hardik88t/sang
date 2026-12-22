@@ -327,7 +327,7 @@ export function createRoomEngine(hooks) {
     switch (msg.type) {
       case 'select': {
         const movie = typeof msg.movie === 'string' ? msg.movie : '';
-        if (!movie || !hooks.canSelect(movie, room)) { send(conn, { type: 'error', text: 'That film isn’t there any more, or isn’t in this room’s libraries.' }); return true; }
+        if (!movie || !hooks.canSelect(movie, room)) { send(conn, { type: 'error', text: 'That film isn’t there any more, or isn’t in this room’s playlists.' }); return true; }
         // `play`: one click opens it and plays it; the room still waits for
         // every player to have loaded enough.
         start(room, movie, { playing: msg.play === true, pos: toSeconds(msg.pos) ?? 0 });
@@ -436,6 +436,24 @@ export function createRoomEngine(hooks) {
         return true;
       }
       // Explicit Up Next queue synced for everyone in the Watch
+      // The rest of a playlist (Play all): ahead of what's waiting, in order,
+      // with one line in the chat for all of it.
+      case 'queue-list': {
+        if (!Array.isArray(room.queue)) room.queue = [];
+        const items = (Array.isArray(msg.items) ? msg.items : []).slice(0, 50).flatMap((x) => {
+          const movie = typeof x?.movie === 'string' ? x.movie.trim().slice(0, 500) : '';
+          const url = typeof x?.url === 'string' ? x.url.trim().slice(0, 2000) : '';
+          if (!movie && !url) return [];
+          return [{ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`, movie: movie || null, url: url || null, title: text(x.title).trim().slice(0, 140) || movie || url, kind: url ? 'link' : 'library', addedBy: me.name }];
+        }).slice(0, 50 - room.queue.length);
+        if (!items.length) {
+          if (room.queue.length >= 50) send(conn, { type: 'error', text: 'Up Next queue is full (50 items max).' });
+          return true;
+        }
+        update(room, () => { room.queue.unshift(...items); });
+        system(room, `${me.name} added ${items.length} ${items.length === 1 ? 'video' : 'videos'} from ${text(msg.name).trim().slice(0, 40) || 'a playlist'} to Up Next`);
+        return true;
+      }
       case 'queue-add': {
         const movie = typeof msg.movie === 'string' ? msg.movie.trim().slice(0, 500) : '';
         const url = typeof msg.url === 'string' ? msg.url.trim().slice(0, 2000) : '';

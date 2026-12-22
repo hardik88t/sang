@@ -34,7 +34,7 @@ import {
   type RoomSummary,
 } from '@sang/core';
 import { api } from '@/lib/api';
-import { useMyMedia } from '@/lib/media';
+import { useLibrary } from '@/lib/media';
 import { roomSocket } from '@/lib/roomSocket';
 import { listSavedFilms, type SavedFilmEntry } from '@/lib/saver';
 import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDownloads, type DownloadJob } from '@/lib/downloads';
@@ -150,7 +150,7 @@ export function HomePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { searchQuery, setNewRoomOpen, activeShow, setActiveShow, mini } = useShell();
-  const mine = useMyMedia();
+  const mine = useLibrary();
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'convert'>('all');
   const [pickMovie, setPickMovie] = useState<{ path: string; title: string; pos?: number; libs?: string[] } | null>(null);
@@ -212,7 +212,7 @@ export function HomePage() {
         <button
           type="button"
           onClick={() => cancelDownloads(active)}
-          title={`Stop the ${active.length} ${active.length === 1 ? 'download' : 'downloads'} from ${label} (what’s saved stays)`}
+          title={`Stop the ${active.length} ${active.length === 1 ? 'download' : 'downloads'} from ${label} (what’s downloaded stays)`}
           className="sang-chip-btn !h-8 !text-[13px]"
         >
           <X className="h-4 w-4" />
@@ -263,7 +263,7 @@ export function HomePage() {
   const refreshLibMut = useMutation({
     mutationFn: (id: string) => api.refreshLibrary(id),
     onSuccess: () => {
-      toast.success('Library refreshed');
+      toast.success('Playlist refreshed');
       void qc.invalidateQueries({ queryKey: ['movies'] });
       void qc.invalidateQueries({ queryKey: ['libraries'] });
     },
@@ -273,9 +273,9 @@ export function HomePage() {
   const libraries = libData?.libraries || moviesData?.libraries || [];
   const recent = (moviesData?.recent || []) as RecentEntry[];
   const activeLib: { id: string; name: string } | null = activeShow === 'lib:@mine'
-    ? { id: '@mine', name: 'Your media' }
+    ? { id: '@mine', name: 'Your videos' }
     : activeShow === 'lib:@shared'
-      ? { id: '@shared', name: 'Shared media' }
+      ? { id: '@shared', name: 'Shared with you' }
     : activeShow.startsWith('lib:')
       ? libraries.find((l) => `lib:${l.id}` === activeShow) || null
       : null;
@@ -297,7 +297,7 @@ export function HomePage() {
     );
   }, [rooms, q]);
 
-  // Every film, with its place in a library (or in Your media).
+  // Every film, with its place in a playlist (or in no playlist).
   const allMovies = useMemo(() => [...(moviesData?.movies || []), ...mine.movies], [moviesData, mine.movies]);
   const copies = useMemo(() => new Set(allMovies.filter((m) => m.convertedTo).map((m) => m.convertedTo!)), [allMovies]);
   const toParsed = (m: MovieItem, rel: string, libs: string[]): ParsedFilm => {
@@ -350,8 +350,8 @@ export function HomePage() {
     return { next, note };
   };
 
-  // One shelf per library, then Your media. A folder shows as one card that
-  // opens its videos; any other item is a card of its own, in library order.
+  // One shelf per playlist, then your videos in no playlist. A folder shows as
+  // one card that opens its videos; any other item is a card of its own, in order.
   const shelves = useMemo<Shelf[]>(() => {
     const buckets = new Map<string, { order: string[]; cols: Map<string, { name: string; eps: ParsedFilm[] }>; films: Map<string, ParsedFilm> }>();
     for (const m of allMovies) {
@@ -372,8 +372,8 @@ export function HomePage() {
         }
       }
     }
-    const order = [...libraries.map((l) => ({ id: l.id, name: l.name })), { id: '@mine', name: 'Your media' }, { id: '@shared', name: 'Shared media' }];
-    for (const id of buckets.keys()) if (!order.some((o) => o.id === id)) order.push({ id, name: 'Library' });
+    const order = [...libraries.map((l) => ({ id: l.id, name: l.name })), { id: '@mine', name: 'Your videos' }, { id: '@shared', name: 'Shared with you' }];
+    for (const id of buckets.keys()) if (!order.some((o) => o.id === id)) order.push({ id, name: 'Playlist' });
     return order
       .filter((o) => buckets.has(o.id))
       .map((o) => {
@@ -473,7 +473,7 @@ export function HomePage() {
       if (saved) {
         void navigate({ to: '/solo', search: { src: saved.path, movie: path, title, ...(t ? { t } : {}) } });
       } else {
-        toast.info('You are offline — only saved films can play right now.');
+        toast.info('You are offline — only downloaded films can play right now.');
       }
       return;
     }
@@ -523,7 +523,15 @@ export function HomePage() {
 
   const showRooms = !activeLib && (activeShow === 'all' || activeShow === 'rooms');
   const showContinue = !activeLib && (activeShow === 'all' || activeShow === 'continue') && continueList.length > 0;
-  const visibleShelves = activeLib ? shelves.filter((s) => s.id === activeLib.id) : activeShow === 'all' ? shelves : [];
+  // On the whole Home, your videos leave out those already under Continue
+  // watching just above, and stop at a dozen: the Library has them all.
+  const inContinue = new Set(continueList.map((c) => c.path));
+  const homeShelves = shelves.flatMap((s) => {
+    if (s.id !== '@mine' || q) return [s];
+    const cards = s.cards.filter((cd) => cd.kind === 'col' || !inContinue.has(cd.film.playPath || cd.film.movie.path)).slice(0, 12);
+    return cards.length ? [{ ...s, cards }] : [];
+  });
+  const visibleShelves = activeLib ? shelves.filter((s) => s.id === activeLib.id) : activeShow === 'all' ? homeShelves : [];
   const liveCount = rooms.filter((r) => r.people > 0).length;
 
   const nothingMatches =
@@ -540,12 +548,12 @@ export function HomePage() {
             tone="warn"
             action={
               <Link to="/saved" className="rounded-full bg-[var(--chip-on)] px-3 py-1 text-xs font-semibold text-[var(--chip-on-text)]">
-                Open Saved ({savedList.length})
+                Downloads ({savedList.length})
               </Link>
             }
           >
             <span className="inline-flex items-center gap-1.5">
-              <WifiOff className="h-3.5 w-3.5" /> You’re offline — saved films play directly on this device.
+              <WifiOff className="h-3.5 w-3.5" /> You’re offline — downloaded films play on this device.
             </span>
           </Banner>
         </div>
@@ -624,9 +632,9 @@ export function HomePage() {
           )}
         </div>
 
-        {/* Library quick-filter pills, then Your media */}
-        {[...libraries, ...(shelves.some((s) => s.id === '@mine') ? [{ id: '@mine', name: 'Your media', sources: [] as LibrarySource[] }] : []),
-          ...(shelves.some((s) => s.id === '@shared') ? [{ id: '@shared', name: 'Shared media', sources: [] as LibrarySource[] }] : [])]
+        {/* Playlist quick-filter pills, then your videos */}
+        {[...libraries, ...(shelves.some((s) => s.id === '@mine') ? [{ id: '@mine', name: 'Your videos', sources: [] as LibrarySource[] }] : []),
+          ...(shelves.some((s) => s.id === '@shared') ? [{ id: '@shared', name: 'Shared with you', sources: [] as LibrarySource[] }] : [])]
           .map((lib) => {
           const isDrive = Array.isArray(lib.sources) && lib.sources.some((s) => s.type === 'drive' || s.drive);
           const Icon = isDrive ? Cloud : Folder;
@@ -675,9 +683,11 @@ export function HomePage() {
               (visibleShelves[0]?.cards || []).flatMap((cd) => (cd.kind === 'col' ? cd.eps : [cd.film])),
               activeLib.name,
             )}
-            <Link to="/libraries" className="sang-chip-btn !h-8 !text-[13px]">
-              Manage libraries
-            </Link>
+            {activeLib.id.startsWith('@') ? (
+              <Link to="/library" className="sang-chip-btn !h-8 !text-[13px]">Open Library</Link>
+            ) : (
+              <Link to="/playlist/$id" params={{ id: activeLib.id }} className="sang-chip-btn !h-8 !text-[13px]">Open playlist</Link>
+            )}
           </div>
         </section>
       )}
@@ -794,7 +804,7 @@ export function HomePage() {
                 <Thumb
                   src={c.thumb}
                   name={c.title}
-                  badge={savedPctOf(c.job) >= 100 ? `✓ Saved${c.badge ? ` · ${c.badge}` : ''}` : c.badge}
+                  badge={savedPctOf(c.job) >= 100 ? `✓ Downloaded${c.badge ? ` · ${c.badge}` : ''}` : c.badge}
                   pct={c.pct}
                   overlay={<DownloadButton job={c.job} savedPct={savedPctOf(c.job)} />}
                 />
@@ -816,7 +826,7 @@ export function HomePage() {
         </section>
       )}
 
-      {/* LIBRARY SHELVES: one per library, then Your media */}
+      {/* One shelf per playlist, then your videos */}
       {moviesLoading && shelves.length === 0 && !activeShow.startsWith('lib:') && activeShow === 'all' && (
         <section className="mb-10"><CardSkeletonGrid /></section>
       )}
@@ -825,15 +835,13 @@ export function HomePage() {
           {!activeLib && (
             <div className="mx-3 sm:mx-0 mb-4 flex items-center gap-3">
               <h2 className="text-[20px] font-bold leading-7">{shelf.name}</h2>
-              <small className="text-sm text-muted-foreground">{shelf.cards.length}</small>
+              <small className="text-sm text-muted-foreground">{shelves.find((s) => s.id === shelf.id)?.cards.length}</small>
               <span className="flex-1" />
-              <button
-                type="button"
-                onClick={() => setActiveShow(`lib:${shelf.id}`)}
-                className="sang-chip-btn !h-8 !text-[13px]"
-              >
-                Open
-              </button>
+              {shelf.id.startsWith('@') ? (
+                <Link to="/library" className="sang-chip-btn !h-8 !text-[13px]">Open</Link>
+              ) : (
+                <Link to="/playlist/$id" params={{ id: shelf.id }} className="sang-chip-btn !h-8 !text-[13px]">Open</Link>
+              )}
             </div>
           )}
           <div className="sang-grid">
@@ -901,7 +909,7 @@ export function HomePage() {
                     name={it.title}
                     badge={
                       savedEntryFor(it.playPath || it.movie.path)?.pct === 100
-                        ? `✓ Saved${it.movie.duration ? ` · ${formatClock(it.movie.duration)}` : ''}`
+                        ? `✓ Downloaded${it.movie.duration ? ` · ${formatClock(it.movie.duration)}` : ''}`
                         : it.movie.duration
                           ? formatClock(it.movie.duration)
                           : ''
@@ -952,7 +960,7 @@ export function HomePage() {
 
       {activeShow === 'all' && !moviesLoading && shelves.length === 0 && !q && (
         <div className="mx-3 sm:mx-0 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          Nothing to watch yet. <Link to="/libraries" className="font-medium text-[var(--link)] hover:underline">Add a Drive folder, YouTube video or any video link</Link>.
+          Nothing to watch yet. <Link to="/library" className="font-medium text-[var(--link)] hover:underline">Add a Drive folder, YouTube video or any video link</Link>.
         </div>
       )}
 
@@ -1135,7 +1143,7 @@ export function HomePage() {
                       <User className="h-4 w-4" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[15px] font-medium">Watch solo (saved offline)</div>
+                      <div className="text-[15px] font-medium">Watch solo (downloaded)</div>
                       <div className="text-xs text-muted-foreground">Instant local playback · no room needed</div>
                     </div>
                   </button>

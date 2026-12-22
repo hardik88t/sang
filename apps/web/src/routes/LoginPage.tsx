@@ -106,7 +106,7 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
                   ? 'Pick a username and password to create your account.'
                   : me?.first
                     ? 'Make the first account: it runs this Sang. You need the setup code.'
-                    : 'Sign in to watch together, manage rooms and shared libraries.'}
+                    : 'Sign in to watch together, manage rooms and shared playlists.'}
           </p>
         </div>
 

@@ -88,7 +88,7 @@ test.beforeAll(async () => {
     assets: {
       directory: assetsDir,
       binding: 'ASSETS',
-      run_worker_first: ['/', '/login', '/invite/*', '/libraries', '/l/*', '/saved', '/admin', '/settings', '/share', '/ws', '/api/*', '/r/*'],
+      run_worker_first: ['/', '/login', '/invite/*', '/library', '/libraries', '/playlist/*', '/l/*', '/saved', '/admin', '/settings', '/share', '/ws', '/api/*', '/r/*'],
       html_handling: 'none',
       not_found_handling: 'none',
     },
@@ -197,6 +197,26 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
   await expect.poll(async () => {
     return page2.locator('video').first().evaluate((v: HTMLVideoElement) => ({ ready: v.readyState, w: v.videoWidth }));
   }, { timeout: 15_000 }).toMatchObject({ w: 320 });
+
+  // The link is in the Library of whoever played it, and not in the friend's.
+  await page.goto(`${workerUrl}/library`);
+  await expect(page.getByRole('button', { name: 'More for sample' }).first()).toBeVisible();
+  const friends = await (await page2.request.get(`${workerUrl}/api/libraries`)).json();
+  expect(friends.media).toEqual([]);
+
+  // Into a new playlist from its menu, out again, and it's still in the Library.
+  await page.getByRole('button', { name: 'More for sample' }).first().click();
+  await page.getByRole('button', { name: 'Save to playlist' }).click();
+  await page.getByRole('button', { name: 'New playlist' }).last().click();
+  await page.getByLabel('Playlist name').fill('Weekend');
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
+  await page.getByRole('link', { name: /Weekend/ }).first().click();
+  await expect(page).toHaveURL(/\/playlist\/weekend-/);
+  await page.getByRole('button', { name: 'More for sample' }).click();
+  await page.getByRole('button', { name: /Remove from Weekend/ }).click();
+  await expect(page.getByText('Nothing here yet.')).toBeVisible();
+  await page.goto(`${workerUrl}/library`);
+  await expect(page.getByRole('button', { name: 'More for sample' }).first()).toBeVisible();
 
   await ctx2.close();
   expect(errors).toEqual([]);

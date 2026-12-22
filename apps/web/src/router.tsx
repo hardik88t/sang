@@ -13,7 +13,8 @@ import { AppShell } from '@/components/AppShell';
 import { ShellProvider, useShell } from '@/components/ShellContext';
 import { HomePage } from '@/routes/HomePage';
 import { LoginPage } from '@/routes/LoginPage';
-import { LibrariesPage } from '@/routes/LibrariesPage';
+import { LibraryPage } from '@/routes/LibraryPage';
+import { PlaylistPage } from '@/routes/PlaylistPage';
 import { OpenLinkPage } from '@/routes/OpenLinkPage';
 import { SavedPage } from '@/routes/SavedPage';
 import { AdminPage } from '@/routes/AdminPage';
@@ -103,10 +104,26 @@ const roomRoute = createRoute({
   component: WatchRouteBridge,
 });
 
+const libraryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/library',
+  component: LibraryPage,
+});
+
+// Its address before playlists were called that.
 const librariesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/libraries',
-  component: LibrariesPage,
+  component: LibraryPage,
+});
+
+const playlistRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/playlist/$id',
+  component: function PlaylistWrapper() {
+    const { id } = playlistRoute.useParams();
+    return <PlaylistPage key={id} id={id} />;
+  },
 });
 
 const openLinkRoute = createRoute({
@@ -156,7 +173,9 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   inviteRoute,
   roomRoute,
+  libraryRoute,
   librariesRoute,
+  playlistRoute,
   openLinkRoute,
   savedRoute,
   adminRoute,

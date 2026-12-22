@@ -1,4 +1,4 @@
-// Which libraries a room shares with the people in it. A private library of
+// Which playlists a room shares with the people in it. A private playlist of
 // yours can be shared this way without anyone seeing it elsewhere. With none
 // chosen, each person in the room sees only their own.
 import { useQuery } from '@tanstack/react-query';
@@ -41,8 +41,8 @@ export function RoomLibrariesPicker({
 
   return (
     <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border">
-      {row('own', !chosen, <User className="h-[18px] w-[18px]" />, 'None', 'Each person here sees only their own libraries', () => onChange(null))}
-      {isLoading && <p className="px-3.5 py-2.5 text-xs text-muted-foreground">Loading libraries…</p>}
+      {row('own', !chosen, <User className="h-[18px] w-[18px]" />, 'None', 'Each person here sees only their own Library', () => onChange(null))}
+      {isLoading && <p className="px-3.5 py-2.5 text-xs text-muted-foreground">Loading playlists…</p>}
       {libraries.map((l) => {
         const on = Boolean(chosen?.includes(l.id));
         const n = Array.isArray(l.items) ? l.items.length : 0;

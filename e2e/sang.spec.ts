@@ -159,7 +159,7 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
 
   await ctx2.close();
 
-  // 4. Verify Settings (theme switch + data saver) and Libraries/Saved routes render cleanly
+  // 4. Verify Settings (theme switch + data saver) and Library/Downloads routes render cleanly
   await page.goto(`${baseUrl}/settings`);
   await expect(page.getByText('Data & Offline Saving')).toBeVisible();
   await page.getByRole('button', { name: 'Light' }).click();
@@ -167,11 +167,11 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   await page.getByRole('button', { name: 'Dark' }).click();
   expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
 
-  await page.goto(`${baseUrl}/libraries`);
-  await expect(page.getByRole('heading', { name: 'Libraries' })).toBeVisible();
+  await page.goto(`${baseUrl}/library`);
+  await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
 
   await page.goto(`${baseUrl}/saved`);
-  await expect(page.getByRole('heading', { name: 'Saved on this device' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Downloads', exact: true })).toBeVisible();
 
   expect(errors).toEqual([]);
 });

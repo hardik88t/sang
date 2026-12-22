@@ -8,7 +8,7 @@ import type { Visibility } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { Input, Sheet } from '@/components/ui/primitives';
 
-export type VisibilityKind = 'room' | 'library' | 'media';
+export type VisibilityKind = 'room' | 'library' | 'media';   // library: a playlist
 
 export const LEVELS: readonly Visibility[] = ['private', 'unlisted', 'public'];
 export const LEVEL_LABEL: Record<Visibility, string> = { private: 'Private', unlisted: 'Unlisted', public: 'Public' };

@@ -48,29 +48,44 @@ describe('who can see it', () => {
     expect(html).toContain('Only you can open it.');
   });
 
-  it('on the Libraries page: a control on your own, whose it is on other people’s', async () => {
-    const html = await page('/libraries', true, {
-      canManage: true,
-      libraries: [
-        { id: 'a', name: 'Family', mine: true, owned: true, visibility: 'private', share: 'k', items: [] },
-        { id: 'b', name: 'Bens', mine: false, owned: false, by: 'ben', visibility: 'unlisted', share: 'k2', items: [] },
-      ],
-      media: [item('Goa', { visibility: 'public', owned: true, share: 'k3' })],
-      shared: [item('Trailer', { visibility: 'unlisted', owned: false, by: 'ben' })],
-    });
-    expect(html).toContain('Who can see Family');
-    expect(html).not.toContain('Who can see Bens');
-    expect(html).toMatch(/by (<!-- -->)?ben/);
-    expect(html).toContain('Take off my list');
-    expect(html).toContain('Public: who can see Goa');
-    expect(html).toContain('Shared media');
-    expect(html).toContain('Take Trailer off my list');
+  const hosted = {
+    canManage: true,
+    libraries: [
+      { id: 'a', name: 'Family', mine: true, owned: true, visibility: 'private', share: 'k', items: [item('Goa'), item('Diu')] },
+      { id: 'b', name: 'Bens', mine: false, owned: false, by: 'ben', visibility: 'unlisted', share: 'k2', items: [item('Trek')] },
+    ],
+    media: [item('Goa', { owned: true, visibility: 'private', lists: ['a'] }), item('Kutch', { visibility: 'public', owned: true, share: 'k3', lists: [] })],
+    shared: [item('Trailer', { visibility: 'unlisted', owned: false, by: 'ben' })],
+  };
+
+  it('in the Library: each playlist says its level and whose it is, each video its playlist or its level', async () => {
+    const html = await page('/library', true, hosted);
+    expect(html).toContain('href="/playlist/a"');
+    expect(html).toMatch(/Unlisted(<!-- -->)? · by ben/);
+    expect(html).toMatch(/In (<!-- -->)?Family/);
+    expect(html).toContain('More for Kutch');
+    expect(html).toContain('Shared with you');
+    expect(html).toMatch(/Video link(<!-- -->)? · by ben/);
+    expect(await page('/libraries', true, hosted)).toContain('More for Kutch');   // its old address
+  });
+
+  it('on a playlist: a control on your own, none on other people’s', async () => {
+    const own = await page('/playlist/a', true, hosted);
+    expect(own).toContain('Who can see Family');
+    expect(own).toContain('Play all');
+    expect(own).toContain('Move Diu');
+    const bens = await page('/playlist/b', true, hosted);
+    expect(bens).toMatch(/by (<!-- -->)?ben/);
+    expect(bens).toContain('Trek');
+    for (const word of ['Who can see', 'Add videos', 'Move Trek']) expect(bens).not.toContain(word);
+    expect(await page('/playlist/nope', true, hosted)).toContain('There’s no playlist here');
   });
 
   it('on the PC’s Sang, which has no accounts, shows none of it', async () => {
-    const html = await page('/libraries', false, { canManage: true, libraries: [{ id: 'a', name: 'Films', items: [] }] });
+    const pc = { canManage: true, libraries: [{ id: 'a', name: 'Films', items: [item('Goa')] }] };
+    const html = (await page('/library', false, pc)) + (await page('/playlist/a', false, pc));
     expect(html).toContain('Films');
-    for (const word of ['Who can see', 'Private', 'Unlisted', 'Shared media']) expect(html).not.toContain(word);
+    for (const word of ['Who can see', 'Private', 'Unlisted', 'Shared with you']) expect(html).not.toContain(word);
   });
 
   it('on Home: each room says its level, and whose it is', async () => {

@@ -326,6 +326,56 @@ body {
   }
 }
 
+/* --------------------------------------------------------------- Library: a sideways row (All) or tiles (View all) */
+.sang-shelf {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(42vw, 200px);
+  gap: 12px;
+  overflow-x: auto;
+  padding: 6px 12px 4px;
+  scrollbar-width: none;
+}
+.sang-shelf::-webkit-scrollbar {
+  display: none;
+}
+@media (min-width: 640px) {
+  .sang-shelf {
+    padding-inline: 0;
+  }
+}
+.sang-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(44%, 200px), 1fr));
+  gap: 20px 12px;
+  padding: 6px 12px;
+}
+/* A playlist: the edges of two more pictures behind its cover. */
+.sang-stack {
+  display: block;
+  position: relative;
+}
+.sang-stack::before,
+.sang-stack::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: -6px;
+  height: 12px;
+  border-radius: 8px;
+  background: var(--chip);
+}
+.sang-stack::after {
+  left: 4%;
+  right: 4%;
+  top: -3px;
+  background: var(--chip-hover);
+}
+.sang-stack > * {
+  z-index: 1;
+}
+
 /* --------------------------------------------------------------- Video caption sizes */
 video::cue {
   font-size: 1.05em;

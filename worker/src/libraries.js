@@ -1,14 +1,17 @@
-// Libraries and media on the hosted Sang.
+// The Library on the hosted Sang: media items, and playlists of them. (A
+// playlist is a `libraries` row, and /api/libraries, from before it had that name.)
 //
 // A media item is a shared Drive folder (a collection of videos), one Drive
-// video, a YouTube video or a plain video link. A library is a name over media
-// items in order; one item can sit in several libraries. An item in no library
-// is one of "Your media". Signed-in people make libraries; whoever made one (or
-// the admin, for one the admin can see) changes or deletes it.
+// video, a YouTube video or a plain video link. Each account has an item once.
+// It gets there when they add it, play its link in a room, or watch it. A
+// playlist is a name over items in order; one item can sit in several. Taking
+// it out of a playlist, or deleting the playlist, leaves the item in the
+// Library. Signed-in people make playlists; whoever made one (or the admin, for
+// one the admin can see) changes or deletes it.
 //
-// Libraries and items are private, unlisted or public (./access.js). An item in
-// a library is seen by whoever sees that library, so only items in no library
-// have a level of their own. A room uses the libraries its owner chose: private
+// Playlists and items are private, unlisted or public (./access.js). An item in
+// a playlist is seen by whoever sees that playlist, so only items in no playlist
+// have a level of their own. A room uses the playlists its owner chose: private
 // ones of the owner's own are shared with whoever is in the room. A room with
 // none chosen shares nothing: each person there sees their own.
 //
@@ -25,11 +28,13 @@ const STALE_MS = 30 * 60_000;
 const LIB_ID = /^[a-z0-9-]{1,40}$/;
 const MEDIA_ID = /^[\w-]{1,64}$/;
 const MAX_ITEMS = 100;
-const MAX_MINE = 200;
+const MAX_MINE = 2000;
+const MAX_SHARED = 200;
 const MAX_LIBRARIES = 100;
 const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
 const slug = (name) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
 const TYPE = { drive_folder: 'drive', drive_file: 'driveFile', youtube: 'youtube', link: 'link' };
+const newMediaId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 class MediaError extends Error {}
 
 // Libraries matching an SQL condition on `l` (and its parameters), with their
@@ -88,8 +93,19 @@ const mediaRow = (m) => ({
 });
 const LOOSE = 'NOT EXISTS (SELECT 1 FROM library_items li WHERE li.media_id = m.id)';
 
-// Items this person added that are in no library.
+// Everything in this person's Library, newest first, each with the ids of the
+// playlists it's in (`lists`: only those this person can see).
 async function myMedia(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT m.*, (SELECT json_group_array(li.library_id) FROM library_items li JOIN libraries l ON l.id = li.library_id
+       WHERE li.media_id = m.id AND ${listedFor('l', 'library')}) AS lists
+     FROM media m WHERE m.owner_id = ?1 ORDER BY m.created_at DESC`,
+  ).bind(user.id).all();
+  return results.map((m) => ({ ...mediaRow(m), lists: parse(m.lists, []) }));
+}
+
+// Those of them in no playlist.
+async function looseMedia(env, user) {
   if (!user) return [];
   const { results } = await env.DB.prepare(
     `SELECT m.* FROM media m WHERE m.owner_id = ? AND ${LOOSE} ORDER BY m.created_at DESC`,
@@ -102,7 +118,7 @@ async function myMedia(env, user) {
 async function sharedMedia(env, user) {
   if (!user) return [];
   const { results } = await env.DB.prepare(
-    `SELECT m.*, u.username AS owner_name FROM media m JOIN users u ON u.id = m.owner_id WHERE m.owner_id <> ?1 AND ${listedFor('m', 'media')} AND ${LOOSE} ORDER BY m.created_at DESC LIMIT ${MAX_MINE}`,
+    `SELECT m.*, u.username AS owner_name FROM media m JOIN users u ON u.id = m.owner_id WHERE m.owner_id <> ?1 AND ${listedFor('m', 'media')} AND ${LOOSE} ORDER BY m.created_at DESC LIMIT ${MAX_SHARED}`,
   ).bind(user.id).all();
   return results.map(mediaRow);
 }
@@ -157,7 +173,7 @@ const sharing = (user, x) => ({
 
 async function view(env, user) {
   const libs = await visibleLibraries(env, user);
-  const items = (list) => Promise.all(list.map(async (m) => ({ ...await itemView(env, m), ...sharing(user, m) })));
+  const items = (list) => Promise.all(list.map(async (m) => ({ ...await itemView(env, m), ...(m.lists ? { lists: m.lists, added: m.created } : {}), ...sharing(user, m) })));
   return {
     canManage: Boolean(user),
     onPC: false,
@@ -200,16 +216,36 @@ async function newMedia(env, user, input) {
   } else {
     title = custom || linkTitle(found.ref);
   }
-  return { id: crypto.randomUUID().replace(/-/g, '').slice(0, 16), owner: user.id, kind: found.kind, ref: found.ref, title: title || 'Video', info, visibility: 'private', key: newShareKey() };
+  return { id: newMediaId(), owner: user.id, kind: found.kind, ref: found.ref, title: title || 'Video', info, visibility: 'private', key: newShareKey() };
 }
 
+// Into their Library, once: the id of the item they have now, which is the one
+// they already had when the same link comes again.
 async function saveMedia(env, m) {
-  await env.DB.prepare('INSERT INTO media (id, owner_id, kind, ref, title, info, created_at, visibility, share_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  await env.DB.prepare(`INSERT INTO media (id, owner_id, kind, ref, title, info, created_at, visibility, share_key)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE NOT EXISTS (SELECT 1 FROM media WHERE owner_id = ?2 AND kind = ?3 AND ref = ?4)`)
     .bind(m.id, m.owner, m.kind, m.ref, m.title, JSON.stringify(m.info || {}), Date.now(), m.visibility || 'private', m.key || newShareKey()).run();
+  const row = await env.DB.prepare('SELECT id FROM media WHERE owner_id = ? AND kind = ? AND ref = ? ORDER BY created_at LIMIT 1').bind(m.owner, m.kind, m.ref).first();
+  return row?.id || m.id;
 }
 
-// In a library an item follows the library: any level of its own ends here, so
-// a public link can't be left open behind a private library.
+// What someone just played or watched, into their own Library: a link pasted in
+// a room (room.js) or a video they started (POST /api/progress). It's private,
+// and only theirs. A video they already have, alone or inside one of their
+// Drive folders, isn't added again. Drive and YouTube aren't asked: it played.
+export async function keepWatched(env, userId, { kind, ref, title, info }) {
+  if (!userId || !ref || !(kind === 'link' || (/^[\w-]+$/.test(ref) && (kind === 'youtube' ? ref.length === 11 : kind === 'drive_file' && ref.length >= 20)))) return;
+  await env.DB.prepare(`INSERT INTO media (id, owner_id, kind, ref, title, info, created_at, visibility, share_key)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'private', ?8
+    WHERE NOT EXISTS (SELECT 1 FROM media WHERE owner_id = ?2 AND kind = ?3 AND ref = ?4)
+      AND NOT (?3 = 'drive_file' AND EXISTS (SELECT 1 FROM media m JOIN drive_folders d ON d.id = m.ref
+        WHERE m.owner_id = ?2 AND m.kind = 'drive_folder' AND instr(d.files, ?9) > 0))
+      AND (SELECT COUNT(*) FROM media WHERE owner_id = ?2) < ${MAX_MINE}`)
+    .bind(newMediaId(), userId, kind, ref, String(title || '').trim().slice(0, 140) || 'Video', JSON.stringify(info || {}), Date.now(), newShareKey(), `"${ref}"`).run();
+}
+
+// In a playlist an item follows the playlist: any level of its own ends here, so
+// a public link can't be left open behind a private playlist.
 async function addToLibrary(env, libId, mediaId) {
   const { n } = await env.DB.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS n FROM library_items WHERE library_id = ?').bind(libId).first();
   await env.DB.prepare('INSERT INTO library_items (library_id, media_id, position, added_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
@@ -218,23 +254,12 @@ async function addToLibrary(env, libId, mediaId) {
   await forget(env, 'media', mediaId);
 }
 
-// Media whose last library was left again: delete it unless someone keeps it
-// as their own (kept private items are only those never put in a library).
-async function dropOrphans(env, ids) {
-  for (const id of ids) {
-    const used = await env.DB.prepare('SELECT 1 FROM library_items WHERE media_id = ? LIMIT 1').bind(id).first();
-    if (used) continue;
-    await env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
-    await forget(env, 'media', id);
-  }
-}
-
 const failed = (err) => {
   const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof MediaError;
   return json(400, { error: known ? err.message : 'That didn’t work' });
 };
 
-const GONE = 'There’s no library by that name, or it’s private';
+const GONE = 'There’s no playlist by that name, or it’s private';
 const badLevel = () => json(400, { error: 'Say who can see it: public, unlisted or private' });
 
 // The rooms that use a library.
@@ -244,7 +269,7 @@ async function roomsUsing(env, id) {
 }
 
 //   GET  /api/libraries                what you can see (signed in)
-//   POST /api/libraries                { name, add?, sources?, visibility? }
+//   POST /api/libraries                { name, add?, media?, sources?, visibility? }   media: ids of your own items
 //   POST /api/libraries/<id>           { name?, add?, remove?, move?, hide?, show? }   its maker or the admin
 //                                      { visibility }   its maker only
 //   POST /api/libraries/<id>/refresh
@@ -253,7 +278,7 @@ async function roomsUsing(env, id) {
 // `add` is a pasted link ({ link, title? }) or one of your own items ({ media: id }).
 // `nudge(rooms)` tells rooms with people in them that their libraries changed.
 export async function librariesApi(env, req, user, id, action, nudge = async () => {}) {
-  if (!user) return json(401, { error: 'Sign in to manage libraries' });
+  if (!user) return json(401, { error: 'Sign in to manage playlists' });
   if (req.method === 'GET' && !id) return json(200, await view(env, user));
   if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
   let body;
@@ -261,19 +286,23 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
 
   if (!id) {
     const name = String(body?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (!name) return json(400, { error: 'Give the library a name' });
+    if (!name) return json(400, { error: 'Give the playlist a name' });
     if (body.visibility !== undefined && !isLevel(body.visibility)) return badLevel();
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM libraries WHERE owner_id = ?').bind(user.id).first();
-    if (n >= MAX_LIBRARIES) return json(400, { error: 'That’s a lot of libraries: delete one first' });
+    if (n >= MAX_LIBRARIES) return json(400, { error: 'That’s a lot of playlists: delete one first' });
     const adds = [...(Array.isArray(body.sources) ? body.sources : []), ...(body.add ? [body.add] : [])];
-    if (adds.length > MAX_ITEMS) return json(400, { error: `A library holds up to ${MAX_ITEMS} items` });
+    const picked = [...new Set(Array.isArray(body.media) ? body.media : [])].filter((x) => typeof x === 'string' && MEDIA_ID.test(x));
+    if (adds.length + picked.length > MAX_ITEMS) return json(400, { error: `A playlist holds up to ${MAX_ITEMS} videos` });
+    const { results: own } = await env.DB.prepare('SELECT id FROM media WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?))').bind(user.id, JSON.stringify(picked)).all();
+    if (own.length !== picked.length) return json(404, { error: 'One of those isn’t in your Library any more' });
     const made = [];
     try { for (const a of adds) made.push(await newMedia(env, user, a)); } catch (err) { return failed(err); }
     // Random, so an id is never used twice and says nothing about other people's libraries.
-    const lid = `${slug(name) || 'library'}-${newShareKey().slice(0, 8)}`;
+    const lid = `${slug(name) || 'playlist'}-${newShareKey().slice(0, 8)}`;
     await env.DB.prepare('INSERT INTO libraries (id, name, owner_id, sources, hidden, created_at, visibility, share_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(lid, name, user.id, '[]', '[]', Date.now(), body.visibility || 'private', newShareKey()).run();
-    for (const m of made) { await saveMedia(env, m); await addToLibrary(env, lid, m.id); }
+    for (const m of picked) await addToLibrary(env, lid, m);
+    for (const m of made) await addToLibrary(env, lid, await saveMedia(env, m));
     return json(201, await view(env, user));
   }
 
@@ -285,13 +314,11 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
     await forget(env, 'library', id, user);
     return json(200, await view(env, user));
   }
-  if (!manages(user, lib)) return json(403, { error: 'Only whoever made the library can change it' });
+  if (!manages(user, lib)) return json(403, { error: 'Only whoever made the playlist can change it' });
 
   if (action === 'delete') {
-    const ids = lib.items.map((m) => m.id);
     await env.DB.prepare('DELETE FROM library_items WHERE library_id = ?').bind(id).run();
     await env.DB.prepare('DELETE FROM libraries WHERE id = ?').bind(id).run();
-    await dropOrphans(env, ids);
     await forget(env, 'library', id);
     // Out of the rooms that used it. A room left with none keeps an empty list:
     // that isn't the same as never having chosen.
@@ -311,7 +338,7 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
   if (action) return json(404, { error: 'Not found' });
 
   if (body.visibility !== undefined) {
-    if (user.id !== lib.owner) return json(403, { error: 'Only whoever made the library chooses who sees it' });
+    if (user.id !== lib.owner) return json(403, { error: 'Only whoever made the playlist chooses who sees it' });
     if (!isLevel(body.visibility)) return badLevel();
     await env.DB.prepare('UPDATE libraries SET visibility = ?, share_key = COALESCE(share_key, ?) WHERE id = ?').bind(body.visibility, newShareKey(), id).run();
     await nudge(await roomsUsing(env, id));
@@ -320,20 +347,18 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
   let { name, hidden } = lib;
   if (body.name !== undefined) {
     name = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (!name) return json(400, { error: 'Give the library a name' });
+    if (!name) return json(400, { error: 'Give the playlist a name' });
   }
   // Replacing every item at once (older pages send their Drive folders this way).
   if (Array.isArray(body.sources)) {
-    if (body.sources.length > MAX_ITEMS) return json(400, { error: `A library holds up to ${MAX_ITEMS} items` });
+    if (body.sources.length > MAX_ITEMS) return json(400, { error: `A playlist holds up to ${MAX_ITEMS} videos` });
     const made = [];
     try { for (const s of body.sources) made.push(await newMedia(env, user, s)); } catch (err) { return failed(err); }
-    const old = lib.items.map((m) => m.id);
     await env.DB.prepare('DELETE FROM library_items WHERE library_id = ?').bind(id).run();
-    for (const m of made) { await saveMedia(env, m); await addToLibrary(env, id, m.id); }
-    await dropOrphans(env, old);
+    for (const m of made) await addToLibrary(env, id, await saveMedia(env, m));
   }
   if (body.add) {
-    if (lib.items.length >= MAX_ITEMS) return json(400, { error: `A library holds up to ${MAX_ITEMS} items` });
+    if (lib.items.length >= MAX_ITEMS) return json(400, { error: `A playlist holds up to ${MAX_ITEMS} videos` });
     if (typeof body.add?.media === 'string') {
       const m = MEDIA_ID.test(body.add.media) ? await env.DB.prepare('SELECT * FROM media WHERE id = ?').bind(body.add.media).first() : null;
       if (!m || m.owner_id !== user.id) return json(404, { error: 'That item isn’t yours to add' });
@@ -342,14 +367,12 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
       let m;
       try { m = await newMedia(env, user, body.add); } catch (err) { return failed(err); }
       const dup = lib.items.find((x) => x.kind === m.kind && x.ref === m.ref);
-      if (dup) return json(400, { error: 'That’s already in this library' });
-      await saveMedia(env, m);
-      await addToLibrary(env, id, m.id);
+      if (dup) return json(400, { error: 'That’s already in this playlist' });
+      await addToLibrary(env, id, await saveMedia(env, m));
     }
   }
   if (typeof body.remove === 'string' && lib.items.some((m) => m.id === body.remove)) {
     await env.DB.prepare('DELETE FROM library_items WHERE library_id = ? AND media_id = ?').bind(id, body.remove).run();
-    await dropOrphans(env, [body.remove]);
   }
   if (body.move && typeof body.move.media === 'string' && Number.isInteger(body.move.to)) {
     const order = lib.items.map((m) => m.id).filter((x) => x !== body.move.media);
@@ -367,9 +390,9 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
   return json(200, await view(env, user));
 }
 
-//   POST /api/media              { link, title?, visibility? }   one of your own (in no library)
-//   POST /api/media/<id>         { visibility }   who sees your own item (in no library)
-//   POST /api/media/<id>/delete  your own item, from everywhere
+//   POST /api/media              { link, title?, visibility? }   one of your own
+//   POST /api/media/<id>         { visibility }   who sees your own item (in no playlist)
+//   POST /api/media/<id>/delete  your own item: out of your Library, its playlists and Continue watching
 //   POST /api/media/<id>/forget  someone else's unlisted one, off your list
 export async function mediaApi(env, req, user, id, action) {
   if (!user) return json(401, { error: 'Sign in first' });
@@ -380,7 +403,7 @@ export async function mediaApi(env, req, user, id, action) {
   if (!id) {
     if (body?.visibility !== undefined && !isLevel(body.visibility)) return badLevel();
     const mine = await myMedia(env, user);
-    if (mine.length >= MAX_MINE) return json(400, { error: 'That’s a lot of media: remove some first' });
+    if (mine.length >= MAX_MINE) return json(400, { error: 'That’s a lot of videos: remove some first' });
     let m;
     try { m = await newMedia(env, user, body); } catch (err) { return failed(err); }
     if (mine.some((x) => x.kind === m.kind && x.ref === m.ref)) return json(400, { error: 'You already have that' });
@@ -396,14 +419,17 @@ export async function mediaApi(env, req, user, id, action) {
   }
   if (action === 'delete') {
     if (m.owner_id !== user.id && user.role !== 'admin') return json(403, { error: 'Only whoever added it can remove it' });
+    await env.DB.prepare('DELETE FROM library_items WHERE media_id = ?').bind(id).run();
     await env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
     await forget(env, 'media', id);
+    const watched = { youtube: 'yt', drive_file: 'drive' }[m.kind];
+    if (watched) await env.DB.prepare('DELETE FROM watch_progress WHERE user_id = ? AND media_key = ?').bind(m.owner_id, `${watched}:${m.ref}`).run();
     return json(200, await view(env, user));
   }
   if (m.owner_id !== user.id) return json(403, { error: 'Only whoever added it chooses who sees it' });
   if (!isLevel(body?.visibility)) return badLevel();
   const inLibrary = await env.DB.prepare('SELECT 1 FROM library_items WHERE media_id = ? LIMIT 1').bind(id).first();
-  if (inLibrary) return json(400, { error: 'It’s in a library, so whoever sees the library sees it. Change the library instead' });
+  if (inLibrary) return json(400, { error: 'It’s in a playlist, so whoever sees the playlist sees it. Change the playlist instead' });
   await env.DB.prepare('UPDATE media SET visibility = ?, share_key = COALESCE(share_key, ?) WHERE id = ?').bind(body.visibility, newShareKey(), id).run();
   return json(200, await view(env, user));
 }
@@ -493,7 +519,7 @@ export async function libraryMovies(env, ctx, user, { room = null, library = nul
   const byKey = new Map();
   for (const l of libs) for (const m of l.items) await itemMovies(env, ctx, m, l.id, l.hidden, byKey, manages(user, l));
   if (!library && !(room && roomLibraries(room))) {
-    for (const m of await myMedia(env, user)) await itemMovies(env, ctx, m, '@mine', [], byKey);
+    for (const m of await looseMedia(env, user)) await itemMovies(env, ctx, m, '@mine', [], byKey);
     for (const m of await sharedMedia(env, user)) await itemMovies(env, ctx, m, '@shared', [], byKey);
   }
   return { libraries: libs.map((l) => ({ id: l.id, name: l.name, sources: l.items.length })), movies: [...byKey.values()] };

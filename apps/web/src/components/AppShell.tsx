@@ -5,10 +5,10 @@ import {
   ArrowLeft,
   Cloud,
   Download,
-  Folder,
   History,
   Home,
   Library,
+  ListVideo,
   LogOut,
   Menu,
   Plus,
@@ -210,8 +210,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { key: 'all', label: 'Home', icon: Home, onClick: () => goSection('all'), active: pathname === '/' && activeShow === 'all' },
     { key: 'rooms', label: 'Rooms', icon: Users, onClick: () => goSection('rooms'), active: pathname === '/' && activeShow === 'rooms' },
     { key: 'continue', label: 'Continue', icon: History, onClick: () => goSection('continue'), active: pathname === '/' && activeShow === 'continue' },
-    { key: 'saved', label: 'Saved', icon: Download, to: '/saved' as const, active: pathname === '/saved' },
-    { key: 'libraries', label: 'Libraries', icon: Library, to: '/libraries' as const, active: pathname === '/libraries' },
+    { key: 'library', label: 'Library', icon: Library, to: '/library' as const, active: pathname === '/library' || pathname === '/libraries' },
+    { key: 'saved', label: 'Downloads', icon: Download, to: '/saved' as const, active: pathname === '/saved' },
   ];
 
   const isExpandedDesktop = !guideMini;
@@ -434,24 +434,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <>
                   <hr className="my-3 border-border" />
                   <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Sources
+                    Playlists
                   </div>
                   {libraries.map((lib) => {
                     const isDrive = Array.isArray(lib.sources) && lib.sources.some((s) => s.type === 'drive' || s.drive);
-                    const LibIcon = isDrive ? Cloud : Folder;
-                    const active = pathname === '/' && activeShow === `lib:${lib.id}`;
+                    const LibIcon = isDrive ? Cloud : ListVideo;
+                    const active = pathname === `/playlist/${lib.id}`;
                     return (
-                      <button
+                      <Link
                         key={lib.id}
-                        type="button"
-                        onClick={() => goSection(`lib:${lib.id}`)}
+                        to="/playlist/$id"
+                        params={{ id: lib.id }}
+                        onClick={() => setGuideOpen(false)}
                         className={`flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-left text-[14px] cursor-pointer ${
                           active ? 'bg-[var(--chip)] font-medium' : 'hover:bg-[var(--hover)]'
                         }`}
                       >
                         <LibIcon className="h-5 w-5 shrink-0" />
                         <span className="truncate">{lib.name}</span>
-                      </button>
+                      </Link>
                     );
                   })}
                 </>
@@ -547,13 +548,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span>Home</span>
             </button>
             <Link
-              to="/libraries"
+              to="/library"
               className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${
-                pathname === '/libraries' ? 'text-foreground' : 'text-muted-foreground'
+                pathname === '/library' || pathname === '/libraries' || pathname.startsWith('/playlist/') ? 'text-foreground' : 'text-muted-foreground'
               }`}
             >
               <Library className="h-5 w-5" />
-              <span>Libraries</span>
+              <span>Library</span>
             </Link>
             <button
               type="button"
@@ -573,7 +574,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               }`}
             >
               <Download className="h-5 w-5" />
-              <span>Saved</span>
+              <span>Downloads</span>
             </Link>
             <Link
               to="/settings"
@@ -653,7 +654,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </div>
                   {libraries.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="text-sm font-medium">Libraries to share in it</div>
+                      <div className="text-sm font-medium">Playlists to share in it</div>
                       <RoomLibrariesPicker value={selectedLibs} onChange={setSelectedLibs} />
                     </div>
                   )}

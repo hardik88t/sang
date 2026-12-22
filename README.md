@@ -540,7 +540,7 @@ the video playing and its queue as a playlist in your own Library.
 
 ## Rooms and passwords
 
-**Rooms** (`/rooms`, in the menu under your picture, and **See all** on the home
+**Rooms** (`/rooms`, in the bar at the bottom of a phone and in the side menu, and **See all** on the home
 page) lists every room with how many people are inside and
 whether it has a password. **New room** asks for a name and an optional
 password. A room's **ⓘ** opens its own page: rename it, choose how many people it

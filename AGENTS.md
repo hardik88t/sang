@@ -30,10 +30,15 @@ is **public and open source**: read "Privacy" before every commit.
   for video extensions; keep `..` and unknown folders at 404.
 - **Libraries** hold media items, in order: PC folders, Drive folders, Drive
   videos, YouTube videos and plain video links. An item in no library is
-  private to whoever added it ("Your media": with the account on the hosted
+  whoever added it's own ("Your media": with the account on the hosted
   Sang, on each device on the PC). Anyone but internet visitors may manage
   libraries; a room plays only from its libraries (`canSelect`). Tests point
   `SANG_DRIVE_API` at a stand-in, never the real Drive API.
+- **Private, unlisted, public (hosted Sang).** `worker/src/access.js` says who
+  may open or list a room, library or media item. Every new route or query
+  that returns one goes through `canOpen` or `listedFor`, with a test in
+  `test/worker-visibility.test.js` for another person *and* for the admin. The
+  PC's Sang has no accounts, so the levels don't exist there.
 - **Setup goes in `.env.schema`** (with a description, type and default),
   never as a bare `process.env.X` nobody can discover. Day-to-day switches go
   in `settings.js`'s `SCHEMA`, and show up in `bin/sang`, the plugin and the

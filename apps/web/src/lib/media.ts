@@ -1,4 +1,5 @@
-// "Your media": links you added that aren't in any library. Only you see them.
+// "Your media": links you added that aren't in any library. Only you see them,
+// unless you make one unlisted or public.
 // On the hosted Sang they're kept with your account; the PC's Sang has no
 // accounts, so there each device keeps its own list.
 import { useCallback, useEffect, useState } from 'react';
@@ -51,6 +52,7 @@ export function useMyMedia() {
   }, []);
 
   const media = hosted ? libData?.media || [] : local;
+  const shared = hosted ? libData?.shared || [] : [];   // other people's
 
   const add = useCallback(async (link: string, title?: string) => {
     if (hosted) {
@@ -78,5 +80,5 @@ export function useMyMedia() {
   // The films for Home: the hosted server already lists them (lib "@mine").
   const movies = hosted ? [] : local.map((m) => mediaAsMovie(m)).filter((x): x is MovieItem => Boolean(x));
 
-  return { hosted, media, add, remove, movies };
+  return { hosted, media, shared, add, remove, movies };
 }

@@ -41,6 +41,7 @@ import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDo
 import { DownloadButton } from '@/components/DownloadButton';
 import { useShell } from '@/components/ShellContext';
 import { Avatar } from '@/components/Avatar';
+import { LEVEL_LABEL, VisibilityIcon } from '@/components/Visibility';
 import { Button } from '@/components/ui/button';
 import { Banner, Sheet } from '@/components/ui/primitives';
 
@@ -273,6 +274,8 @@ export function HomePage() {
   const recent = (moviesData?.recent || []) as RecentEntry[];
   const activeLib: { id: string; name: string } | null = activeShow === 'lib:@mine'
     ? { id: '@mine', name: 'Your media' }
+    : activeShow === 'lib:@shared'
+      ? { id: '@shared', name: 'Shared media' }
     : activeShow.startsWith('lib:')
       ? libraries.find((l) => `lib:${l.id}` === activeShow) || null
       : null;
@@ -369,7 +372,7 @@ export function HomePage() {
         }
       }
     }
-    const order = [...libraries.map((l) => ({ id: l.id, name: l.name })), { id: '@mine', name: 'Your media' }];
+    const order = [...libraries.map((l) => ({ id: l.id, name: l.name })), { id: '@mine', name: 'Your media' }, { id: '@shared', name: 'Shared media' }];
     for (const id of buckets.keys()) if (!order.some((o) => o.id === id)) order.push({ id, name: 'Library' });
     return order
       .filter((o) => buckets.has(o.id))
@@ -483,7 +486,8 @@ export function HomePage() {
 
     const eligible = rooms.filter((r) => {
       if (r.locked && !r.access) return false;
-      return true;
+      // Never straight into a public room of someone else's that you haven't been in.
+      return r.mine !== false || Boolean(r.joined);
     });
 
     const lastId = localStorage.getItem('wp-last-room');
@@ -621,7 +625,8 @@ export function HomePage() {
         </div>
 
         {/* Library quick-filter pills, then Your media */}
-        {[...libraries, ...(shelves.some((s) => s.id === '@mine') ? [{ id: '@mine', name: 'Your media', sources: [] as LibrarySource[] }] : [])]
+        {[...libraries, ...(shelves.some((s) => s.id === '@mine') ? [{ id: '@mine', name: 'Your media', sources: [] as LibrarySource[] }] : []),
+          ...(shelves.some((s) => s.id === '@shared') ? [{ id: '@shared', name: 'Shared media', sources: [] as LibrarySource[] }] : [])]
           .map((lib) => {
           const isDrive = Array.isArray(lib.sources) && lib.sources.some((s) => s.type === 'drive' || s.drive);
           const Icon = isDrive ? Cloud : Folder;
@@ -655,7 +660,7 @@ export function HomePage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {activeLib.id !== '@mine' && (
+            {libraries.some((l) => l.id === activeLib.id && l.mine !== false) && (
               <button
                 type="button"
                 onClick={() => refreshLibMut.mutate(activeLib.id)}
@@ -740,6 +745,12 @@ export function HomePage() {
                         <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">
                           {r.name}
                           {r.locked && <Lock className="ml-1.5 inline h-3.5 w-3.5 text-muted-foreground" />}
+                          {r.visibility && (
+                            <span title={`${LEVEL_LABEL[r.visibility]}${r.by ? ` · by ${r.by}` : ''}`} className="ml-1.5 inline-block text-muted-foreground">
+                              <VisibilityIcon level={r.visibility} className="inline h-3.5 w-3.5" />
+                              <span className="sr-only">{LEVEL_LABEL[r.visibility]}</span>
+                            </span>
+                          )}
                         </h3>
                         {effectiveRoom.watching && (
                           <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">

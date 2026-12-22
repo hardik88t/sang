@@ -91,6 +91,8 @@ import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError } from
 import { roomSocket } from '@/lib/roomSocket';
 import { subtitleFileToVttUrl } from '@/lib/subtitles';
 import { YouTubeController, type YtCaptionTrack } from '@/lib/youtube';
+import { LEVEL_LABEL, LEVEL_TEXT, roomLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
+import { RoomLibrariesPicker } from '@/components/library/RoomLibraries';
 import { Avatar } from '@/components/Avatar';
 import { CallBubblesLayer } from '@/components/CallBubblesLayer';
 import {
@@ -398,6 +400,9 @@ export function WatchPage({
   const [accountOpen, setAccountOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [shareFallback, setShareFallback] = useState(false);
+  const [levelOpen, setLevelOpen] = useState(false);      // who can open this room
+  const [roomLibsOpen, setRoomLibsOpen] = useState(false); // which libraries it shares
+  const [savingLibs, setSavingLibs] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [libOpen, setLibOpen] = useState(false);
   const [libTab, setLibTab] = useState<'library' | 'queue'>('library');
@@ -748,6 +753,10 @@ export function WatchPage({
         }
       } else if (t === 'react') {
         pushReaction(String(msg.emoji || ''), String(msg.from || ''));
+      } else if (t === 'library') {
+        // Its libraries changed, or who may see them.
+        void qc.invalidateQueries({ queryKey: ['movies', roomId] });
+        void qc.invalidateQueries({ queryKey: ['room', roomId] });
       } else if (t === 'link-status') {
         const txt = String(msg.text || '');
         if (msg.ok === false) toast.error(txt);
@@ -779,7 +788,8 @@ export function WatchPage({
 
   useEffect(() => {
     if (connState === 'missing') {
-      toast.error('This room no longer exists');
+      toast.error(me?.hosted ? 'This room was deleted, or it’s private now' : 'This room no longer exists');
+      void qc.invalidateQueries({ queryKey: ['rooms'] });
       leaveWatch();
       void navigate({ to: '/' });
     } else if (connState === 'kicked') {
@@ -2459,6 +2469,12 @@ export function WatchPage({
   // Share with visible "✓ Copied" flip + selectable fallback dialog
   const shareUrl = typeof window !== 'undefined' ? `${location.origin}/r/${encodeURIComponent(roomId)}` : '';
   const shareRoom = async () => {
+    // Its link opens a private room for nobody else: offer the choice instead.
+    if (roomMeta?.visibility === 'private') {
+      setMenuOpen(false);
+      setLevelOpen(true);
+      return;
+    }
     try {
       if (navigator.share) {
         await navigator.share({ title: roomMeta?.name || 'Sang room', url: shareUrl });
@@ -2532,6 +2548,9 @@ export function WatchPage({
   const roomName = roomMeta?.name || roomId;
   const watchTitle = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Nothing playing';
   const peopleCount = roomState?.users.length ?? 0;
+  const emptyLibraryText = roomMeta?.mine === false && !(moviesData?.movies || []).length
+    ? 'Nothing to pick from here. Whoever made the room can share a library with it.'
+    : 'No videos in this library yet.';
   const peopleNames = (roomState?.users || []).map((u) => (u.id === myId ? 'You' : u.name)).join(', ');
   const activeCallPeers = (roomState?.users || []).filter((u) => u.call).length;
   const talkingNames = callState.focus
@@ -4340,7 +4359,7 @@ export function WatchPage({
               <div className="flex-1 overflow-y-auto overscroll-contain py-1">
                 {filteredMovies.length === 0 ? (
                   <div className="px-4 py-8 text-center text-sm text-muted-foreground space-y-3">
-                    <p>No videos in this library yet.</p>
+                    <p>{emptyLibraryText}</p>
                     <div className="flex flex-wrap justify-center gap-2">
                       <Button variant="secondary" size="sm" onClick={() => setLinkOpen(true)}>
                         <Link2 className="h-4 w-4" /> Paste a link
@@ -4468,7 +4487,7 @@ export function WatchPage({
             {libTab === 'library' ? (
               filteredMovies.length === 0 ? (
                 <div className="px-5 py-8 text-center text-sm text-muted-foreground space-y-3">
-                  <p>No videos in this library yet.</p>
+                  <p>{emptyLibraryText}</p>
                   <div className="flex flex-wrap justify-center gap-2">
                     <Button variant="secondary" size="sm" onClick={() => { setLibOpen(false); setLinkOpen(true); }}>
                       <Link2 className="h-4 w-4" /> Paste a link
@@ -4738,7 +4757,7 @@ export function WatchPage({
             </Link>
             <button type="button" onClick={() => void shareRoom()} className="sang-chip-btn !h-8 !text-xs">
               {copiedShare ? <Check className="h-3.5 w-3.5 text-[var(--ok)]" /> : <Share2 className="h-3.5 w-3.5" />}
-              {copiedShare ? 'Copied' : 'Share link'}
+              {copiedShare ? 'Copied' : roomMeta?.visibility === 'private' ? 'Private: change to share' : 'Share link'}
             </button>
           </div>
 
@@ -4790,6 +4809,25 @@ export function WatchPage({
                 <small className="block text-xs text-muted-foreground">Save full video on this device for future watching</small>
               </span>
             </button>
+          )}
+
+          {me?.hosted && roomMeta?.mine && roomMeta.visibility && (
+            <>
+              <button type="button" onClick={() => { setMenuOpen(false); setLevelOpen(true); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
+                <VisibilityIcon level={roomMeta.visibility} className="h-5 w-5 shrink-0" />
+                <span>
+                  <b className="block text-[15px] font-medium">Who can open this room: {LEVEL_LABEL[roomMeta.visibility]}</b>
+                  <small className="block text-xs text-muted-foreground">{LEVEL_TEXT.room[roomMeta.visibility]}</small>
+                </span>
+              </button>
+              <button type="button" onClick={() => { setMenuOpen(false); setRoomLibsOpen(true); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
+                <LibraryFilled className="h-5 w-5 shrink-0" />
+                <span>
+                  <b className="block text-[15px] font-medium">Libraries shared here{roomMeta.libraries?.length ? `: ${roomMeta.libraries.length}` : ': none'}</b>
+                  <small className="block text-xs text-muted-foreground">What people in this room can pick from</small>
+                </span>
+              </button>
+            </>
           )}
 
           {me?.hosted && (
@@ -4863,6 +4901,38 @@ export function WatchPage({
               <small className="block text-xs text-muted-foreground">Everyone in it goes back to the room list</small>
             </span>
           </button>
+        </div>
+      </Sheet>
+
+      {roomMeta?.visibility && (
+        <VisibilitySheet
+          open={levelOpen}
+          onClose={() => setLevelOpen(false)}
+          kind="room"
+          name={roomName}
+          value={roomMeta.visibility}
+          link={roomLink(roomId)}
+          note="Making it private sends anyone else in it out at once."
+          onChange={async (level) => {
+            await api.setRoomVisibility(roomId, level);
+            await qc.invalidateQueries({ queryKey: ['room', roomId] });
+            void qc.invalidateQueries({ queryKey: ['rooms'] });
+          }}
+        />
+      )}
+      <Sheet open={roomLibsOpen} onClose={() => setRoomLibsOpen(false)} title="Libraries shared here" subtitle="People in this room can pick from these, your private ones included. Nobody sees them anywhere else because of it.">
+        <div className="px-5 pb-4">
+          <RoomLibrariesPicker
+            value={roomMeta?.libraries ?? null}
+            disabled={savingLibs}
+            onChange={(next) => {
+              setSavingLibs(true);
+              api.setRoomLibraries(roomId, next)
+                .then(() => Promise.all([qc.invalidateQueries({ queryKey: ['room', roomId] }), qc.invalidateQueries({ queryKey: ['movies', roomId] })]))
+                .catch((e: Error) => toast.error(e.message))
+                .finally(() => setSavingLibs(false));
+            }}
+          />
         </div>
       </Sheet>
 

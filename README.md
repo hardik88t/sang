@@ -405,7 +405,10 @@ all:
 Each room chooses its libraries: in the room's Library, **Libraries in this
 room → Choose**. A room with none chosen uses all of them, and a film from
 another library can't be played in it. Anyone on the PC or the tailnet can
-manage libraries; visitors from the internet can only browse.
+manage libraries; visitors from the internet can only browse. The PC's Sang
+has no accounts, so nothing there is private to one person: a room's password
+is what keeps others out of it. (The hosted Sang has private, unlisted and
+public instead: see [Host it on Cloudflare](#host-it-on-cloudflare-optional).)
 
 ### PC folders
 
@@ -765,13 +768,26 @@ going with your PC off.
   email. The first account is the admin and needs the setup code
   (`SANG_SETUP_CODE`). After that, sign-ups are closed unless `SANG_SIGNUPS`
   is `open`.
-- **Guests:** anyone with a room's link joins with just a name. Room ids end
-  in random letters and only signed-in people see the list, so the link is
-  the invite.
+- **Who sees what:** every room, library and media item is **private** (only
+  you), **unlisted** (anyone with an account and its link; it's listed only for
+  people who have opened it) or **public** (listed for every account). New
+  rooms are unlisted, new libraries and media private. Only the owner changes
+  it, and the Worker enforces it, for the admin too: the admin page shows
+  other people's unlisted and private rooms only as "Unlisted room" or
+  "Private room", with whose it is, how many are in it and a Close button.
+  Making a room private sends everyone else in it out.
+- **Sharing a library with a room:** a room's owner picks the libraries it
+  shares (the room's menu → **Libraries shared here**). People in the room
+  can pick from them there, private ones included, and see them nowhere else.
+  With none picked, each person sees only their own. An item in a library is
+  seen by whoever sees the library.
+- **What it can't do:** a film plays straight from Drive, YouTube or its own
+  link, so someone who has already been shown it may still open it there.
 - **Switches:** `SANG_SWITCHES` (JSON, e.g. `{"videoCalls":false}`), the same
   ones as on the PC. Uploads are always off.
-- **Libraries** are Drive folders only. Anyone signed in can make one; only
-  its maker or the admin can change it. A room's owner chooses its libraries.
+- **Libraries** hold links only: Drive folders and videos, YouTube videos and
+  video links. Anyone signed in can make one; only its maker, or the admin if
+  the admin can see it, can change it.
 
 To run your own:
 
@@ -799,7 +815,7 @@ pnpm test
 
 Covers the movie list, range requests and ETags, path safety, the password
 and who it asks, the switches and kick, libraries (Drive folders against a stand-in API, hiding, a room's
-libraries), the remuxer's files and who's getting a film ready, one-click play, Drive links, the hosted Worker against SQLite, the play / pause /
+libraries), the remuxer's files and who's getting a film ready, one-click play, Drive links, the hosted Worker against SQLite (with who may see each room, library and item), the play / pause /
 seek / hold / waiting / chat / reaction messages between two clients, and
 video links: Referer handling, expired links, HLS playlist rewriting, the
 proxy's host limits and the Android share target.

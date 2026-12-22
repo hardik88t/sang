@@ -407,6 +407,14 @@ export class Room {
       const closed = account ? this.dropAccount(account, 4401, 'Signed out') : 0;
       return Response.json({ ok: true, closed });
     }
+    // The room is private now: everyone but its owner goes.
+    if (url.pathname === '/only') {
+      const body = await req.json().catch(() => ({}));
+      for (const account of new Set([...room.clients.values()].map((c) => c.account))) {
+        if (account !== body?.account) this.dropAccount(account, 4404, 'This room is private now');
+      }
+      return Response.json({ ok: true });
+    }
     if (url.pathname === '/close') {
       for (const ws of room.clients.keys()) { try { ws.close(4404, 'This room was deleted'); } catch { /* gone */ } }
       room.clients.clear();

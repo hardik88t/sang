@@ -12,6 +12,7 @@ import { CoverThumb, type CoverIcon } from '@/components/library/CoverThumb';
 import { FolderSheet, filmThumb, type FolderView } from '@/components/library/FolderSheet';
 import { AddLinkSheet, MINE, NEW, type AddLinkInput } from '@/components/library/AddLinkSheet';
 import { AddToLibrarySheet } from '@/components/library/AddToLibrarySheet';
+import { LEVEL_LABEL, shareLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import { usePlayLauncher } from '@/components/library/usePlayLauncher';
 import { toast } from 'sonner';
 
@@ -54,6 +55,7 @@ export function LibrariesPage() {
   const [openedFolder, setOpenedFolder] = useState<{ s: LibrarySource; libId: string } | null>(null);
   const [adding, setAdding] = useState<string | null>(null); // the Add link sheet, with where it puts the link
   const [moving, setMoving] = useState<LibrarySource | null>(null);
+  const [levelFor, setLevelFor] = useState<{ kind: 'library' | 'media'; id: string } | null>(null); // whose visibility is being set
 
   // The films each library (and each item in it) holds, as Home lists them.
   const { data: moviesData } = useQuery({ queryKey: ['movies'], queryFn: () => api.movies(), staleTime: 20_000 });
@@ -245,10 +247,13 @@ export function LibrariesPage() {
     );
   };
 
-  // Your media: its folders first, then the single links.
-  const mineSorted = [...mine.media.filter(isFolder), ...mine.media.filter((m) => !isFolder(m))];
+  // Media in no library: its folders first, then the single links.
+  const foldersFirst = (list: LibrarySource[]) => [...list.filter(isFolder), ...list.filter((m) => !isFolder(m))];
+  const mineSorted = foldersFirst(mine.media);
+  // What the visibility sheet is about, from the latest list (so it follows a change).
+  const levelOf = levelFor?.kind === 'library' ? libraries.find((l) => l.id === levelFor.id) : mine.media.find((m) => m.mediaId === levelFor?.id);
   const canAdd = Boolean(data?.canManage);
-  const empty = !isLoading && libraries.length === 0 && mine.media.length === 0;
+  const empty = !isLoading && libraries.length === 0 && mine.media.length === 0 && mine.shared.length === 0;
 
   return (
     <div className="px-0 pb-8 pt-5 sm:px-3 md:px-6">
@@ -256,7 +261,9 @@ export function LibrariesPage() {
         <div className="min-w-0">
           <h1 className="text-[26px] font-bold leading-tight">Libraries</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Drive folders, Drive videos, YouTube videos and any video links. Each room can use some libraries, or all of them.
+            {mine.hosted
+              ? 'Drive folders, Drive videos, YouTube videos and any video links. Yours are private until you say otherwise.'
+              : 'Drive folders, Drive videos, YouTube videos and any video links. Each room can use some libraries, or all of them.'}
           </p>
         </div>
         {canAdd && (
@@ -272,7 +279,7 @@ export function LibrariesPage() {
       {libraries.map((lib) => {
         const items = lib.items || (Array.isArray(lib.sources) ? lib.sources : []);
         return (
-          <section key={lib.id} className="mb-10">
+          <section key={lib.id} id={`lib-${lib.id}`} className="mb-10 scroll-mt-20">
             <div className="mx-3 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 sm:mx-0">
               {renaming?.id === lib.id ? (
                 <form
@@ -298,10 +305,34 @@ export function LibrariesPage() {
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                   )}
+                  {lib.by && <small className="shrink-0 text-xs text-muted-foreground">by {lib.by}</small>}
                 </div>
               )}
               <span className="flex-1" />
               <div className="flex flex-wrap items-center gap-2">
+                {lib.visibility && lib.owned && (
+                  <button
+                    type="button"
+                    onClick={() => setLevelFor({ kind: 'library', id: lib.id })}
+                    title={`Who can see ${lib.name}`}
+                    className="sang-chip-btn !h-8 !text-[13px]"
+                  >
+                    <VisibilityIcon level={lib.visibility} />
+                    <span>{LEVEL_LABEL[lib.visibility]}</span>
+                  </button>
+                )}
+                {lib.visibility === 'unlisted' && lib.owned === false && (
+                  <button
+                    type="button"
+                    disabled={libMut.isPending}
+                    onClick={() => libMut.mutate(() => api.forgetShared('libraries', lib.id))}
+                    title="Its link puts it back"
+                    className="sang-chip-btn !h-8 !text-[13px]"
+                  >
+                    <X className="h-4 w-4" />
+                    <span>Take off my list</span>
+                  </button>
+                )}
                 {lib.mine && (
                   <button type="button" onClick={() => setAdding(lib.id)} className="sang-chip-btn !h-8 !text-[13px]">
                     <Plus className="h-4 w-4" />
@@ -309,7 +340,7 @@ export function LibrariesPage() {
                   </button>
                 )}
                 {downloadAllButton(filmsIn(lib.id), lib.name)}
-                {items.some((i) => i.type === 'drive') && (
+                {lib.mine && items.some((i) => i.type === 'drive') && (
                   <button
                     type="button"
                     disabled={libMut.isPending}
@@ -370,7 +401,7 @@ export function LibrariesPage() {
             <h2 className="text-[20px] font-bold leading-7">Your media</h2>
             <small className="text-sm text-muted-foreground">{mine.media.length}</small>
             <span className="flex-1" />
-            <span className="text-xs text-muted-foreground">{mine.hosted ? 'Only you see these' : 'Kept on this device'}</span>
+            <span className="text-xs text-muted-foreground">{mine.hosted ? 'Private unless you change one' : 'Kept on this device'}</span>
           </div>
           {mineSorted.length === 0 ? (
             <div className="mx-3 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground sm:mx-0">
@@ -381,6 +412,17 @@ export function LibrariesPage() {
               {mineSorted.map((m, idx) => {
                 const actions = (
                   <>
+                    {m.visibility && m.mediaId && (
+                      <button
+                        type="button"
+                        onClick={stop(() => setLevelFor({ kind: 'media', id: m.mediaId! }))}
+                        aria-label={`${LEVEL_LABEL[m.visibility]}: who can see ${m.name || 'this'}`}
+                        title={`${LEVEL_LABEL[m.visibility]}: change who can see it`}
+                        className={iconBtn}
+                      >
+                        <VisibilityIcon level={m.visibility} />
+                      </button>
+                    )}
                     {canAdd && (
                       <button
                         type="button"
@@ -402,6 +444,30 @@ export function LibrariesPage() {
         </section>
       )}
 
+      {/* …and other people's: public ones, and those opened by link. */}
+      {mine.shared.length > 0 && (
+        <section id="shared-media" className="mb-10 scroll-mt-20">
+          <div className="mx-3 mb-4 flex items-center gap-3 sm:mx-0">
+            <h2 className="text-[20px] font-bold leading-7">Shared media</h2>
+            <small className="text-sm text-muted-foreground">{mine.shared.length}</small>
+            <span className="flex-1" />
+            <span className="text-xs text-muted-foreground">From other people here</span>
+          </div>
+          <div className="sang-grid">
+            {foldersFirst(mine.shared).map((m, idx) =>
+              itemCard(
+                m,
+                '@shared',
+                m.visibility === 'unlisted' && m.mediaId
+                  ? removeBtn(`shared:${m.key}`, `Take ${m.name || 'this'} off my list`, () => libMut.mutate(() => api.forgetShared('media', m.mediaId!)))
+                  : null,
+                m.key || m.mediaId || `${idx}`,
+              ),
+            )}
+          </div>
+        </section>
+      )}
+
       {empty && (
         <div className="mx-3 rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground sm:mx-0">
           <p className="mb-4">Nothing here yet. Add a YouTube link, a Google Drive folder or video, or any video link.</p>
@@ -413,6 +479,18 @@ export function LibrariesPage() {
         </div>
       )}
 
+      <VisibilitySheet
+        open={Boolean(levelOf?.visibility)}
+        onClose={() => setLevelFor(null)}
+        kind={levelFor?.kind ?? 'library'}
+        name={levelOf?.name}
+        value={levelOf?.visibility ?? 'private'}
+        {...(levelOf?.share ? { link: shareLink(levelOf.share) } : {})}
+        onChange={async (visibility) => {
+          if (!levelFor) return;
+          refresh(levelFor.kind === 'library' ? await api.updateLibrary(levelFor.id, { visibility }) : await api.setMediaVisibility(levelFor.id, visibility));
+        }}
+      />
       <AddLinkSheet
         open={adding !== null}
         onClose={() => setAdding(null)}

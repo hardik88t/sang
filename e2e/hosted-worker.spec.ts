@@ -88,7 +88,7 @@ test.beforeAll(async () => {
     assets: {
       directory: assetsDir,
       binding: 'ASSETS',
-      run_worker_first: ['/', '/login', '/invite/*', '/libraries', '/saved', '/admin', '/settings', '/share', '/ws', '/api/*', '/r/*'],
+      run_worker_first: ['/', '/login', '/invite/*', '/libraries', '/l/*', '/saved', '/admin', '/settings', '/share', '/ws', '/api/*', '/r/*'],
       html_handling: 'none',
       not_found_handling: 'none',
     },

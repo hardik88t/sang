@@ -15,6 +15,11 @@ export const MeSchema = z.object({
 });
 export type MeResponse = z.infer<typeof MeSchema>;
 
+// Who sees a room, a library or a media item on the hosted Sang (the PC's Sang
+// has no accounts and never sends it).
+export const VisibilitySchema = z.enum(['public', 'unlisted', 'private']);
+export type Visibility = z.infer<typeof VisibilitySchema>;
+
 export const RoomSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -30,6 +35,11 @@ export const RoomSummarySchema = z.object({
   rate: z.number().default(1),
   created: z.number().optional(),
   libraries: z.array(z.string()).nullable().optional(),
+  // Hosted: its level, whether it's yours, whether you've been in it, and whose it is.
+  visibility: VisibilitySchema.optional(),
+  mine: z.boolean().optional(),
+  joined: z.boolean().optional(),
+  by: z.string().optional(),
 });
 export type RoomSummary = z.infer<typeof RoomSummarySchema>;
 
@@ -83,6 +93,10 @@ export const LibrarySourceSchema = z.object({
   thumb: z.string().nullable().optional(),
   where: z.string().optional(),
   missing: z.boolean().optional(),
+  visibility: VisibilitySchema.optional(),
+  owned: z.boolean().optional(),
+  by: z.string().optional(),
+  share: z.string().optional(),       // the key of its link, /l/<share>
 });
 export type LibrarySource = z.infer<typeof LibrarySourceSchema>;
 
@@ -92,7 +106,11 @@ export const LibrarySummarySchema = z.object({
   sources: z.union([z.number(), z.array(LibrarySourceSchema)]).optional(),
   items: z.array(LibrarySourceSchema).optional(),
   hidden: z.array(z.string()).optional(),
-  mine: z.boolean().optional(),
+  mine: z.boolean().optional(),       // may change it (its owner, or the admin)
+  visibility: VisibilitySchema.optional(),
+  owned: z.boolean().optional(),
+  by: z.string().optional(),
+  share: z.string().optional(),
 });
 export type LibrarySummary = z.infer<typeof LibrarySummarySchema>;
 
@@ -116,6 +134,8 @@ export const LibrariesResponseSchema = z
     folders: z.array(z.object({ id: z.string(), name: z.string(), dir: z.string().optional(), kind: z.string().optional() })).default([]),
     libraries: z.array(LibrarySummarySchema).default([]),
     media: z.array(LibrarySourceSchema).default([]),
+    // Other people's media: public, or opened by link.
+    shared: z.array(LibrarySourceSchema).default([]),
   })
   // The PC server doesn't say whose a library is: there, whoever may manage libraries owns them all.
   .transform((d) => ({ ...d, libraries: d.libraries.map((l) => ({ ...l, mine: l.mine ?? d.canManage })) }));
@@ -149,6 +169,10 @@ export const AdminOverviewSchema = z.object({
       watching: z.string().nullable().default(null),
       playing: z.boolean().default(false),
       position: z.number().nullable().optional(),
+      visibility: VisibilitySchema.optional(),
+      by: z.string().optional(),
+      // Someone else's room the admin can't open: no name, people or film, and `id` is only a handle to close it by.
+      concealed: z.boolean().default(false),
     }),
   ),
   libraries: z.number(),

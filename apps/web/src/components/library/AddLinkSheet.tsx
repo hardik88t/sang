@@ -118,6 +118,7 @@ export function AddLinkSheet({
             {libraries.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             <option value={NEW}>New library…</option>
           </select>
+          {hosted && target === NEW && <p className="text-xs text-muted-foreground">Only you see a new library until you change that on it.</p>}
           {!mineTakesIt && <p className="text-xs text-muted-foreground">On the PC’s Sang a Drive folder goes in a library.</p>}
         </div>
         {target === NEW && (

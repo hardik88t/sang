@@ -9,6 +9,7 @@ import {
   type LibrarySource,
   type MeResponse,
   type MoviesResponse,
+  type RoomMedia,
   type RoomSummary,
   type Visibility,
 } from '@sang/core';
@@ -284,6 +285,11 @@ export const api = {
     } catch {
       return null;
     }
+  },
+
+  /** Watching solo: what to load for a film or a pasted link (a room is told by its server). */
+  async play(input: { movie?: string; link?: string; title?: string; headers?: string }): Promise<{ movie: string; media: RoomMedia; pos: number }> {
+    return reqJson('/api/play', { method: 'POST', body: JSON.stringify(input) });
   },
 
   async libraries(): Promise<LibrariesResponse> {

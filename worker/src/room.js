@@ -35,7 +35,7 @@ export function siteSwitches(env) {
 
 // Only https: the page is served over https, so the browser would block an
 // http video. (An http Sang, as in local testing, may also play http links.)
-async function checkLink(url, allowHttp = false) {
+export async function checkLink(url, allowHttp = false) {
   let u;
   try { u = new URL(url); } catch { throw new DriveError('That isn’t a link.'); }
   if (!(u.protocol === 'https:' || (allowHttp && u.protocol === 'http:'))) {
@@ -479,12 +479,13 @@ export class Room {
     const gd = parseDrive(text);
     const yt = gd ? null : parseYouTube(text);
     const startPos = typeof msg.pos === 'number' && Number.isFinite(msg.pos) && msg.pos > 0 ? msg.pos : 0;
+    const playing = msg.play !== false;      // false: brought here paused (from watching solo)
     try {
       if (gd) {
         if (!this.env.SANG_DRIVE_KEY) throw new DriveError('Drive links aren’t set up on this Sang (it needs a Drive API key).');
         status({ ok: true, pending: true, text: 'Checking the Drive file…' });
         this.known.drive[gd.id] = await lookUpDrive(gd.id, this.env.SANG_DRIVE_KEY, `${this.env.SANG_PUBLIC_URL || 'https://localhost'}/`);
-        this.engine.start(room, `drive:${gd.id}`, { playing: true, pos: startPos });
+        this.engine.start(room, `drive:${gd.id}`, { playing, pos: startPos });
         const title = this.media(`drive:${gd.id}`).title;
         this.keep(me, { kind: 'drive_file', ref: gd.id, title, info: { size: this.known.drive[gd.id]?.size, version: this.known.drive[gd.id]?.version } });
         status({ ok: true, text: `Playing "${title}" from Google Drive for everyone.` });
@@ -493,7 +494,7 @@ export class Room {
       if (yt) {
         status({ ok: true, pending: true, text: 'Checking the YouTube video…' });
         this.known.yt[yt.id] = await lookUpYouTube(yt.id);
-        this.engine.start(room, `yt:${yt.id}`, { playing: true, pos: startPos || yt.start });
+        this.engine.start(room, `yt:${yt.id}`, { playing, pos: startPos || yt.start });
         this.keep(me, { kind: 'youtube', ref: yt.id, title: this.known.yt[yt.id] });
         status({ ok: true, text: `Playing "${this.known.yt[yt.id]}" for everyone.` });
         return this.engine.system(room, `${me.name} started ${this.known.yt[yt.id]} (YouTube)`);
@@ -507,7 +508,7 @@ export class Room {
       if (msg.title) link.title = String(msg.title).slice(0, 120);
       const lid = crypto.randomUUID().slice(0, 8);
       this.known.links[lid] = link;
-      this.engine.start(room, `link:${lid}`, { playing: true });
+      this.engine.start(room, `link:${lid}`, { playing, pos: startPos });
       this.keep(me, { kind: 'link', ref: parseMediaLink(found[0]).ref, title: link.title });
       status({ ok: true, text: `Playing "${link.title}" for everyone.` });
       return this.engine.system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);

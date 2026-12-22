@@ -18,7 +18,7 @@ import { createConverter } from './convert.js';
 import { VENDOR, vendorFile } from './vendor.js';
 import { parseYouTube, createYouTube, YouTubeError } from './youtube.js';
 import { parseDrive, parseDriveFolder, createDrive, DriveError } from './drive.js';
-import { DRIVE_PLAYABLE, driveThumb, parseMediaLink, linkTitle } from './sources.js';
+import { DRIVE_PLAYABLE, driveThumb, parseMediaLink, linkTitle, linkOfKey } from './sources.js';
 import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
 import { createSettings, LIBRARY_ID, sourceKey, cleanSource } from './settings.js';
 import { createRoomEngine, makeRoom, people, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
@@ -250,7 +250,7 @@ async function route(req, res) {
   if (why) return askSitePassword(req, res, url, why);
   if (url.pathname === '/api/progress' && req.method === 'POST') {
     const body = await readJson(req);
-    if (body && typeof body.movie === 'string' && !body.movie.startsWith('p2p:')) {
+    if (body && typeof body.movie === 'string' && !/^(p2p|link):/.test(body.movie)) {
       // `at` puts a removed entry back where it was (Undo); never in the future.
       const entry = { movie: body.movie, pos: Math.max(0, Math.floor(num(body.pos) || 0)), at: Math.min(Date.now(), num(body.at) || Date.now()) };
       for (const room of rooms.values()) if (room.forgot === entry.movie) room.forgot = null;
@@ -278,6 +278,7 @@ async function route(req, res) {
     if (src.drive) return sendJson(res, 400, { error: 'On the PC’s Sang a Drive folder goes in a playlist' });
     return sendJson(res, 200, { item: sourceView(src) });
   }
+  if (url.pathname === '/api/play' && req.method === 'POST') return playApi(req, res);
   if (url.pathname === '/api/convert' && req.method === 'POST') return convertApi(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
@@ -975,6 +976,18 @@ const titleOf = (movie) => {
   const yt = ytKey(movie), gd = driveKey(movie);
   return link ? link.title : yt ? `${youtube.title(yt)} (YouTube)` : gd ? `${drive.title(gd)} (Google Drive)` : path.basename(movie, path.extname(movie));
 };
+// May this be played (by this room, or by someone watching solo)?
+const canSelect = (movie, room) => {
+  if (movie.startsWith('link:')) return Boolean(getLink(movie.slice(5)));
+  if (ytKey(movie)) return true;
+  if (driveKey(movie)) return drive.known(driveKey(movie));
+  if (hasDotSegment(movie)) return false;
+  const file = resolveKey(movie);
+  if (!file || !VIDEO_EXT.has(path.extname(file).toLowerCase())) return false;
+  // A room that uses some libraries plays only their films.
+  if (room?.libraries && !libraries().some((l) => room.libraries.includes(l.id) && l.sources.some((src) => src.folder === rootIdOf(movie)))) return false;
+  return fs.existsSync(file);
+};
 const engine = createRoomEngine({
   send,
   sendMany,
@@ -982,20 +995,45 @@ const engine = createRoomEngine({
   settings: () => settings.get(),
   media: mediaFor,
   title: titleOf,
-  canSelect: (movie, room) => {
-    if (movie.startsWith('link:')) return Boolean(getLink(movie.slice(5)));
-    if (ytKey(movie)) return true;
-    if (driveKey(movie)) return drive.known(driveKey(movie));
-    if (hasDotSegment(movie)) return false;
-    const file = resolveKey(movie);
-    if (!file || !VIDEO_EXT.has(path.extname(file).toLowerCase())) return false;
-    // A room that uses some libraries plays only their films.
-    if (room?.libraries && !libraries().some((l) => room.libraries.includes(l.id) && l.sources.some((src) => src.folder === rootIdOf(movie)))) return false;
-    return fs.existsSync(file);
-  },
+  canSelect,
   remember,
 });
 const { update, system, broadcast, broadcastState } = engine;
+
+// A pasted link as something to play: { movie, title, pos }. Throws a
+// DriveError, YouTubeError or LinkError that says what to do.
+async function openLink(raw, { headers, title } = {}) {
+  let gd = null, yt = null;
+  try { gd = parseDrive(raw); } catch { gd = null; }
+  if (gd) {
+    await drive.check(gd.id);
+    return { movie: `drive:${gd.id}`, title: drive.title(gd.id), pos: 0 };
+  }
+  try { yt = parseYouTube(raw); } catch { yt = null; }
+  if (yt) return { movie: `yt:${yt.id}`, title: await youtube.check(yt.id), pos: yt.start };
+  const link = await addLink({ ...parseLink(raw, headers), title: text(title) });
+  return { movie: `link:${link.id}`, title: link.title, pos: 0 };
+}
+
+// Watching solo: no room, so the page asks here what to load. Whatever a room
+// that uses every playlist may play, plays here.
+//   POST /api/play   { movie } or { link, title?, headers? }  ->  { movie, media, pos }
+async function playApi(req, res) {
+  const body = await readJson(req);
+  if (body === null || typeof body !== 'object') return sendJson(res, 400, { error: 'Expected JSON' });
+  const link = text(body.link) || linkOfKey(text(body.movie));
+  let found = { movie: text(body.movie), pos: 0 };
+  if (link) {
+    try { found = await openLink(link, body); } catch (err) {
+      const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof LinkError;
+      if (!known) console.error(err);
+      return sendJson(res, known ? 400 : 502, { error: known ? err.message : 'Something went wrong opening that link.' });
+    }
+  } else if (!found.movie || !canSelect(found.movie, null)) {
+    return sendJson(res, 404, { error: 'That film isn’t there any more' });
+  }
+  return sendJson(res, 200, { movie: found.movie, media: mediaFor(found.movie), pos: found.pos });
+}
 const broadcastAll = (msg) => { for (const room of rooms.values()) broadcast(room, msg); };
 
 // Converting files the browser can't play. The library is shared, so progress
@@ -1331,6 +1369,7 @@ async function handle(room, ws, me, msg) {
     case 'link': {
       // Parsing is guarded (a message can hold anything); what happens with a
       // Drive link after that is unchanged.
+      const at = num(msg.pos) > 0 ? num(msg.pos) : 0;     // carrying on from where they were
       let gd = null;
       try { gd = parseDrive(msg.url); } catch { gd = null; }
       if (gd) {
@@ -1340,7 +1379,7 @@ async function handle(room, ws, me, msg) {
           if (!(err instanceof DriveError)) console.error(err);
           return send(ws, { type: 'link-status', ok: false, text: err instanceof DriveError ? err.message : 'Couldn’t open that Drive link.' });
         }
-        engine.start(room, `drive:${gd.id}`, { playing: true });
+        engine.start(room, `drive:${gd.id}`, { playing: msg.play !== false, pos: at });
         const warn = drive.playable(gd.id) ? '' : ' Devices that can’t play it as it is make an MP4 of it first.';
         send(ws, { type: 'link-status', ok: true, text: `Playing "${drive.title(gd.id)}" from Google Drive for everyone.${warn}` });
         return system(room, `${me.name} started ${drive.title(gd.id)} (Google Drive)`);
@@ -1353,7 +1392,7 @@ async function handle(room, ws, me, msg) {
         try { title = await youtube.check(yt.id); } catch (err) {
           return send(ws, { type: 'link-status', ok: false, text: err instanceof YouTubeError ? err.message : 'Couldn’t open that YouTube link.' });
         }
-        engine.start(room, `yt:${yt.id}`, { pos: yt.start });
+        engine.start(room, `yt:${yt.id}`, { playing: msg.play === true, pos: at || yt.start });
         send(ws, { type: 'link-status', ok: true, text: `Playing "${title}" for everyone.` });
         return system(room, `${me.name} started ${title} (YouTube)`);
       }
@@ -1362,7 +1401,7 @@ async function handle(room, ws, me, msg) {
         parsed = parseLink(msg.url, msg.headers);
         send(ws, { type: 'link-status', ok: true, pending: true, text: 'Checking the link…' });
         const link = await addLink({ ...parsed, title: text(msg.title) });
-        engine.start(room, `link:${link.id}`);
+        engine.start(room, `link:${link.id}`, { playing: msg.play === true, pos: at });
         send(ws, { type: 'link-status', ok: true, text: `Playing "${link.title}" for everyone.` });
         return system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);
       } catch (err) {
@@ -1396,7 +1435,7 @@ async function handle(room, ws, me, msg) {
       if (next.movie && engine.handle(room, ws, me, { type: 'select', movie: next.movie, play: true })) return;
       if (next.url) {
         advancing.add(room);
-        try { await handle(room, ws, me, { type: 'link', url: next.url, title: next.title }); } finally { advancing.delete(room); }
+        try { await handle(room, ws, me, { type: 'link', url: next.url, title: next.title, play: true }); } finally { advancing.delete(room); }
       }
       return;
     }

@@ -85,6 +85,12 @@ export function PlaylistPage({ id }: { id: string }) {
     if (first) launch(first.path, first.title, undefined, rest.map(({ path, title }) => ({ path, title })), list.name);
   };
 
+  // One video opened from here: the ones after it are the queue.
+  const playFrom = (path: string, title: string, pos?: number) => {
+    const rest = order.slice(order.findIndex((x) => x.path === path) + 1);
+    launch(path, title, pos, rest.map((x) => ({ path: x.path, title: x.title })), list.name);
+  };
+
   // Shown moved at once; the server's answer settles it.
   const move = (from: number, to: number) => {
     const s = items[from];
@@ -219,7 +225,7 @@ export function PlaylistPage({ id }: { id: string }) {
         ) : (
           items.map((s, i) => {
             const l = looks[i]!;
-            const play = l.folder ? () => setFolder(s) : l.path ? () => launch(l.path!, l.name, l.pos) : undefined;
+            const play = l.folder ? () => setFolder(s) : l.path ? () => playFrom(l.path!, l.name, l.pos) : undefined;
             const target = drag && drag.over === i && drag.from !== i;
             return (
               <div

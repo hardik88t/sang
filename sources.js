@@ -76,6 +76,15 @@ export function parseMediaLink(text) {
   return { kind: 'link', ref: found[0].slice(0, 2000) };
 }
 
+// The link that plays a film known by its key: drive:<id>, yt:<id> or url:<link>.
+// null for anything else (one of the PC's own files).
+export function linkOfKey(key) {
+  const [, site, ref] = /^(drive|yt|url):(.+)$/s.exec(String(key ?? '')) || [];
+  if (site === 'drive') return `https://drive.google.com/file/d/${ref}/view`;
+  if (site === 'yt') return `https://www.youtube.com/watch?v=${ref}`;
+  return site ? ref : null;
+}
+
 // A name for a plain video link: its file name, else its site.
 export function linkTitle(url) {
   try {

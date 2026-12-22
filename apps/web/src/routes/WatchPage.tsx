@@ -55,6 +55,7 @@ import {
   Trash2,
   Unlock,
   Upload,
+  Users,
   VideoOff,
   Volume2,
   VolumeX,
@@ -93,6 +94,8 @@ import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError } from
 import { itemFromKey, useLibrary } from '@/lib/media';
 import { takePlayAll } from '@/lib/playAll';
 import { roomSocket } from '@/lib/roomSocket';
+import { isSolo, takeCarried } from '@/lib/soloRoom';
+import { WatchTogetherSheet } from '@/components/WatchTogetherSheet';
 import { subtitleFileToVttUrl } from '@/lib/subtitles';
 import { YouTubeController, type YtCaptionTrack } from '@/lib/youtube';
 import { LEVEL_LABEL, LEVEL_TEXT, roomLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
@@ -217,6 +220,7 @@ export interface WatchPageProps {
   roomId: string;
   play?: string;
   link?: string;
+  title?: string;
   t?: number;
   launchNonce?: number;
   minimized?: boolean;
@@ -226,6 +230,7 @@ export function WatchPage({
   roomId,
   play: launchPlay,
   link: launchLink,
+  title: launchTitle,
   t: launchT,
   launchNonce = 0,
   minimized = false,
@@ -234,6 +239,10 @@ export function WatchPage({
   const qc = useQueryClient();
   const [prefs, setPref] = usePrefs();
   const { setMini, leaveWatch } = useShell();
+  // Watching solo: no people, chat or call, and the room picture's place offers a room (lib/soloRoom.ts).
+  const solo = isSolo(roomId);
+  const [togetherOpen, setTogetherOpen] = useState(false);
+  const openRoute = solo ? { to: '/solo' as const } : { to: '/r/$roomId' as const, params: { roomId } };
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
@@ -270,7 +279,7 @@ export function WatchPage({
   const [ytReadyTick, setYtReadyTick] = useState(0);
   const [ytCaptionTracks, setYtCaptionTracks] = useState<YtCaptionTrack[]>([]);
   const [ytCaptionLang, setYtCaptionLang] = useState<string | null>(null);
-  const [panelTab, setPanelTab] = useState<'chat' | 'queue' | 'library'>('chat');
+  const [panelTab, setPanelTab] = useState<'chat' | 'queue' | 'library'>(solo ? 'queue' : 'chat');
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1000px) and (min-height: 560px)').matches : false,
   );
@@ -323,6 +332,7 @@ export function WatchPage({
   const { data: roomMeta } = useQuery({
     queryKey: ['room', roomId],
     queryFn: () => api.room(roomId),
+    enabled: !solo,
   });
   const { data: allRooms = [] } = useQuery({
     queryKey: ['rooms'],
@@ -331,14 +341,14 @@ export function WatchPage({
   });
   const { data: moviesData, refetch: refetchMovies } = useQuery({
     queryKey: ['movies', roomId],
-    queryFn: () => api.movies({ room: roomId }),
+    queryFn: () => api.movies(solo ? undefined : { room: roomId }),
     staleTime: 20_000,
   });
 
   // Identity
   const [localName, setLocalName] = useState(() => localStorage.getItem('wp-name') || '');
   const [nameInput, setNameInput] = useState(() => localStorage.getItem('wp-name') || '');
-  const myName = me?.user?.name || localName;
+  const myName = me?.user?.name || localName || (solo ? 'You' : '');
   const needsName = Boolean(me && !me.hosted && !myName);
 
   // Shared single Room WebSocket state (ZERO ghost peers on minimize/expand!)
@@ -528,8 +538,8 @@ export function WatchPage({
 
   // Remember last room
   useEffect(() => {
-    localStorage.setItem('wp-last-room', roomId);
-  }, [roomId]);
+    if (!solo) localStorage.setItem('wp-last-room', roomId);
+  }, [roomId, solo]);
 
   // Track wide desktop layout & landscape phone vs vertical mobile portrait so emoji controls NEVER leak onto small vertical video
   useEffect(() => {
@@ -683,14 +693,27 @@ export function WatchPage({
   }, []);
 
   // Connect via single persistent RoomSocket (stays alive across Watch <-> Mini-Player/PiP!)
-  const pendingLaunchRef = useRef<{ play?: string; link?: string; t?: number } | null>(
-    launchPlay || launchLink || launchT ? { play: launchPlay, link: launchLink, t: launchT } : null,
+  const pendingLaunchRef = useRef<{ play?: string; link?: string; title?: string; t?: number } | null>(
+    launchPlay || launchLink || launchT ? { play: launchPlay, link: launchLink, title: launchTitle, t: launchT } : null,
   );
 
   const flushPendingLaunch = useCallback(() => {
+    // Coming from watching solo: the same film, second and queue.
+    for (const msg of takeCarried(roomId)) roomSocket.send(msg);
     const launch = pendingLaunchRef.current;
     if (!launch) return;
     pendingLaunchRef.current = null;
+    if (solo) {
+      // A new pick starts over: what was queued behind the last one goes.
+      roomSocket.send({ type: 'queue-clear' });
+      const at = launch.t ? { pos: launch.t } : {};
+      if (launch.link) roomSocket.send({ type: 'link', url: launch.link, title: launch.title, ...at });
+      else if (launch.play) roomSocket.send({ type: 'select', movie: launch.play, title: launch.title, play: true, ...at });
+      if (launch.link) keepPastedRef.current(launch.link);
+      const rest = launch.play ? takePlayAll(launch.play) : null;
+      if (rest) roomSocket.send(rest);
+      return;
+    }
     if (launch.link) {
       roomSocket.send({ type: 'link', url: launch.link });
       keepPastedRef.current(launch.link);
@@ -717,7 +740,7 @@ export function WatchPage({
     } else if (launch.t && launch.t > 0) {
       roomSocket.send({ type: 'seek', pos: launch.t });
     }
-  }, []);
+  }, [roomId, solo]);
 
   // Handle subsequent play/link launches into this already-open Watch session
   const lastLaunchNonceRef = useRef(launchNonce);
@@ -725,12 +748,12 @@ export function WatchPage({
     if (launchNonce === lastLaunchNonceRef.current) return;
     lastLaunchNonceRef.current = launchNonce;
     if (launchPlay || launchLink || launchT) {
-      pendingLaunchRef.current = { play: launchPlay, link: launchLink, t: launchT };
+      pendingLaunchRef.current = { play: launchPlay, link: launchLink, title: launchTitle, t: launchT };
       if (roomSocket.getSnapshot().connState === 'open' && roomSocket.getSnapshot().myId !== null) {
         flushPendingLaunch();
       }
     }
-  }, [launchNonce, launchPlay, launchLink, launchT, flushPendingLaunch]);
+  }, [launchNonce, launchPlay, launchLink, launchTitle, launchT, flushPendingLaunch]);
 
   useEffect(() => {
     myIdRef.current = myId;
@@ -762,7 +785,7 @@ export function WatchPage({
         flushPendingLaunch();
       } else if (t === 'chat') {
         const cm = msg as unknown as ChatMessage;
-        if (!chatOpenRef.current && cm.fromId !== myIdRef.current) {
+        if (!solo && !chatOpenRef.current && cm.fromId !== myIdRef.current) {
           setUnread((u) => u + 1);
           if (prefsRef.current.toasts && !cm.system && cm.from && !minimizedRef.current) {
             const tid = nextIdRef.current++;
@@ -779,8 +802,8 @@ export function WatchPage({
       } else if (t === 'link-status') {
         const txt = String(msg.text || '');
         if (msg.ok === false) toast.error(txt);
-        else if (!msg.pending && txt) {
-          toast.success(txt);
+        else if (!msg.pending) {
+          if (txt) toast.success(txt);
           // Whoever plays a link has it in their Library from then on.
           void qc.invalidateQueries({ queryKey: ['libraries'] });
         }
@@ -954,7 +977,7 @@ export function WatchPage({
     }
     setMini({
       roomId,
-      roomName: roomMeta?.name || roomId,
+      roomName: solo ? 'Solo' : roomMeta?.name || roomId,
       userName: myName,
       title: tidyTitle(roomState?.media?.title || roomState?.movie || '') || (callState.joined ? 'In call' : 'Playing'),
       playing: Boolean(roomState?.running),
@@ -1759,8 +1782,8 @@ export function WatchPage({
   };
 
   const sendReact = useCallback((emoji: string) => {
-    send({ type: 'react', emoji });
-  }, [send]);
+    if (!solo) send({ type: 'react', emoji });
+  }, [send, solo]);
 
   // The system picture-in-picture window (floats over other apps). Separate
   // from the in-app mini player, which swipe-down, Back and ⌄ open.
@@ -2215,7 +2238,7 @@ export function WatchPage({
       const snapY = Math.max(60, Math.min(window.innerHeight - boxH - bottomPad, pipPos.y));
       setPipPos({ x: snapX, y: snapY });
     } else if (!(e.target as HTMLElement).closest('[data-pip-btn]')) {
-      void navigate({ to: '/r/$roomId', params: { roomId } });
+      void navigate(openRoute);
     }
   };
 
@@ -2576,7 +2599,7 @@ export function WatchPage({
     );
   }
 
-  const roomName = roomMeta?.name || roomId;
+  const roomName = solo ? 'Solo' : roomMeta?.name || roomId;
   const watchTitle = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Nothing playing';
   const peopleCount = roomState?.users.length ?? 0;
   const emptyLibraryText = roomMeta?.mine === false && !(moviesData?.movies || []).length
@@ -2606,8 +2629,8 @@ export function WatchPage({
     && window.matchMedia('(pointer: coarse) and (orientation: landscape)').matches;
 
   // On-screen movable/attachable emoji bar NEVER shows in vertical portrait mode OR when side chat is open!
-  const showOnScreenEmojiBar = Boolean(screenEmojiOpen && !isVerticalSmall && !sideChatVisible);
-  const showVideoEmojiBtn = Boolean(!isVerticalSmall && !sideChatVisible);
+  const showOnScreenEmojiBar = Boolean(!solo && screenEmojiOpen && !isVerticalSmall && !sideChatVisible);
+  const showVideoEmojiBtn = Boolean(!solo && !isVerticalSmall && !sideChatVisible);
   // Plain value, not useMemo: hooks can't follow the `needsName` early return above.
   const allRailEmojis = railEmojis(prefs);
   // Same backing docked or floating; even "Subtle" stays readable over a bright film.
@@ -2891,6 +2914,7 @@ export function WatchPage({
               const dur = e.currentTarget.duration || 0;
               setDuration(dur);
               saverRef.current?.setDuration(dur);
+              syncPlayer();     // a paused room says nothing more: go to its second now
             }}
             onTimeUpdate={(e) => {
               if (isYouTubeRef.current) return;
@@ -3056,7 +3080,7 @@ export function WatchPage({
                   leaveWatch();
                 }}
                 className="absolute right-2 top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm hover:bg-black/85 cursor-pointer"
-                title="Leave room & close mini player"
+                title={solo ? 'Close mini player' : 'Leave room & close mini player'}
                 aria-label="Close mini player"
               >
                 <X className="h-4 w-4" />
@@ -3189,6 +3213,7 @@ export function WatchPage({
                 </button>
                 <button
                   type="button"
+                  hidden={solo}
                   onClick={(e) => {
                     e.stopPropagation();
                     p2pFileInputRef.current?.click();
@@ -3676,7 +3701,7 @@ export function WatchPage({
                   <span className="flex-1" />
 
                   {/* FULLSCREEN: Movie audio only (Ear), Voice, Video */}
-                  {inAnyFullscreen && (
+                  {inAnyFullscreen && !solo && (
                     <>
                       <button
                         type="button"
@@ -3738,7 +3763,7 @@ export function WatchPage({
                   )}
 
                   {/* Chat toggle (Fullscreen & Desktop — filled when open!) */}
-                  {(inAnyFullscreen || isDesktop) && (
+                  {(inAnyFullscreen || isDesktop) && !solo && (
                     <button
                       type="button"
                       onClick={() => {
@@ -3854,6 +3879,9 @@ export function WatchPage({
           </h1>
 
           {/* Row 2: Small font Room Name · users list (tap to open Room Menu) */}
+          {solo ? (
+            <p className="m-0 mt-0.5 text-[12px] text-muted-foreground">Watching solo</p>
+          ) : (
           <button
             type="button"
             onClick={() => {
@@ -3867,9 +3895,22 @@ export function WatchPage({
             <span className="font-medium text-foreground/90">{roomName}</span>
             <span> · {peopleCount} watching{peopleNames ? ` · ${peopleNames}` : ''}</span>
           </button>
+          )}
 
           {/* Row 3: Single horizontal line: [Room Icon/PFP] <empty flex-1> [Ear, Voice, Video, Library, Queue, Chat] */}
           <div className="mt-2 flex items-center gap-1.5 min-w-0">
+            {solo ? (
+              <button
+                type="button"
+                onClick={() => setTogetherOpen(true)}
+                disabled={!mediaSrc}
+                title="Watch in a room"
+                aria-label="Watch in a room"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--chip)] hover:bg-[var(--chip-hover)] active:scale-95 transition-transform cursor-pointer disabled:opacity-40"
+              >
+                <Users className="h-5 w-5" />
+              </button>
+            ) : (
             <button
               type="button"
               onClick={() => {
@@ -3887,6 +3928,7 @@ export function WatchPage({
                 }`}
               />
             </button>
+            )}
 
             <span className="flex-1 min-w-2" />
 
@@ -3895,6 +3937,7 @@ export function WatchPage({
               aria-label="Room actions"
               className="flex items-center gap-1.5 shrink-0"
             >
+              {!solo && (<>
               <button
                 type="button"
                 disabled={!callState.voice}
@@ -3938,6 +3981,7 @@ export function WatchPage({
               >
                 {callState.cam ? <VideoFilled className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
               </button>
+              </>)}
 
               <button
                 type="button"
@@ -3981,6 +4025,7 @@ export function WatchPage({
                 )}
               </button>
 
+              {!solo && (
               <button
                 type="button"
                 onClick={() => {
@@ -4002,6 +4047,7 @@ export function WatchPage({
                   <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[var(--bar)]" />
                 )}
               </button>
+              )}
             </div>
           </div>
 
@@ -4056,7 +4102,7 @@ export function WatchPage({
               )}
             </div>
 
-            {(roomState?.users.length ?? 0) > 0 && (
+            {!solo && (roomState?.users.length ?? 0) > 0 && (
               <div className="flex flex-wrap gap-3 pt-0.5">
                 {roomState!.users.map((u) => (
                   <span key={u.id} className="inline-flex items-center gap-1.5 text-[13px]">
@@ -4072,7 +4118,7 @@ export function WatchPage({
             )}
 
             <p className="m-0 text-xs text-muted-foreground">
-              Everyone here sees the same moment. Press{' '}
+              {solo ? 'The room icon carries this on with others.' : 'Everyone here sees the same moment.'} Press{' '}
               <kbd className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px]">?</kbd> for keyboard
               shortcuts.
             </p>
@@ -4473,6 +4519,7 @@ export function WatchPage({
           myName={myName}
           playerRef={playerRef}
           minimized={minimized}
+          onMute={(uid, on) => callRef.current?.setMuted(uid, on)}
         />
 
       {/* SHEETS LIVE INSIDE <main ref={stageRef}> SO SETTINGS & MENUS WORK IN NATIVE FULLSCREEN! */}
@@ -4981,6 +5028,13 @@ export function WatchPage({
             await qc.invalidateQueries({ queryKey: ['room', roomId] });
             void qc.invalidateQueries({ queryKey: ['rooms'] });
           }}
+        />
+      )}
+      {solo && (
+        <WatchTogetherSheet
+          open={togetherOpen}
+          onClose={() => setTogetherOpen(false)}
+          onSave={nowPlaying && canSaveToPlaylist ? () => { setTogetherOpen(false); setSavingItem(nowPlaying); } : undefined}
         />
       )}
       <SaveToPlaylistSheet item={savingItem} onClose={() => setSavingItem(null)} />

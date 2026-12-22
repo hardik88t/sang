@@ -24,6 +24,7 @@ import { api } from '@/lib/api';
 import { usePrefs } from '@/lib/prefs';
 import { roomSocket } from '@/lib/roomSocket';
 import { cleanupOldDownloads } from '@/lib/saver';
+import { isSolo } from '@/lib/soloRoom';
 import { VERSION } from '@/lib/version';
 import { WatchPage } from '@/routes/WatchPage';
 import { Avatar } from './Avatar';
@@ -64,7 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isAuthPage = pathname === '/login' || pathname.startsWith('/invite/');
   const isWatchPage = pathname.startsWith('/r/') || pathname === '/solo';
-  const isMinimizedWatch = Boolean(activeWatch && pathname !== `/r/${activeWatch.roomId}`);
+  const isMinimizedWatch = Boolean(activeWatch && pathname !== (isSolo(activeWatch.roomId) ? '/solo' : `/r/${activeWatch.roomId}`));
 
   // Pre-fill a friendly random room name whenever the New Room sheet opens
   useEffect(() => {
@@ -73,12 +74,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [newRoomOpen]);
 
-  // Cleanly end any active watch if navigating into Solo player or Login/Invite
+  // Cleanly end any active watch if navigating into Login/Invite (the offline Solo player does it itself)
   useEffect(() => {
-    if (activeWatch && (pathname === '/solo' || isAuthPage)) {
+    if (activeWatch && isAuthPage) {
       leaveWatch();
     }
-  }, [activeWatch, pathname, isAuthPage, leaveWatch]);
+  }, [activeWatch, isAuthPage, leaveWatch]);
 
   // Run optional 7-day download cleanup once per session ONLY if user explicitly enabled it
   useEffect(() => {
@@ -521,12 +522,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Persistent Active Watch Session — NEVER unmounts on minimize, keeping video, YouTube, and WebRTC calls 100% live! */}
-      {activeWatch && !isAuthPage && pathname !== '/solo' && (
+      {activeWatch && !isAuthPage && (
         <WatchPage
           key={activeWatch.roomId}
           roomId={activeWatch.roomId}
           play={activeWatch.play}
           link={activeWatch.link}
+          title={activeWatch.title}
           t={activeWatch.t}
           launchNonce={activeWatch.launchNonce}
           minimized={isMinimizedWatch}

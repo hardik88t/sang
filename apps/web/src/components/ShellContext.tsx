@@ -5,6 +5,7 @@ export interface ActiveWatchRoom {
   roomId: string;
   play?: string;
   link?: string;
+  title?: string;
   t?: number;
   launchNonce: number;
 }
@@ -27,7 +28,8 @@ interface ShellContextValue {
   newRoomOpen: boolean;
   setNewRoomOpen: (open: boolean) => void;
   activeWatch: ActiveWatchRoom | null;
-  openWatch: (room: { roomId: string; play?: string; link?: string; t?: number }) => void;
+  /** `again`: play it even if it's what this room was last opened with. */
+  openWatch: (room: { roomId: string; play?: string; link?: string; title?: string; t?: number; again?: boolean }) => void;
   leaveWatch: () => void;
   mini: MiniPlayerState | null;
   setMini: (m: MiniPlayerState | null) => void;
@@ -46,16 +48,17 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [activeShow, setActiveShow] = useState('all');
 
   const openWatch = useCallback(
-    (room: { roomId: string; play?: string; link?: string; t?: number }) => {
+    (room: { roomId: string; play?: string; link?: string; title?: string; t?: number; again?: boolean }) => {
       setActiveWatch((prev) => {
         const hasLaunch = Boolean(room.play || room.link || (room.t !== undefined && room.t > 0));
         if (prev && prev.roomId === room.roomId) {
           if (!hasLaunch) return prev;
-          if (prev.play === room.play && prev.link === room.link && prev.t === room.t) return prev;
+          if (!room.again && prev.play === room.play && prev.link === room.link && prev.t === room.t) return prev;
           return {
             roomId: room.roomId,
             play: room.play,
             link: room.link,
+            title: room.title,
             t: room.t,
             launchNonce: prev.launchNonce + 1,
           };
@@ -64,6 +67,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
           roomId: room.roomId,
           play: room.play,
           link: room.link,
+          title: room.title,
           t: room.t,
           launchNonce: 1,
         };

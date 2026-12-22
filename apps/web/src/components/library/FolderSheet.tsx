@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { formatClock, type MovieItem } from '@sang/core';
 import { api } from '@/lib/api';
 import { downloadJobFor } from '@/lib/downloads';
+import type { PlayAllItem } from '@/lib/playAll';
 import { DownloadButton } from '@/components/DownloadButton';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/primitives';
@@ -41,7 +42,8 @@ export function FolderSheet({
 }: {
   folder: FolderView | null;
   onClose: () => void;
-  onPlay: (path: string, title: string, pos?: number) => void;
+  /** `rest`: the ones after it in this folder, for the queue. */
+  onPlay: (path: string, title: string, pos?: number, rest?: PlayAllItem[], from?: string) => void;
   savedPct: (movie: string) => number;
   posOf: (path: string) => number | undefined;
   downloadAll?: ReactNode;
@@ -65,7 +67,9 @@ export function FolderSheet({
   const play = (r: Row) => {
     if (!r.playPath || !folder) return;
     onClose();
-    onPlay(r.playPath, `${folder.name} · ${r.tag}`, posOf(r.playPath) ?? posOf(r.movie.path));
+    const title = (x: Row) => `${folder.name} · ${x.tag}`;
+    const rest = rows.slice(rows.indexOf(r) + 1).flatMap((x) => (x.playPath ? [{ path: x.playPath, title: title(x) }] : []));
+    onPlay(r.playPath, title(r), posOf(r.playPath) ?? posOf(r.movie.path), rest, folder.name);
   };
   const first = rows.find((r) => r.playPath);
 

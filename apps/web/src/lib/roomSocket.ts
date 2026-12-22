@@ -3,6 +3,7 @@
 // socket that has gone silent), closes with 4000 on a deliberate leave and 1000 to reconnect,
 // and lets Home browse safely send '+ Add to Up Next' directly into the active Watch!
 import type { ChatMessage, RoomState } from '@sang/core';
+import { isSolo, SoloSocket } from './soloRoom';
 
 export type ConnState = 'idle' | 'connecting' | 'open' | 'closed' | 'locked' | 'missing' | 'kicked';
 
@@ -37,7 +38,7 @@ function getClientId(): string {
 }
 
 class RoomSocketManager {
-  private ws: WebSocket | null = null;
+  private ws: WebSocket | SoloSocket | null = null;     // solo: a room inside this tab
   private roomId: string | null = null;
   private userName = '';
   private connState: ConnState = 'idle';
@@ -193,7 +194,9 @@ class RoomSocketManager {
     this.emitSnap();
 
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${location.host}/ws?room=${encodeURIComponent(this.roomId)}`);
+    const ws = (isSolo(this.roomId)
+      ? new SoloSocket()
+      : new WebSocket(`${proto}//${location.host}/ws?room=${encodeURIComponent(this.roomId)}`)) as WebSocket;
     this.ws = ws;
 
     ws.onopen = () => {

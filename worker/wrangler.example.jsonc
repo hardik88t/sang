@@ -28,7 +28,8 @@
     "SANG_PUBLIC_URL": "https://sang.example.com",
     "SANG_SIGNUPS": "closed",
     "SANG_SWITCHES": "{}",
-    "SANG_COPIES_GB": "100"
+    "SANG_COPIES_GB": "100",
+    "SANG_ZIP_GB": "20"
   },
   "observability": { "enabled": true }
 }

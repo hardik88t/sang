@@ -29,7 +29,7 @@ import {
   DRIVE_PLAYABLE, DriveError, YouTubeError, parseZipEntry,
 } from '../../sources.js';
 import { copiesOf } from './copies.js';
-import { knownZip, refOf, sorted, titleOf, videosOf, zipOf, ZipError, STALE_MS as ZIP_STALE } from './zips.js';
+import { keepZip, knownZip, refOf, releaseZips, sorted, titleOf, videosOf, zipOf, ZipError, STALE_MS as ZIP_STALE } from './zips.js';
 import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, newShareKey, remember, SHARE_KEY } from './access.js';
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -405,6 +405,7 @@ async function makePlaylist(env, user, { name, visibility = 'private', list }) {
     const had = (await librariesWhere(env, 'l.owner_id = ?', user.id)).find((l) => sourceOf(l)?.kind === source.kind && sourceOf(l).ref === source.ref);
     if (had) throw new MediaError(`You already have that, as “${had.name}”`);
   }
+  if (source?.kind === 'zip') await keepZip(env, user, await zipOf(env, source.ref));
   const called = String(name || source?.title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!called) throw new MediaError('Give the playlist a name');
   // Random, so an id is never used twice and says nothing about other people's libraries.
@@ -415,9 +416,12 @@ async function makePlaylist(env, user, { name, visibility = 'private', list }) {
 }
 
 // Sources no playlist follows any more (their videos were never items).
-const dropSources = (env, items) => env.DB.prepare(
-  "DELETE FROM media WHERE kind IN ('drive_folder', 'youtube_playlist', 'zip') AND id IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM library_items li WHERE li.media_id = media.id)",
-).bind(JSON.stringify(items.filter((m) => isSource(m.kind)).map((m) => m.id))).run();
+const dropSources = async (env, items) => {
+  await env.DB.prepare(
+    "DELETE FROM media WHERE kind IN ('drive_folder', 'youtube_playlist', 'zip') AND id IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM library_items li WHERE li.media_id = media.id)",
+  ).bind(JSON.stringify(items.filter((m) => isSource(m.kind)).map((m) => m.id))).run();
+  await releaseZips(env, items.filter((m) => m.kind === 'zip').map((m) => m.ref));
+};
 
 const failed = (err) => {
   const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof MediaError || err instanceof ZipError;

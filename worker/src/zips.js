@@ -1,21 +1,27 @@
 // Zip links as playlists (the hosted Sang). Paste a link to a zip and it becomes
 // a playlist of the videos inside: a source, like a Drive folder.
 //
-// Nothing is downloaded to open one. The zip's list of files sits at its end, so
-// Sang asks the link for that part only (a Range request) and keeps the list in
-// D1 (`zips`). The link has to answer Range requests, as any file host does.
+// Opening one reads only the zip's list of files, which sits at its end: Sang
+// asks the link for that part (a Range request) and keeps the list in D1
+// (`zips`). The link has to answer Range requests, as any file host does.
+//
+// Then the whole zip is copied into Sang's storage (a copy of kind `zip`, see
+// ./copies.js and ./copier.js), up to SANG_ZIP_GB (20) in size. It stays for as
+// long as a playlist follows it. Videos are read out of that copy, and from the
+// link until the copy is ready. The files aren't unpacked into a second copy,
+// which would only double the space.
 //
 // A video inside is a plain link to a made-up address (`zipEntryRef`), which
 // Sang itself answers: /api/zip/<id>/<n>/<name> reads that file out of the zip
 // as it plays, for signed-in people who may see the playlist. An entry that's
 // stored as it is (video is nearly always stored) can be seeked; one that's
 // squeezed (deflate) plays from the start only. A film a player can't play, like
-// an MKV, gets a copy in Sang's storage the way any link does (./copies.js),
-// and the copier reads it from here too (`entryStream`). Nothing is copied by
-// opening, listing or queueing a zip.
+// an MKV, gets a copy of its own the way any link does (./copies.js), and the
+// copier reads it from here too (`openEntry`). Opening, listing or queueing a
+// video copies nothing; adding the zip copies the zip.
 import { parseZipEntry, zipEntryRef } from '../../sources.js';
 import { isAdded, isBlocked, listedFor } from './access.js';
-import { rangeOf } from './copies.js';
+import { askForCopy, CopyError, copiesOn, copyFor, rangeOf, removeCopy } from './copies.js';
 
 export class ZipError extends Error {}
 
@@ -26,6 +32,8 @@ export const ZIP_VIDEO = /\.(mp4|m4v|webm|mov|mkv|avi|ogv|ts|mpg|mpeg|wmv|flv)$/
 const MIME = { webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo', ts: 'video/mp2t' };
 const NO_RANGE = 'That link doesn’t let Sang read part of the zip, which it needs to look inside';
 export const STALE_MS = 30 * 60_000;
+/** The most a zip may be, in bytes. */
+export const zipLimit = (env) => (Number(env?.SANG_ZIP_GB) || 20) * 1e9;
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
@@ -82,6 +90,7 @@ export async function readZip(env, url) {
   const total = Number(whole(tailRes));
   const tail = await bytesOf(tailRes);
   if (!total || tail.length < 22) throw new ZipError('That isn’t a zip file');
+  if (total > zipLimit(env)) throw new ZipError(`That zip is ${(total / 1e9).toFixed(1)} GB. Sang takes zips up to ${zipLimit(env) / 1e9} GB`);
   const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
   let eocd = -1;
   for (let i = tail.length - 22; i >= 0; i--) if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
@@ -134,7 +143,7 @@ export async function readZip(env, url) {
     if (files.length > MAX_FILES) throw new ZipError('That zip holds too many videos');
   }
   if (!files.length) throw new ZipError('There are no videos in that zip');
-  return { files };
+  return { files, size: total };
 }
 
 export const titleOf = (name) => name.split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '');
@@ -149,7 +158,7 @@ export const sorted = (files) => [...files].sort((a, b) => a.name.localeCompare(
 export async function zipOf(env, url, { force = false, strict = false } = {}) {
   const id = await zipId(url);
   const row = await env.DB.prepare('SELECT * FROM zips WHERE id = ?').bind(id).first();
-  const kept = row && { id, url: row.url, name: row.name, files: parse(row.files, []), at: row.listed_at };
+  const kept = row && { id, url: row.url, name: row.name, files: parse(row.files, []), at: row.listed_at, size: row.size };
   if (kept && !force) return kept;
   let found;
   try {
@@ -160,9 +169,9 @@ export async function zipOf(env, url, { force = false, strict = false } = {}) {
   }
   const at = Date.now();
   const name = zipTitle(url);
-  await env.DB.prepare('INSERT INTO zips (id, url, name, files, listed_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, files = excluded.files, listed_at = excluded.listed_at')
-    .bind(id, url, name, JSON.stringify(found.files), at).run();
-  return { id, url, name, files: found.files, at };
+  await env.DB.prepare('INSERT INTO zips (id, url, name, files, listed_at, size) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, files = excluded.files, listed_at = excluded.listed_at, size = excluded.size')
+    .bind(id, url, name, JSON.stringify(found.files), at, found.size).run();
+  return { id, url, name, files: found.files, at, size: found.size };
 }
 
 /** What a page is told about a zip it's already listed: its name and how many videos. */
@@ -175,6 +184,29 @@ export async function knownZip(env, url) {
 export const videosOf = (zip) => sorted(zip.files).map((f) => ({
   kind: 'link', ref: refOf(zip, f), title: titleOf(f.name), info: { size: f.size, file: f.name },
 }));
+
+// ---------- The zip's own copy ----------
+
+/** Copy a zip into storage for whoever adds it. It stays as long as a playlist follows it. */
+export async function keepZip(env, user, zip) {
+  if (!copiesOn(env)) return;
+  try {
+    const row = await askForCopy(env, user, { kind: 'zip', ref: zip.url, title: zip.name, why: 'asked', size: zip.size });
+    if (row) await env.DB.prepare("UPDATE copies SET keep = 'forever', expires_at = NULL WHERE id = ?").bind(row.id).run();
+  } catch (err) {
+    throw err instanceof CopyError ? new ZipError(err.message) : err;
+  }
+}
+
+/** A playlist of these zips is gone: their copies go too, unless someone else follows the zip. */
+export async function releaseZips(env, urls) {
+  if (!copiesOn(env)) return;
+  for (const url of new Set(urls)) {
+    if (await env.DB.prepare("SELECT 1 FROM media WHERE kind = 'zip' AND ref = ? LIMIT 1").bind(url).first()) continue;
+    const row = await copyFor(env, 'zip', url).catch(() => null);
+    if (row) await removeCopy(env, row);
+  }
+}
 
 // ---------- One video out of a zip ----------
 
@@ -210,11 +242,21 @@ export async function entryLink(env, userId, ref) {
 // Where a video's bytes start inside the zip, learned from its header there.
 // Kept for a while in this Worker, so a player's many requests ask once.
 const starts = new Map();
+// Bytes `from`..`to` of the zip: out of its copy in storage when that's ready, else from its link.
+async function zipRange(env, zip, from, to, signal) {
+  const copy = await copyFor(env, 'zip', zip.url).catch(() => null);
+  if (copy?.state === 'ready' && copy.file) {
+    const got = await env.FILMS.get(copy.file, { range: { offset: from, length: to - from + 1 } }).catch(() => null);
+    if (got) return new Response(got.body);
+  }
+  return ask(env, zip.url, `bytes=${from}-${to}`, signal);
+}
+
 async function startOf(env, zip, file, signal) {
   const key = `${zip.id}/${file.n}`;
   if (starts.has(key)) return starts.get(key);
   const room = 30 + file.nl + 1024;
-  let head = await bytesOf(await ask(env, zip.url, `bytes=${file.offset}-${file.offset + room - 1}`, signal));
+  let head = await bytesOf(await zipRange(env, zip, file.offset, file.offset + room - 1, signal));
   let v = new DataView(head.buffer, head.byteOffset, head.byteLength);
   if (head.length < 30 || v.getUint32(0, true) !== 0x04034b50) throw new ZipError('The zip changed since it was opened. Open it again');
   const at = file.offset + 30 + v.getUint16(26, true) + v.getUint16(28, true);
@@ -235,7 +277,7 @@ export async function entryStream(env, found, range = null, signal) {
   const type = MIME[file.name.split('.').pop().toLowerCase()] || 'video/mp4';
   if (file.method === 0) {
     const r = range || { offset: 0, length: file.size };
-    const res = await ask(env, zip.url, `bytes=${start + r.offset}-${start + r.offset + r.length - 1}`, signal);
+    const res = await zipRange(env, zip, start + r.offset, start + r.offset + r.length - 1, signal);
     return {
       status: range ? 206 : 200,
       headers: {
@@ -245,7 +287,7 @@ export async function entryStream(env, found, range = null, signal) {
       body: res.body,
     };
   }
-  const res = await ask(env, zip.url, `bytes=${start}-${start + file.csize - 1}`, signal);
+  const res = await zipRange(env, zip, start, start + file.csize - 1, signal);
   return {
     status: 200,
     headers: { 'Content-Type': type, 'Accept-Ranges': 'none', 'Content-Length': String(file.size) },

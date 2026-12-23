@@ -85,13 +85,14 @@ export const letGo = (env, id) => copier(env, id)('/let-go').catch(() => {});
 const srcOf = (row) => `/copies/${row.id}/${row.key}/${row.file.split('/').pop()}${row.state === 'ready' ? '' : '?part=1'}`;
 // Its files never change, so a file's name says which version it is.
 const etagOf = (file) => `"${file.replace(/^films\//, '').replace(/[^\w.-]/g, '-')}"`;
-export const playable = (row) => Boolean(row?.file && (row.state === 'ready' || row.state === 'part' || row.state === 'copying' || row.state === 'converting'));
+export const playable = (row) => Boolean(row?.kind !== 'zip' && row?.file && (row.state === 'ready' || row.state === 'part' || row.state === 'copying' || row.state === 'converting'));
 // `until`: a copy that stopped partway plays up to there.
 export const copyView = (row) => ({
   id: row.id, key: row.key, state: row.state, pct: row.pct, why: row.why,
   ...(row.file && row.state !== 'ready' ? { until: row.duration } : {}),
   ...(row.error ? { error: row.error } : {}),
-  ...(row.state === 'ready' ? { src: srcOf(row), size: row.file_size, expires: row.expires_at } : {}),
+  // A zip's copy is read by Sang, never handed out whole.
+  ...(row.state === 'ready' ? { ...(row.kind === 'zip' ? {} : { src: srcOf(row) }), size: row.file_size, expires: row.expires_at } : {}),
 });
 /** A film's media with its copy in: played from the copy as soon as there's something to play. */
 export function withCopy(media, row) {
@@ -119,7 +120,7 @@ export function withCopy(media, row) {
  */
 export async function askForCopy(env, user, { kind, ref, title, why, room = null, size = 0, hold = null }) {
   if (!copiesOn(env)) throw new CopyError('This Sang has no storage for copies');
-  if (kind !== 'drive_file' && kind !== 'link') throw new CopyError(kind === 'youtube' ? 'YouTube videos can’t be copied' : 'Only a single video can be copied');
+  if (kind !== 'drive_file' && kind !== 'link' && kind !== 'zip') throw new CopyError(kind === 'youtube' ? 'YouTube videos can’t be copied' : 'Only a single video can be copied');
   const had = await copyFor(env, kind, ref);
   if (had) {
     if (hold) letGo(env, hold);
@@ -369,6 +370,7 @@ export async function copiesApi(env, req, user, [id, key], check) {
   const body = await req.json().catch(() => null);
   const found = parseMediaLink(typeof body?.link === 'string' ? body.link : linkOfKey(typeof body?.movie === 'string' ? body.movie : '') || '');
   if (!found) return json(400, { error: 'Paste a Google Drive or video link' });
+  if (found.kind === 'zip') return json(400, { error: 'A zip is copied when you add it as a playlist' });
   let title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
   const why = body.why === 'unplayable' ? 'unplayable' : 'asked';
   const hold = typeof body.hold === 'string' ? body.hold : null;
@@ -478,7 +480,7 @@ async function storageView(env, user) {
       id: r.id, title: r.known ? r.title : null, by: r.by_name || null, trusted: Boolean(r.trusted), state: r.state, pct: r.pct,
       bytes: r.space, created: r.created_at, expires: r.expires_at, keep: r.keep, people: r.people, playing: r.used_at > now - IN_USE_MS && Boolean(r.file),
       ...(r.error ? { error: r.error } : {}),
-      ...(r.known && r.state === 'ready' ? { src: srcOf(r) } : {}),
+      ...(r.known && r.state === 'ready' && r.kind !== 'zip' ? { src: srcOf(r) } : {}),
     })),
   };
 }

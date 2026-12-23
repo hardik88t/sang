@@ -41,8 +41,10 @@ is **public and open source**: read "Privacy" before every commit.
   Leaving a playlist never deletes the item. Anyone but internet visitors may
   manage playlists; a room plays only from its own (`canSelect`). Tests point
   `SANG_DRIVE_API` and `SANG_YOUTUBE_API` at a stand-in, never the real ones.
-- **Zip links (hosted Sang)** are read from their end with Range requests
-  (`worker/src/zips.js`), never downloaded to open. A video inside is a link to
+- **Zip links (hosted Sang)** are listed from their end with Range requests
+  (`worker/src/zips.js`); adding one copies the whole zip into R2 (a copy of
+  kind `zip`, at most `SANG_ZIP_GB`, kept while a playlist follows it) and its
+  videos are read out of that copy, not unpacked into a second one. A video inside is a link to
   a made-up `zip.sang.invalid` address that Sang answers itself, only for those
   who may see the playlist (`canSeeZipFilm`), and is copied only like any link
   (`test/worker-zips.test.js`).

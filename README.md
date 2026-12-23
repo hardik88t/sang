@@ -915,8 +915,9 @@ play it from there. It's the last resort: a film plays straight from its link fo
 as long as that works, and opening, browsing or queueing one never copies it.
 
 - **When:** someone's player can't play the link (the site blocks it, it opens
-  only once, or it's an MKV the browser can't read); three or more people watch
-  the same Drive video; or someone picks **Save a copy in Sang** in its ⋮ menu.
+  only once, or it's an MKV the browser can't read), or someone picks **Save a
+  copy in Sang** in its ⋮ menu. A Drive video is never copied by itself: it plays
+  from Google for everyone, and a device that can't read it converts it itself.
   The whole room moves to the copy when it's ready.
 - **MKV:** becomes one MP4 with every audio track. The picture is never encoded
   again; only sound browsers can't play (Dolby, DTS) is. A picture they can't

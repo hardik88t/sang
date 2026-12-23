@@ -60,8 +60,8 @@ is **public and open source**: read "Privacy" before every commit.
 - **Pull to reload** is off unless a page is listed in `apps/web/src/lib/reload.ts`:
   list one only if a reload there loses nothing.
 - **Storage is the last resort (hosted Sang).** A film is copied to R2 only when
-  a player can't play its link, when three or more people watch a Drive video, or
-  when someone asks. Opening, listing or queueing never copies, nothing is copied
+  a player can't play its link, or when someone asks; a Drive video plays from
+  Google and is copied only when someone asks. Opening, listing or queueing never copies, nothing is copied
   twice, and no banner or question suggests it (`test/worker-copies.test.js`).
 - **Private, unlisted, public (hosted Sang).** `worker/src/access.js` says who
   may open or list a room, playlist or media item. Every new route or query

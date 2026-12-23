@@ -154,16 +154,18 @@ export class Room {
   }
 
   // Does the film on now need a copy in Sang's storage? Asked after every
-  // change to the room. A Drive film does once it plays for three people or
-  // more: they all share one Drive key. A link never does by itself, only when
-  // someone's player gave up on it or someone asked for a copy (`why`).
+  // change to the room. A link never does by itself, only when someone's player
+  // gave up on it or someone asked for a copy (`why`). A Drive film plays from
+  // Google for everyone, however many watch, and is copied only when asked: one
+  // device's Drive error says nothing about the others, and a device that can't
+  // read it as it is converts it itself (public/prepare.js).
   considerCopy(why = null, tell = null) {
     const { room, env } = this;
     if (!room?.movie || !copiesOn(env)) return;
     const from = this.sourceOf(room.movie);
     if (!from) { tell?.('Only a Drive video or a video link can be copied'); return; }
     const key = `${from.kind}:${from.ref}`;
-    const reason = why || (room.playing && from.kind === 'drive_file' && headcount(room) >= 3 ? 'people' : null);
+    const reason = from.kind === 'drive_file' && why === 'unplayable' ? null : why;
     if (!reason || this.asking.has(key)) return;
     const had = this.known.copies?.[key];
     if (had && (!why || (had.state !== 'failed' && had.state !== 'part' && !(why === 'unplayable' && had.state === 'ready')))) return;

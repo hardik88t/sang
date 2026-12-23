@@ -11,16 +11,17 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { WebSocketServer } from 'ws';
 import { parseLink, addLink, getLink, linkInfo, serveLink, LinkError } from './links.js';
 import { createConverter } from './convert.js';
 import { VENDOR, vendorFile } from './vendor.js';
 import { parseYouTube, createYouTube, YouTubeError } from './youtube.js';
 import { parseDrive, parseDriveFolder, createDrive, DriveError } from './drive.js';
-import { DRIVE_PLAYABLE, driveThumb } from './sources.js';
+import { DRIVE_PLAYABLE, driveThumb, parseMediaLink, linkTitle, linkOfKey } from './sources.js';
 import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
-import { createSettings, LIBRARY_ID } from './settings.js';
-import { createRoomEngine, makeRoom, people, inCall, running, position, cleanName, SPEEDS, TIMING } from './room.js';
+import { createSettings, LIBRARY_ID, MAX_ITEMS, sourceKey, cleanSource, isFolderSource, followed } from './settings.js';
+import { createRoomEngine, makeRoom, people, headcount, cleanMax, newMax, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -55,6 +56,8 @@ const MIME = {
   '.opus': 'audio/ogg',
 };
 const AUDIO_EXT = new Set(['.m4a', '.aac', '.mp3', '.opus']);
+const MEDIA_EXT = new Set([...VIDEO_EXT, '.vtt', ...AUDIO_EXT]);
+const hasDotSegment = (p) => String(p || '').split(/[\\/]/).some((s) => s.startsWith('.'));
 
 // "WEBVTT English" names the track in its first line.
 function vttLabel(file) {
@@ -205,7 +208,39 @@ function readJson(req, limit = 4096) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+// DNS rebinding: a page on another site can point its own name at this PC's
+// address, and its requests then reach Sang as if from this PC. Only names
+// Sang is really reached by are answered: localhost, IP addresses, Tailscale
+// names (*.ts.net), this PC's own name (and <name>.local), and any listed in
+// SANG_ALLOWED_HOSTS (comma-separated).
+const HOST_NAMES = new Set(['localhost', os.hostname().toLowerCase(), `${os.hostname().toLowerCase()}.local`,
+  ...String(process.env.SANG_ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase().replace(/\.$/, '')).filter(Boolean)]);
+function hostAllowed(req) {
+  const raw = String(req.headers.host || '').trim().toLowerCase();
+  if (!raw) return true;                      // no Host at all (HTTP/1.0 tools): not a browser
+  const v6 = /^\[([0-9a-f:.]+)\](?::\d{1,5})?$/.exec(raw);
+  if (v6) return net.isIPv6(v6[1]);
+  const m = /^([^:]+)(?::\d{1,5})?$/.exec(raw);
+  if (!m) return false;
+  const name = m[1].replace(/\.$/, '');
+  return net.isIPv4(name) || HOST_NAMES.has(name) || name.endsWith('.ts.net');
+}
+
+const server = http.createServer((req, res) => {
+  route(req, res).catch((err) => {
+    console.error('request:', req.method, req.url, err);
+    if (!res.headersSent && !res.destroyed) sendJson(res, 500, { error: 'Something went wrong' });
+    else res.destroy();
+  });
+});
+// One bad request or message must never end the server.
+process.on('unhandledRejection', (err) => console.error('unhandled rejection:', err));
+
+async function route(req, res) {
+  if (!hostAllowed(req)) {
+    res.writeHead(421, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    return res.end('Unknown host name');
+  }
   const url = new URL(req.url, 'http://x');
   // Sang's one password (gate.js), and the admin API for this PC (admin.js).
   if (url.pathname === '/api/site/login') return siteLogin(req, res);
@@ -213,8 +248,38 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/admin/')) return adminApi(req, res, url);
   const why = gate.refusal(req);
   if (why) return askSitePassword(req, res, url, why);
+  if (url.pathname === '/api/progress' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (body && typeof body.movie === 'string' && !/^(p2p|link):/.test(body.movie)) {
+      // `at` puts a removed entry back where it was (Undo); never in the future.
+      const entry = { movie: body.movie, pos: Math.max(0, Math.floor(num(body.pos) || 0)), at: Math.min(Date.now(), num(body.at) || Date.now()) };
+      for (const room of rooms.values()) if (room.forgot === entry.movie) room.forgot = null;
+      recent = [entry, ...recent.filter((r) => r.movie !== entry.movie)].sort((a, b) => b.at - a.at).slice(0, 12);
+      saveRecent();
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+  // Take one off Continue watching, which every device of this Sang shares.
+  if (url.pathname === '/api/progress/forget' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (!body || typeof body.movie !== 'string' || !body.movie) return sendJson(res, 400, { error: 'Which video?' });
+    forgetRecent(body.movie);
+    return sendJson(res, 200, { ok: true });
+  }
   if (url.pathname.startsWith('/api/rooms')) return roomsApi(req, res, url);
   if (url.pathname.startsWith('/api/libraries') && req.method === 'POST') return librariesApi(req, res, url);
+  // A pasted link as a media item, for a device's own "Your media" list (this
+  // Sang has no accounts, so the list stays on the device).
+  if (url.pathname === '/api/media/resolve' && req.method === 'POST') {
+    if (!canManage(req)) return sendJson(res, 403, { error: 'Not from the internet' });
+    const body = await readJson(req, 4096);
+    let src;
+    try { src = await linkSource(body?.link, body?.title); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+    if (isFolderSource(src)) return sendJson(res, 400, { error: 'That’s a playlist: add it as one' });
+    return sendJson(res, 200, { item: sourceView(src) });
+  }
+  if (url.pathname === '/api/play' && req.method === 'POST') return playApi(req, res);
+  if (url.pathname === '/api/convert' && req.method === 'POST') return convertApi(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     return res.end();
@@ -227,7 +292,21 @@ const server = http.createServer(async (req, res) => {
   }
 
   // The hosted Sang has accounts; this one doesn't (the home page asks).
-  if (url.pathname === '/api/me') return sendJson(res, 200, { hosted: false });
+  if (url.pathname === '/api/me') return sendJson(res, 200, { hosted: false, maxPeople: settings.get().maxPeople });
+  // What a room would load for one film (src, size, version), so a device can
+  // download it ahead into Saved. Only PC films and Drive videos can be saved.
+  if (url.pathname === '/api/film') {
+    const key = String(url.searchParams.get('movie') || '').slice(0, 2048);
+    if (!key || key.startsWith('p2p:') || key.startsWith('link:') || ytKey(key)) return sendJson(res, 404, { error: 'That can’t be downloaded' });
+    try {
+      if (driveKey(key)) await drive.check(driveKey(key));
+      const media = mediaFor(key);
+      if (!media?.src || !media.size || !media.version) return sendJson(res, 404, { error: 'That can’t be downloaded' });
+      return sendJson(res, 200, { media: { src: media.src, size: media.size, version: media.version, type: media.type, prepare: Boolean(media.prepare), title: media.title } });
+    } catch (err) {
+      return sendJson(res, err instanceof DriveError ? 400 : 404, { error: err instanceof DriveError ? err.message : 'That can’t be downloaded' });
+    }
+  }
   if (url.pathname === '/api/movies') {
     // A room's films come from the libraries it uses; the home page sees them all.
     let only = null, room = null;
@@ -284,13 +363,14 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/media/')) {
     let key;
     try { key = decodeURIComponent(url.pathname.slice('/media/'.length)); } catch { return notFound(res); }
+    if (hasDotSegment(key)) return notFound(res);
     const file = resolveKey(key);
-    if (!file) return notFound(res);
+    if (!file || !MEDIA_EXT.has(path.extname(file).toLowerCase())) return notFound(res);
     return sendFile(req, res, file, 'private, max-age=0');
   }
 
   // SPA routes (apps/web/dist) or legacy pages (public/).
-  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/libraries' || url.pathname === '/saved' || url.pathname === '/admin' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
+  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/library' || url.pathname === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(url.pathname) || /^\/playlist\/[a-z0-9-]+\/?$/.test(url.pathname) || url.pathname === '/saved' || url.pathname === '/solo' || url.pathname === '/admin' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
     return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'), 'no-cache');
   }
   if (url.pathname === '/') return sendFile(req, res, path.join(PUBLIC_DIR, 'home.html'), 'no-cache');
@@ -299,7 +379,27 @@ const server = http.createServer(async (req, res) => {
   const file = safeJoin(PUBLIC_DIR, url.pathname.slice(1));
   if (!file) return notFound(res);
   return sendFile(req, res, file, 'no-cache');
-});
+}
+
+// POST /api/convert {path, keep?}: what the socket's `convert` message does,
+// for pages that ask over HTTP. Anyone Sang lets in (the gate) may, as on
+// the socket; JSON only, and from Sang's own pages.
+async function convertApi(req, res) {
+  if (req.headers.origin) {
+    let same = false;
+    try { same = new URL(req.headers.origin).host === req.headers.host; } catch { same = false; }
+    if (!same) return sendJson(res, 403, { error: 'Not allowed' });
+  }
+  const body = await readJson(req);
+  if (body === null) return sendJson(res, 400, { error: 'Expected JSON' });
+  const rel = typeof body.path === 'string' ? body.path : '';
+  const full = resolveKey(rel);
+  if (!full || !fs.existsSync(full) || !VIDEO_EXT.has(path.extname(full).toLowerCase()) || inside(full, SANG_DIR)) {
+    return sendJson(res, 404, { error: 'That file is not in the library any more.' });
+  }
+  const started = converter.start(rel, full, { keep: body.keep === true });
+  return sendJson(res, 200, { ok: true, started });
+}
 
 // A visitor from the internet without Sang's password: pages get the sign-in
 // page, everything else a plain refusal. The icon is free, for that page.
@@ -317,17 +417,16 @@ async function siteLogin(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Not allowed' });
   const body = await readJson(req);
   if (body === null) return sendJson(res, 400, { error: 'Expected JSON' });
-  const key = `${clientAddress(req)}|site`;
-  const wait = limiter.wait(key);
-  if (wait > 0) {
-    return sendJson(res, 429, { error: `Too many wrong tries: wait ${Math.ceil(wait / 1000)} s` }, { 'Retry-After': String(Math.ceil(wait / 1000)) });
-  }
+  if (typeof body.password !== 'string') return sendJson(res, 400, { error: 'Type the password' });
   if (!gate.locked) return sendJson(res, 200, { ok: true });
-  if (!(await gate.check(String(body.password ?? '').slice(0, 200)))) {
-    limiter.fail(key);
-    return sendJson(res, 403, { error: 'Wrong password' });
+  // The try is counted before the password is checked (auth.js).
+  const tryIt = limiter.attempt(`${clientAddress(req)}|site`);
+  if (tryIt.wait > 0) {
+    return sendJson(res, 429, { error: `Too many wrong tries: wait ${Math.ceil(tryIt.wait / 1000)} s` }, { 'Retry-After': String(Math.ceil(tryIt.wait / 1000)) });
   }
-  limiter.ok(key);
+  let right = false;
+  try { right = await gate.check(body.password.slice(0, 200)); } finally { tryIt.done(right); }
+  if (!right) return sendJson(res, 403, { error: 'Wrong password' });
   return sendJson(res, 200, { ok: true }, { 'Set-Cookie': gate.cookie(req) });
 }
 
@@ -415,8 +514,9 @@ function copyFor(full) {
 // SANG_DIR), or is the whole disk or the home folder.
 function folderProblem(dir) {
   if (!dir || dir === path.parse(dir).root || dir === os.homedir()) return 'Pick a folder inside your home folder or a disk, not all of it';
-  // System folders never hold films, and serving them helps nobody.
+  // System and hidden folders (~/.ssh, ~/.config, ~/.gnupg, etc.) never hold films.
   if (/^\/(etc|proc|sys|dev|usr|boot|bin|sbin|lib|lib64|var|root|srv|opt)(\/|$)/.test(dir)) return 'That’s a system folder; pick one with films in it';
+  if (dir.split(path.sep).some((s) => s.startsWith('.'))) return 'Hidden folders can’t be added to the library';
   let st;
   try { st = fs.statSync(dir); } catch { return 'That folder isn’t there'; }
   if (!st.isDirectory()) return 'That isn’t a folder';
@@ -444,9 +544,11 @@ function addFolder(input, { reuse = false } = {}) {
 }
 
 // ------------------------------------------------------------ libraries
-// A library is a name over some sources: PC folders (above) and shared
-// Google Drive folders. Rooms pick the libraries they use. The first time,
-// each PC folder becomes a library of its own.
+// The page calls these playlists. One either follows a single source (a PC
+// folder, a shared Drive folder or a YouTube playlist) and shows what's in it,
+// or is someone's own list of videos (`followed` in settings.js tells which).
+// Rooms pick the libraries they use. The first time, each PC folder becomes a
+// library of its own.
 function newLibraryId(name, list) {
   const base = slug(String(name)) || 'library';
   let id = base, n = 2;
@@ -484,10 +586,12 @@ function innerPath(key) {
   if (!m) return key;
   return m[1] === 'sang' ? m[2].split('/').slice(1).join('/') : m[2];
 }
-const sourceName = (src) => (src.drive ? drive.folder(src.drive)?.name || 'Drive folder' : roots().find((r) => r.id === src.folder)?.name || 'Missing folder');
+const sourceName = (src) => (src.drive ? drive.folder(src.drive)?.name || 'Drive folder' : src.ytList ? youtube.playlist(src.ytList)?.name || 'YouTube playlist' : roots().find((r) => r.id === src.folder)?.name || 'Missing folder');
 
 // Every film in the libraries asked for (all when null), each with `in`:
-// [{ lib, rel, hidden }], where it sits in each library.
+// [{ lib, rel, hidden, col?, colName?, item? }], where it sits in each
+// library. `col` groups the films of one source; `n` is a video's place in a
+// YouTube playlist.
 async function libraryMovies(only) {
   const libs = libraries().filter((l) => !only || only.includes(l.id));
   const out = [];
@@ -495,103 +599,216 @@ async function libraryMovies(only) {
     const root = rootIdOf(m.path);
     const where = [];
     for (const l of libs) {
+      const film = l.sources.find((x) => x.film === m.path);
+      if (film) where.push({ lib: l.id, rel: film.title, hidden: l.hidden.includes(m.path), item: sourceKey(film) });
       const src = l.sources.find((x) => x.folder === root);
       if (!src) continue;
-      where.push({ lib: l.id, rel: (l.sources.length > 1 ? sourceName(src) + '/' : '') + innerPath(m.path), hidden: l.hidden.includes(m.path) });
+      where.push({ lib: l.id, rel: innerPath(m.path), hidden: l.hidden.includes(m.path), col: `folder:${root}`, colName: sourceName(src) });
     }
     if (where.length) out.push({ ...m, in: where });
   }
   // Shared Drive folders: as last listed (a stale list is listed again in the background).
   const byId = new Map();
+  const push = (key, film, where, l) => {
+    if (!byId.has(key)) byId.set(key, { ...film, in: [] });
+    byId.get(key).in.push({ ...where, lib: l.id, hidden: l.hidden.includes(key) });
+  };
   for (const l of libs) {
-    for (const src of l.sources.filter((x) => x.drive)) {
-      const f = drive.folder(src.drive);
-      if (!f || Date.now() - f.at > 30 * 60_000) drive.listFolder(src.drive).then(() => broadcastAll({ type: 'library' })).catch(() => {});
-      for (const x of f?.files || []) {
-        const key = `drive:${x.id}`;
-        if (!byId.has(key)) {
+    for (const src of l.sources) {
+      if (src.drive) {
+        const f = drive.folder(src.drive);
+        if (!f || Date.now() - f.at > 30 * 60_000) drive.listFolder(src.drive).then(() => broadcastAll({ type: 'library' })).catch(() => {});
+        for (const x of f?.files || []) {
           const ext = path.extname(x.name);
-          byId.set(key, { path: key, name: path.basename(x.name, ext), drive: true, playable: DRIVE_PLAYABLE.test(x.name), duration: x.duration || 0, size: x.size, thumb: driveThumb(x.id), in: [] });
+          push(`drive:${x.id}`, { path: `drive:${x.id}`, name: path.basename(x.name, ext), drive: true, playable: DRIVE_PLAYABLE.test(x.name), duration: x.duration || 0, size: x.size, thumb: driveThumb(x.id) },
+            { rel: x.rel, col: `drive:${src.drive}`, colName: f.name }, l);
         }
-        byId.get(key).in.push({ lib: l.id, rel: (l.sources.length > 1 ? f.name + '/' : '') + x.rel, hidden: l.hidden.includes(key) });
+      } else if (src.ytList) {
+        const p = youtube.playlist(src.ytList);
+        if (!p || Date.now() - p.at > 30 * 60_000) youtube.listPlaylist(src.ytList).then(() => broadcastAll({ type: 'library' })).catch(() => {});
+        (p?.videos || []).forEach((v, n) => push(`yt:${v.id}`, { path: `yt:${v.id}`, name: v.title, yt: true, playable: true, thumb: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg` },
+          { rel: `${String(n + 1).padStart(4, '0')} ${v.title.replaceAll('/', ' ')}`, col: `ytlist:${src.ytList}`, colName: p.name, n }, l));
+      } else if (src.driveFile) {
+        push(`drive:${src.driveFile}`, { path: `drive:${src.driveFile}`, name: src.title, drive: true, playable: true, thumb: driveThumb(src.driveFile) }, { rel: src.title, item: sourceKey(src) }, l);
+      } else if (src.yt) {
+        push(`yt:${src.yt}`, { path: `yt:${src.yt}`, name: src.title, yt: true, playable: true, thumb: `https://i.ytimg.com/vi/${src.yt}/mqdefault.jpg` }, { rel: src.title, item: sourceKey(src) }, l);
+      } else if (src.url) {
+        push(`url:${src.url}`, { path: `url:${src.url}`, name: src.title, link: src.url, playable: true, thumb: null }, { rel: src.title, item: sourceKey(src) }, l);
       }
     }
   }
   return [...out, ...byId.values()];
 }
 
+// Is this the name of a film in one of the folders Sang knows?
+function isFilm(key) {
+  const file = hasDotSegment(key) ? null : resolveKey(key);
+  return Boolean(file && VIDEO_EXT.has(path.extname(file).toLowerCase()) && !inside(file, SANG_DIR) && fs.existsSync(file));
+}
+
+// How a page sees one item of a library.
+function sourceView(src) {
+  const key = sourceKey(src);
+  if (src.drive) {
+    const f = drive.folder(src.drive);
+    return { key, type: 'drive', id: src.drive, name: f?.name || 'Drive folder', count: f?.files.length ?? null, at: f?.at || null, url: `https://drive.google.com/drive/folders/${src.drive}` };
+  }
+  if (src.ytList) {
+    const p = youtube.playlist(src.ytList);
+    return { key, type: 'ytPlaylist', id: src.ytList, name: p?.name || 'YouTube playlist', count: p?.videos.length ?? null, at: p?.at || null, ...(p?.partial ? { partial: p.partial } : {}), url: `https://www.youtube.com/playlist?list=${src.ytList}` };
+  }
+  if (src.film) return { key, type: 'film', id: src.film, name: src.title, thumb: `/thumb/${encodeURIComponent(src.film)}`, missing: !isFilm(src.film) };
+  if (src.driveFile) return { key, type: 'driveFile', id: src.driveFile, name: src.title, url: `https://drive.google.com/file/d/${src.driveFile}/view`, thumb: driveThumb(src.driveFile) };
+  if (src.yt) return { key, type: 'youtube', id: src.yt, name: src.title, url: `https://www.youtube.com/watch?v=${src.yt}`, thumb: `https://i.ytimg.com/vi/${src.yt}/mqdefault.jpg` };
+  if (src.url) return { key, type: 'link', id: src.url, name: src.title, url: src.url };
+  const r = roots().find((x) => x.id === src.folder);
+  return { key, type: 'folder', id: src.folder, name: r?.name || 'Missing folder', where: r?.where || '', missing: !r };
+}
+
 function librariesView(req) {
+  // Libraries here belong to the PC, and whoever may manage them may also
+  // delete them: `mine` tells the page so (the hosted Sang sets it per owner).
+  const mine = canManage(req);
   return {
-    canManage: canManage(req),
+    canManage: mine,
     onPC: visitorKind(req) === 'pc',
     driveKey: drive.hasKey(),
     folders: roots().filter((r) => r.id !== 'sang').map((r) => ({ id: r.id, name: r.name, where: r.where })),
-    libraries: libraries().map((l) => ({
-      id: l.id,
-      name: l.name,
-      hidden: l.hidden,
-      sources: l.sources.map((src) => {
-        if (src.drive) {
-          const f = drive.folder(src.drive);
-          return { type: 'drive', id: src.drive, name: f?.name || 'Drive folder', count: f?.files.length ?? null, at: f?.at || null, url: `https://drive.google.com/drive/folders/${src.drive}` };
-        }
-        const r = roots().find((x) => x.id === src.folder);
-        return { type: 'folder', id: src.folder, name: r?.name || 'Missing folder', where: r?.where || '', missing: !r };
-      }),
-    })),
+    libraries: libraries().map((l) => {
+      const items = l.sources.map(sourceView);
+      return { id: l.id, name: l.name, hidden: l.hidden, mine, items, sources: items };
+    }),
+    // This Sang has no accounts, so each device keeps its own media.
+    media: [],
   };
 }
 
-// Sources as a page sends them: { folder: id }, { path: "/abs" } (on the PC
-// only) or { drive: "<folder link or id>" }. Drive folders are listed first,
-// so a wrong link is said at once.
-async function readSources(req, list) {
-  if (!Array.isArray(list) || list.length > 20) throw new Error('A library holds up to 20 folders');
-  const out = [];
-  for (const s of list) {
-    if (typeof s?.folder === 'string') {
-      if (!roots().some((r) => r.id === s.folder && r.id !== 'sang')) throw new Error('That PC folder isn’t one Sang knows');
-      out.push({ folder: s.folder });
-    } else if (typeof s?.path === 'string') {
-      if (visitorKind(req) !== 'pc') throw new Error('A new PC folder is added on the PC itself (or with its Omarchy plugin)');
-      out.push({ folder: addFolder(s.path, { reuse: true }) });
-    } else if (typeof s?.drive === 'string') {
-      const id = parseDriveFolder(s.drive)?.id || (/^[\w-]{20,}$/.test(s.drive.trim()) ? s.drive.trim() : null);
-      if (!id) throw new Error('That isn’t a Google Drive folder link (it looks like drive.google.com/drive/folders/…)');
-      try { await drive.listFolder(id); } catch (err) { throw new Error(err instanceof DriveError ? err.message : 'Couldn’t open that Drive folder'); }
-      out.push({ drive: id });
-    } else {
-      throw new Error('Each source is a PC folder or a Drive folder');
-    }
+// A pasted link as an item, checked against Drive or YouTube so a wrong link
+// is said at once. Plain links are checked when they're played.
+async function linkSource(text, customTitle = '') {
+  const found = parseMediaLink(text);
+  if (!found) throw new Error('Paste a Google Drive, YouTube or video link');
+  const custom = String(customTitle ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  try {
+    if (found.kind === 'drive_folder') { await drive.listFolder(found.ref); return { drive: found.ref }; }
+    if (found.kind === 'youtube_playlist') { await youtube.listPlaylist(found.ref); return { ytList: found.ref }; }
+    if (found.kind === 'drive_file') return cleanSource({ driveFile: found.ref, title: custom || (await drive.check(found.ref)).replace(/\.[a-z0-9]{2,4}$/i, '') });
+    if (found.kind === 'youtube') return cleanSource({ yt: found.ref, title: custom || await youtube.check(found.ref) });
+  } catch (err) {
+    throw new Error(err instanceof DriveError || err instanceof YouTubeError ? err.message : 'Couldn’t open that link');
   }
-  return out;
+  return cleanSource({ url: found.ref, title: custom || linkTitle(found.ref) });
 }
 
-//   POST /api/libraries                 { name, sources }      make one
-//   POST /api/libraries/<id>            { name?, sources?, hide?, show? }
-//   POST /api/libraries/<id>/refresh    list its Drive folders again
+// Sources as a page sends them: { folder: id }, { path: "/abs" } (on the PC
+// only), { drive: "<folder link or id>" }, { film: "<its name>", title? } (a film
+// in a folder Sang knows), { link, title? } (any link) or { playlist: id }
+// (everything in another playlist). Each answers a list. With `known` a link that
+// comes with a title isn't looked up: it's from something already open here, like
+// a room's queue.
+async function readSource(req, s, known = false) {
+  if (typeof s?.folder === 'string') {
+    if (!roots().some((r) => r.id === s.folder && r.id !== 'sang')) throw new Error('That PC folder isn’t one Sang knows');
+    return [{ folder: s.folder }];
+  }
+  if (typeof s?.path === 'string') {
+    if (visitorKind(req) !== 'pc') throw new Error('A new PC folder is added on the PC itself (or with its Omarchy plugin)');
+    return [{ folder: addFolder(s.path, { reuse: true }) }];
+  }
+  if (typeof s?.drive === 'string') {
+    const id = parseDriveFolder(s.drive)?.id || (/^[\w-]{20,}$/.test(s.drive.trim()) ? s.drive.trim() : null);
+    if (!id) throw new Error('That isn’t a Google Drive folder link (it looks like drive.google.com/drive/folders/…)');
+    try { await drive.listFolder(id); } catch (err) { throw new Error(err instanceof DriveError ? err.message : 'Couldn’t open that Drive folder'); }
+    return [{ drive: id }];
+  }
+  if (typeof s?.film === 'string') {
+    if (!isFilm(s.film)) throw new Error('That film isn’t in the library any more');
+    return [cleanSource({ film: s.film, title: text(s.title) || path.basename(s.film, path.extname(s.film)) })];
+  }
+  if (typeof s?.playlist === 'string') {
+    const lib = libraries().find((l) => l.id === s.playlist);
+    if (!lib) throw new Error('There’s no playlist by that name any more');
+    return videosIn(lib);
+  }
+  if (typeof s?.link === 'string') {
+    const title = known ? text(s.title).trim() : '';
+    const found = title ? parseMediaLink(s.link) : null;
+    if (found?.kind === 'youtube') return [cleanSource({ yt: found.ref, title })];
+    if (found?.kind === 'link') return [cleanSource({ url: found.ref, title })].filter(Boolean);
+    if (found?.kind === 'drive_file' && drive.known(found.ref)) return [cleanSource({ driveFile: found.ref, title })];
+    return [await linkSource(s.link, s.title)];
+  }
+  throw new Error('Each item is a PC folder or a link');
+}
+const ALONE = 'A folder or a YouTube playlist is a playlist of its own: add it without choosing a playlist';
+const TOO_MANY = `A playlist holds up to ${MAX_ITEMS} videos`;
+async function readSources(req, list, known = false) {
+  if (!Array.isArray(list) || list.length > MAX_ITEMS) throw new Error(TOO_MANY);
+  const out = [];
+  for (const s of list) out.push(...await readSource(req, s, known));
+  return out;
+}
+// A playlist's videos in order, its source opened out, without the hidden ones.
+async function videosIn(l) {
+  const out = [];
+  const byRel = (a, b) => a.rel.localeCompare(b.rel, 'en', { numeric: true });
+  for (const src of l.sources) {
+    if (src.drive) {
+      const f = await drive.listFolder(src.drive);
+      out.push(...[...f.files].sort(byRel).map((x) => ({ driveFile: x.id, title: path.basename(x.name, path.extname(x.name)) })));
+    } else if (src.ytList) {
+      out.push(...(await youtube.listPlaylist(src.ytList)).videos.map((v) => ({ yt: v.id, title: v.title })));
+    } else if (src.folder !== undefined) {
+      const films = (await listMovies()).filter((m) => rootIdOf(m.path) === src.folder && isFilm(m.path));
+      out.push(...films.map((m) => ({ film: m.path, title: m.name, rel: innerPath(m.path) })).sort(byRel));
+    } else out.push(src);
+  }
+  const nameOf = (x) => x.film || (x.yt ? `yt:${x.yt}` : x.driveFile ? `drive:${x.driveFile}` : `url:${x.url}`);
+  return out.filter((x) => !l.hidden.includes(nameOf(x))).map(cleanSource).filter(Boolean);
+}
+// What a playlist holds with these added: each once, as many as fit.
+function withVideos(have, more) {
+  const keys = new Set(have.map(sourceKey));
+  const fresh = more.filter((x) => !keys.has(sourceKey(x)) && keys.add(sourceKey(x)));
+  const fits = fresh.slice(0, Math.max(0, MAX_ITEMS - have.length));
+  return { sources: [...have, ...fits], added: fits.length, left: fresh.length - fits.length };
+}
+
+//   POST /api/libraries                 { name?, sources?, add?, videos? }  make one
+//   POST /api/libraries/<id>            { name?, sources?, add?, videos?, remove?, move?, hide?, show? }
+//   POST /api/libraries/<id>/refresh    list its source again
 //   POST /api/libraries/<id>/delete     (the films stay where they are)
+// `add` is one entry, `sources` and `videos` lists of them (see readSource). An
+// answer that added some says how many, and how many didn't fit (`added`,
+// `left`). A playlist that follows a source refuses all of these but name, hide
+// and show.
 async function librariesApi(req, res, url) {
-  if (!canManage(req)) return sendJson(res, 403, { error: 'Libraries are managed from the PC’s own devices' });
+  if (!canManage(req)) return sendJson(res, 403, { error: 'Playlists are managed from the PC’s own devices' });
   const [, , id, action, extra] = url.pathname.split('/').filter(Boolean);
   if (extra !== undefined) return notFound(res);
-  const body = await readJson(req, 16_384);
+  const body = await readJson(req, 1_048_576);
   if (body === null) return sendJson(res, 400, { error: 'Expected JSON' });
   const list = libraries();
-  const done = (status = 200) => { broadcastAll({ type: 'library' }); return sendJson(res, status, librariesView(req)); };
+  const done = (status = 200, extra = {}) => { broadcastAll({ type: 'library' }); return sendJson(res, status, { ...librariesView(req), ...extra }); };
 
   if (!id) {
-    const name = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (!name) return sendJson(res, 400, { error: 'Give the library a name' });
-    if (list.length >= 50) return sendJson(res, 400, { error: 'That’s a lot of libraries: delete one first' });
-    let sources;
-    try { sources = await readSources(req, body.sources ?? []); } catch (err) { return sendJson(res, 400, { error: err.message }); }
-    const lib = { id: newLibraryId(name, list), name, sources, hidden: [] };
+    if (list.length >= 50) return sendJson(res, 400, { error: 'That’s a lot of playlists: delete one first' });
+    let made;
+    try {
+      made = withVideos([], [...await readSources(req, [...(body.sources ?? []), ...(body.add ? [body.add] : [])]), ...await readSources(req, body.videos ?? [], true)]);
+      if (made.sources.length > 1 && made.sources.some(isFolderSource)) throw new Error(ALONE);
+    } catch (err) { return sendJson(res, 400, { error: err.message }); }
+    const source = followed(made);
+    const had = source && source.folder === undefined && list.find((l) => followed(l) && sourceKey(followed(l)) === sourceKey(source));
+    if (had) return sendJson(res, 400, { error: `You already have that, as “${had.name}”` });
+    const name = (text(body.name).trim() || (source ? sourceName(source) : '')).replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) return sendJson(res, 400, { error: 'Give the playlist a name' });
+    const lib = { id: newLibraryId(name, libraries()), name, sources: made.sources, hidden: [] };
     settings.setLibraries([...libraries(), lib]);
-    return done(201);
+    return done(201, { made: lib.id, added: made.added, left: made.left });
   }
   const lib = list.find((l) => l.id === id);
-  if (!lib) return sendJson(res, 404, { error: 'There’s no library by that name any more' });
+  if (!lib) return sendJson(res, 404, { error: 'There’s no playlist by that name any more' });
 
   if (action === 'delete') {
     settings.setLibraries(list.filter((l) => l.id !== id));
@@ -603,8 +820,8 @@ async function librariesApi(req, res, url) {
   }
   if (action === 'refresh') {
     const errors = [];
-    for (const src of lib.sources.filter((x) => x.drive)) {
-      try { await drive.listFolder(src.drive, { force: true }); } catch (err) { errors.push(err.message); }
+    for (const src of lib.sources.filter((x) => x.drive || x.ytList)) {
+      try { await (src.drive ? drive.listFolder(src.drive, { force: true }) : youtube.listPlaylist(src.ytList, { force: true })); } catch (err) { errors.push(err.message); }
     }
     if (errors.length) return sendJson(res, 502, { error: errors[0] });
     return done();
@@ -613,18 +830,42 @@ async function librariesApi(req, res, url) {
 
   const next = { ...lib };
   if (body.name !== undefined) {
-    next.name = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (!next.name) return sendJson(res, 400, { error: 'Give the library a name' });
+    next.name = text(body.name).replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!next.name) return sendJson(res, 400, { error: 'Give the playlist a name' });
   }
-  if (body.sources !== undefined) {
-    try { next.sources = await readSources(req, body.sources); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  const source = followed(lib);
+  if (source && (body.sources !== undefined || body.add || body.videos || body.remove !== undefined || body.move)) {
+    const there = source.drive ? 'its Drive folder' : source.ytList ? 'the YouTube playlist' : 'its PC folder';
+    return sendJson(res, 400, { error: `This playlist shows what’s in ${there}, so change it there. To make a list of your own, save its videos to one of your playlists` });
+  }
+  let counts = {};
+  if (body.sources !== undefined || body.add || body.videos) {
+    let more;
+    try {
+      more = [...await readSources(req, [...(body.sources ?? []), ...(body.add ? [body.add] : [])]), ...await readSources(req, body.videos ?? [], true)];
+      if (more.some(isFolderSource)) throw new Error(ALONE);
+    } catch (err) { return sendJson(res, 400, { error: err.message }); }
+    const { sources, added, left } = withVideos(body.sources !== undefined ? [] : next.sources, more);
+    if (!added && left) return sendJson(res, 400, { error: TOO_MANY });
+    if (!added && more.length) return sendJson(res, 400, { error: more.length > 1 ? 'Those are all in this playlist already' : 'That’s already in this playlist' });
+    next.sources = sources;
+    counts = { added, left };
+  }
+  if (typeof body.remove === 'string') next.sources = next.sources.filter((x) => sourceKey(x) !== body.remove);
+  if (body.move && typeof body.move.media === 'string' && Number.isInteger(body.move.to)) {
+    const moving = next.sources.find((x) => sourceKey(x) === body.move.media);
+    if (moving) {
+      const rest = next.sources.filter((x) => x !== moving);
+      rest.splice(Math.max(0, Math.min(rest.length, body.move.to)), 0, moving);
+      next.sources = rest;
+    }
   }
   // hide and show: one film's name, or a list (a whole show).
   const names = (v) => [].concat(v ?? []).filter((h) => typeof h === 'string').slice(0, 500);
   if (body.hide !== undefined) next.hidden = [...new Set([...next.hidden, ...names(body.hide)])];
   if (body.show !== undefined) next.hidden = next.hidden.filter((h) => !names(body.show).includes(h));
   settings.setLibraries(libraries().map((l) => (l.id === id ? next : l)));
-  return done();
+  return done(200, counts);
 }
 
 // Thumbnails: a frame a tenth of the way in (at most five minutes), 480 px
@@ -662,7 +903,7 @@ function thumbnail(file) {
 }
 
 const ROOMS_FILE = path.join(STATE_DIR, 'rooms.json');
-const youtube = createYouTube(STATE_DIR);
+const youtube = createYouTube(STATE_DIR, { key: () => (process.env.SANG_YOUTUBE_KEY || '').trim() || drive.key(), referer: () => process.env.SANG_DRIVE_REFERER || `http://localhost:${PORT}/` });
 const ytKey = (key) => (/^yt:[\w-]{11}$/.test(key || '') ? key.slice(3) : null);
 // Drive checks go out with a Referer the API key accepts (SANG_DRIVE_REFERER,
 // or this server on localhost), just as a viewer's browser sends one.
@@ -677,9 +918,13 @@ setInterval(() => limiter.sweep(), 10 * 60_000).unref();
 
 const rooms = new Map();            // id -> room
 let nextId = 1;
+// A new room's password version starts at a random number, not 1: the
+// version is signed into its cookies (auth.js), so a cookie for a deleted
+// room never opens a new room made later under the same name.
+const newVersion = () => crypto.randomInt(1e9, 2 ** 47);
 
 function saveRooms() {
-  const list = [...rooms.values()].map(({ id, name, pass, version, created, libraries: libs }) => ({ id, name, pass, version, created, libraries: libs ?? null }));
+  const list = [...rooms.values()].map(({ id, name, pass, version, created, libraries: libs, maxPeople }) => ({ id, name, pass, version, created, libraries: libs ?? null, maxPeople: maxPeople ?? null }));
   fs.mkdirSync(STATE_DIR, { recursive: true });
   const tmp = ROOMS_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(list, null, 1), { mode: 0o600 });
@@ -689,13 +934,13 @@ function saveRooms() {
 try {
   for (const r of JSON.parse(fs.readFileSync(ROOMS_FILE, 'utf8'))) {
     if (r && /^[a-z0-9-]{1,40}$/.test(r.id) && typeof r.name === 'string') {
-      rooms.set(r.id, makeRoom({ ...r, libraries: Array.isArray(r.libraries) ? r.libraries.filter((l) => LIBRARY_ID.test(l)) : null }));
+      rooms.set(r.id, makeRoom({ ...r, libraries: Array.isArray(r.libraries) ? r.libraries.filter((l) => LIBRARY_ID.test(l)) : null, maxPeople: Number.isInteger(r.maxPeople) && r.maxPeople >= 2 ? r.maxPeople : null }));
     }
   }
 } catch { /* first run */ }
 // The first time, start with one open room so the old single-room setup carries on.
 if (!fs.existsSync(ROOMS_FILE)) {
-  rooms.set('movie-night', makeRoom({ id: 'movie-night', name: 'Movie night' }));
+  rooms.set('movie-night', makeRoom({ id: 'movie-night', name: 'Movie night', version: newVersion() }));
   saveRooms();
 }
 
@@ -732,9 +977,19 @@ const shownRecent = () => recent
   .map((r) => (remoteTitle(r.movie) ? { ...r, title: remoteTitle(r.movie) } : r));
 function remember(room) {
   if (!room.movie || room.movie.startsWith('link:')) return;   // links expire; only files are worth resuming
+  if (room.forgot === room.movie) return;                      // taken off the list while it plays here
+  room.forgot = null;
   const entry = { movie: room.movie, pos: Math.floor(position(room)), at: Date.now() };
   recent = [entry, ...recent.filter((r) => r.movie !== room.movie)].slice(0, 12);
   saveRecent();
+}
+
+// Off the list, and a room still playing it doesn't put it straight back.
+function forgetRecent(movie) {
+  recent = recent.filter((r) => r.movie !== movie);
+  for (const room of rooms.values()) if (room.movie === movie) room.forgot = movie;
+  saveRecent();
+  broadcastAll({ type: 'recent', recent: shownRecent() });
 }
 
 // A picture for a room's card: the film's own frame, or YouTube's.
@@ -749,6 +1004,15 @@ function thumbUrl(key) {
 // What the players should load for the current pick.
 function mediaFor(key) {
   if (!key) return null;
+  if (key.startsWith('p2p:')) {
+    const hostId = Number(key.slice(4));
+    for (const r of rooms.values()) {
+      if (r.p2p && r.p2p.hostId === hostId) {
+        return { kind: 'p2p', title: r.p2p.title, hostId: r.p2p.hostId, hostName: r.p2p.hostName };
+      }
+    }
+    return null;
+  }
   if (key.startsWith('link:')) {
     const link = getLink(key.slice(5));
     return link ? linkInfo(link) : null;
@@ -778,10 +1042,20 @@ function mediaFor(key) {
   };
 }
 
+const insideNames = (room) => [...new Set(people(room).map((c) => c.name))];
 const roomInfo = (room) => ({ id: room.id, name: room.name, locked: Boolean(room.pass) });
 
 function send(ws, msg) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+}
+// One message to many: made into text once, not once per person.
+function sendMany(list, msg) {
+  let data = null;
+  for (const ws of list) {
+    if (ws.readyState !== ws.OPEN) continue;
+    data ??= JSON.stringify(msg);
+    ws.send(data);
+  }
 }
 
 // The room logic shared with the hosted Worker (room.js).
@@ -790,24 +1064,64 @@ const titleOf = (movie) => {
   const yt = ytKey(movie), gd = driveKey(movie);
   return link ? link.title : yt ? `${youtube.title(yt)} (YouTube)` : gd ? `${drive.title(gd)} (Google Drive)` : path.basename(movie, path.extname(movie));
 };
+// May this be played (by this room, or by someone watching solo)?
+const canSelect = (movie, room) => {
+  if (movie.startsWith('link:')) return Boolean(getLink(movie.slice(5)));
+  if (ytKey(movie)) return true;
+  if (driveKey(movie)) return drive.known(driveKey(movie));
+  if (hasDotSegment(movie)) return false;
+  const file = resolveKey(movie);
+  if (!file || !VIDEO_EXT.has(path.extname(file).toLowerCase())) return false;
+  // A room that uses some libraries plays only their films.
+  if (room?.libraries && !libraries().some((l) => room.libraries.includes(l.id) && l.sources.some((src) => src.folder === rootIdOf(movie) || src.film === movie))) return false;
+  return fs.existsSync(file);
+};
 const engine = createRoomEngine({
   send,
+  sendMany,
   close: (ws, code, why) => ws.close(code, why),
   settings: () => settings.get(),
   media: mediaFor,
   title: titleOf,
-  canSelect: (movie, room) => {
-    if (movie.startsWith('link:')) return Boolean(getLink(movie.slice(5)));
-    if (ytKey(movie)) return true;
-    if (driveKey(movie)) return drive.known(driveKey(movie));
-    const file = resolveKey(movie);
-    // A room that uses some libraries plays only their films.
-    if (room?.libraries && !libraries().some((l) => room.libraries.includes(l.id) && l.sources.some((src) => src.folder === rootIdOf(movie)))) return false;
-    return Boolean(file && fs.existsSync(file));
-  },
+  canSelect,
   remember,
 });
 const { update, system, broadcast, broadcastState } = engine;
+
+// A pasted link as something to play: { movie, title, pos }. Throws a
+// DriveError, YouTubeError or LinkError that says what to do.
+async function openLink(raw, { headers, title } = {}) {
+  let gd = null, yt = null;
+  try { gd = parseDrive(raw); } catch { gd = null; }
+  if (gd) {
+    await drive.check(gd.id);
+    return { movie: `drive:${gd.id}`, title: drive.title(gd.id), pos: 0 };
+  }
+  try { yt = parseYouTube(raw); } catch { yt = null; }
+  if (yt) return { movie: `yt:${yt.id}`, title: await youtube.check(yt.id), pos: yt.start };
+  const link = await addLink({ ...parseLink(raw, headers), title: text(title) });
+  return { movie: `link:${link.id}`, title: link.title, pos: 0 };
+}
+
+// Watching solo: no room, so the page asks here what to load. Whatever a room
+// that uses every playlist may play, plays here.
+//   POST /api/play   { movie } or { link, title?, headers? }  ->  { movie, media, pos }
+async function playApi(req, res) {
+  const body = await readJson(req);
+  if (body === null || typeof body !== 'object') return sendJson(res, 400, { error: 'Expected JSON' });
+  const link = text(body.link) || linkOfKey(text(body.movie));
+  let found = { movie: text(body.movie), pos: 0 };
+  if (link) {
+    try { found = await openLink(link, body); } catch (err) {
+      const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof LinkError;
+      if (!known) console.error(err);
+      return sendJson(res, known ? 400 : 502, { error: known ? err.message : 'Something went wrong opening that link.' });
+    }
+  } else if (!found.movie || !canSelect(found.movie, null)) {
+    return sendJson(res, 404, { error: 'That film isn’t there any more' });
+  }
+  return sendJson(res, 200, { movie: found.movie, media: mediaFor(found.movie), pos: found.pos });
+}
 const broadcastAll = (msg) => { for (const room of rooms.values()) broadcast(room, msg); };
 
 // Converting files the browser can't play. The library is shared, so progress
@@ -837,12 +1151,14 @@ function kick(room, code, reason, keep = null) {
 
 // ------------------------------------------------------------- rooms API
 //   GET  /api/rooms                  the home page's list
-//   POST /api/rooms                  {name, password?}  make a room
+//   POST /api/rooms                  {name, password?, maxPeople?}  make a room (4 people unless it says)
 //   GET  /api/rooms/<id>             {id, name, locked, access}
 //   POST /api/rooms/<id>/join        {password}  sign this device in
 //   POST /api/rooms/<id>/password    {password}  set, change ('' removes); needs access
 //   POST /api/rooms/<id>/leave       sign this device out
+//   POST /api/rooms/<id>/edit        {name?, maxPeople?}  needs access
 //   POST /api/rooms/<id>/delete      needs access
+const BAD_MAX = 'A room’s limit is a whole number of people, 2 or more';
 async function roomsApi(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean);    // ['api', 'rooms', id?, action?]
   const [, , id, action] = parts;
@@ -857,8 +1173,9 @@ async function roomsApi(req, res, url) {
           return {
             ...roomInfo(room),
             access: open,
-            people: people(room).length,
-            names: open ? people(room).map((c) => c.name) : [],
+            people: headcount(room),
+            names: open ? insideNames(room) : [],
+            maxPeople: room.maxPeople ?? null,
             watching: media ? media.title : null,
             thumb: open ? thumbUrl(room.movie) : null,
             playing: open && running(room),
@@ -873,13 +1190,16 @@ async function roomsApi(req, res, url) {
     }
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'Not allowed' });
     const body = await readJson(req);
-    const name = String(body?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const name = text(body?.name).replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return sendJson(res, 400, { error: 'Give the room a name' });
     if (rooms.size >= 50) return sendJson(res, 400, { error: 'That’s a lot of rooms: delete one first' });
-    const password = String(body?.password ?? '');
+    if (body.password != null && typeof body.password !== 'string') return sendJson(res, 400, { error: 'A password is text' });
+    const password = body.password ?? '';
     if (password.length > 200) return sendJson(res, 400, { error: 'That password is too long' });
+    const maxPeople = newMax(body?.maxPeople, settings.get().maxPeople);
+    if (maxPeople === undefined) return sendJson(res, 400, { error: BAD_MAX });
     const libs = Array.isArray(body?.libraries) ? body.libraries.filter((l) => libraries().some((x) => x.id === l)) : null;
-    const room = makeRoom({ id: newRoomId(name), name, pass: password ? await hashPassword(password) : null, libraries: libs?.length ? libs : null });
+    const room = makeRoom({ id: newRoomId(name), name, pass: password ? await hashPassword(password) : null, version: newVersion(), libraries: libs?.length ? libs : null, maxPeople });
     rooms.set(room.id, room);
     saveRooms();
     return sendJson(res, 201, roomInfo(room), room.pass ? { 'Set-Cookie': accessCookie(req, room) } : {});
@@ -891,7 +1211,7 @@ async function roomsApi(req, res, url) {
   if (!action) {
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'Not allowed' });
     const open = hasAccess(req, room);
-    return sendJson(res, 200, { ...roomInfo(room), access: open, ...(open ? { libraries: room.libraries ?? null } : {}) });
+    return sendJson(res, 200, { ...roomInfo(room), access: open, ...(open ? { libraries: room.libraries ?? null, maxPeople: room.maxPeople ?? null, people: headcount(room), names: insideNames(room), canEdit: true } : {}) });
   }
   if (action === 'upload') {
     if (req.method !== 'PUT') return sendJson(res, 405, { error: 'Not allowed' });
@@ -905,17 +1225,16 @@ async function roomsApi(req, res, url) {
 
   if (action === 'join') {
     if (!room.pass) return sendJson(res, 200, { ok: true });
-    const keys = [`${clientAddress(req)}|${room.id}`, `${clientAddress(req)}|*`];
-    const wait = Math.max(...keys.map((k) => limiter.wait(k)));
-    if (wait > 0) {
-      return sendJson(res, 429, { error: `Too many wrong tries: wait ${Math.ceil(wait / 1000)} s`, retryAfter: Math.ceil(wait / 1000) },
-        { 'Retry-After': String(Math.ceil(wait / 1000)) });
+    if (typeof body.password !== 'string') return sendJson(res, 400, { error: 'Type the room’s password' });
+    // The try is counted before the password is checked (auth.js).
+    const tryIt = limiter.attempt([`${clientAddress(req)}|${room.id}`, `${clientAddress(req)}|*`]);
+    if (tryIt.wait > 0) {
+      const secs = Math.ceil(tryIt.wait / 1000);
+      return sendJson(res, 429, { error: `Too many wrong tries: wait ${secs} s`, retryAfter: secs }, { 'Retry-After': String(secs) });
     }
-    if (!(await checkPassword(String(body.password ?? '').slice(0, 200), room.pass))) {
-      keys.forEach((k) => limiter.fail(k));
-      return sendJson(res, 403, { error: 'Wrong password' });
-    }
-    keys.forEach((k) => limiter.ok(k));
+    let right = false;
+    try { right = await checkPassword(body.password.slice(0, 200), room.pass); } finally { tryIt.done(right); }
+    if (!right) return sendJson(res, 403, { error: 'Wrong password' });
     return sendJson(res, 200, { ok: true }, { 'Set-Cookie': accessCookie(req, room) });
   }
 
@@ -924,7 +1243,8 @@ async function roomsApi(req, res, url) {
   if (!hasAccess(req, room)) return sendJson(res, 403, { error: 'Sign in to the room first' });
 
   if (action === 'password') {
-    const password = String(body.password ?? '');
+    if (body.password != null && typeof body.password !== 'string') return sendJson(res, 400, { error: 'A password is text' });
+    const password = body.password ?? '';
     if (password.length > 200) return sendJson(res, 400, { error: 'That password is too long' });
     room.pass = password ? await hashPassword(password) : null;
     room.version++;                   // every earlier sign-in stops working
@@ -943,8 +1263,8 @@ async function roomsApi(req, res, url) {
   if (action === 'control') {
     const by = cleanName(body.by) || 'Someone';
     if (!room.movie) return sendJson(res, 409, { error: 'Nothing is playing in this room' });
-    const seconds = Math.min(Math.max(Number(body.seconds) || 10, 1), 600);
-    switch (String(body.action)) {
+    const seconds = Math.min(Math.max(num(body.seconds) || 10, 1), 600);
+    switch (text(body.action)) {
       case 'play': update(room, () => { room.playing = true; room.hold = null; }); break;
       case 'pause': update(room, () => { room.playing = false; }); break;
       case 'toggle': update(room, () => { room.playing = !room.playing; room.hold = null; }); break;
@@ -965,14 +1285,27 @@ async function roomsApi(req, res, url) {
 
   // Which libraries the room's films come from: a list of ids, or null for all.
   if (action === 'libraries') {
-    if (!canManage(req)) return sendJson(res, 403, { error: 'Only people on the PC’s own devices choose a room’s libraries' });
+    if (!canManage(req)) return sendJson(res, 403, { error: 'Only people on the PC’s own devices choose a room’s playlists' });
     const want = body.libraries;
-    if (want !== null && !Array.isArray(want)) return sendJson(res, 400, { error: 'Say which libraries (a list), or null for all' });
+    if (want !== null && !Array.isArray(want)) return sendJson(res, 400, { error: 'Say which playlists (a list), or null for all' });
     const ids = want ? [...new Set(want)].filter((l) => libraries().some((x) => x.id === l)) : null;
     room.libraries = ids?.length ? ids : null;
     saveRooms();
     broadcast(room, { type: 'library' });
     return sendJson(res, 200, { ok: true, libraries: room.libraries });
+  }
+
+  // Its name and how many people it holds (null: only this Sang's limit). Its
+  // address stays the same.
+  if (action === 'edit') {
+    const name = body.name === undefined ? room.name : text(body.name).replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) return sendJson(res, 400, { error: 'Give the room a name' });
+    const maxPeople = body.maxPeople === undefined ? room.maxPeople ?? null : cleanMax(body.maxPeople, settings.get().maxPeople);
+    if (maxPeople === undefined) return sendJson(res, 400, { error: BAD_MAX });
+    engine.edit(room, { name, maxPeople });
+    saveRooms();
+    const n = headcount(room);
+    return sendJson(res, 200, { ok: true, id: room.id, name, maxPeople, people: n, over: Boolean(maxPeople && n > maxPeople) });
   }
 
   if (action === 'delete') {
@@ -1057,11 +1390,11 @@ async function adminApi(req, res, url) {
     return sendJson(res, 200, adminStatus());
   }
   if (what === 'kick') {
-    const room = rooms.get(String(body.room ?? ''));
-    const entry = room && [...room.clients].find(([, c]) => c.id === Number(body.id) && c.name);
+    const room = rooms.get(text(body.room));
+    const entry = room && [...room.clients].find(([, c]) => c.id === num(body.id) && c.name);
     if (!entry) return sendJson(res, 404, { error: 'They’re not in that room any more' });
     const [ws, c] = entry;
-    const minutes = Math.min(Math.max(Number(body.minutes) || 10, 1), 24 * 60);
+    const minutes = Math.min(Math.max(num(body.minutes) || 10, 1), 24 * 60);
     kicked.block(room, c.address, minutes);
     send(ws, { type: 'kicked', text: 'You were removed from this room.' });
     ws.close(4003, 'You were removed from this room');
@@ -1133,13 +1466,18 @@ async function receiveUpload(req, res, room, url) {
 }
 
 // ------------------------------------------------------------ the socket
+const advancing = new WeakSet();          // rooms opening the next link of their queue
 async function handle(room, ws, me, msg) {
   if (engine.handle(room, ws, me, msg)) return;   // sync, chat, calls: room.js
   if (!me.name) return;
 
   switch (msg.type) {
     case 'link': {
-      const gd = parseDrive(msg.url);
+      // Parsing is guarded (a message can hold anything); what happens with a
+      // Drive link after that is unchanged.
+      const at = num(msg.pos) > 0 ? num(msg.pos) : 0;     // carrying on from where they were
+      let gd = null;
+      try { gd = parseDrive(msg.url); } catch { gd = null; }
       if (gd) {
         send(ws, { type: 'link-status', ok: true, pending: true, text: 'Checking the Drive file…' });
         let name;
@@ -1147,19 +1485,20 @@ async function handle(room, ws, me, msg) {
           if (!(err instanceof DriveError)) console.error(err);
           return send(ws, { type: 'link-status', ok: false, text: err instanceof DriveError ? err.message : 'Couldn’t open that Drive link.' });
         }
-        engine.start(room, `drive:${gd.id}`, { playing: true });
+        engine.start(room, `drive:${gd.id}`, { playing: msg.play !== false, pos: at });
         const warn = drive.playable(gd.id) ? '' : ' Devices that can’t play it as it is make an MP4 of it first.';
         send(ws, { type: 'link-status', ok: true, text: `Playing "${drive.title(gd.id)}" from Google Drive for everyone.${warn}` });
         return system(room, `${me.name} started ${drive.title(gd.id)} (Google Drive)`);
       }
-      const yt = parseYouTube(msg.url);
+      let yt = null;
+      try { yt = parseYouTube(msg.url); } catch { yt = null; }
       if (yt) {
         send(ws, { type: 'link-status', ok: true, pending: true, text: 'Checking the YouTube video…' });
         let title;
         try { title = await youtube.check(yt.id); } catch (err) {
           return send(ws, { type: 'link-status', ok: false, text: err instanceof YouTubeError ? err.message : 'Couldn’t open that YouTube link.' });
         }
-        engine.start(room, `yt:${yt.id}`, { pos: yt.start });
+        engine.start(room, `yt:${yt.id}`, { playing: msg.play === true, pos: at || yt.start });
         send(ws, { type: 'link-status', ok: true, text: `Playing "${title}" for everyone.` });
         return system(room, `${me.name} started ${title} (YouTube)`);
       }
@@ -1167,8 +1506,8 @@ async function handle(room, ws, me, msg) {
       try {
         parsed = parseLink(msg.url, msg.headers);
         send(ws, { type: 'link-status', ok: true, pending: true, text: 'Checking the link…' });
-        const link = await addLink({ ...parsed, title: msg.title });
-        engine.start(room, `link:${link.id}`);
+        const link = await addLink({ ...parsed, title: text(msg.title) });
+        engine.start(room, `link:${link.id}`, { playing: msg.play === true, pos: at });
         send(ws, { type: 'link-status', ok: true, text: `Playing "${link.title}" for everyone.` });
         return system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);
       } catch (err) {
@@ -1188,15 +1527,33 @@ async function handle(room, ws, me, msg) {
       if (converter.start(rel, full, { keep: msg.keep === true })) system(room, `${me.name} started converting ${path.basename(rel, path.extname(rel))}`);
       return;
     }
+    case 'queue-play-next': {
+      // Every viewer says so when a film ends; only the first moves the queue on.
+      // `after`: the film that ended (ignored once the room moved on).
+      // `id`: the queue item they expect next; ignored unless it still is.
+      // Older pages send no id: they're held off by `after` and by `advancing`.
+      if (typeof msg.after === 'string' && room.movie !== msg.after) return;
+      if (!Array.isArray(room.queue) || !room.queue.length) return;
+      if (msg.id !== undefined && room.queue[0].id !== msg.id) return;
+      if (advancing.has(room)) return;          // a link from the queue is still being checked
+      const next = room.queue.shift();          // taken now, before anything waits
+      broadcastState(room);
+      if (next.movie && engine.handle(room, ws, me, { type: 'select', movie: next.movie, play: true })) return;
+      if (next.url) {
+        advancing.add(room);
+        try { await handle(room, ws, me, { type: 'link', url: next.url, title: next.title, play: true }); } finally { advancing.delete(room); }
+      }
+      return;
+    }
     // Recently played is shared by every room: take one off, or put it back (undo).
     case 'forget-recent':
     case 'restore-recent': {
       const movie = typeof msg.movie === 'string' ? msg.movie : '';
       if (!movie) return;
-      if (msg.type === 'forget-recent') {
-        recent = recent.filter((r) => r.movie !== movie);
-      } else if (!recent.some((r) => r.movie === movie) && (remoteTitle(movie) || resolveKey(movie))) {
-        const entry = { movie, pos: Math.max(0, Math.floor(Number(msg.pos) || 0)), at: Math.min(Date.now(), Number(msg.at) || Date.now()) };
+      if (msg.type === 'forget-recent') return forgetRecent(movie);
+      for (const r of rooms.values()) if (r.forgot === movie) r.forgot = null;
+      if (!recent.some((r) => r.movie === movie) && (remoteTitle(movie) || resolveKey(movie))) {
+        const entry = { movie, pos: Math.max(0, Math.floor(num(msg.pos) || 0)), at: Math.min(Date.now(), num(msg.at) || Date.now()) };
         recent = [...recent, entry].sort((a, b) => b.at - a.at).slice(0, 12);
       }
       saveRecent();
@@ -1207,9 +1564,30 @@ async function handle(room, ws, me, msg) {
 
 // /ws?room=<id>. A room with a password wants this device's cookie for it;
 // without one the socket closes with 4401 and the page asks for the password.
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({
+  server,
+  path: '/ws',
+  maxPayload: 16 * 1024,
+  // The same Host check as every page (DNS rebinding), before the handshake.
+  verifyClient: (info, done) => (hostAllowed(info.req) ? done(true) : done(false, 400, 'Unknown host name')),
+});
+// Connections from one address that haven't said hello yet, at most.
+const MAX_UNNAMED_PER_ADDRESS = 20;
+const unnamedFrom = (address) => {
+  let n = 0;
+  for (const room of rooms.values()) for (const c of room.clients.values()) if (!c.name && c.address === address) n++;
+  return n;
+};
 
 wss.on('connection', (ws, req) => {
+  // H2 fix: refuse cross-origin browser WebSocket upgrades
+  if (req.headers.origin) {
+    try {
+      if (new URL(req.headers.origin).host !== req.headers.host) return ws.close(4403, 'Cross-origin WebSocket refused');
+    } catch {
+      return ws.close(4403, 'Invalid origin');
+    }
+  }
   const why = gate.refusal(req);
   if (why) return ws.close(4403, why);
   const id = new URL(req.url, 'http://x').searchParams.get('room') || '';
@@ -1219,13 +1597,19 @@ wss.on('connection', (ws, req) => {
   if (!hasAccess(req, room)) return ws.close(4401, 'This room needs its password');
   if (kicked.blocks(req, room)) return ws.close(4003, 'You were removed from this room');
 
-  const me = { id: nextId++, address: clientAddress(req), kind: visitorKind(req) };
+  const address = clientAddress(req);
+  if (unnamedFrom(address) >= MAX_UNNAMED_PER_ADDRESS) return ws.close(4029, 'Too many connections');
+
+  const me = { id: nextId++, address, kind: visitorKind(req) };
   ws.on('pong', () => engine.heard(room, me));
   ws.on('message', (data) => {
+    if (!engine.allow(room, ws, me)) return;    // too many messages: dropped (room.js FLOOD)
     engine.heard(room, me);
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
-    if (msg && typeof msg.type === 'string' && rooms.get(room.id) === room) handle(room, ws, me, msg);
+    if (msg && typeof msg.type === 'string' && rooms.get(room.id) === room) {
+      handle(room, ws, me, msg).catch((err) => console.error('message:', msg.type, err));
+    }
   });
   ws.on('close', (code) => engine.disconnect(room, ws, code));
   engine.connect(room, ws, me);
@@ -1244,6 +1628,9 @@ setInterval(() => {
 }, 4_000).unref();
 
 // Uploads from phones can take longer than Node's default 5 minutes per request.
+// Node has this limit only for the whole server, not per route, so it is off
+// for every request; headersTimeout (60 s) still ends requests whose headers
+// never finish arriving.
 server.requestTimeout = 0;
 
 server.listen(PORT, HOST, () => {

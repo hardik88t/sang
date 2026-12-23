@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { MonitorDown } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -14,11 +13,34 @@ declare global {
   }
 }
 
-export function InstallButton() {
+// Running as the installed app? Its display mode is standalone, but turns to
+// fullscreen while a film plays fullscreen (so a check made then saw a browser
+// tab), and a Trusted Web Activity opens from an android-app:// referrer. Once
+// seen installed, this tab stays so.
+const INSTALLED_MODES = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'];
+function isRunningInstalled(): boolean {
+  try {
+    if (sessionStorage.getItem('sang-installed') === '1') return true;
+  } catch {
+    /* storage off */
+  }
+  const on =
+    INSTALLED_MODES.some((m) => window.matchMedia(`(display-mode: ${m})`).matches && (m !== 'fullscreen' || !document.fullscreenElement)) ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    document.referrer.startsWith('android-app://');
+  if (on) {
+    try {
+      sessionStorage.setItem('sang-installed', '1');
+    } catch {
+      /* storage off */
+    }
+  }
+  return on;
+}
+
+export function InstallButton({ asRow = false }: { asRow?: boolean }) {
   const [promptEv, setPromptEv] = useState<BeforeInstallPromptEvent | null>(() => window.__sangInstall || null);
-  const [standalone, setStandalone] = useState(() =>
-    window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true,
-  );
+  const [standalone, setStandalone] = useState(isRunningInstalled);
 
   const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const isAndroid = /Android/.test(navigator.userAgent);
@@ -58,16 +80,37 @@ export function InstallButton() {
       return;
     }
     if (isIos) {
-      toast.info('Tap Share → Add to Home Screen in Safari to install Sang.');
+      toast.info('In Safari, tap Share → Add to Home Screen to install Sang.');
     } else {
-      toast.info('Tap Chrome ⋮ menu → Add to home screen → Create shortcut.');
+      toast.info('Tap your browser menu (⋮) → Add to home screen to install Sang.');
     }
   };
 
+  if (asRow) {
+    return (
+      <button
+        type="button"
+        onClick={handleInstall}
+        className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
+      >
+        <MonitorDown className="h-5 w-5 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <b className="block text-[15px] font-medium">Install Sang</b>
+          <small className="block text-xs text-muted-foreground">As an app on this device, with its own icon</small>
+        </span>
+      </button>
+    );
+  }
+
   return (
-    <Button variant="secondary" size="sm" onClick={handleInstall} aria-label="Install Sang">
-      <Download className="h-3.5 w-3.5" />
-      <span className="hidden sm:inline">Install</span>
-    </Button>
+    <button
+      type="button"
+      onClick={handleInstall}
+      className="sang-icon-btn"
+      title="Install Sang as an app"
+      aria-label="Install Sang"
+    >
+      <MonitorDown className="h-5 w-5" />
+    </button>
   );
 }

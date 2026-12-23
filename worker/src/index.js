@@ -1,19 +1,25 @@
 // Sang, hosted: the same page as the PC's Sang, served by a Cloudflare Worker,
 // with each room in a Durable Object (./room.js) and accounts in D1.
 //
-// - Account-only: signed-in users see rooms, join rooms, and manage libraries.
+// - Account-only: signed-in users make and join rooms, and manage libraries.
 //   New users join via a 1-time invite link from the admin (or open sign-ups).
+// - Rooms, libraries and media are public, unlisted or private (./access.js);
+//   every route here answers only what the account asking may see.
 // - Films come from links (Drive, YouTube, direct) and from libraries of shared
 //   Drive folders (./libraries.js); nothing streams through here.
 //
 // Bindings (see wrangler.example.jsonc): DB (D1), ROOMS (the Room class),
 // ASSETS (Sang's public/ folder). Settings: SANG_PUBLIC_URL, SANG_SWITCHES,
-// SANG_SIGNUPS ("open" or "closed"). Secrets: SANG_DRIVE_KEY, SANG_SETUP_CODE.
+// SANG_SIGNUPS ("open" or "closed"). Secrets: SANG_DRIVE_KEY, SANG_YOUTUBE_KEY
+// (optional), SANG_SETUP_CODE.
 import { Room, siteSwitches } from './room.js';
-import { currentUser, startSession, hashPassword, checkPassword, sha256, newToken, cookies, sessionCookie, COOKIE, loginWait, loginFailed, loginOk } from './auth.js';
-import { LOGIN_PAGE } from './pages.js';
-import { librariesApi, libraryMovies, roomLibraries } from './libraries.js';
+import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
+import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, remember } from './access.js';
+import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
+import { playApi } from './play.js';
 import { SCHEMA, checkValue } from '../../switches.js';
+import { cleanMax, newMax } from '../../room.js';
+import { lookUpDrive, driveMedia } from '../../sources.js';
 
 export { Room };
 
@@ -46,6 +52,66 @@ async function getSiteConfig(env) {
   return { signups, switches, rawSwitches: JSON.stringify(switches) };
 }
 
+// Requests that change something must come from Sang's own page: a browser
+// always sends Origin on them (and Sec-Fetch-Site), and another site's page
+// can't send them. No header at all (scripts, tests) is let through: there is
+// no browser cookie to borrow there.
+function sameOrigin(req, url, env) {
+  const origin = req.headers.get('Origin');
+  if (origin) {
+    if (origin === url.origin) return true;
+    try { return Boolean(env.SANG_PUBLIC_URL) && origin === new URL(env.SANG_PUBLIC_URL).origin; } catch { return false; }
+  }
+  const site = req.headers.get('Sec-Fetch-Site');
+  if (site) return site === 'same-origin' || site === 'none';
+  return true;
+}
+const isJson = (req) => (req.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() === 'application/json';
+
+// Turn a WebSocket away so the page can tell why (4401 not signed in, 4003
+// not allowed, 4404 no room): refusing the upgrade with an HTTP status shows
+// up in the browser only as 1006, and the page would keep retrying.
+function refuseSocket(code, reason) {
+  const { 0: client, 1: ws } = new WebSocketPair();
+  ws.accept();
+  ws.close(code, reason);
+  return new Response(null, { status: 101, webSocket: client });
+}
+
+// Close every connection of an account in the rooms it may be in (its name in
+// a room's live summary, or a room joined in the last few minutes).
+async function dropAccountEverywhere(env, username) {
+  let rows = [];
+  const like = `%"${username.replace(/[\\%_]/g, (c) => `\\${c}`)}"%`;
+  try {
+    ({ results: rows } = await env.DB.prepare(
+      "SELECT id, name FROM rooms WHERE active_names LIKE ? ESCAPE '\\' OR last_used_at > ? LIMIT 200",
+    ).bind(like, Date.now() - 10 * 60_000).all());
+  } catch {
+    ({ results: rows } = await env.DB.prepare('SELECT id, name FROM rooms ORDER BY last_used_at DESC LIMIT 50').all());
+  }
+  await Promise.all((rows || []).map((r) => roomStub(env, r.id, r.name)('/drop-account', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ account: username }),
+  }).catch(() => {})));
+}
+
+// Hand new switches to the rooms people are in now, so a change applies at
+// once instead of on the next join. Empty rooms get them when someone joins.
+async function pushSwitches(env, raw) {
+  let rows = [];
+  try {
+    ({ results: rows } = await env.DB.prepare('SELECT id, name FROM rooms WHERE active_people > 0 LIMIT 100').all());
+  } catch {
+    ({ results: rows } = await env.DB.prepare('SELECT id, name FROM rooms WHERE last_used_at > ? LIMIT 50').bind(Date.now() - 6 * 60 * 60_000).all().catch(() => ({ results: [] })));
+  }
+  await Promise.all((rows || []).map((r) => roomStub(env, r.id, r.name, { 'X-Sang-Switches': raw })('/switches', { method: 'POST' }).catch(() => {})));
+}
+
+// The number switches' limits, for the admin page's steppers.
+const SWITCH_LIMITS = Object.fromEntries(Object.entries(SCHEMA).filter(([, [type]]) => type === 'integer').map(([k, [, , lim]]) => [k, { min: lim.min, max: lim.max }]));
+
 async function readJson(req) {
   try { return await req.json(); } catch { return null; }
 }
@@ -57,6 +123,36 @@ function newRoomId(name) {
   const tail = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
   return `${slug(name) || 'room'}-${tail}`;
 }
+
+// The same answer whether a room is gone or private, so asking doesn't tell.
+const NO_ROOM = 'There’s no room by that name, or it’s private';
+// A room as this account finds it: whether its owner added them, or they're blocked.
+const findRoom = async (env, id, user) => (ROOM_ID.test(id)
+  ? env.DB.prepare(`SELECT r.id, r.name, r.owner_id, r.libraries, r.pinned, r.visibility, r.max_people, r.active_people, r.active_names, (SELECT u.username FROM users u WHERE u.id = r.owner_id) AS owner_name, ${isAdded('r')} AS added, ${isBlocked('r')} AS blocked FROM rooms r WHERE r.id = ?2`).bind(user?.id ?? 0, id).first()
+  : null);
+// The people its owner added, and sending out everyone else once it's private.
+const addedTo = async (env, room) => (await env.DB.prepare('SELECT u.username FROM room_people rp JOIN users u ON u.id = rp.user_id WHERE rp.room_id = ? ORDER BY rp.added_at, u.username').bind(room.id).all()).results.map((u) => u.username);
+const onlyThese = async (env, room, owner) => roomStub(env, room.id, room.name)('/only', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts: [owner.username, ...await addedTo(env, room)] }),
+});
+const blockedFrom = async (env, room) => (await env.DB.prepare('SELECT u.username FROM room_blocks rb JOIN users u ON u.id = rb.user_id WHERE rb.room_id = ? ORDER BY rb.blocked_at, u.username').bind(room.id).all()).results.map((u) => u.username);
+const MAX_ADDED = 50;
+const MAX_BLOCKED = 200;
+// The account with this username, from what someone typed.
+const typedName = (v) => String(v ?? '').trim().replace(/^@/, '').toLowerCase().slice(0, 40);
+const userNamed = (env, name) => env.DB.prepare('SELECT id, username FROM users WHERE username = ?').bind(name).first();
+const nobodyNamed = (name) => json(404, { error: `Nobody here has the username “${name}”` });
+// Close a room and everything kept about it.
+async function deleteRoom(env, room) {
+  await roomStub(env, room.id, room.name)('/close');
+  await env.DB.prepare('DELETE FROM room_people WHERE room_id = ?').bind(room.id).run();
+  await env.DB.prepare('DELETE FROM room_blocks WHERE room_id = ?').bind(room.id).run();
+  await env.DB.prepare('DELETE FROM rooms WHERE id = ?').bind(room.id).run();
+  await forget(env, 'room', room.id);
+}
+// Rooms with people in them hear that their libraries changed.
+const nudgeRooms = (env) => (rows) => Promise.all(rows.filter((r) => r.active_people > 0)
+  .map((r) => roomStub(env, r.id, r.name)('/library', { method: 'POST' }).catch(() => {})));
 
 const roomStub = (env, id, name, extraHeaders = {}) => {
   const stub = env.ROOMS.get(env.ROOMS.idFromName(id));
@@ -76,7 +172,16 @@ async function page(env, req, file) {
   return out;
 }
 
-async function auth(env, req, action) {
+async function auth(env, req, action, ctx) {
+  if (action.startsWith('invite/') && req.method === 'GET') {
+    const code = action.slice('invite/'.length).trim().toLowerCase();
+    if (!INVITE_CODE.test(code)) return json(200, { valid: false, reason: 'invalid', error: 'That invite link is not valid.' });
+    const row = await env.DB.prepare('SELECT code, expires_at, used_at FROM invites WHERE code = ?').bind(code).first();
+    if (!row) return json(200, { valid: false, reason: 'invalid', error: 'That invite link is not valid.' });
+    if (row.used_at) return json(200, { valid: false, reason: 'used', error: 'That invite link has already been used.' });
+    if (row.expires_at <= Date.now()) return json(200, { valid: false, reason: 'expired', error: 'That invite link has expired.' });
+    return json(200, { valid: true });
+  }
   if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
   if (action === 'logout') {
     const token = cookies(req)[COOKIE];
@@ -93,15 +198,18 @@ async function auth(env, req, action) {
   if (action === 'signup') {
     const hasUsers = await hasAnyUser(env);
     const inviteCode = String(body?.invite ?? '').trim().toLowerCase();
-    let validInvite = null;
+    let claimedInvite = null;
     if (!hasUsers) {
       if (!env.SANG_SETUP_CODE || String(body?.code ?? '') !== env.SANG_SETUP_CODE) {
         return json(403, { error: 'The first account needs the setup code' });
       }
     } else if (inviteCode) {
       if (!INVITE_CODE.test(inviteCode)) return json(403, { error: 'That invite link is not valid' });
-      validInvite = await env.DB.prepare('SELECT code, expires_at, used_at FROM invites WHERE code = ?').bind(inviteCode).first();
-      if (!validInvite || validInvite.used_at || validInvite.expires_at <= Date.now()) {
+      // M2 fix: atomically claim invite before inserting user so parallel sign-ups can't reuse a 1-time code
+      claimedInvite = await env.DB.prepare(
+        'UPDATE invites SET used_at = ? WHERE code = ? AND used_at IS NULL AND expires_at > ? RETURNING code',
+      ).bind(Date.now(), inviteCode, Date.now()).first();
+      if (!claimedInvite) {
         return json(403, { error: 'That invite link has expired or was already used' });
       }
     } else {
@@ -114,40 +222,83 @@ async function auth(env, req, action) {
     const h = await hashPassword(password);
     const row = await env.DB.prepare('INSERT INTO users (username, pass_hash, salt, iterations, role, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO NOTHING RETURNING id')
       .bind(username, h.hash, h.salt, h.iterations, !hasUsers ? 'admin' : 'user', Date.now()).first();
-    if (!row) return json(409, { error: 'That username is taken' });
+    if (!row) {
+      if (claimedInvite) {
+        await env.DB.prepare('UPDATE invites SET used_at = NULL WHERE code = ?').bind(claimedInvite.code).run().catch(() => {});
+      }
+      return json(409, { error: 'That username is taken' });
+    }
     hasAdminDb.add(env.DB);
-    if (validInvite) {
-      await env.DB.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?').bind(row.id, Date.now(), validInvite.code).run();
+    if (claimedInvite) {
+      await env.DB.prepare('UPDATE invites SET used_by = ? WHERE code = ?').bind(row.id, claimedInvite.code).run();
     }
     return json(201, { ok: true }, { 'Set-Cookie': sessionCookie(await startSession(env, row.id)) });
   }
 
   if (action === 'login') {
-    const keys = [`u:${username}`, `ip:${ip}`];
-    const wait = await loginWait(env, keys);
+    if (Math.random() < 0.01) ctx?.waitUntil?.(cleanupAuth(env).catch(() => {}));
+    // Reserve the try before the slow hash, so parallel tries can't get past the limit.
+    const wait = await reserveLogin(env, username, ip);
     if (wait > 0) return json(429, { error: `Too many wrong tries: wait ${Math.ceil(wait / 1000)} s` }, { 'Retry-After': String(Math.ceil(wait / 1000)) });
     const user = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
-    if (!user || !(await checkPassword(password, user))) {
-      await loginFailed(env, keys);
-      return json(403, { error: 'Wrong username or password' });
-    }
-    await loginOk(env, keys);
+    if (!(await checkLogin(password, user))) return json(403, { error: 'Wrong username or password' });
+    await loginSucceeded(env, username, ip);
     return json(200, { ok: true }, { 'Set-Cookie': sessionCookie(await startSession(env, user.id)) });
   }
   return json(404, { error: 'Not found' });
 }
 
-async function rooms(env, req, user, id, action) {
+const roomNames = (r) => {
+  try { const names = JSON.parse(r.active_names || '[]'); return Array.isArray(names) ? names : []; } catch { return []; }
+};
+const BAD_MAX = 'A room’s limit is a whole number of people, 2 or more';
+const siteMax = async (env) => (await getSiteConfig(env)).switches.maxPeople;
+const roomSharing = (user, r) => ({
+  visibility: r.visibility,
+  mine: r.owner_id === user.id,
+  ...(r.owner_id !== user.id && r.owner_name ? { by: r.owner_name } : {}),
+});
+
+async function rooms(env, req, user, id, action, ctx) {
   if (!user) return json(401, { error: 'Sign in to use rooms' });
   if (!id) {
     if (req.method === 'GET') {
-      const { results } = await env.DB.prepare('SELECT id, name, created_at, libraries FROM rooms ORDER BY last_used_at DESC LIMIT 30').all();
-      const list = await Promise.all(results.map(async (r) => {
-        let live = {};
-        try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
-        return { id: r.id, name: r.name, locked: false, access: true, people: 0, names: [], watching: null, playing: false, position: null, rate: 1, ...live, created: r.created_at, libraries: roomLibraries(r) };
-      }));
-      list.sort((a, b) => b.people - a.people);
+      // Read live room summaries directly from D1 (0 Durable Object wakeups on Home load!)
+      // and prune stale empty ephemeral watches (> 15 min idle).
+      const { results: gone } = await env.DB.prepare('DELETE FROM rooms WHERE pinned = 0 AND active_people = 0 AND last_used_at < ? RETURNING id, name')
+        .bind(Date.now() - 15 * 60_000).all().catch(() => ({ results: [] }));
+      for (const r of gone || []) {
+        ctx?.waitUntil?.(roomStub(env, r.id, r.name)('/close').catch(() => {}));
+        ctx?.waitUntil?.(forget(env, 'room', r.id).catch(() => {}));
+      }
+      // Its own rooms, public ones, and unlisted ones it has been in. No
+      // fallback to a wider list: if this fails, the page gets an error.
+      const { results } = await env.DB.prepare(
+        `SELECT r.*, u.username AS owner_name FROM rooms r JOIN users u ON u.id = r.owner_id
+         WHERE (r.active_people > 0 OR r.pinned = 1) AND ${listedFor('r', 'room')}
+         ORDER BY r.active_people DESC, r.last_used_at DESC LIMIT 30`,
+      ).bind(user.id).all();
+      const joined = new Set((await env.DB.prepare("SELECT item_id FROM opened WHERE user_id = ? AND kind = 'room'").bind(user.id).all()).results.map((o) => o.item_id));
+      const list = results.map((r) => {
+        return {
+          id: r.id,
+          name: r.name,
+          locked: false,
+          access: true,
+          ...roomSharing(user, r),
+          joined: joined.has(r.id),
+          pinned: r.pinned !== 0,
+          maxPeople: r.max_people ?? null,
+          people: Number(r.active_people || 0),
+          names: roomNames(r),
+          watching: r.watching || null,
+          thumb: r.watching_thumb || null,
+          playing: Boolean(r.playing),
+          position: null,
+          rate: 1,
+          created: r.created_at,
+        };
+      });
       return json(200, { rooms: list });
     }
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
@@ -155,34 +306,132 @@ async function rooms(env, req, user, id, action) {
     const name = String(body?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return json(400, { error: 'Give the room a name' });
     if (body?.password) return json(400, { error: 'Rooms here don’t have passwords: accounts control access' });
+    const ephemeral = Boolean(body?.ephemeral);
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM rooms WHERE owner_id = ?').bind(user.id).first();
     if (n >= 30) return json(400, { error: 'That’s a lot of rooms: delete one first' });
     const rid = newRoomId(name);
-    let libs = null;
-    if (Array.isArray(body?.libraries) && body.libraries.length) {
-      const { results: have } = await env.DB.prepare('SELECT id FROM libraries').all();
-      libs = body.libraries.filter((l) => have.some((h) => h.id === l));
-    }
-    await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null).run();
-    return json(201, { id: rid, name, locked: false });
+    // Unlisted unless they say otherwise: not on anyone else's pages, open to whoever gets the link.
+    const visibility = body?.visibility ?? 'unlisted';
+    if (!isLevel(visibility)) return json(400, { error: 'Say who can open it: public, unlisted or private' });
+    const maxPeople = newMax(body?.maxPeople, await siteMax(env));
+    if (maxPeople === undefined) return json(400, { error: BAD_MAX });
+    const libs = Array.isArray(body?.libraries) && body.libraries.length ? await usableLibraries(env, user, body.libraries) : null;
+    await env.DB.prepare('INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries, pinned, visibility, max_people) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(rid, name, user.id, Date.now(), Date.now(), libs?.length ? JSON.stringify(libs) : null, ephemeral ? 0 : 1, visibility, maxPeople).run();
+    return json(201, { id: rid, name, locked: false, pinned: !ephemeral, visibility, maxPeople });
   }
 
-  if (!ROOM_ID.test(id)) return json(404, { error: 'There’s no room by that name' });
-  const room = await env.DB.prepare('SELECT id, name, owner_id, libraries FROM rooms WHERE id = ?').bind(id).first();
-  if (!room) return json(404, { error: 'There’s no room by that name any more' });
-  if (!action) return json(200, { id: room.id, name: room.name, locked: false, access: true, libraries: roomLibraries(room) });
+  const room = await findRoom(env, id, user);
+  if (!canOpen(user, room)) return json(404, { error: NO_ROOM });
+  if (!action) {
+    // Who's inside, from the room itself: the row in D1 can be a few seconds old.
+    let names = roomNames(room);
+    if (room.active_people > 0) {
+      const live = await roomStub(env, room.id, room.name)('/info').then((r) => r.json()).catch(() => null);
+      if (Array.isArray(live?.names)) names = [...new Set(live.names)];
+    }
+    return json(200, {
+      id: room.id, name: room.name, locked: false, access: true, ...roomSharing(user, room),
+      pinned: room.pinned !== 0, libraries: await roomLibraryIds(env, room, user),
+      maxPeople: room.max_people ?? null, people: names.length, names,
+      canEdit: user.id === room.owner_id || user.role === 'admin',
+      ...(user.id === room.owner_id ? { added: await addedTo(env, room) } : {}),
+      ...(user.id === room.owner_id || user.role === 'admin' ? { blocked: await blockedFrom(env, room) } : {}),
+    });
+  }
+  // Its name and how many people it holds (null: only the site's limit).
+  if (action === 'edit') {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can change it' });
+    const body = await readJson(req);
+    const name = body?.name === undefined ? room.name : String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) return json(400, { error: 'Give the room a name' });
+    const maxPeople = body?.maxPeople === undefined ? room.max_people ?? null : cleanMax(body.maxPeople, await siteMax(env));
+    if (maxPeople === undefined) return json(400, { error: BAD_MAX });
+    await env.DB.prepare('UPDATE rooms SET name = ?, max_people = ? WHERE id = ?').bind(name, maxPeople, room.id).run();
+    // The people in it see it at once. `over`: more are in it than the new limit; they stay.
+    const live = await roomStub(env, room.id, room.name)('/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, maxPeople }) })
+      .then((r) => r.json()).catch(() => ({}));
+    const people = Number(live.people) || 0;
+    return json(200, { ok: true, id: room.id, name, maxPeople, people, over: Boolean(maxPeople && people > maxPeople) });
+  }
+  if (action === 'visibility') {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    if (user.id !== room.owner_id) return json(403, { error: 'Only whoever made the room chooses who can open it' });
+    const level = (await readJson(req))?.visibility;
+    if (!isLevel(level)) return json(400, { error: 'Say who can open it: public, unlisted or private' });
+    await env.DB.prepare('UPDATE rooms SET visibility = ? WHERE id = ?').bind(level, room.id).run();
+    // Private now: whoever else is inside leaves at once, not on their next
+    // visit. The people the owner added stay.
+    if (level === 'private') await onlyThese(env, room, user);
+    return json(200, { ok: true, visibility: level });
+  }
+  // The owner adds someone by username, or takes them off: {add} or {remove}.
+  if (action === 'people') {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    if (user.id !== room.owner_id) return json(403, { error: 'Only whoever made the room adds people to it' });
+    const body = await readJson(req);
+    const adding = typeof body?.add === 'string';
+    const name = typedName(adding ? body.add : body?.remove);
+    if (!name) return json(400, { error: 'Type a username' });
+    const who = await userNamed(env, name);
+    if (!who) return nobodyNamed(name);
+    if (adding) {
+      if (who.id === user.id) return json(400, { error: 'That’s you: the room is already yours' });
+      if ((await blockedFrom(env, room)).includes(who.username)) return json(400, { error: `${who.username} is blocked here. Unblock them first` });
+      if ((await addedTo(env, room)).length >= MAX_ADDED) return json(400, { error: `A room can have ${MAX_ADDED} people added` });
+      await env.DB.prepare('INSERT INTO room_people (room_id, user_id, added_at) VALUES (?, ?, ?) ON CONFLICT(room_id, user_id) DO NOTHING').bind(room.id, who.id, Date.now()).run();
+    } else {
+      await env.DB.prepare('DELETE FROM room_people WHERE room_id = ? AND user_id = ?').bind(room.id, who.id).run();
+      // Off their pages too. With the link they can still open a room that isn't private.
+      await forget(env, 'room', room.id, who);
+      if (room.visibility === 'private') await onlyThese(env, room, user);
+    }
+    return json(200, { ok: true, added: await addedTo(env, room) });
+  }
+  // The owner (or the admin) blocks someone by username, or unblocks them: {add}
+  // or {remove}. Blocked, they're out at once and can't open or see the room at
+  // any level, by its link or by being added.
+  if (action === 'blocks') {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can block people from it' });
+    const body = await readJson(req);
+    const adding = typeof body?.add === 'string';
+    const name = typedName(adding ? body.add : body?.remove);
+    if (!name) return json(400, { error: 'Type a username' });
+    const who = await userNamed(env, name);
+    if (!who) return nobodyNamed(name);
+    if (adding) {
+      if (who.id === user.id) return json(400, { error: 'That’s you' });
+      if (who.id === room.owner_id) return json(400, { error: 'They made this room, so they can’t be blocked from it' });
+      if ((await blockedFrom(env, room)).length >= MAX_BLOCKED) return json(400, { error: `A room can have ${MAX_BLOCKED} people blocked` });
+      await env.DB.prepare('INSERT INTO room_blocks (room_id, user_id, blocked_at) VALUES (?, ?, ?) ON CONFLICT(room_id, user_id) DO NOTHING').bind(room.id, who.id, Date.now()).run();
+      await env.DB.prepare('DELETE FROM room_people WHERE room_id = ? AND user_id = ?').bind(room.id, who.id).run();
+      await forget(env, 'room', room.id, who);
+      await roomStub(env, room.id, room.name)('/block', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: who.username }) });
+    } else {
+      await env.DB.prepare('DELETE FROM room_blocks WHERE room_id = ? AND user_id = ?').bind(room.id, who.id).run();
+    }
+    return json(200, { ok: true, blocked: await blockedFrom(env, room) });
+  }
+  if (action === 'pin') {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can pin or unpin it' });
+    const body = await readJson(req);
+    const nextPinned = body?.pinned === false ? 0 : 1;
+    await env.DB.prepare('UPDATE rooms SET pinned = ? WHERE id = ?').bind(nextPinned, room.id).run().catch(() => {});
+    return json(200, { ok: true, pinned: Boolean(nextPinned) });
+  }
   if (action === 'libraries') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
-    if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room chooses its libraries' });
+    if (user.id !== room.owner_id) return json(403, { error: 'Only whoever made the room chooses its playlists' });
     const body = await readJson(req);
     const want = body?.libraries;
-    if (want !== null && !Array.isArray(want)) return json(400, { error: 'Say which libraries (a list), or null for all' });
-    const { results: have } = await env.DB.prepare('SELECT id FROM libraries').all();
-    const ids = want ? [...new Set(want)].filter((l) => have.some((h) => h.id === l)) : null;
-    await env.DB.prepare('UPDATE rooms SET libraries = ? WHERE id = ?').bind(ids?.length ? JSON.stringify(ids) : null, room.id).run();
+    if (want !== null && !Array.isArray(want)) return json(400, { error: 'Say which playlists (a list), or null for each person’s own' });
+    const ids = want ? await usableLibraries(env, user, want) : null;
+    await env.DB.prepare('UPDATE rooms SET libraries = ? WHERE id = ?').bind(ids ? JSON.stringify(ids) : null, room.id).run();
     await roomStub(env, room.id, room.name)('/library', { method: 'POST' }).catch(() => {});
-    return json(200, { ok: true, libraries: ids?.length ? ids : null });
+    return json(200, { ok: true, libraries: ids });
   }
   if (action === 'join' || action === 'leave') return json(200, { ok: true });
   if (action === 'password') return json(400, { error: 'Rooms here don’t have passwords: accounts control access' });
@@ -190,11 +439,29 @@ async function rooms(env, req, user, id, action) {
   if (action === 'delete') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
     if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can delete it' });
-    await roomStub(env, room.id, room.name)('/close');
-    await env.DB.prepare('DELETE FROM rooms WHERE id = ?').bind(room.id).run();
+    await deleteRoom(env, room);
     return json(200, { ok: true });
   }
   return json(404, { error: 'Not found' });
+}
+
+// The admin page lists every room, to close one when needed. A room the admin
+// couldn't open anyway shows only its level, whose it is and how many are in
+// it, under a handle that isn't its link: no name, people or film.
+const ROOM_HANDLE = /^~(\d{1,15})-([0-9a-z]{1,12})$/;
+const roomHandle = (r) => `~${r.rid}-${Number(r.created_at).toString(36)}`;
+async function adminRooms(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT r.rowid AS rid, r.*, u.username AS owner_name, ${listedFor('r', 'room')} AS listed FROM rooms r JOIN users u ON u.id = r.owner_id ORDER BY r.last_used_at DESC LIMIT 30`,
+  ).bind(user.id).all();
+  return Promise.all(results.map(async (r) => {
+    const about = { visibility: r.visibility, by: r.owner_name };
+    const empty = { people: 0, names: [], members: [], watching: null, playing: false, position: null };
+    let live = {};
+    try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
+    if (!r.listed) return { ...empty, ...about, id: roomHandle(r), name: r.visibility === 'private' ? 'Private room' : 'Unlisted room', concealed: true, people: Number(live.people) || 0 };
+    return { ...empty, ...live, ...about, id: r.id, name: r.name, concealed: false };
+  }));
 }
 
 // Admin-only management API (/api/admin/*). Strictly enforced on the server.
@@ -213,16 +480,11 @@ async function adminApi(env, req, user, segs) {
       const r = await env.DB.prepare('SELECT code, created_at, expires_at, used_at FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 20').bind(Date.now()).all();
       invites = r.results || [];
     } catch { /* before migration */ }
-    const { results: roomRows } = await env.DB.prepare('SELECT id, name, owner_id, created_at FROM rooms ORDER BY last_used_at DESC LIMIT 30').all();
-    const liveRooms = await Promise.all(roomRows.map(async (r) => {
-      let live = {};
-      try { live = await (await roomStub(env, r.id, r.name)('/info')).json(); } catch { /* asleep */ }
-      return { id: r.id, name: r.name, people: 0, names: [], members: [], watching: null, playing: false, position: null, ...live };
-    }));
-    const { n: libraries } = await env.DB.prepare('SELECT COUNT(*) AS n FROM libraries').first();
+    const liveRooms = await adminRooms(env, user);
+    const { libraries, media } = await mediaCounts(env);
     return json(200, {
-      users, invites, rooms: liveRooms, libraries,
-      signups: cfg.signups, switches: cfg.switches,
+      users, invites, rooms: liveRooms, libraries, media,
+      signups: cfg.signups, switches: cfg.switches, limits: SWITCH_LIMITS,
       driveKey: Boolean(env.SANG_DRIVE_KEY),
     });
   }
@@ -246,12 +508,20 @@ async function adminApi(env, req, user, segs) {
     const uid = Number(target);
     if (!Number.isInteger(uid) || uid <= 0) return json(400, { error: 'Invalid user id' });
     if (sub === 'revoke') {
+      const target = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(uid).first();
       await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid).run();
+      if (target) await dropAccountEverywhere(env, target.username);
       return json(200, { ok: true });
     }
     if (sub === 'delete') {
       if (uid === user.id) return json(400, { error: 'You can’t delete your own account' });
+      const target = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(uid).first();
+      const { results: owned } = await env.DB.prepare('SELECT id, name FROM rooms WHERE owner_id = ?').bind(uid).all();
+      await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid).run();
       await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid).run();
+      // Their rooms went with them (ON DELETE CASCADE): close those rooms too.
+      await Promise.all((owned || []).map((r) => roomStub(env, r.id, r.name)('/close').catch(() => {})));
+      if (target) await dropAccountEverywhere(env, target.username);
       return json(200, { ok: true });
     }
   }
@@ -288,15 +558,25 @@ async function adminApi(env, req, user, segs) {
       next.uploads = false;
       await env.DB.prepare('INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
         .bind('switches', JSON.stringify(next)).run();
+      if (JSON.stringify(next) !== cfg.rawSwitches) await pushSwitches(env, JSON.stringify(next));
     }
     const updated = await getSiteConfig(env);
     return json(200, { ok: true, signups: updated.signups, switches: updated.switches });
   }
 
+  // Close any room: by its id, or by the handle of one whose id isn't shown.
+  if (section === 'rooms' && target && sub === 'close') {
+    const [, rid, made] = ROOM_HANDLE.exec(decodeURIComponent(target)) || [];
+    const room = rid
+      ? await env.DB.prepare('SELECT id, name FROM rooms WHERE rowid = ? AND created_at = ?').bind(Number(rid), parseInt(made, 36)).first()
+      : await findRoom(env, target, user).then((r) => (canOpen(user, r) ? r : null));
+    if (!room) return json(404, { error: NO_ROOM });
+    await deleteRoom(env, room);
+    return json(200, { ok: true });
+  }
   if (section === 'rooms' && target && sub === 'kick') {
-    if (!ROOM_ID.test(target)) return json(404, { error: 'There’s no room by that name' });
-    const room = await env.DB.prepare('SELECT id, name FROM rooms WHERE id = ?').bind(target).first();
-    if (!room) return json(404, { error: 'There’s no room by that name any more' });
+    const room = await findRoom(env, target, user);
+    if (!canOpen(user, room)) return json(404, { error: NO_ROOM });
     const body = await readJson(req);
     const res = await roomStub(env, room.id, room.name)('/kick', {
       method: 'POST',
@@ -313,9 +593,14 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname;
+    if (p.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      if (!sameOrigin(req, url, env)) return json(403, { error: 'Not from this site' });
+      // (Logout reads no body; the old page sends it bare. The Origin check covers it.)
+      if (p !== '/api/auth/logout' && !isJson(req)) return json(415, { error: 'Send JSON (Content-Type: application/json)' });
+    }
     const user = await currentUser(env, req);
 
-    if (p.startsWith('/api/auth/')) return auth(env, req, p.slice('/api/auth/'.length));
+    if (p.startsWith('/api/auth/')) return auth(env, req, p.slice('/api/auth/'.length), ctx);
     if (p === '/api/me') {
       const cfg = await getSiteConfig(env);
       const hasUsers = await hasAnyUser(env);
@@ -325,6 +610,7 @@ export default {
         first: !hasUsers,
         user: user ? { name: user.username, admin: user.role === 'admin' } : null,
         signups: cfg.signups === 'open',
+        maxPeople: cfg.switches.maxPeople,
       });
     }
     if (p.startsWith('/api/admin/')) {
@@ -333,47 +619,106 @@ export default {
     if (p.startsWith('/api/rooms')) {
       const [, , , id, action, extra] = p.split('/');
       if (extra !== undefined) return json(404, { error: 'Not found' });
-      return rooms(env, req, user, id, action);
+      return rooms(env, req, user, id, action, ctx);
     }
+    if (p === '/api/progress') {
+      if (!user) return json(401, { error: 'Sign in first' });
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const body = await readJson(req);
+      const mediaKey = String(body?.movie ?? '').trim().slice(0, 500);
+      const title = String(body?.title ?? '').trim().slice(0, 140) || mediaKey;
+      const pos = Math.max(0, Math.floor(Number(body?.pos) || 0));
+      const dur = Number.isFinite(body?.duration) && Number(body.duration) > 0 ? Math.floor(Number(body.duration)) : null;
+      // `at` puts a removed entry back where it was (Undo); never in the future.
+      const at = Number(body?.at) > 0 ? Math.min(Date.now(), Math.floor(Number(body.at))) : Date.now();
+      if (!mediaKey || mediaKey.startsWith('p2p:')) return json(200, { ok: true });
+      // The first time they watch it, it goes in their Library too.
+      const [, site, ref] = /^(yt|drive):(.+)$/.exec(mediaKey) || [];
+      const before = site && await env.DB.prepare('SELECT 1 FROM watch_progress WHERE user_id = ? AND media_key = ?').bind(user.id, mediaKey).first().catch(() => true);
+      if (site && !before) await keepWatched(env, user.id, { kind: site === 'yt' ? 'youtube' : 'drive_file', ref, title }).catch((err) => console.error(err));
+      await env.DB.prepare(
+        'INSERT INTO watch_progress (user_id, media_key, title, position, duration, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, media_key) DO UPDATE SET title = excluded.title, position = excluded.position, duration = COALESCE(excluded.duration, watch_progress.duration), updated_at = excluded.updated_at WHERE excluded.updated_at >= watch_progress.updated_at',
+      ).bind(user.id, mediaKey, title, pos, dur, at).run().catch(() => {});
+      return json(200, { ok: true });
+    }
+    // Take one video off your own Continue watching. Only your place in it goes:
+    // the item in your Library and everyone else's progress stay as they are.
+    if (p === '/api/progress/forget') {
+      if (!user) return json(401, { error: 'Sign in first' });
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const mediaKey = String((await readJson(req))?.movie ?? '').trim().slice(0, 500);
+      if (!mediaKey) return json(400, { error: 'Which video?' });
+      await env.DB.prepare('DELETE FROM watch_progress WHERE user_id = ? AND media_key = ?').bind(user.id, mediaKey).run();
+      return json(200, { ok: true });
+    }
+    // What a room would load for one Drive film (src, size, version), so a
+    // device can download it ahead into Saved.
+    if (p === '/api/film') {
+      if (!user) return json(401, { error: 'Sign in first' });
+      const key = String(url.searchParams.get('movie') || '');
+      const m = /^drive:([\w-]{20,})$/.exec(key);
+      if (!m || !env.SANG_DRIVE_KEY || !(await canSeeDriveFilm(env, user, m[1]))) return json(404, { error: 'That can’t be downloaded' });
+      try {
+        const file = await lookUpDrive(m[1], env.SANG_DRIVE_KEY, `${env.SANG_PUBLIC_URL || 'https://localhost'}/`, env.SANG_DRIVE_API || undefined);
+        const media = driveMedia(m[1], file, env.SANG_DRIVE_KEY);
+        if (!media.size) return json(404, { error: 'That can’t be downloaded' });
+        return json(200, { media: { src: media.src, size: media.size, version: media.version, type: media.type, prepare: Boolean(media.prepare), title: media.title } });
+      } catch (err) {
+        return json(400, { error: err?.message || 'Drive refused' });
+      }
+    }
+    if (p === '/api/play') return playApi(env, req, user);
     if (p === '/api/movies') {
       if (!user) return json(401, { error: 'Sign in to browse films' });
-      let only = null, room = null;
+      let room = null;
       const rid = url.searchParams.get('room');
       if (rid) {
-        room = ROOM_ID.test(rid) ? await env.DB.prepare('SELECT id, owner_id, libraries FROM rooms WHERE id = ?').bind(rid).first() : null;
-        if (!room) return json(404, { error: 'There’s no room by that name any more' });
-        only = roomLibraries(room);
+        room = await findRoom(env, rid, user);
+        if (!canOpen(user, room)) return json(404, { error: NO_ROOM });
       }
-      if (url.searchParams.get('library')) only = [url.searchParams.get('library')];
-      const found = await libraryMovies(env, ctx, only);
+      const found = await libraryMovies(env, ctx, user, { room, library: url.searchParams.get('library') });
+      let recent = [];
+      try {
+        const r = await env.DB.prepare(
+          'SELECT media_key AS movie, title, position AS pos, duration, updated_at AS at FROM watch_progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 20',
+        ).bind(user.id).all();
+        recent = r.results || [];
+      } catch { /* before migration 0004 */ }
       return json(200, {
-        hosted: true, dir: '', folders: [], recent: [], ...found,
-        ...(room ? { roomLibraries: only, canManage: Boolean(user.id === room.owner_id || user.role === 'admin') } : { canManage: true }),
+        hosted: true, dir: '', folders: [], recent, ...found,
+        ...(room ? { roomLibraries: await roomLibraryIds(env, room, user), canManage: user.id === room.owner_id } : { canManage: true }),
       });
+    }
+    if (p.startsWith('/api/media')) {
+      const [, , , id, action, extra] = p.split('/');
+      if (extra !== undefined) return json(404, { error: 'Not found' });
+      return mediaApi(env, req, user, id, action);
     }
     if (p.startsWith('/api/libraries')) {
       const [, , , id, action, extra] = p.split('/');
       if (extra !== undefined) return json(404, { error: 'Not found' });
-      return librariesApi(env, req, user, id, action);
+      return librariesApi(env, req, user, id, action, nudgeRooms(env));
     }
+    if (p === '/api/open') return openByLink(env, req, user);
     if (p.startsWith('/api/')) return json(404, { error: 'Not on the hosted Sang' });
 
     if (p === '/ws') {
-      if (!user) return new Response('Sign in to join a room', { status: 401 });
-      const id = url.searchParams.get('room') || '';
-      if (!ROOM_ID.test(id) || req.headers.get('Upgrade') !== 'websocket') return new Response('Not found', { status: 404 });
-      const room = await env.DB.prepare('SELECT id, name FROM rooms WHERE id = ?').bind(id).first();
-      if (!room) {
-        const { 0: client, 1: ws } = new WebSocketPair();
-        ws.accept();
-        ws.close(4404, 'There’s no room by that name any more');
-        return new Response(null, { status: 101, webSocket: client });
+      if (req.headers.get('Upgrade') !== 'websocket') {
+        return user ? new Response('Not found', { status: 404 }) : new Response('Sign in to join a room', { status: 401 });
       }
+      if (!sameOrigin(req, url, env)) return refuseSocket(4403, 'Not from this site');
+      if (!user) return refuseSocket(4401, 'Sign in to join a room');
+      const id = url.searchParams.get('room') || '';
+      const room = await findRoom(env, id, user);
+      if (!canOpen(user, room)) return refuseSocket(4404, NO_ROOM);
       const cfg = await getSiteConfig(env);
+      // They came by its link (or a public list): it stays on their Home now.
+      if (room.owner_id !== user.id) await remember(env, user, 'room', room.id);
       await env.DB.prepare('UPDATE rooms SET last_used_at = ? WHERE id = ?').bind(Date.now(), id).run();
       return roomStub(env, room.id, room.name, {
         'X-Sang-User': user.username,
         'X-Sang-Switches': cfg.rawSwitches,
+        'X-Sang-Room-Max': room.max_people || 0,
       })('/ws', { headers: req.headers });
     }
 
@@ -383,14 +728,13 @@ export default {
       return Response.redirect(new URL('/?' + new URLSearchParams({ share: q.toString() }), url), 303);
     }
     if (p.startsWith('/invite/')) {
-      if (user) return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/index.html');
     }
     if (p === '/login') {
       if (user) return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/index.html');
     }
-    if (p === '/' || p === '/libraries' || p === '/saved' || p === '/admin' || p === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(p)) {
+    if (p === '/' || p === '/library' || p === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(p) || /^\/playlist\/[a-z0-9-]+\/?$/.test(p) || p === '/saved' || p === '/admin' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
       if (!user) {
         const next = p === '/' ? '' : `?next=${encodeURIComponent(p + url.search)}`;
         return Response.redirect(new URL(`/login${next}`, url), 303);

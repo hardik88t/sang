@@ -1,10 +1,9 @@
-// Unified WebRTC Call controller (audio + optional camera over ONE peer connection).
-// - Cloudflare free STUN on public internet hosts ([] on localhost / Tailscale).
-// - 85 Hz Web Audio high-pass noise filter on local mic.
-// - Headphones mode disables Chrome's echoCancellation so film audio stays crisp.
-// - "Film only" Focus mode releases the mic track (restoring Bluetooth A2DP stereo)
-//   and mutes incoming call audio while keeping speaking indicators alive.
+// One WebRTC call per room. You are in it from joining until you leave; your mic
+// and camera are each on or off by themselves meanwhile, both off included, and
+// the others are heard either way.
 import type { RoomUser } from '@sang/core';
+import { clearVoiceNode, loadClearVoice, VOICE_RATE } from './clearVoice';
+import type { NoiseCancel } from './prefs';
 
 const VIDEO: MediaTrackConstraints = {
   width: { ideal: 320 },
@@ -15,19 +14,63 @@ const VIDEO: MediaTrackConstraints = {
 const VIDEO_BITRATE = 220_000;
 const SPEAKING_LEVEL = 0.02;
 const SPEAKING_HOLD_MS = 450;
+// Someone joining makes both sides of a new pair start at once. If both offer, one
+// must take its offer back, and Chromium then sometimes never finds a route: that
+// pair stays silent for the whole call. So one side offers and the other waits,
+// this long at most; a pair still nowhere after STUCK_MS is tried again.
+const WAIT_FOR_OFFER_MS = 4_000;
+const STUCK_MS = 8_000;
 
 function iceServers(): RTCIceServer[] {
   const h = location.hostname;
-  if (h === 'localhost' || h.startsWith('127.') || /\.ts\.net$/i.test(h)) return [];
+  if (h === 'localhost' || h.startsWith('127.')) return [];
   return [{ urls: 'stun:stun.cloudflare.com:3478' }];
 }
 
-function audioConstraints(headphones: boolean): MediaTrackConstraints {
+// Any of the browser's three sound effects on a mic makes Android Chrome switch
+// the phone to its call sound, and the film goes flat with it. So with Sang's own
+// noise cancelling, or none, and nothing for the mic to hear the film from
+// (headphones, or Bluetooth buds with this device's own mic), all three are off.
+// On the speaker the echo one stays on, or everyone would hear this film twice.
+async function audioConstraints(headphones: boolean, avoidBluetoothMic: boolean, noise: NoiseCancel): Promise<MediaTrackConstraints> {
+  let deviceId: ConstrainDOMString | undefined;
+  if (avoidBluetoothMic && navigator.mediaDevices?.enumerateDevices) {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const mics = devices.filter((d) => d.kind === 'audioinput');
+      const hasBt = mics.some((d) => /bluetooth|hands-free|hfp|sco|buds|airpods/i.test(d.label));
+      if (hasBt) {
+        const builtin =
+          mics.find(
+            (d) =>
+              d.deviceId !== 'default' &&
+              d.deviceId !== 'communications' &&
+              !/bluetooth|hands-free|hfp|sco|buds|airpods/i.test(d.label) &&
+              /speakerphone|built-in|internal|microphone|bottom|top|phone/i.test(d.label),
+          ) || mics.find((d) => d.deviceId !== 'default' && !/bluetooth|hands-free|hfp|sco|buds|airpods/i.test(d.label));
+        if (builtin?.deviceId) deviceId = { ideal: builtin.deviceId };
+      }
+    } catch { /* ignore */ }
+  }
   return {
-    echoCancellation: !headphones,
-    noiseSuppression: true,
-    autoGainControl: !headphones,
+    ...(deviceId ? { deviceId } : {}),
+    echoCancellation: !headphones && !(avoidBluetoothMic && noise !== 'standard'),
+    noiseSuppression: noise === 'standard',
+    autoGainControl: noise === 'standard' && !headphones,
   };
+}
+
+export async function detectAudioHardware(): Promise<{ hasBluetoothMic: boolean; hasWiredHeadset: boolean }> {
+  if (!navigator.mediaDevices?.enumerateDevices) return { hasBluetoothMic: false, hasWiredHeadset: false };
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const mics = devices.filter((d) => d.kind === 'audioinput');
+    const hasBluetoothMic = mics.some((d) => /bluetooth|hands-free|hfp|sco|buds|airpods/i.test(d.label));
+    const hasWiredHeadset = mics.some((d) => /headset earpiece|wired headset|headphones/i.test(d.label));
+    return { hasBluetoothMic, hasWiredHeadset };
+  } catch {
+    return { hasBluetoothMic: false, hasWiredHeadset: false };
+  }
 }
 
 export interface RemotePeerView {
@@ -42,7 +85,10 @@ export interface CallStatus {
   cam: boolean;
   hasCam: boolean;
   mic: boolean;
-  focus: boolean;
+  /** Someone in the call turned this person's mic off. */
+  hushed: boolean;
+  /** Holding their own circle to talk while muted, and live. */
+  talking: boolean;
   error: string;
   speaking: Set<number>;
   othersTalking: boolean;
@@ -59,6 +105,7 @@ interface Meter {
 
 interface PeerEntry {
   id: number;
+  name: string;
   pc: RTCPeerConnection;
   polite: boolean;
   makingOffer: boolean;
@@ -67,35 +114,74 @@ interface PeerEntry {
   audioSender: RTCRtpSender | null;
   videoSender: RTCRtpSender | null;
   meter: Meter | null;
+  timer: number;
+}
+
+// How they last left their mic and camera on this device: that's how they join.
+// The first time, the mic is on and the camera off.
+const LAST = 'wp-call';
+export function lastCall(): { mic: boolean; cam: boolean } {
+  try {
+    const was = JSON.parse(localStorage.getItem(LAST) || '{}') as { mic?: unknown; cam?: unknown };
+    return { mic: was.mic !== false, cam: was.cam === true };
+  } catch {
+    return { mic: true, cam: false };
+  }
+}
+export function rememberCall(left: { mic: boolean; cam: boolean }) {
+  try { localStorage.setItem(LAST, JSON.stringify(left)); } catch { /* private mode */ }
 }
 
 export function createUnifiedCall(opts: {
   send: (msg: Record<string, unknown>) => void;
   onChange: (st: CallStatus) => void;
   getHeadphones: () => boolean;
+  getAvoidBluetoothMic?: () => boolean;
+  getNoiseCancel?: () => NoiseCancel;
+  /** They turned their own mic or camera on or off: how they'll join next time. */
+  onLeft?: (left: { mic: boolean; cam: boolean }) => void;
 }) {
   const peers = new Map<number, PeerEntry>();
   let myId: number | null = null;
   let users: RoomUser[] = [];
   let joined = false;
   let joining = false;
-  let rawStream: MediaStream | null = null;
-  let stream: MediaStream | null = null;
-  let hasCam = false;
+  let gen = 0;
+  let rawAudioTrack: MediaStreamTrack | null = null;
+  let filteredAudioTrack: MediaStreamTrack | null = null;
+  let videoTrack: MediaStreamTrack | null = null;
+  let localStream: MediaStream | null = null;
+  let mic = false;
   let cam = false;
-  let mic = true;
-  let focus = false;
+  let hushed = false;
+  let camHushed = false;
+  let talking = false;
+  let micSetup = '';               // what the open mic was asked for
   let ctx: AudioContext | null = null;
-  let filterNodes: { src: MediaStreamAudioSourceNode; hp: BiquadFilterNode } | null = null;
+  let filterNodes: { src: MediaStreamAudioSourceNode; hp: BiquadFilterNode; voice: { node: AudioWorkletNode; stop: () => void } | null } | null = null;
   let meterTimer: number | null = null;
   let error = '';
 
   const changed = () => opts.onChange(api.status());
-  const tell = () => opts.send({ type: 'call', on: true, cam: cam && hasCam, mic: mic && !focus });
+  // `unmute`, `uncam`: they turned their own mic or camera on, which also ends it
+  // being off by someone else.
+  const tell = (own: { unmute?: true; uncam?: true } = {}) => opts.send({ type: 'call', on: true, cam: Boolean(cam && videoTrack), mic, ...own });
+  // Turned off by someone else isn't how they left it.
+  const left = () => opts.onLeft?.({ mic: mic || hushed, cam: cam || camHushed });
   const signal = (to: number, data: unknown) => opts.send({ type: 'call-rtc', to, data });
 
+  function rebuildLocalStream(): MediaStream {
+    const out = new MediaStream();
+    if (filteredAudioTrack && filteredAudioTrack.readyState === 'live') out.addTrack(filteredAudioTrack);
+    if (videoTrack && videoTrack.readyState === 'live') out.addTrack(videoTrack);
+    localStream = out;
+    return out;
+  }
+
   function audioContext(): AudioContext {
-    if (!ctx) ctx = new AudioContext();
+    if (!ctx) {
+      try { ctx = new AudioContext({ sampleRate: VOICE_RATE }); } catch { ctx = new AudioContext(); }
+    }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
@@ -105,32 +191,140 @@ export function createUnifiedCall(opts: {
     try {
       filterNodes.src.disconnect();
       filterNodes.hp.disconnect();
+      filterNodes.voice?.stop();
     } catch { /* ignore */ }
     filterNodes = null;
   }
 
-  function filterAudio(input: MediaStream): MediaStream {
+  async function filterAudioTrack(inputTrack: MediaStreamTrack, noise: NoiseCancel): Promise<MediaStreamTrack> {
     cleanupFilter();
-    const audioTrack = input.getAudioTracks()[0];
-    if (!audioTrack) return input;
+    if (noise === 'original') return inputTrack;
     try {
       const c = audioContext();
-      const src = c.createMediaStreamSource(new MediaStream([audioTrack]));
+      const src = c.createMediaStreamSource(new MediaStream([inputTrack]));
       const hp = c.createBiquadFilter();
       hp.type = 'highpass';
       hp.frequency.value = 85;
       hp.Q.value = 0.7;
       const dst = c.createMediaStreamDestination();
+      const voice = noise === 'clear' ? await clearVoiceNode(c) : null;
+      // Turned off, or opened again, while it loaded.
+      if (rawAudioTrack !== inputTrack) { voice?.stop(); return inputTrack; }
       src.connect(hp);
-      hp.connect(dst);
-      filterNodes = { src, hp };
-      const out = new MediaStream();
-      const filtered = dst.stream.getAudioTracks()[0];
-      if (filtered) out.addTrack(filtered);
-      for (const v of input.getVideoTracks()) out.addTrack(v);
-      return out;
+      if (voice) {
+        hp.connect(voice.node).connect(dst);
+        // It broke: the mic goes on without it.
+        voice.node.onprocessorerror = () => { try { hp.connect(dst); } catch { /* closed */ } };
+      }
+      else hp.connect(dst);
+      filterNodes = { src, hp, voice };
+      return dst.stream.getAudioTracks()[0] || inputTrack;
     } catch {
-      return input;
+      return inputTrack;
+    }
+  }
+
+  function releaseAudioTracks() {
+    cleanupFilter();
+    if (rawAudioTrack) {
+      try { rawAudioTrack.stop(); } catch { /* ignore */ }
+      rawAudioTrack = null;
+    }
+    if (filteredAudioTrack) {
+      try { filteredAudioTrack.stop(); } catch { /* ignore */ }
+      filteredAudioTrack = null;
+    }
+    for (const p of peers.values()) {
+      p.audioSender?.replaceTrack(null).catch(() => {});
+    }
+    rebuildLocalStream();
+  }
+
+  function releaseVideoTrack() {
+    if (videoTrack) {
+      try { videoTrack.stop(); } catch { /* ignore */ }
+      videoTrack = null;
+    }
+    for (const p of peers.values()) {
+      p.videoSender?.replaceTrack(null).catch(() => {});
+    }
+    rebuildLocalStream();
+  }
+
+  const noiseCancel = () => opts.getNoiseCancel?.() ?? 'clear';
+  const avoidBluetooth = () => opts.getAvoidBluetoothMic?.() ?? false;
+  // What the mic should be opened with, to tell whether it has to open again.
+  const setup = async (noise = noiseCancel()) => JSON.stringify([noise, await audioConstraints(opts.getHeadphones(), avoidBluetooth(), noise)]);
+
+  async function acquireAudioTrack(): Promise<boolean> {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      error = 'Microphone not available in this browser';
+      return false;
+    }
+    try {
+      let noise = noiseCancel();
+      micSetup = await setup(noise);
+      // Where Sang's own can't work, the browser's does.
+      if (noise === 'clear') {
+        try { await loadClearVoice(audioContext()); } catch { noise = 'standard'; }
+      }
+      const audio = await audioConstraints(opts.getHeadphones(), avoidBluetooth(), noise);
+      const ms = await navigator.mediaDevices.getUserMedia({ audio });
+      const rt = ms.getAudioTracks()[0];
+      if (!rt) {
+        error = 'No microphone found';
+        return false;
+      }
+      rawAudioTrack = rt;
+      filteredAudioTrack = await filterAudioTrack(rt, noise);
+      const st = rebuildLocalStream();
+      for (const p of peers.values()) {
+        if (p.audioSender) await p.audioSender.replaceTrack(filteredAudioTrack).catch(() => {});
+        else p.audioSender = p.pc.addTrack(filteredAudioTrack, st);
+      }
+      error = '';
+      return true;
+    } catch (err) {
+      error = err instanceof DOMException && err.name === 'NotAllowedError'
+        ? 'Microphone blocked in browser site settings'
+        : 'No microphone found';
+      return false;
+    }
+  }
+
+  async function acquireVideoTrack(): Promise<boolean> {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      error = 'Camera not available in this browser';
+      return false;
+    }
+    try {
+      const ms = await navigator.mediaDevices.getUserMedia({ video: VIDEO });
+      const vt = ms.getVideoTracks()[0];
+      if (!vt) {
+        error = 'No camera found';
+        return false;
+      }
+      videoTrack = vt;
+      const st = rebuildLocalStream();
+      for (const p of peers.values()) {
+        if (p.videoSender) {
+          await p.videoSender.replaceTrack(vt).catch(() => {});
+        } else {
+          const sender = p.pc.addTrack(vt, st);
+          p.videoSender = sender;
+          const params = sender.getParameters();
+          params.encodings = params.encodings?.length ? params.encodings : [{}];
+          if (params.encodings[0]) params.encodings[0].maxBitrate = VIDEO_BITRATE;
+          sender.setParameters(params).catch(() => {});
+        }
+      }
+      error = '';
+      return true;
+    } catch (err) {
+      error = err instanceof DOMException && err.name === 'NotAllowedError'
+        ? 'Camera blocked in browser site settings'
+        : 'No camera found';
+      return false;
     }
   }
 
@@ -182,10 +376,14 @@ export function createUnifiedCall(opts: {
     }
   }
 
+  const micOpen = (id: number) => users.find((u) => u.id === id)?.call?.mic !== false;
+
   function addPeer(id: number): PeerEntry {
     const pc = new RTCPeerConnection({ iceServers: iceServers() });
+    const name = users.find((u) => u.id === id)?.name || '';
     const p: PeerEntry = {
       id,
+      name,
       pc,
       polite: (myId ?? 0) > id,
       makingOffer: false,
@@ -194,13 +392,13 @@ export function createUnifiedCall(opts: {
       audioSender: null,
       videoSender: null,
       meter: null,
+      timer: 0,
     };
     peers.set(id, p);
     pc.onicecandidate = ({ candidate }) => {
       if (candidate) signal(id, { candidate: candidate.toJSON() });
     };
-    pc.onnegotiationneeded = async () => {
-      if (p.polite) return;
+    const offer = async () => {
       try {
         p.makingOffer = true;
         await pc.setLocalDescription();
@@ -209,6 +407,17 @@ export function createUnifiedCall(opts: {
         p.makingOffer = false;
       }
     };
+    const theirsFirst = () => p.polite && !pc.remoteDescription;
+    pc.onnegotiationneeded = () => { if (!theirsFirst()) void offer(); };
+    const watch = () => {
+      if (peers.get(id) !== p || pc.connectionState === 'connected') return;
+      if (theirsFirst()) {
+        if (!pc.getTransceivers().length) pc.addTransceiver('audio', { direction: 'recvonly' });
+        void offer();
+      } else if (pc.connectionState === 'new' && !p.polite) pc.restartIce();
+      p.timer = window.setTimeout(watch, STUCK_MS);
+    };
+    p.timer = window.setTimeout(watch, p.polite ? WAIT_FOR_OFFER_MS : STUCK_MS);
     pc.ontrack = ({ track, streams }) => {
       if (!p.stream) p.stream = streams[0] || new MediaStream();
       if (!p.stream.getTracks().includes(track)) p.stream.addTrack(track);
@@ -220,11 +429,16 @@ export function createUnifiedCall(opts: {
       changed();
     };
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed') pc.restartIce();
+      // One side starts again at once; the other only if that didn't help.
+      if (pc.connectionState === 'failed') {
+        window.clearTimeout(p.timer);
+        p.timer = window.setTimeout(() => { if (peers.get(id) === p && pc.connectionState === 'failed') pc.restartIce(); }, p.polite ? WAIT_FOR_OFFER_MS : 0);
+      }
       changed();
     };
-    for (const t of stream?.getTracks() || []) {
-      const sender = pc.addTrack(t, stream!);
+    const st = localStream || rebuildLocalStream();
+    for (const t of st.getTracks()) {
+      const sender = pc.addTrack(t, st);
       if (t.kind === 'audio') p.audioSender = sender;
       if (t.kind === 'video') {
         p.videoSender = sender;
@@ -234,6 +448,8 @@ export function createUnifiedCall(opts: {
         sender.setParameters(params).catch(() => {});
       }
     }
+    // Nothing of ours to send yet: still offer, to hear them.
+    if (!p.polite && !p.audioSender && !p.videoSender) pc.addTransceiver('audio', { direction: 'recvonly' });
     return p;
   }
 
@@ -241,6 +457,7 @@ export function createUnifiedCall(opts: {
     const p = peers.get(id);
     if (!p) return;
     p.meter?.stop();
+    window.clearTimeout(p.timer);
     p.pc.close();
     peers.delete(id);
     runMeters();
@@ -249,6 +466,8 @@ export function createUnifiedCall(opts: {
   function reconcile() {
     for (const u of users) {
       const want = joined && Boolean(u.call);
+      const have = peers.get(u.id);
+      if (have) have.name = u.name;
       if (want && !peers.has(u.id)) addPeer(u.id);
       if (!want && peers.has(u.id)) dropPeer(u.id);
     }
@@ -259,11 +478,25 @@ export function createUnifiedCall(opts: {
   }
 
   function stopStreams() {
-    cleanupFilter();
-    rawStream?.getTracks().forEach((t) => t.stop());
-    stream?.getTracks().forEach((t) => t.stop());
-    rawStream = null;
-    stream = null;
+    releaseAudioTracks();
+    releaseVideoTrack();
+    localStream = null;
+  }
+
+  // A mic or camera switched on during the call: false when it can't be, or they left meanwhile.
+  async function turnOn(acquire: () => Promise<boolean>): Promise<boolean> {
+    const g = gen;
+    joining = true;
+    error = '';
+    changed();
+    const ok = await acquire();
+    if (g !== gen) {
+      stopStreams();
+      return false;
+    }
+    joining = false;
+    if (!ok) changed();
+    return ok;
   }
 
   const api = {
@@ -298,125 +531,151 @@ export function createUnifiedCall(opts: {
       } catch { /* ignore */ }
     },
 
-    async join(withCam: boolean) {
+    /** Into the call, with the mic and camera as asked. One that can't be had stays off. */
+    async join(want: { mic: boolean; cam: boolean }) {
       if (joined || joining) return;
-      error = '';
-      if (!navigator.mediaDevices?.getUserMedia) {
-        error = 'Camera or mic not available in this browser';
-        return changed();
-      }
+      const g = gen;
       joining = true;
-      changed();
-      const audio = audioConstraints(opts.getHeadphones());
-      try {
-        if (withCam) {
-          try {
-            rawStream = await navigator.mediaDevices.getUserMedia({ video: VIDEO, audio });
-          } catch (err) {
-            if (err instanceof DOMException && err.name === 'NotAllowedError') throw err;
-            rawStream = await navigator.mediaDevices.getUserMedia({ audio });
-          }
-        } else {
-          rawStream = await navigator.mediaDevices.getUserMedia({ audio });
-        }
-      } catch (err) {
-        joining = false;
-        error = err instanceof DOMException && err.name === 'NotAllowedError'
-          ? 'Microphone/camera blocked in browser site settings'
-          : 'No microphone or camera found';
-        return changed();
-      }
-      joining = false;
-      hasCam = rawStream.getVideoTracks().length > 0;
-      cam = withCam && hasCam;
-      mic = true;
-      focus = false;
-      stream = filterAudio(rawStream);
-      joined = true;
-      tell();
-      reconcile();
-    },
-
-    leave(quiet = false) {
-      if (!joined) return;
-      joined = false;
-      focus = false;
-      for (const pid of [...peers.keys()]) dropPeer(pid);
-      stopStreams();
-      if (!quiet) opts.send({ type: 'call', on: false });
       error = '';
+      changed();
+      const gotMic = want.mic && await acquireAudioTrack();
+      const micError = error;
+      const gotCam = g === gen && want.cam && await acquireVideoTrack();
+      if (g !== gen) {
+        stopStreams();
+        changed();
+        return;
+      }
+      if (micError) error = error && error !== micError ? `${micError}. ${error}` : micError;
+      joining = false;
+      joined = true;
+      mic = gotMic;
+      cam = gotCam;
+      hushed = false;
+      camHushed = false;
+      tell();
       reconcile();
     },
 
-    toggleMic() {
-      if (!joined) return;
-      if (focus) { void api.setFocus(false); return; }
-      mic = !mic;
-      for (const t of stream?.getAudioTracks() || []) t.enabled = mic;
-      tell();
+    async toggleMic() {
+      if (!joined || joining) return;
+      if (mic) {
+        mic = false;
+        talking = false;
+        releaseAudioTracks();
+        tell();
+      } else {
+        if (!(await turnOn(acquireAudioTrack))) return;
+        mic = true;
+        hushed = false;
+        tell({ unmute: true });
+      }
+      left();
+      changed();
+    },
+
+    /** A sound setting changed: an open mic opens again with it. A muted one reads it when it's next on. */
+    async resetMic() {
+      const g = gen;
+      while (joining) await new Promise((r) => { window.setTimeout(r, 50); });
+      if (g !== gen || !joined || !mic) return;
+      const want = await setup();
+      if (g !== gen || joining || !mic || want === micSetup) return;
+      // The old one closes first: some phones can't have two open.
+      releaseAudioTracks();
+      const ok = await turnOn(acquireAudioTrack);
+      if (g !== gen) return;
+      if (!mic) releaseAudioTracks();             // muted meanwhile
+      else if (!ok) { mic = false; talking = false; tell(); }
+      changed();
+    },
+
+    /** Hold to talk: the mic is on from pressing until letting go. Not how they left it. */
+    async talk(on: boolean) {
+      if (on) {
+        if (!joined || joining || mic || talking) return;
+        talking = true;
+        const ok = await turnOn(acquireAudioTrack);
+        if (!ok) { talking = false; return; }
+        // Let go before the mic was there.
+        if (!talking) { releaseAudioTracks(); changed(); return; }
+        mic = true;
+        hushed = false;
+        tell({ unmute: true });
+      } else {
+        if (!talking) return;
+        talking = false;
+        if (!mic) return;
+        mic = false;
+        releaseAudioTracks();
+        tell();
+      }
       changed();
     },
 
     async toggleCam() {
-      if (!joined) return;
-      if (!hasCam) {
-        try {
-          const camStream = await navigator.mediaDevices.getUserMedia({ video: VIDEO });
-          const vt = camStream.getVideoTracks()[0];
-          if (!vt) return;
-          rawStream?.addTrack(vt);
-          stream?.addTrack(vt);
-          hasCam = true;
-          cam = true;
-          for (const p of peers.values()) {
-            if (p.videoSender) await p.videoSender.replaceTrack(vt).catch(() => {});
-            else if (stream) p.videoSender = p.pc.addTrack(vt, stream);
-          }
-          tell();
-          changed();
-        } catch {
-          error = 'Camera unavailable';
-          changed();
-        }
-        return;
+      if (!joined || joining) return;
+      if (cam) {
+        cam = false;
+        releaseVideoTrack();
+        tell();
+      } else {
+        if (!(await turnOn(acquireVideoTrack))) return;
+        cam = true;
+        camHushed = false;
+        tell({ uncam: true });
       }
-      cam = !cam;
-      for (const t of stream?.getVideoTracks() || []) t.enabled = cam;
-      tell();
+      left();
       changed();
     },
 
-    async setFocus(on: boolean) {
-      if (!joined || focus === on) return;
-      focus = on;
-      if (focus) {
-        cleanupFilter();
-        for (const p of peers.values()) p.audioSender?.replaceTrack(null).catch(() => {});
-        for (const t of rawStream?.getAudioTracks() || []) { t.stop(); rawStream?.removeTrack(t); }
-        for (const t of stream?.getAudioTracks() || []) { t.stop(); stream?.removeTrack(t); }
-      } else {
-        try {
-          const micStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(opts.getHeadphones()) });
-          const rt = micStream.getAudioTracks()[0];
-          if (rt) {
-            if (!rawStream) rawStream = new MediaStream();
-            rawStream.addTrack(rt);
-            stream = filterAudio(rawStream);
-            const stTrack = stream.getAudioTracks()[0];
-            if (stTrack) {
-              stTrack.enabled = mic;
-              for (const p of peers.values()) {
-                if (p.audioSender) await p.audioSender.replaceTrack(stTrack).catch(() => {});
-                else p.audioSender = p.pc.addTrack(stTrack, stream);
-              }
-            }
-          }
-        } catch {
-          focus = true;
-          error = 'Could not re-enable microphone';
-        }
+    leave(quiet = false) {
+      gen++;
+      const wasJoined = joined;
+      joining = false;
+      joined = false;
+      mic = false;
+      cam = false;
+      hushed = false;
+      camHushed = false;
+      talking = false;
+      for (const pid of [...peers.keys()]) dropPeer(pid);
+      stopStreams();
+      if (ctx) {
+        ctx.close().catch(() => {});
+        ctx = null;
       }
-      tell();
+      if (wasJoined && !quiet) opts.send({ type: 'call', on: false });
+      error = '';
+      reconcile();
+    },
+
+    /** Turn someone's mic off for the whole call. The server decides, and tells them. */
+    muteOther(id: number) {
+      if (joined && peers.has(id)) opts.send({ type: 'call-mute', id });
+    },
+
+    /** The same for someone's camera. */
+    camOffOther(id: number) {
+      if (joined && peers.has(id)) opts.send({ type: 'call-cam-off', id });
+    },
+
+    /** Someone turned this device's mic off. */
+    hush() {
+      if (!joined || !mic) return;
+      mic = false;
+      hushed = true;
+      talking = false;
+      releaseAudioTracks();
+      changed();
+    },
+
+    /** Someone turned this device's camera off. */
+    hushCam() {
+      if (!joined || !cam) return;
+      cam = false;
+      camHushed = true;
+      releaseVideoTrack();
       changed();
     },
 
@@ -428,19 +687,25 @@ export function createUnifiedCall(opts: {
 
     status(): CallStatus {
       const speaking = new Set<number>();
-      for (const p of peers.values()) if (p.meter?.speaking) speaking.add(p.id);
+      for (const p of peers.values()) if (p.meter?.speaking && micOpen(p.id)) speaking.add(p.id);
       return {
         joined,
         joining,
-        cam: cam && hasCam,
-        hasCam,
-        mic: mic && !focus,
-        focus,
+        cam: Boolean(joined && cam && videoTrack),
+        hasCam: Boolean(videoTrack),
+        mic: joined && mic,
+        hushed: joined && hushed,
+        talking: joined && talking && mic,
         error,
         speaking,
         othersTalking: speaking.size > 0,
-        local: stream,
-        remote: new Map([...peers].map(([id, p]) => [id, { stream: p.stream, state: p.pc.connectionState, speaking: Boolean(p.meter?.speaking) }])),
+        local: localStream,
+        remote: new Map(
+          [...peers].map(([id, p]) => [
+            id,
+            { stream: p.stream, state: p.pc.connectionState, speaking: speaking.has(id) },
+          ]),
+        ),
       };
     },
   };

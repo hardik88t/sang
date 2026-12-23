@@ -1,68 +1,56 @@
-// Deterministic DiceBear-style offline SVG avatars from a username.
-// Zero network requests, works offline in PWA mode, never leaks usernames.
+// Deterministic offline DiceBear SVG avatars:
+// - Users: DiceBear 'glyphs' style (clean geometric glyphs)
+// - Rooms: Geometric pattern style (room-pfp.json)
+// Zero network requests, works 100% offline in PWA mode, served as Data URIs
+// so multiple instances on a page never collide on SVG DOM ids.
+import { Avatar, Style, type StyleDefinition } from '@dicebear/core';
+import glyphsStyle from '@dicebear/styles/glyphs.json';
+import roomPfpStyle from './room-pfp.json';
 
-const PALETTES: ReadonlyArray<readonly [string, string]> = [
-  ['#f59e0b', '#b45309'],
-  ['#3b82f6', '#1d4ed8'],
-  ['#10b981', '#047857'],
-  ['#ec4899', '#be185d'],
-  ['#8b5cf6', '#5b21b6'],
-  ['#f97316', '#c2410c'],
-  ['#06b6d4', '#0e7490'],
-  ['#ef4444', '#b91c1c'],
-  ['#14b8a6', '#0f766e'],
-  ['#6366f1', '#4338ca'],
-];
+const userStyleInstance = new Style(glyphsStyle as unknown as StyleDefinition);
+const roomStyleInstance = new Style(roomPfpStyle as unknown as StyleDefinition);
 
-const EYES = [
-  `<circle cx="15" cy="18" r="2.3" fill="#141218"/><circle cx="25" cy="18" r="2.3" fill="#141218"/><circle cx="15.7" cy="17.3" r=".7" fill="#fff"/><circle cx="25.7" cy="17.3" r=".7" fill="#fff"/>`,
-  `<path d="M12.5 18.5 Q15 15.2 17.5 18.5" fill="none" stroke="#141218" stroke-width="2.2" stroke-linecap="round"/><path d="M22.5 18.5 Q25 15.2 27.5 18.5" fill="none" stroke="#141218" stroke-width="2.2" stroke-linecap="round"/>`,
-  `<rect x="11" y="14.8" width="7.5" height="6" rx="2.2" fill="rgba(255,255,255,.25)" stroke="#141218" stroke-width="1.8"/><rect x="21.5" y="14.8" width="7.5" height="6" rx="2.2" fill="rgba(255,255,255,.25)" stroke="#141218" stroke-width="1.8"/><line x1="18.5" y1="17.8" x2="21.5" y2="17.8" stroke="#141218" stroke-width="1.8"/><circle cx="14.8" cy="17.8" r="1.4" fill="#141218"/><circle cx="25.2" cy="17.8" r="1.4" fill="#141218"/>`,
-  `<circle cx="15" cy="18" r="2.3" fill="#141218"/><path d="M22.5 18.5 Q25 15.5 27.5 18.5" fill="none" stroke="#141218" stroke-width="2.2" stroke-linecap="round"/>`,
-  `<circle cx="15" cy="18" r="3" fill="#fff"/><circle cx="25" cy="18" r="3" fill="#fff"/><circle cx="15.5" cy="18" r="1.5" fill="#141218"/><circle cx="25.5" cy="18" r="1.5" fill="#141218"/>`,
-] as const;
+const userSvgCache = new Map<string, string>();
+const userUriCache = new Map<string, string>();
+const roomSvgCache = new Map<string, string>();
+const roomUriCache = new Map<string, string>();
 
-const MOUTHS = [
-  `<path d="M15.5 24.5 Q20 28.5 24.5 24.5" fill="none" stroke="#141218" stroke-width="2.1" stroke-linecap="round"/>`,
-  `<path d="M15 24 Q20 29.5 25 24 Z" fill="#141218"/>`,
-  `<path d="M16.5 25.5 Q20 27 23.5 25.5" fill="none" stroke="#141218" stroke-width="2" stroke-linecap="round"/>`,
-  `<circle cx="20" cy="25.5" r="2.2" fill="#141218"/>`,
-  `<path d="M15.5 25 Q18 27.5 20 25 Q22 27.5 24.5 25" fill="none" stroke="#141218" stroke-width="2" stroke-linecap="round"/>`,
-] as const;
-
-const TOPS = [
-  '',
-  `<path d="M10 13 Q20 4 30 13" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3.2" stroke-linecap="round"/>`,
-  `<circle cx="20" cy="7.5" r="2.6" fill="rgba(255,255,255,.4)"/>`,
-  `<path d="M12 10 L15 6 L19 10 L23 6 L28 10" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
-] as const;
-
-function fnv1a(input: string): number {
-  let h = 2166136261;
-  const s = input.trim().toLowerCase() || '?';
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
+function normalizeSeed(name: string, fallback: string): string {
+  return String(name || '').trim().toLowerCase() || fallback;
 }
 
-const cache = new Map<string, string>();
-
 export function avatarSvg(name: string): string {
-  const key = String(name || '?').trim().toLowerCase() || '?';
-  const hit = cache.get(key);
+  const seed = normalizeSeed(name, 'user');
+  const hit = userSvgCache.get(seed);
   if (hit) return hit;
-  const h = fnv1a(key);
-  const pal = PALETTES[h % PALETTES.length]!;
-  const eyes = EYES[(h >>> 4) % EYES.length]!;
-  const mouth = MOUTHS[(h >>> 8) % MOUTHS.length]!;
-  const top = TOPS[(h >>> 12) % TOPS.length]!;
-  const blush =
-    h & 1
-      ? `<circle cx="11.5" cy="22" r="2" fill="rgba(255,107,107,.45)"/><circle cx="28.5" cy="22" r="2" fill="rgba(255,107,107,.45)"/>`
-      : '';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="g${h}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${pal[0]}"/><stop offset="100%" stop-color="${pal[1]}"/></linearGradient></defs><rect width="40" height="40" rx="20" fill="url(#g${h})"/><circle cx="20" cy="21" r="11.5" fill="rgba(255,255,255,.9)"/>${top}${blush}${eyes}${mouth}</svg>`;
-  cache.set(key, svg);
+  const svg = new Avatar(userStyleInstance, { seed }).toString();
+  userSvgCache.set(seed, svg);
   return svg;
+}
+
+export function avatarDataUri(name: string): string {
+  const seed = normalizeSeed(name, 'user');
+  const hit = userUriCache.get(seed);
+  if (hit) return hit;
+  const uri = new Avatar(userStyleInstance, { seed }).toDataUri();
+  userUriCache.set(seed, uri);
+  return uri;
+}
+
+export function roomAvatarSvg(name: string): string {
+  const seed = normalizeSeed(name, 'room');
+  const hit = roomSvgCache.get(seed);
+  if (hit) return hit;
+  const svg = new Avatar(roomStyleInstance, { seed }).toString();
+  roomSvgCache.set(seed, svg);
+  return svg;
+}
+
+export function roomAvatarDataUri(name: string): string {
+  const seed = normalizeSeed(name, 'room');
+  const hit = roomUriCache.get(seed);
+  if (hit) return hit;
+  const uri = new Avatar(roomStyleInstance, { seed }).toDataUri();
+  roomUriCache.set(seed, uri);
+  return uri;
 }

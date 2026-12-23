@@ -1,138 +1,1209 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:is(.dark *));
+
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--raised);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--menu);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--chip-on);
+  --color-primary-foreground: var(--chip-on-text);
+  --color-secondary: var(--chip);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--chip);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--bad);
+  --color-destructive-foreground: #ffffff;
+  --color-border: var(--line);
+  --color-input: var(--input-line);
+  --color-ring: var(--link);
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
 }
 
-:root {
-  --radius: 0.75rem;
-  --background: #f8f8fa;
-  --foreground: #111116;
-  --card: #ffffff;
-  --card-foreground: #111116;
-  --popover: #ffffff;
-  --popover-foreground: #111116;
-  --primary: #d97706;
-  --primary-foreground: #ffffff;
-  --secondary: #ededf2;
-  --secondary-foreground: #18181b;
-  --muted: #f1f1f5;
-  --muted-foreground: #52525b;
-  --accent: #f4f4f8;
-  --accent-foreground: #111116;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --border: rgba(0, 0, 0, 0.1);
-  --input: rgba(0, 0, 0, 0.14);
-  --ring: #d97706;
-  color-scheme: light;
-}
-
-.dark {
-  --background: #0b0b0f;
-  --foreground: #f4f4f5;
-  --card: #14141c;
-  --card-foreground: #f4f4f5;
-  --popover: #181822;
-  --popover-foreground: #f4f4f5;
-  --primary: #ffb938;
-  --primary-foreground: #141218;
-  --secondary: #1e1e29;
-  --secondary-foreground: #f4f4f5;
-  --muted: #181822;
-  --muted-foreground: #a1a1aa;
-  --accent: #22222f;
-  --accent-foreground: #f4f4f5;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --border: rgba(255, 255, 255, 0.09);
-  --input: rgba(255, 255, 255, 0.14);
-  --ring: #ffb938;
+/* ---------------------------------------------------------------- tokens
+   Exact pre-prototype Sang tokens (dark #0f0f0f / light #ffffff).
+   Theme switches via data-theme & .dark on <html>; the video player itself stays dark. */
+:root,
+.dark,
+[data-theme="dark"] {
+  --bg: #0f0f0f;
+  --raised: #1a1a1a;
+  --menu: #242424;
+  --chip: rgba(255, 255, 255, 0.1);
+  --chip-hover: rgba(255, 255, 255, 0.18);
+  --chip-on: #f1f1f1;
+  --chip-on-text: #0f0f0f;
+  --hover: rgba(255, 255, 255, 0.09);
+  --line: rgba(255, 255, 255, 0.13);
+  --text: #f1f1f1;
+  --muted: #aaaaaa;
+  --input: #121212;
+  --input-line: #303030;
+  --switch-knob: #cccccc;
+  --coral: #ff7a59;
+  --bar: #ff4e45;
+  --link: #3ea6ff;
+  --ok: #2ba640;
+  --ok-soft: rgba(43, 166, 64, 0.16);
+  --warn: #ffb020;
+  --warn-soft: rgba(255, 176, 32, 0.16);
+  --bad: #ff8a80;
+  --bad-soft: rgba(255, 138, 128, 0.16);
+  --destructive-bg: #c62828;
+  --destructive-hover: #d93025;
+  --live: #e3261b;
+  --overlay-scrim: rgba(0, 0, 0, 0.62);
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.52);
   color-scheme: dark;
 }
 
+[data-theme="light"] {
+  --bg: #ffffff;
+  --raised: #fafafa;
+  --menu: #ffffff;
+  --chip: rgba(0, 0, 0, 0.06);
+  --chip-hover: rgba(0, 0, 0, 0.11);
+  --chip-on: #0f0f0f;
+  --chip-on-text: #ffffff;
+  --hover: rgba(0, 0, 0, 0.05);
+  --line: rgba(0, 0, 0, 0.11);
+  --text: #0f0f0f;
+  --muted: #606060;
+  --input: #ffffff;
+  --input-line: #d4d4d4;
+  --switch-knob: #ffffff;
+  --coral: #d9481f;
+  --bar: #e52d27;
+  --link: #065fd4;
+  --ok: #1e7d32;
+  --ok-soft: rgba(30, 125, 50, 0.12);
+  --warn: #9a5700;
+  --warn-soft: rgba(154, 87, 0, 0.12);
+  --bad: #c62828;
+  --bad-soft: rgba(198, 40, 40, 0.11);
+  --destructive-bg: #c62828;
+  --destructive-hover: #b71c1c;
+  --live: #e3261b;
+  --overlay-scrim: rgba(0, 0, 0, 0.45);
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.16);
+  color-scheme: light;
+}
+
 * {
-  border-color: var(--border);
+  box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
 
-html, body {
-  min-height: 100dvh;
+/* Pulling down to reload (lib/reload.ts): off unless the page says it loses
+   nothing, and off while a sheet is open or something is half typed. */
+html,
+body {
+  overscroll-behavior-y: contain;
 }
-
-/* Portrait fullscreen camera cutout protection */
-@media (orientation: portrait) {
-  .sang-stage:fullscreen {
-    padding-top: env(safe-area-inset-top);
-    background: #000;
+html[data-pull-reload]:not(:has([aria-modal="true"], input:is([type="text"], [type="search"], [type="url"], [type="password"], :not([type])):not(:placeholder-shown, [readonly]), textarea:not(:placeholder-shown))) {
+  &,
+  body {
+    overscroll-behavior-y: auto;
   }
 }
 
-/* Subtle edge-only emoji reaction screen effects */
+html,
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: Roboto, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.43;
+  -webkit-font-smoothing: antialiased;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@layer components {
+  .sang-icon-btn {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    transition: background-color 0.12s;
+  }
+  .sang-icon-btn:hover {
+    background: var(--hover);
+  }
+  .sang-icon-btn:active {
+    background: var(--chip-hover);
+  }
+
+  .sang-chip-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: none;
+    height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--chip);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.12s, transform 0.08s;
+  }
+  .sang-chip-btn:hover {
+    background: var(--chip-hover);
+  }
+  .sang-chip-btn:active {
+    transform: scale(0.97);
+  }
+  .sang-chip-btn.on,
+  .sang-chip-btn.filled {
+    background: var(--chip-on);
+    color: var(--chip-on-text);
+  }
+  .sang-chip-btn.on:hover,
+  .sang-chip-btn.filled:hover {
+    opacity: 0.9;
+  }
+  .sang-chip-btn.live {
+    background: var(--ok);
+    color: #ffffff;
+  }
+  .sang-chip-btn.focus-on {
+    background: var(--coral);
+    color: #ffffff;
+  }
+  .sang-chip-btn.busy {
+    box-shadow: inset 0 0 0 1.5px var(--ok);
+  }
+  .sang-chip-btn.icon-only {
+    width: 36px;
+    padding: 0;
+  }
+  .sang-icon-btn:disabled,
+  .sang-chip-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* Words over the video, like the player's own buttons: white, and a shadow instead of a box. */
+  .sang-over {
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 500;
+    text-shadow: 0 0 2px rgba(0, 0, 0, 0.85), 0 1px 8px rgba(0, 0, 0, 0.75);
+  }
+  .sang-over svg {
+    flex: none;
+    filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7));
+  }
+  .sang-over-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 18px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .sang-over-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+  }
+  /* Filled, so it's easy to spot over a light or a dark picture. */
+  .sang-over-pill,
+  .sang-over-pill:hover {
+    background: #ffffff;
+    color: #0f0f0f;
+    text-shadow: none;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 2px 14px rgba(0, 0, 0, 0.45);
+  }
+  .sang-over-pill svg {
+    filter: none;
+  }
+  .sang-over-chip {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(8px);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .sang-over-chip:hover {
+    background: rgba(255, 255, 255, 0.3);
+  }
+
+  /* Unified Design System Toasts (Sonner) */
+  .sang-toast {
+    background: var(--menu) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--shadow) !important;
+    font-family: inherit !important;
+    font-size: 13px !important;
+    padding: 10px 14px !important;
+  }
+  .sang-toast[data-type="success"] {
+    border-color: color-mix(in srgb, var(--ok) 45%, var(--line)) !important;
+  }
+  .sang-toast[data-type="error"] {
+    border-color: color-mix(in srgb, var(--bad) 50%, var(--line)) !important;
+  }
+  .sang-toast[data-type="warning"] {
+    border-color: color-mix(in srgb, var(--warn) 45%, var(--line)) !important;
+  }
+  .sang-toast-title {
+    color: var(--text) !important;
+    font-weight: 500 !important;
+  }
+  .sang-toast-desc {
+    color: var(--muted) !important;
+    font-size: 12px !important;
+  }
+  .sang-toast-action {
+    background: var(--chip-on) !important;
+    color: var(--chip-on-text) !important;
+    border-radius: 999px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    padding: 4px 12px !important;
+  }
+  .sang-toast-cancel,
+  .sang-toast-close {
+    background: var(--chip) !important;
+    color: var(--text) !important;
+    border-color: var(--line) !important;
+  }
+
+  /* Emoji edge-snap drop target while dragging */
+  .sang-snap-zone {
+    pointer-events: none;
+    position: absolute;
+    z-index: 25;
+    border: 1.5px dashed rgba(255, 255, 255, 0.55);
+    background: rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(4px);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.92);
+    transition: opacity 120ms ease-out, transform 120ms ease-out;
+  }
+}
+
+/* --------------------------------------------------------------- Home grid & cards */
+.sang-grid {
+  display: grid;
+  gap: 36px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+@media (max-width: 799px) {
+  .sang-grid {
+    gap: 24px 12px;
+  }
+}
+@media (max-width: 520px) {
+  .sang-grid {
+    gap: 20px;
+  }
+  /* Horizontal swipe row ONLY on Home 'All' view so films peek below; Rooms tab renders full vertical grid */
+  .sang-rooms-carousel {
+    display: flex !important;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding: 0 12px 4px;
+    scroll-padding: 0 12px;
+    scrollbar-width: none;
+  }
+  .sang-rooms-carousel::-webkit-scrollbar {
+    display: none;
+  }
+  .sang-rooms-carousel > * {
+    flex: 0 0 min(74vw, 310px);
+    scroll-snap-align: start;
+  }
+}
+
+.sang-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 12px;
+  position: relative;
+  cursor: pointer;
+}
+.sang-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: linear-gradient(135deg, hsl(var(--h, 220) 35% 26%), hsl(calc(var(--h, 220) + 40) 40% 14%));
+  transition: border-radius 0.2s ease-out, transform 0.12s ease-out;
+}
+.sang-card:hover .sang-thumb {
+  border-radius: 4px;
+}
+.sang-card:active .sang-thumb {
+  transform: scale(0.99);
+}
+@media (max-width: 520px) {
+  .sang-card:not(.sang-room-carousel-card) .sang-thumb {
+    border-radius: 0;
+  }
+  .sang-card:not(.sang-room-carousel-card):hover .sang-thumb {
+    border-radius: 0;
+  }
+}
+
+/* --------------------------------------------------------------- Library: a sideways row (All) or tiles (View all) */
+.sang-shelf {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(42vw, 200px);
+  gap: 12px;
+  overflow-x: auto;
+  padding: 6px 12px 4px;
+  scrollbar-width: none;
+}
+.sang-shelf::-webkit-scrollbar {
+  display: none;
+}
+@media (min-width: 640px) {
+  .sang-shelf {
+    padding-inline: 0;
+  }
+}
+.sang-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(44%, 200px), 1fr));
+  gap: 20px 12px;
+  padding: 6px 12px;
+}
+/* A playlist: the edges of two more pictures behind its cover. */
+.sang-stack {
+  display: block;
+  position: relative;
+}
+.sang-stack::before,
+.sang-stack::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: -6px;
+  height: 12px;
+  border-radius: 8px;
+  background: var(--chip);
+}
+.sang-stack::after {
+  left: 4%;
+  right: 4%;
+  top: -3px;
+  background: var(--chip-hover);
+}
+.sang-stack > * {
+  z-index: 1;
+}
+
+/* --------------------------------------------------------------- Video caption sizes */
+video::cue {
+  font-size: 1.05em;
+  background: rgba(8, 8, 8, 0.78);
+  color: #ffffff;
+}
+video.cc-small::cue {
+  font-size: 72%;
+}
+video.cc-large::cue {
+  font-size: 135%;
+}
+video.cc-huge::cue {
+  font-size: 175%;
+}
+
+/* --------------------------------------------------------------- Watch page 3-layout system */
+.sang-watch-root {
+  height: var(--app-h, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.sang-watch-root.is-minimized {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+  background: transparent;
+}
+.sang-watch-root.is-minimized .sang-watch-stage {
+  display: block;
+  padding: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.sang-watch-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "player"
+    "seek"
+    "info"
+    "chat";
+}
+.sang-watch-player {
+  grid-area: player;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  max-height: calc(var(--app-h, 100dvh) / 2);
+}
+.sang-portrait-seek {
+  grid-area: seek;
+  position: relative;
+  height: 3px;
+  z-index: 25;
+  overflow: visible;
+  background: rgba(255, 255, 255, 0.22);
+}
+.sang-overlay-seek {
+  display: none;
+}
+.sang-watch-info {
+  grid-area: info;
+}
+.sang-watch-chat {
+  grid-area: chat;
+}
+/* The room's queue, over the chat. Upright, it reaches up to the video. */
+.sang-watch-queue {
+  grid-column: 1;
+  grid-row: 3 / -1;
+  z-index: 24;               /* under the progress bar's round handle */
+  transform: translateY(var(--drag, 0px));
+  animation: sang-panel-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sang-watch-queue.is-leaving {
+  pointer-events: none;
+  animation: sang-panel-down 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes sang-panel-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes sang-panel-down {
+  from { transform: translateY(var(--drag, 0px)); }
+  to { transform: translateY(100%); }
+}
+
+/* YouTube IFrame host sits underneath Sang's controls and takes zero direct taps */
+.sang-yt-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  background: #000 center / cover no-repeat;
+}
+.sang-yt-host iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
+}
+.sang-yt-host.yt-cover iframe {
+  opacity: 0;
+}
+
+@media (max-width: 599px) {
+  .sang-watch-root:not(.is-minimized) .sang-watch-topbar {
+    display: none;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-watch-stage:not(.is-vertical-fs) {
+    padding-top: env(safe-area-inset-top);
+  }
+}
+
+/* Wide desktop (>=1000px & >=560px tall): YT 2-column player+info | chat (zero bottom void!) */
+@media (min-width: 1000px) and (min-height: 560px) {
+  .sang-watch-root:not(.is-minimized) {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    display: block;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-watch-stage:not(.is-vertical-fs, :fullscreen) {
+    --chat-w: 396px;
+    --pw: min(calc(100vw - var(--chat-w) - 72px), calc((100dvh - 56px - 150px) * 16 / 9), 1280px);
+    display: grid;
+    gap: 0 24px;
+    padding: 20px 24px 24px;
+    grid-template-columns: var(--pw) var(--chat-w);
+    /* The film's own height, so a taller chat adds its space under the info, not above it. */
+    grid-template-rows: calc(var(--pw) * 9 / 16) auto;
+    grid-template-areas:
+      "player chat"
+      "info chat";
+    justify-content: center;
+    align-items: start;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-portrait-seek {
+    display: none;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-overlay-seek {
+    display: block;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-watch-player {
+    max-height: none;
+    border-radius: 12px;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-watch-queue {
+    grid-area: chat;
+  }
+  .sang-watch-queue .sang-sheet-grip {
+    display: none;
+  }
+  .sang-watch-root:not(.is-minimized) :is(.sang-watch-chat, .sang-watch-queue):where(:not(:fullscreen *)) {
+    position: sticky;
+    top: 76px;
+    height: min(calc(100dvh - 100px), 680px);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-watch-stage.chat-off:not(.is-vertical-fs, :fullscreen) {
+    --pw: min(calc(100vw - 48px), calc((100dvh - 56px - 150px) * 16 / 9), 1600px);
+    grid-template-columns: var(--pw);
+    grid-template-areas:
+      "player"
+      "info";
+  }
+  .sang-watch-root:not(.is-minimized) .sang-watch-stage.chat-off .sang-watch-chat {
+    display: none;
+  }
+  /* Cinema mode: full-width film on black */
+  .sang-watch-root.cinema:not(.is-minimized) {
+    background: #000000;
+    color: var(--text);
+    --bg: #000000;
+    --text: #f1f1f1;
+    --muted: #aaaaaa;
+    --line: rgba(255, 255, 255, 0.13);
+    --chip: rgba(255, 255, 255, 0.1);
+    --chip-hover: rgba(255, 255, 255, 0.18);
+    --raised: #1a1a1a;
+    --menu: #242424;
+    --chip-on: #f1f1f1;
+    --chip-on-text: #0f0f0f;
+    --hover: rgba(255, 255, 255, 0.09);
+    --input: #121212;
+    --input-line: #303030;
+    --switch-knob: #cccccc;
+    --coral: #ff7a59;
+    --bar: #ff4e45;
+    --link: #3ea6ff;
+    --ok: #2ba640;
+    --ok-soft: rgba(43, 166, 64, 0.16);
+    --warn: #ffb020;
+    --warn-soft: rgba(255, 176, 32, 0.16);
+    --bad: #ff8a80;
+    --bad-soft: rgba(255, 138, 128, 0.16);
+    --destructive-hover: #d93025;
+    --overlay-scrim: rgba(0, 0, 0, 0.62);
+    --shadow: 0 8px 32px rgba(0, 0, 0, 0.52);
+    color-scheme: dark;
+  }
+  .sang-watch-root.cinema:not(.is-minimized) .sang-watch-topbar {
+    background: #000000;
+  }
+  .sang-watch-root.cinema:not(.is-minimized) .sang-watch-stage:not(.is-vertical-fs, :fullscreen) {
+    grid-template-columns: minmax(0, 1fr) var(--chat-w);
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "player player"
+      "info chat";
+    padding: 0 24px 24px;
+    gap: 20px 24px;
+    max-width: none;
+  }
+  .sang-watch-root.cinema:not(.is-minimized) .sang-watch-stage.chat-off:not(.is-vertical-fs, :fullscreen) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "player"
+      "info";
+  }
+  .sang-watch-root.cinema:not(.is-minimized) .sang-watch-player {
+    margin: 0 -24px;
+    width: calc(100% + 48px);
+    aspect-ratio: auto;
+    border-radius: 0;
+    height: min(calc(100vw * 9 / 16), calc(100dvh - 56px - 88px), 860px);
+  }
+  .sang-watch-root.cinema:not(.is-minimized) :is(.sang-watch-chat, .sang-watch-queue) {
+    position: relative;
+    top: auto;
+    height: 540px;
+    background: #0b0b0b;
+  }
+  .sang-watch-root.cinema.is-idle .sang-watch-topbar,
+  .sang-watch-root.cinema.is-idle .sang-watch-info {
+    opacity: 0.45;
+    transition: opacity 0.25s;
+  }
+  .sang-watch-root.cinema.is-idle :is(.sang-watch-chat, .sang-watch-queue) {
+    opacity: 0.82;
+    transition: opacity 0.25s;
+  }
+  .sang-watch-root.cinema :is(.sang-watch-topbar, .sang-watch-info, .sang-watch-chat, .sang-watch-queue):is(:hover, :focus-within) {
+    opacity: 1 !important;
+  }
+}
+
+/* Phone on its side (landscape) */
+@media (orientation: landscape) and (max-height: 559px) {
+  .sang-watch-root:not(.is-minimized) .sang-watch-topbar,
+  .sang-watch-root:not(.is-minimized) .sang-watch-info,
+  .sang-watch-root:not(.is-minimized) .sang-portrait-seek {
+    display: none;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-overlay-seek {
+    display: block;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-watch-stage {
+    padding-top: 0;
+    grid-template-columns: minmax(0, 1fr) min(340px, 38vw);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "player chat";
+  }
+  .sang-watch-queue {
+    grid-area: chat;
+  }
+  .sang-watch-queue .sang-sheet-grip {
+    display: none;
+  }
+  /* A window beside the video, not a sheet that slides up. */
+  .sang-watch-queue {
+    animation: none;
+  }
+  /* Messages stay clear of the player's buttons. */
+  [data-sonner-toaster][data-y-position='bottom'] {
+    bottom: 64px !important;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-watch-player {
+    aspect-ratio: auto;
+    max-height: none;
+  }
+  .sang-watch-root:not(.is-minimized) .sang-watch-stage.chat-off {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "player";
+  }
+  .sang-watch-root:not(.is-minimized) .sang-watch-stage.chat-off .sang-watch-chat {
+    display: none;
+  }
+}
+
+/* Fullscreen stage (standard & vertical fullscreen) */
+.sang-watch-stage:fullscreen,
+.sang-watch-stage.is-vertical-fs {
+  padding: 0;
+  gap: 0;
+  background: #000000;
+  color: #f1f1f1;
+  --bg: #0f0f0f;
+  --text: #f1f1f1;
+  --muted: #aaaaaa;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: rgba(255, 255, 255, 0.1);
+  --chip-hover: rgba(255, 255, 255, 0.2);
+  --raised: #1a1a1a;
+  --menu: #242424;
+  --chip-on: #f1f1f1;
+  --chip-on-text: #0f0f0f;
+  --hover: rgba(255, 255, 255, 0.09);
+  --input: #121212;
+  --input-line: #303030;
+  --switch-knob: #cccccc;
+  --coral: #ff7a59;
+  --bar: #ff4e45;
+  --link: #3ea6ff;
+  --ok: #2ba640;
+  --ok-soft: rgba(43, 166, 64, 0.16);
+  --warn: #ffb020;
+  --warn-soft: rgba(255, 176, 32, 0.16);
+  --bad: #ff8a80;
+  --bad-soft: rgba(255, 138, 128, 0.16);
+  --destructive-hover: #d93025;
+  --overlay-scrim: rgba(0, 0, 0, 0.62);
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.52);
+  color-scheme: dark;
+}
+.sang-watch-stage.is-vertical-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  grid-template-areas: "player" !important;
+}
+.sang-watch-stage:fullscreen .sang-watch-info,
+.sang-watch-stage:fullscreen .sang-portrait-seek,
+.sang-watch-stage.is-vertical-fs .sang-watch-info,
+.sang-watch-stage.is-vertical-fs .sang-portrait-seek {
+  display: none !important;
+}
+.sang-watch-stage:fullscreen:not(.is-vertical-fs) .sang-watch-queue {
+  grid-area: chat;
+  animation: none;
+}
+.sang-watch-stage.is-vertical-fs:not(.has-chat, .chat-leaving) .sang-watch-chat {
+  display: none !important;
+}
+.sang-watch-stage:fullscreen .sang-overlay-seek,
+.sang-watch-stage.is-vertical-fs .sang-overlay-seek {
+  display: block !important;
+}
+.sang-watch-stage:fullscreen .sang-watch-player,
+.sang-watch-stage.is-vertical-fs .sang-watch-player {
+  border-radius: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+}
+
+/* Upright fullscreen: the video in the middle, and with the chat up, at the top
+   with the chat below it. The video starts below the camera cutout; some phones
+   don't report theirs, so there's always a little room for one. */
+.sang-watch-stage.is-vertical-fs {
+  --cut: max(env(safe-area-inset-top), 28px);
+  --film: min(calc(100vw * 9 / 16), calc(var(--app-h, 100dvh) / 2));
+  --slide: calc(var(--app-h, 100dvh) / 2 - var(--cut) - var(--film) / 2);
+  display: block;
+  overflow: hidden;
+}
+.sang-watch-stage.is-vertical-fs .sang-watch-player {
+  position: absolute;
+  inset: var(--cut) 0;
+  width: 100%;
+  height: auto;
+}
+.sang-watch-stage.is-vertical-fs.has-chat .sang-watch-player {
+  bottom: auto;
+  height: var(--film);
+  animation: sang-film-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sang-watch-stage.is-vertical-fs.chat-leaving .sang-watch-player {
+  animation: sang-film-down 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sang-watch-stage.is-vertical-fs :is(.sang-watch-chat, .sang-watch-queue) {
+  position: absolute;
+  top: calc(var(--cut) + var(--film));
+  left: 0;
+  width: 100%;
+  height: calc(var(--app-h, 100dvh) - var(--cut) - var(--film));
+}
+.sang-watch-stage.is-vertical-fs .sang-watch-chat {
+  border-radius: 16px 16px 0 0;
+  transform: translateY(var(--drag, 0px));
+  animation: sang-panel-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sang-watch-stage.is-vertical-fs.chat-leaving .sang-watch-chat {
+  animation: sang-panel-down 240ms cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+@keyframes sang-film-up {
+  from { transform: translateY(var(--slide)); }
+  to { transform: translateY(0); }
+}
+@keyframes sang-film-down {
+  from { transform: translateY(calc(var(--slide) * -1)); }
+  to { transform: translateY(0); }
+}
+
+@media (orientation: portrait) {
+  .sang-watch-stage:fullscreen:not(.is-vertical-fs) {
+    padding-top: env(safe-area-inset-top);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "player"
+      "chat";
+  }
+  .sang-watch-stage:fullscreen:not(.is-vertical-fs).chat-off {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "player";
+  }
+  .sang-watch-stage:fullscreen:not(.is-vertical-fs).chat-off .sang-watch-chat {
+    display: none;
+  }
+  .sang-watch-stage:fullscreen:not(.is-vertical-fs):not(.chat-off) .sang-watch-player {
+    height: min(calc(100vw * 9 / 16), 58dvh);
+  }
+}
+@media (orientation: landscape) {
+  .sang-watch-stage:fullscreen:not(.is-vertical-fs) {
+    grid-template-columns: minmax(0, 1fr) min(340px, 34vw);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "player chat";
+  }
+  .sang-watch-stage:fullscreen:not(.is-vertical-fs).chat-off {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "player";
+  }
+  .sang-watch-stage:fullscreen:not(.is-vertical-fs).chat-off .sang-watch-chat {
+    display: none;
+  }
+}
+
+/* Mobile action strip right-edge fade mask */
+@media (max-width: 999px) {
+  .sang-actions-scroll {
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 26px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 26px), transparent 100%);
+  }
+}
+
+/* --------------------------------------------------------------- Smooth GPU controls overlay */
+.sang-controls {
+  opacity: 1;
+  transition: opacity 240ms ease-out;
+  will-change: opacity;
+}
+.sang-controls.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Sleek YouTube-style red seek slider with buffered range paint */
+.sang-seek {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+.sang-seek::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--bar) 0%,
+    var(--bar) var(--pct, 0%),
+    rgba(255, 255, 255, 0.45) var(--pct, 0%),
+    rgba(255, 255, 255, 0.45) var(--buf, 0%),
+    rgba(255, 255, 255, 0.22) var(--buf, 0%)
+  );
+}
+.sang-seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--bar);
+  border: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  transition: transform 180ms ease-out, opacity 180ms ease-out;
+}
+.sang-seek::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.sang-seek::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bar);
+}
+.sang-seek::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--bar);
+  border: 0;
+  transition: transform 180ms ease-out, opacity 180ms ease-out;
+}
+
+/* Portrait seam seek bar: sits flush below the video edge and NEVER jumps upward when controls appear */
+.sang-seek-seam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 24px;
+}
+/* A sheet starts right under it: touches there are the sheet's, to pull down. */
+.sang-watch-stage:has(> .sang-watch-queue) .sang-seek-seam {
+  clip-path: inset(0 0 calc(50% - 7px) 0);
+}
+.sang-seek-seam::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 0;
+}
+.sang-seek-seam::-webkit-slider-thumb {
+  margin-top: -5px;
+}
+.sang-seek-seam::-moz-range-track,
+.sang-seek-seam::-moz-range-progress {
+  height: 3px;
+  border-radius: 0;
+}
+.sang-seek-seam.thumb-hidden {
+  pointer-events: none;
+}
+.sang-seek-seam.thumb-hidden::-webkit-slider-thumb {
+  transform: scale(0);
+  opacity: 0;
+}
+.sang-seek-seam.thumb-hidden::-moz-range-thumb {
+  transform: scale(0);
+  opacity: 0;
+}
+
+/* --------------------------------------------------------------- Floating emoji reactions & edge FX
+   Rise, side-to-side drift and fade run as separate layers (translate, transform,
+   opacity/scale), each with one smooth curve, so nothing jerks between keyframes.
+   Emojis never grow past their own size and never bounce. */
+@keyframes sang-rise {
+  from { translate: 0 0; }
+  to { translate: 0 -270px; }
+}
+
+@keyframes sang-fade {
+  0% { opacity: 0; scale: 0.7; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  12% { opacity: 1; scale: 1; animation-timing-function: linear; }
+  68% { opacity: 1; scale: 1; animation-timing-function: ease-in; }
+  100% { opacity: 0; scale: 0.88; }
+}
+
+/* Gentle S-curve sway (default) */
+@keyframes sang-sway {
+  0% { transform: translateX(0) rotate(0deg); }
+  30% { transform: translateX(calc(var(--sway, 18px) * 0.6)) rotate(calc(var(--tilt, 8deg) * 0.5)); }
+  70% { transform: translateX(calc(var(--sway, 18px) * -0.5)) rotate(calc(var(--tilt, 8deg) * -0.4)); }
+  100% { transform: translateX(calc(var(--sway, 18px) * 0.2)) rotate(0deg); }
+}
+
+/* Straight drift with a slight lean (class kept as anim-bounce; there is no bounce) */
+@keyframes sang-drift {
+  0% { transform: translateX(0) rotate(0deg); }
+  100% { transform: translateX(calc(var(--sway, 14px) * 0.5)) rotate(calc(var(--tilt, 8deg) * 0.6)); }
+}
+
+/* One wide arc to the side */
+@keyframes sang-arc {
+  0% { transform: translateX(0) rotate(0deg); }
+  100% { transform: translateX(calc(var(--sway, 22px) * 1.4)) rotate(calc(var(--tilt, 14deg) * 1.2)); }
+}
+
+/* Soft wiggle */
+@keyframes sang-wiggle {
+  0% { transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(-8px) rotate(-7deg); }
+  50% { transform: translateX(8px) rotate(7deg); }
+  75% { transform: translateX(-6px) rotate(-5deg); }
+  100% { transform: translateX(0) rotate(0deg); }
+}
+
+@keyframes sang-fx-pulse {
+  0% { opacity: 0; }
+  22% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.sang-float {
+  --dur: 2.8s;
+  position: absolute;
+  bottom: 12%;
+  pointer-events: none;
+  will-change: transform, translate, scale, opacity;
+  animation:
+    sang-rise var(--dur) cubic-bezier(0.3, 0.55, 0.45, 1) forwards,
+    sang-fade var(--dur) linear forwards,
+    sang-sway var(--dur) ease-in-out forwards;
+}
+.sang-float.anim-bounce {
+  --dur: 2.65s;
+  animation-name: sang-rise, sang-fade, sang-drift;
+}
+.sang-float.anim-arc {
+  --dur: 2.9s;
+  animation-name: sang-rise, sang-fade, sang-arc;
+}
+.sang-float.anim-wiggle {
+  --dur: 2.7s;
+  animation-name: sang-rise, sang-fade, sang-wiggle;
+}
+
+/* On-screen emoji bar: eases in and out, lifts while held by its handle */
+@keyframes sang-rail-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes sang-rail-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.94); }
+}
+.sang-emoji-rail {
+  animation: sang-rail-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  transition: opacity 160ms ease-out, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease-out;
+}
+.sang-emoji-rail.is-leaving {
+  pointer-events: none;
+  animation: sang-rail-out 150ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+.sang-emoji-rail.is-lifted {
+  transform: scale(1.03);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+/* Behind the bar in Settings: something like a film, so its opacity shows. */
+.sang-bar-stage {
+  background: linear-gradient(120deg, #27364a, #6b5a4e 48%, #2f4a45);
+}
+.sang-rail-handle {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+
+/* Edge-only reaction FX: keeps the center of the movie 100% unobstructed */
 .sang-fx {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 15;
-  opacity: 0;
-  will-change: opacity;
-  transition: opacity 0.35s ease-out;
+  z-index: 10;
+  animation: sang-fx-pulse 1.4s ease-out forwards;
 }
-.sang-fx.on { opacity: 1; }
-.sang-fx.fx-heart { box-shadow: inset 0 0 68px 12px rgba(255, 92, 152, 0.34); }
-.sang-fx.fx-kiss { box-shadow: inset 0 0 74px 14px rgba(244, 114, 182, 0.36), inset 0 0 24px 4px rgba(251, 191, 36, 0.18); }
-.sang-fx.fx-fire { box-shadow: inset 0 0 68px 12px rgba(255, 132, 36, 0.34); }
-.sang-fx.fx-party { box-shadow: inset 0 0 64px 10px rgba(255, 185, 56, 0.32); }
-
-/* Smooth GPU-composited floating reactions */
-@keyframes sang-rise {
-  0%   { transform: translate3d(0, 12px, 0) scale(0.55); opacity: 0; }
-  14%  { transform: translate3d(calc(var(--drift, 0px) * 0.35), -26px, 0) scale(1.14); opacity: 0.92; }
-  30%  { transform: translate3d(calc(var(--drift, 0px) * -0.35), calc(var(--rise, -160px) * 0.32), 0) scale(1); opacity: 0.9; }
-  68%  { transform: translate3d(calc(var(--drift, 0px) * 0.75), calc(var(--rise, -160px) * 0.74), 0) scale(1.03); opacity: 0.78; }
-  100% { transform: translate3d(var(--drift, 0px), var(--rise, -160px), 0) scale(0.92); opacity: 0; }
+.sang-fx.fx-heart {
+  box-shadow: inset 0 0 64px 16px rgba(244, 63, 94, 0.36);
+  background: radial-gradient(circle at 50% 50%, transparent 62%, rgba(244, 63, 94, 0.18) 100%);
 }
-@keyframes sang-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.18); }
+.sang-fx.fx-kiss {
+  box-shadow: inset 0 0 58px 14px rgba(236, 72, 153, 0.34);
+  background: radial-gradient(circle at 50% 50%, transparent 64%, rgba(236, 72, 153, 0.16) 100%);
 }
-@keyframes sang-wiggle {
-  0%, 100% { transform: rotate(-9deg); }
-  50% { transform: rotate(9deg); }
+.sang-fx.fx-fire {
+  box-shadow: inset 0 -52px 60px -12px rgba(249, 115, 22, 0.45);
+}
+.sang-fx.fx-party {
+  box-shadow: inset 0 0 56px 12px rgba(250, 204, 21, 0.3);
+  background: radial-gradient(circle at 50% 50%, transparent 66%, rgba(168, 85, 247, 0.16) 100%);
 }
 
-.sang-float {
+/* Special effects (lib/emojiStage.ts) */
+.sang-fx-emoji {
   position: absolute;
-  bottom: 10%;
-  translate: -50% 0;
+  line-height: 1;
+  transform: translate(-50%, -50%);
   will-change: transform, opacity;
-  animation: sang-rise 2.8s cubic-bezier(0.2, 0.85, 0.35, 1) forwards;
 }
-.sang-float-heart { animation: sang-pulse 0.75s ease-in-out infinite; }
-.sang-float-wiggle { animation: sang-wiggle 0.65s ease-in-out infinite; }
+.sang-fx-bubble {
+  position: absolute;
+  bottom: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.08) 38%, rgba(244, 63, 94, 0.26) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 6px 30px rgba(244, 63, 94, 0.35);
+  transition: width 180ms ease-out, height 180ms ease-out;
+}
+.sang-fx-flame {
+  position: absolute;
+  bottom: -4px;
+  left: -2%;
+  width: 104%;
+  height: 42%;
+  filter: blur(3px);
+}
+.sang-fx-dim {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .sang-fx { display: none; }
+  .sang-watch-queue,
+  .sang-watch-stage.is-vertical-fs :is(.sang-watch-player, .sang-watch-chat) {
+    animation-duration: 1ms !important;
+  }
+  /* Reactions and their effects still play: the switches in Settings turn them off. */
+  .sang-emoji-rail,
+  .sang-emoji-rail.is-leaving {
+    animation: none;
+  }
+  .sang-emoji-rail.is-lifted {
+    transform: none;
+  }
+}
+
+/* On a touch screen, holding something never selects its label, drags it or
+   opens the iPhone's link and image popup (lib/touchHold.ts stops Android's).
+   Chat text, typing boxes and links that leave Sang keep it. */
+@media (hover: none) and (pointer: coarse) {
+  body {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  a:not([target="_blank"]),
+  img,
+  video {
+    -webkit-user-drag: none;
+  }
+  [data-hold-menu],
+  input,
+  textarea,
+  [contenteditable],
+  a[target="_blank"] {
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
+  }
 }

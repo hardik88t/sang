@@ -22,6 +22,7 @@ function d1(db) {
 
 let env, adminCookie = '', userCookie = '';
 const roomCalls = [];
+const switchPushes = [];
 
 before(async () => {
   if (!sqlite) return;
@@ -37,6 +38,7 @@ before(async () => {
         fetch: async (r) => {
           const p = new URL(r.url).pathname;
           roomCalls.push(p);
+          if (p === '/switches') switchPushes.push({ room: r.headers.get('X-Sang-Room'), switches: JSON.parse(r.headers.get('X-Sang-Switches')) });
           if (p === '/info') return Response.json({ people: 1, names: ['ravi'], members: [{ id: 1, name: 'ravi' }] });
           if (p === '/kick') return Response.json({ ok: true });
           return new Response('ok');
@@ -86,6 +88,15 @@ test('1-time invite links: works with signups closed, fails on reuse', { skip: !
   const inv = await invRes.json();
   assert.ok(inv.url.startsWith('https://sang.example/invite/'));
 
+  // Invite check endpoint reports valid before redemption.
+  const chkValid = await (await call(`/api/auth/invite/${inv.code}`, undefined, '')).json();
+  assert.equal(chkValid.valid, true);
+
+  // Unknown invite code reports invalid.
+  const chkBad = await (await call('/api/auth/invite/does-not-exist-9999', undefined, '')).json();
+  assert.equal(chkBad.valid, false);
+  assert.equal(chkBad.reason, 'invalid');
+
   // Invite route serves the SPA shell for signed-out visitor.
   const pageRes = await call(`/invite/${inv.code}`, undefined, '');
   assert.equal(pageRes.status, 200);
@@ -96,6 +107,11 @@ test('1-time invite links: works with signups closed, fails on reuse', { skip: !
   const joinRes = await call('/api/auth/signup', { username: 'friend1', password: 'friend-password', invite: inv.code }, '');
   assert.equal(joinRes.status, 201);
   userCookie = joinRes.headers.get('set-cookie').split(';')[0];
+
+  // Invite check immediately reports used after redemption.
+  const chkUsed = await (await call(`/api/auth/invite/${inv.code}`, undefined, '')).json();
+  assert.equal(chkUsed.valid, false);
+  assert.equal(chkUsed.reason, 'used');
 
   // Reusing same invite fails.
   const reuse = await call('/api/auth/signup', { username: 'friend2', password: 'friend-password', invite: inv.code }, '');
@@ -138,4 +154,55 @@ test('admin API: non-admin forbidden, admin manages users, switches & live rooms
   const kick = await call(`/api/admin/rooms/${r.id}/kick`, { id: 1, minutes: 10 });
   assert.equal(kick.status, 200);
   assert.ok(roomCalls.includes('/kick'));
+});
+
+test('ephemeral watches, pin toggle, zero-DO home rooms & cross-device watch_progress', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  // Ephemeral watch starts unpinned; hidden when active_people = 0, visible once pinned.
+  const wRes = await call('/api/rooms', { name: 'Quick Watch', ephemeral: true });
+  assert.equal(wRes.status, 201);
+  const w = await wRes.json();
+  assert.equal(w.pinned, false);
+
+  const before = await (await call('/api/rooms', undefined)).json();
+  assert.equal(before.rooms.some((x) => x.id === w.id), false);
+
+  const pinRes = await call(`/api/rooms/${w.id}/pin`, { pinned: true });
+  assert.equal(pinRes.status, 200);
+  const after = await (await call('/api/rooms', undefined)).json();
+  assert.equal(after.rooms.some((x) => x.id === w.id && x.pinned === true), true);
+
+  // Per-user watch_progress persists and is returned in /api/movies recent.
+  const progRes = await call('/api/progress', { movie: 'drive:abc123456789012345678', title: 'Sintel', pos: 420, duration: 900 });
+  assert.equal(progRes.status, 200);
+  const mov = await (await call('/api/movies', undefined)).json();
+  assert.equal(mov.recent.length, 1);
+  assert.equal(mov.recent[0].movie, 'drive:abc123456789012345678');
+  assert.equal(mov.recent[0].pos, 420);
+});
+
+test('admin number switches: limits in overview, checked on the server, pushed to rooms people are in', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  const ov = await (await call('/api/admin/overview', undefined)).json();
+  assert.deepEqual(ov.limits.maxPeople, { min: 2, max: 50 });
+  assert.deepEqual(ov.limits.callMax, { min: 2, max: 8 });
+
+  assert.equal((await call('/api/admin/settings', { switches: { maxPeople: 51 } })).status, 400);
+  assert.equal((await call('/api/admin/settings', { switches: { callMax: 1 } })).status, 400);
+  assert.equal((await call('/api/admin/settings', { switches: { chat: 'yes' } })).status, 400);
+
+  const busy = await (await call('/api/rooms', { name: 'Busy' })).json();
+  const quiet = await (await call('/api/rooms', { name: 'Quiet' })).json();
+  await env.DB.prepare('UPDATE rooms SET active_people = 2 WHERE id = ?').bind(busy.id).run();
+  switchPushes.length = 0;
+  const res = await call('/api/admin/settings', { switches: { callMax: 3, chat: false } });
+  assert.equal(res.status, 200);
+  assert.equal(switchPushes.length, 1);
+  assert.equal(switchPushes[0].room, busy.id);
+  assert.equal(switchPushes[0].switches.callMax, 3);
+  assert.equal(switchPushes[0].switches.chat, false);
+  assert.ok(!switchPushes.some((x) => x.room === quiet.id));
+
+  // The same values again change nothing, so no room is woken.
+  switchPushes.length = 0;
+  await call('/api/admin/settings', { switches: { callMax: 3 } });
+  assert.equal(switchPushes.length, 0);
 });

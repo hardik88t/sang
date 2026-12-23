@@ -88,7 +88,7 @@ test.beforeAll(async () => {
     assets: {
       directory: assetsDir,
       binding: 'ASSETS',
-      run_worker_first: ['/', '/login', '/invite/*', '/libraries', '/saved', '/admin', '/settings', '/share', '/ws', '/api/*', '/r/*'],
+      run_worker_first: ['/', '/login', '/invite/*', '/library', '/libraries', '/playlist/*', '/l/*', '/saved', '/admin', '/settings', '/share', '/ws', '/api/*', '/r/*'],
       html_handling: 'none',
       not_found_handling: 'none',
     },
@@ -142,13 +142,13 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
 
   // 3. Visit Admin Console (/admin) — verify it renders completely (NOT blank!)
   await page.goto(`${workerUrl}/admin`);
-  await expect(page.getByRole('heading', { name: 'Admin Console' })).toBeVisible();
-  await expect(page.getByText('Access & Invites')).toBeVisible();
-  await expect(page.getByText('Site Switches (Server-Enforced)')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Admin console' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What rooms can do' })).toBeVisible();
 
   // Create a 1-time invite link from Admin UI
-  await page.getByRole('button', { name: /1-Time Invite/i }).click();
-  await expect(page.getByText('Active 1-time invite links')).toBeVisible();
+  await page.getByRole('button', { name: 'Invite link', exact: true }).click();
+  await expect(page.getByText('Invite links not used yet')).toBeVisible();
   const codeText = (await page.locator('code').first().textContent())?.trim() || '';
   expect(codeText.length).toBeGreaterThanOrEqual(16);
 
@@ -162,23 +162,33 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
   await page2.getByRole('button', { name: 'Create account' }).click();
   await expect(page2).toHaveURL(`${workerUrl}/`);
 
+  // 4b. Re-visiting the used invite immediately flags it on page load without waiting for submit
+  const ctx3 = await browser.newContext();
+  const page3 = await ctx3.newPage();
+  await page3.goto(`${workerUrl}/invite/${codeText}`);
+  await expect(page3.getByText(/already been used/i)).toBeVisible({ timeout: 8000 });
+  await ctx3.close();
+
   // 5. Owner creates a room and plays a real direct MP4 video inside the DO room
-  await page.goto(workerUrl);
-  await page.getByRole('button', { name: /New room/i }).click();
+  await page.goto(`${workerUrl}/rooms`);
+  await page.getByRole('button', { name: /^(New room|Make the first one)$/ }).click();
+  // Verify random room name suggestion is pre-filled by default and editable
+  const prefilledName = await page.getByPlaceholder('Movie night').inputValue();
+  expect(prefilledName.trim().length).toBeGreaterThan(0);
   await page.getByPlaceholder('Movie night').fill('Hosted Party');
-  await page.getByRole('button', { name: 'Create' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
   await expect(page).toHaveURL(/\/r\/hosted-party-/);
 
   const roomPath = new URL(page.url()).pathname;
 
   // Friend joins the same room (no guest name prompt!)
   await page2.goto(`${workerUrl}${roomPath}`);
-  await expect(page2.getByText('Hosted Party')).toBeVisible();
+  await expect(page2.getByRole('button', { name: /Hosted Party/i })).toBeVisible();
 
-  // Owner pastes direct MP4 link in Library tab -> both browsers decode real frames!
-  await page.getByRole('button', { name: /Library/i }).first().click();
-  await page.getByPlaceholder('https://…').fill(mediaUrl);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  // Owner pastes direct MP4 link via "Play a link" sheet -> both browsers decode real frames!
+  await page.getByRole('button', { name: 'Play a link' }).first().click();
+  await page.getByPlaceholder(/https:\/\/…/).fill(mediaUrl);
+  await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).click();
 
   await expect.poll(async () => {
     return page.locator('video').first().evaluate((v: HTMLVideoElement) => ({ ready: v.readyState, w: v.videoWidth }));
@@ -187,6 +197,26 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
   await expect.poll(async () => {
     return page2.locator('video').first().evaluate((v: HTMLVideoElement) => ({ ready: v.readyState, w: v.videoWidth }));
   }, { timeout: 15_000 }).toMatchObject({ w: 320 });
+
+  // The link is in the Library of whoever played it, and not in the friend's.
+  await page.goto(`${workerUrl}/library`);
+  await expect(page.getByRole('button', { name: 'More for sample' }).first()).toBeVisible();
+  const friends = await (await page2.request.get(`${workerUrl}/api/libraries`)).json();
+  expect(friends.media).toEqual([]);
+
+  // Into a new playlist from its menu, out again, and it's still in the Library.
+  await page.getByRole('button', { name: 'More for sample' }).first().click();
+  await page.getByRole('button', { name: 'Save to playlist' }).click();
+  await page.getByRole('button', { name: 'New playlist' }).last().click();
+  await page.getByLabel('Playlist name').fill('Weekend');
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
+  await page.getByRole('link', { name: /Weekend/ }).first().click();
+  await expect(page).toHaveURL(/\/playlist\/weekend-/);
+  await page.getByRole('button', { name: 'More for sample' }).click();
+  await page.getByRole('button', { name: /Remove from Weekend/ }).click();
+  await expect(page.getByText('Nothing here yet.')).toBeVisible();
+  await page.goto(`${workerUrl}/library`);
+  await expect(page.getByRole('button', { name: 'More for sample' }).first()).toBeVisible();
 
   await ctx2.close();
   expect(errors).toEqual([]);

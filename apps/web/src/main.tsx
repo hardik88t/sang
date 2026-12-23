@@ -2,7 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
-import { Toaster } from 'sonner';
+import { ThemedToaster } from './components/ThemedToaster';
+import { installTouchHold } from './lib/touchHold';
 import { router } from './router';
 import './index.css';
 
@@ -15,15 +16,13 @@ const queryClient = new QueryClient({
   },
 });
 
-if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
-}
+installTouchHold();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <Toaster position="top-center" richColors closeButton />
+      <ThemedToaster />
     </QueryClientProvider>
   </StrictMode>,
 );

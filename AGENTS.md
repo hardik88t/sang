@@ -28,13 +28,45 @@ is **public and open source**: read "Privacy" before every commit.
   read a path that isn't inside a library folder. A new folder by path comes
   only from the PC itself (loopback) or the admin API. Media is served only
   for video extensions; keep `..` and unknown folders at 404.
-- **Libraries** group folders and Drive folders. Anyone but internet visitors
-  may manage them; a room plays only from its libraries (`canSelect`). Tests
-  point `SANG_DRIVE_API` at a stand-in, never the real Drive API.
+- **The Library** is media items (Drive videos, YouTube videos, plain video
+  links, PC films) and **playlists**, which hold videos only. A playlist is
+  either someone's own list, or follows one source (a Drive folder, a YouTube
+  playlist, a PC folder): the servers refuse adding to, reordering or taking out
+  of that kind. Code,
+  API and database call a playlist a *library*, its old name; the pages never
+  do. A link played in a room, or a video watched, becomes an item of whoever
+  did it, once (`keepWatched`; on the PC each device keeps its own list).
+  Leaving a playlist never deletes the item. Anyone but internet visitors may
+  manage playlists; a room plays only from its own (`canSelect`). Tests point
+  `SANG_DRIVE_API` and `SANG_YOUTUBE_API` at a stand-in, never the real ones.
+- **A queue is the room's and temporary; a playlist is kept.** Say *queue* in the
+  pages, never *Up Next*. Watching solo runs `room.js` in the browser
+  (`apps/web/src/lib/soloRoom.ts`), and asks `POST /api/play` what to load, which
+  opens only what a room would.
+- **Only for you:** muting someone in a call, the ear button and the audio track
+  stay on that device and are never sent to the room.
+- **Room size** is counted in `room.js` at hello: the smaller of the room's own
+  limit and the site's `maxPeople`, by person, with a dropped person's place held.
+- **Pull to reload** is off unless a page is listed in `apps/web/src/lib/reload.ts`:
+  list one only if a reload there loses nothing.
+- **Private, unlisted, public (hosted Sang).** `worker/src/access.js` says who
+  may open or list a room, playlist or media item. Every new route or query
+  that returns one goes through `canOpen` or `listedFor`, with a test in
+  `test/worker-visibility.test.js` for another person *and* for the admin. The
+  PC's Sang has no accounts, so the levels don't exist there. A room also opens
+  for the people its owner added (`room_people`): read rooms with `findRoom(env,
+  id, user)`, which says so in `added`.
 - **Setup goes in `.env.schema`** (with a description, type and default),
   never as a bare `process.env.X` nobody can discover. Day-to-day switches go
   in `settings.js`'s `SCHEMA`, and show up in `bin/sang`, the plugin and the
   README.
+- **Versions are dates, and name themselves.** The version is the day it went
+  live, in India's time, with a counter from the second one that day:
+  `2026.12.23`, then `2026.12.23.2`. The deploy reads the live site's
+  `/version.json` and names the next one (`worker/version.mjs`), and the
+  account menu shows it under Sign out. Never type a version in by hand, and
+  don't put one back in a `package.json`. When you put something live, say
+  which version it became.
 - **Writing:** UI text and comments are short and plain: say what happens,
   not how clever it is.
 - Tests must not touch the real `~/.config/sang/settings.json` or state:
@@ -53,7 +85,7 @@ Screenshots use made-up data (`docs/demo.js`, or the plugin's
 ## Commands
 
 ```sh
-npm ci && npm test                 # all tests
+pnpm install && pnpm build && pnpm test   # all tests
 PORT=8095 SANG_SETTINGS_FILE=/tmp/s.json XDG_STATE_HOME=/tmp/st node server.js   # a throwaway server
 npx varlock load                   # what setup Sang will use (secrets hidden)
 bin/sang help                      # the PC's controls

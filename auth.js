@@ -80,7 +80,12 @@ export function parseCookies(header) {
   const out = {};
   for (const part of String(header || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    const raw = part.slice(i + 1).trim();
+    // A malformed value ("a=%") is kept as it came: it just won't match anything.
+    let value;
+    try { value = decodeURIComponent(raw); } catch { value = raw; }
+    out[part.slice(0, i).trim()] = value;
   }
   return out;
 }
@@ -99,27 +104,66 @@ export function setCookie(req, name, value, maxAgeSeconds) {
 }
 
 // ------------------------------------------------------------ wrong guesses
-export function createLimiter({ free = 3, maxWaitMs = 5 * 60_000 } = {}) {
-  const tries = new Map();          // key -> { fails, until, seen }
+// Every try is counted before the (slow) password check starts, so a burst of
+// tries sent at once is slowed down just like tries sent one after another,
+// and only a few tries per key may be checked at the same time.
+export function createLimiter({ free = 3, maxWaitMs = 5 * 60_000, maxInFlight = 2 } = {}) {
+  const tries = new Map();          // key -> { fails, until, seen, inflight }
   const wait = (key, now = Date.now()) => Math.max(0, (tries.get(key)?.until || 0) - now);
+  const count = (key, now) => {
+    const t = tries.get(key) || { fails: 0, until: 0, inflight: 0 };
+    t.fails++;
+    t.seen = now;
+    if (t.fails >= free) t.until = now + Math.min(maxWaitMs, 1000 * 2 ** (t.fails - free));
+    tries.set(key, t);
+    return t;
+  };
   return {
     // Milliseconds still to wait before this key may try again.
     wait,
-    fail(key, now = Date.now()) {
-      const t = tries.get(key) || { fails: 0, until: 0 };
-      t.fails++;
-      t.seen = now;
-      if (t.fails >= free) t.until = now + Math.min(maxWaitMs, 1000 * 2 ** (t.fails - free));
-      tries.set(key, t);
-    },
+    fail(key, now = Date.now()) { count(key, now); },
     ok(key) { tries.delete(key); },
+    // Reserve one try for every key at once. { wait } > 0: refused, nothing
+    // counted. Otherwise the try is counted as a wrong one now; call
+    // done(true) once the password turned out right to clear the keys, and
+    // done(false) (or done(true)) in every case to free the slot.
+    attempt(keys, now = Date.now()) {
+      const list = [].concat(keys);
+      let w = 0;
+      for (const k of list) {
+        w = Math.max(w, wait(k, now));
+        if ((tries.get(k)?.inflight || 0) >= maxInFlight) w = Math.max(w, 1000);
+      }
+      if (w > 0) return { wait: w, done() {} };
+      const held = list.map((k) => {
+        const t = count(k, now);
+        t.inflight = (t.inflight || 0) + 1;
+        return [k, t];
+      });
+      let settled = false;
+      return {
+        wait: 0,
+        done(ok) {
+          if (settled) return;
+          settled = true;
+          for (const [k, t] of held) {
+            t.inflight--;
+            if (ok && tries.get(k) === t) tries.delete(k);
+          }
+        },
+      };
+    },
     sweep(now = Date.now()) {
-      for (const [k, t] of tries) if (now - t.seen > maxWaitMs * 2) tries.delete(k);
+      for (const [k, t] of tries) if (!t.inflight && now - t.seen > maxWaitMs * 2) tries.delete(k);
     },
   };
 }
 
+const isLoopback = (a) => a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
 export function clientAddress(req) {
-  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return fwd || req.socket.remoteAddress || '?';
+  if (isLoopback(req.socket?.remoteAddress)) {
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (fwd) return fwd;
+  }
+  return req.socket?.remoteAddress || '?';
 }

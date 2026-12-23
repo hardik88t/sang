@@ -153,13 +153,6 @@ test('libraries: make, add a Drive folder, rename, hide, delete', async () => {
   assert.equal(movies.find((m) => /S01E02/.test(m.name)).playable, false, 'MKV doesn’t play in browsers');
   assert.deepEqual(movies.map((m) => m.in[0].rel).sort(), ['Moon Walk (2001).mp4', 'Season 1/Planet Tour S01E01.mp4', 'Season 1/Planet Tour S01E02.mkv']);
 
-  // Two sources: each film sits under its source's name.
-  res = await post(`/api/libraries/${shared.id}`, { name: 'Everything', sources: [{ drive: FOLDER }, { folder: '' }] });
-  assert.equal(res.status, 200);
-  ({ movies } = await get(`/api/movies?library=${shared.id}`));
-  assert.ok(movies.some((m) => m.in[0].rel === `${path.basename(films)}/Local One.mp4`));
-  assert.ok(movies.some((m) => m.in[0].rel === 'Shared films/Moon Walk (2001).mp4'));
-
   // Hidden films stay listed for managing, marked.
   await post(`/api/libraries/${shared.id}`, { hide: `drive:${MOON}` });
   ({ movies } = await get(`/api/movies?library=${shared.id}`));
@@ -206,7 +199,7 @@ test('a room plays from the libraries it uses, and only those', async () => {
 
   const c = await client(room.id);
   c.send({ type: 'select', movie: 'Local One.mp4' });
-  assert.match((await c.next((m) => m.type === 'error')).text, /this room’s libraries/);
+  assert.match((await c.next((m) => m.type === 'error')).text, /this room’s playlists/);
   c.send({ type: 'select', movie: `drive:${MOON}`, play: true });
   const s = await c.next((m) => m.type === 'state' && m.movie === `drive:${MOON}`);
   assert.equal(s.media.title, 'Moon Walk (2001)');

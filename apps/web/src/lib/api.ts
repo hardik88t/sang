@@ -6,9 +6,12 @@ import {
   RoomsResponseSchema,
   type AdminOverview,
   type LibrariesResponse,
+  type LibrarySource,
   type MeResponse,
   type MoviesResponse,
+  type RoomMedia,
   type RoomSummary,
+  type Visibility,
 } from '@sang/core';
 
 export class ApiError extends Error {
@@ -36,10 +39,78 @@ async function reqJson<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+/** Something to put in a playlist: a pasted link, a video of yours, a film on the PC, or all of another playlist. */
+export type PlaylistEntry = { link: string; title?: string } | { media: string } | { film: string; title?: string } | { playlist: string };
+
+const CACHE_ME_KEY = 'sang-cache-me';
+const CACHE_MOVIES_KEY = 'sang-cache-movies';
+const PENDING_PROGRESS_KEY = 'sang-pending-progress';
+
+interface ProgressEntry {
+  movie: string;
+  title?: string;
+  pos: number;
+  duration?: number;
+  /** When it was watched; left out for "now". Undo sends the old time. */
+  at?: number;
+}
+
+// Videos taken off Continue watching while they still play on this device (in
+// the mini player, say): their place isn't saved until they are opened again.
+const forgotten = new Set<string>();
+
+function readCache<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key: string, val: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch { /* quota */ }
+}
+
+function queueOfflineProgress(entry: ProgressEntry) {
+  const list = readCache<ProgressEntry[]>(PENDING_PROGRESS_KEY) || [];
+  const next = [entry, ...list.filter((x) => x.movie !== entry.movie)].slice(0, 20);
+  writeCache(PENDING_PROGRESS_KEY, next);
+}
+
+export async function flushOfflineProgress(): Promise<void> {
+  if (!navigator.onLine) return;
+  const list = readCache<ProgressEntry[]>(PENDING_PROGRESS_KEY);
+  if (!list?.length) return;
+  writeCache(PENDING_PROGRESS_KEY, []);
+  for (const item of list) {
+    try {
+      await reqJson('/api/progress', { method: 'POST', body: JSON.stringify(item) });
+    } catch {
+      queueOfflineProgress(item);
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => { void flushOfflineProgress(); });
+}
+
 export const api = {
   async me(): Promise<MeResponse> {
-    const raw = await reqJson<unknown>('/api/me');
-    return MeSchema.parse(raw);
+    try {
+      const raw = await reqJson<unknown>('/api/me');
+      const parsed = MeSchema.parse(raw);
+      writeCache(CACHE_ME_KEY, parsed);
+      return parsed;
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      const cached = readCache<MeResponse>(CACHE_ME_KEY);
+      if (cached) return cached;
+      return { hosted: true, accountOnly: false, user: null };
+    }
   },
 
   async login(username: string, password: string): Promise<{ ok: boolean }> {
@@ -56,28 +127,135 @@ export const api = {
     });
   },
 
+  async checkInvite(code: string): Promise<{ valid: boolean; reason?: 'invalid' | 'used' | 'expired'; error?: string }> {
+    return reqJson(`/api/auth/invite/${encodeURIComponent(code)}`);
+  },
+
   async logout(): Promise<{ ok: boolean }> {
-    return reqJson('/api/auth/logout', { method: 'POST', body: '{}' });
+    try {
+      return await reqJson('/api/auth/logout', { method: 'POST', body: '{}' });
+    } finally {
+      // Nothing of the previous account's may linger for the next one (saved films stay).
+      for (const key of [CACHE_ME_KEY, CACHE_MOVIES_KEY, PENDING_PROGRESS_KEY]) {
+        try { localStorage.removeItem(key); } catch { /* ignore */ }
+      }
+    }
   },
 
   async rooms(): Promise<RoomSummary[]> {
-    const raw = await reqJson<unknown>('/api/rooms');
-    return RoomsResponseSchema.parse(raw).rooms;
+    try {
+      const raw = await reqJson<unknown>('/api/rooms');
+      return RoomsResponseSchema.parse(raw).rooms;
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      return [];
+    }
   },
 
   async room(id: string): Promise<RoomSummary> {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}`);
   },
 
-  async createRoom(input: { name: string; password?: string; libraries?: string[] }): Promise<{ id: string; name: string; locked: boolean }> {
+  async createRoom(input: { name: string; password?: string; libraries?: string[]; ephemeral?: boolean; visibility?: Visibility; maxPeople?: number | null }): Promise<{ id: string; name: string; locked: boolean; pinned?: boolean }> {
     return reqJson('/api/rooms', {
       method: 'POST',
       body: JSON.stringify(input),
     });
   },
 
+  /** A room's name and limit. `over`: more people are in it than the new limit (they stay). */
+  async updateRoom(id: string, input: { name?: string; maxPeople?: number | null }): Promise<{ ok: boolean; name: string; maxPeople: number | null; people: number; over: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/edit`, { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  async pinRoom(id: string, pinned: boolean): Promise<{ ok: boolean; pinned: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/pin`, {
+      method: 'POST',
+      body: JSON.stringify({ pinned }),
+    });
+  },
+
+  async changeRoomPeople(id: string, input: { add: string } | { remove: string }): Promise<{ ok: boolean; added: string[] }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/people`, { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  async changeRoomBlocks(id: string, input: { add: string } | { remove: string }): Promise<{ ok: boolean; blocked: string[] }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/blocks`, { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  async setRoomVisibility(id: string, visibility: Visibility): Promise<{ ok: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/visibility`, {
+      method: 'POST',
+      body: JSON.stringify({ visibility }),
+    });
+  },
+
+  /** Call when a video is opened: from here on its place is saved again. */
+  watching(movie: string): void {
+    forgotten.delete(movie);
+  },
+
+  /** Take a video off your Continue watching. Throws when it couldn't. */
+  async forgetProgress(movie: string): Promise<{ ok: boolean }> {
+    const had = forgotten.has(movie);
+    forgotten.add(movie);
+    try {
+      const res = await reqJson<{ ok: boolean }>('/api/progress/forget', { method: 'POST', body: JSON.stringify({ movie }) });
+      api.notWatching(movie);     // a place noted while offline must not bring it back later
+      return res;
+    } catch (err) {
+      if (!had) forgotten.delete(movie);
+      throw err;
+    }
+  },
+
+  /** Undo of forgetProgress: back in its old place in the list. */
+  async restoreProgress(entry: ProgressEntry): Promise<{ ok: boolean }> {
+    forgotten.delete(entry.movie);
+    return api.saveProgress(entry);
+  },
+
+  async saveProgress(input: ProgressEntry): Promise<{ ok: boolean }> {
+    if (forgotten.has(input.movie)) return { ok: true };
+    if (!navigator.onLine) {
+      queueOfflineProgress(input);
+      return { ok: true };
+    }
+    try {
+      return await reqJson('/api/progress', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+    } catch {
+      queueOfflineProgress(input);
+      return { ok: false };
+    }
+  },
+
   async deleteRoom(id: string): Promise<{ ok: boolean }> {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}/delete`, { method: 'POST', body: '{}' });
+  },
+
+  async joinRoom(id: string, password: string): Promise<{ ok: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+  },
+
+  async setRoomPassword(id: string, password: string): Promise<{ ok: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/password`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+  },
+
+  async leaveRoomAuth(id: string): Promise<{ ok: boolean }> {
+    return reqJson(`/api/rooms/${encodeURIComponent(id)}/leave`, { method: 'POST', body: '{}' });
+  },
+
+  async convertMovie(path: string): Promise<{ ok?: boolean }> {
+    return reqJson('/api/convert', { method: 'POST', body: JSON.stringify({ path }) });
   },
 
   async setRoomLibraries(id: string, libraries: string[] | null): Promise<{ ok: boolean; libraries: string[] | null }> {
@@ -92,8 +270,47 @@ export const api = {
     if (params?.room) q.set('room', params.room);
     if (params?.library) q.set('library', params.library);
     const suffix = q.size ? `?${q.toString()}` : '';
-    const raw = await reqJson<unknown>(`/api/movies${suffix}`);
-    return MoviesResponseSchema.parse(raw);
+    try {
+      const raw = await reqJson<unknown>(`/api/movies${suffix}`);
+      const parsed = MoviesResponseSchema.parse(raw);
+      if (!suffix) writeCache(CACHE_MOVIES_KEY, parsed);
+      return parsed;
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      const cached = readCache<MoviesResponse>(CACHE_MOVIES_KEY);
+      if (cached) return cached;
+      return { libraries: [], movies: [], recent: [] };
+    }
+  },
+
+  // What a room would load for a film ({ src, size, version, type, prepare }),
+  // for downloading it ahead. A server without GET /api/film answers nothing
+  // usable: then null, and the caller works it out itself.
+  async filmSource(movie: string): Promise<{ src: string; size: number; version: string; type?: string; prepare?: boolean } | null> {
+    try {
+      const raw = await reqJson<Record<string, unknown>>(`/api/film?movie=${encodeURIComponent(movie)}`);
+      const m = (raw && typeof raw.media === 'object' && raw.media ? raw.media : raw) as Record<string, unknown>;
+      if (typeof m?.src !== 'string' || typeof m.size !== 'number' || m.size <= 0 || typeof m.version !== 'string') return null;
+      return {
+        src: m.src,
+        size: m.size,
+        version: m.version,
+        ...(typeof m.type === 'string' ? { type: m.type } : {}),
+        ...(typeof m.prepare === 'boolean' ? { prepare: m.prepare } : {}),
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  /** Watching solo: what to load for a film or a pasted link (a room is told by its server). */
+  async play(input: { movie?: string; link?: string; title?: string; headers?: string }): Promise<{ movie: string; media: RoomMedia; pos: number }> {
+    return reqJson('/api/play', { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  /** A player gave up on a video: the server looks whether it still opens, for the note in the Library. */
+  async checkVideo(input: { movie?: string; link?: string }): Promise<void> {
+    await reqJson('/api/play', { method: 'POST', body: JSON.stringify({ ...input, check: true }) });
   },
 
   async libraries(): Promise<LibrariesResponse> {
@@ -101,14 +318,62 @@ export const api = {
     return LibrariesResponseSchema.parse(raw);
   },
 
-  async createLibrary(input: { name: string; sources: Array<{ drive?: string; path?: string; folder?: string }> }): Promise<LibrariesResponse> {
+  async createLibrary(input: { name?: string; videos?: PlaylistEntry[]; visibility?: Visibility; add?: PlaylistEntry | { folder: string } | { path: string } }): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>('/api/libraries', { method: 'POST', body: JSON.stringify(input) });
     return LibrariesResponseSchema.parse(raw);
   },
 
-  async updateLibrary(id: string, input: { name?: string; sources?: unknown[]; hide?: string[]; show?: string[] }): Promise<LibrariesResponse> {
+  async updateLibrary(id: string, input: {
+    name?: string;
+    add?: PlaylistEntry;
+    videos?: PlaylistEntry[];
+    remove?: string;
+    move?: { media: string; to: number };
+    hide?: string[];
+    show?: string[];
+    visibility?: Visibility;
+  }): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>(`/api/libraries/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(input) });
     return LibrariesResponseSchema.parse(raw);
+  },
+
+  // Your Library on the hosted Sang (kept with your account).
+  async addMedia(input: { link: string; title?: string }): Promise<LibrariesResponse> {
+    const raw = await reqJson<unknown>('/api/media', { method: 'POST', body: JSON.stringify(input) });
+    return LibrariesResponseSchema.parse(raw);
+  },
+
+  async removeMedia(id: string): Promise<LibrariesResponse> {
+    const raw = await reqJson<unknown>(`/api/media/${encodeURIComponent(id)}/delete`, { method: 'POST', body: '{}' });
+    return LibrariesResponseSchema.parse(raw);
+  },
+
+  /** A removed video that still plays here (in the mini player) doesn't come back by itself. */
+  notWatching(movie: string): void {
+    forgotten.add(movie);
+    const waiting = readCache<ProgressEntry[]>(PENDING_PROGRESS_KEY);
+    if (waiting?.length) writeCache(PENDING_PROGRESS_KEY, waiting.filter((x) => x.movie !== movie));
+  },
+
+  async setMediaVisibility(id: string, visibility: Visibility): Promise<LibrariesResponse> {
+    const raw = await reqJson<unknown>(`/api/media/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ visibility }) });
+    return LibrariesResponseSchema.parse(raw);
+  },
+
+  // Someone else's unlisted playlist or item, off your own pages.
+  async forgetShared(kind: 'libraries' | 'media', id: string): Promise<LibrariesResponse> {
+    const raw = await reqJson<unknown>(`/api/${kind}/${encodeURIComponent(id)}/forget`, { method: 'POST', body: '{}' });
+    return LibrariesResponseSchema.parse(raw);
+  },
+
+  async openByLink(key: string): Promise<{ kind: 'library' | 'media'; id: string; name: string; libraries: LibrariesResponse }> {
+    const raw = await reqJson<{ kind: 'library' | 'media'; id: string; name: string }>('/api/open', { method: 'POST', body: JSON.stringify({ key }) });
+    return { kind: raw.kind, id: raw.id, name: raw.name, libraries: LibrariesResponseSchema.parse(raw) };
+  },
+
+  // On the PC's Sang: what a link is, for this device's own Library.
+  async resolveMedia(input: { link: string; title?: string }): Promise<{ item: LibrarySource }> {
+    return reqJson('/api/media/resolve', { method: 'POST', body: JSON.stringify(input) });
   },
 
   async refreshLibrary(id: string): Promise<LibrariesResponse> {
@@ -146,8 +411,12 @@ export const api = {
     return reqJson(`/api/admin/invites/${encodeURIComponent(code)}/delete`, { method: 'POST', body: '{}' });
   },
 
-  async adminUpdateSettings(input: { signups?: 'open' | 'closed'; switches?: Record<string, unknown> }): Promise<{ ok: boolean }> {
+  async adminUpdateSettings(input: { signups?: 'open' | 'closed'; switches?: Record<string, unknown> }): Promise<{ ok: boolean; signups?: 'open' | 'closed'; switches?: Record<string, unknown> }> {
     return reqJson('/api/admin/settings', { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  async adminCloseRoom(id: string): Promise<{ ok: boolean }> {
+    return reqJson(`/api/admin/rooms/${encodeURIComponent(id)}/close`, { method: 'POST', body: '{}' });
   },
 
   async adminKick(roomId: string, id: number, minutes = 10): Promise<{ ok: boolean }> {

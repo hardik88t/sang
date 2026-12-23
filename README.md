@@ -21,7 +21,7 @@ without your own movies.
   chat. A room can have a password, typed once per device. See below.
 - **Waits for loading.** If one side is still buffering, the other waits, and the
   banner says who it's waiting for. "Play anyway" skips the wait.
-- **Emoji reactions** float up over the video on everyone's screen, half see-through so the film shows through. The smiley in the controls (or `r`) opens a small reactions bar over the film that stays until closed; using it never brings the controls up. `Shift 1` to `Shift 8` send them too. Everyone picks their own eight (the pencil on the bar, or Your settings → Your reactions). Each person can turn others' reactions off. With reduced motion on, they fade in and out where they are instead of rising.
+- **Emoji reactions** float up over the video on everyone's screen, half see-through so the film shows through. The smiley in the controls (or `r`) opens a small reactions bar over the film that stays until closed; using it never brings the controls up. `Shift 1` to `Shift 8` send them too. Everyone sets up their own bar in Settings → Reactions, or in the player's app settings: drag to reorder, drag one in from the list or tap it to add it, drag one off to remove it. The first eight are the ones on the keyboard. Each person can turn others' reactions off. They rise with reduced motion on too. **Special effects** play for everyone when people tap fast or together: hearts gather in a bubble that bursts when the tapping stops, 🔥 lights the bottom edge, 👏 runs along the call circles, 😂 from two people shakes the picture, crying or shocked ones dim it, and the same one from everybody at once makes one big burst. Each person can turn them off.
 - **Chat** over WebSockets, with history for whoever joins late. Its heading
   shows how many people are in the room.
 - **Fullscreen** keeps reactions, and new chat messages pop up for a few seconds while the chat is put away.
@@ -34,9 +34,11 @@ without your own movies.
   it streams and fetches the rest in the background; once it's all there it plays
   from the device, so a slow or dropping connection stops mattering. See below.
 - **Google Drive links** play the original file straight from Google, not from this PC.
-- **Libraries.** Make as many as you like on the home page, each from PC
-  folders and shared Google Drive folders; rename, edit, hide films, delete.
-  Each room chooses the libraries it plays from. See below.
+- **Solo first.** Tap a video to watch it alone, then carry on in a room from the
+  same second.
+- **Library and playlists.** Every link you play is kept in your Library.
+  Collect videos into playlists, follow a Drive folder or a YouTube playlist,
+  play one through, and choose which ones a room may use. See below.
 - **Mini player.** Swipe down on the video (or press `i`, or Home) and the film
   shrinks to the corner and keeps playing while you browse the home page.
 - **Library with Convert:** **Library** lists everything in the movies folder,
@@ -54,9 +56,10 @@ Needs Node 20.12 or newer, and ffmpeg for converting.
 ```sh
 git clone https://github.com/hardik88t/sang.git
 cd sang
-npm ci
+pnpm install
+pnpm build              # the web app the server serves
 cp .env.schema .env      # then fill in MOVIES_DIR and anything else you need
-npm start
+pnpm start
 ```
 
 Then open <http://localhost:8080>: the home page lists the rooms. Open one
@@ -224,7 +227,12 @@ chip next to the title shows how far it has got (`↓ 37%`), then `✓ Saved`.
   the player and the background saver never download the same bytes twice.
 - Play, pause, seek, speed and hold-for-2× are unchanged: they act on the
   player, wherever its bytes come from.
-- Saved films stay on the device until the viewer deletes them. Only when a
+- On the hosted Sang and the new page, only a few minutes are kept ahead
+  instead when Data Saver is on, the connection is very slow or the film
+  doesn't fit. Films saved this way go after 7 days unwatched (a switch in
+  Settings and Downloads); one downloaded by hand, or marked **Keep on this
+  device**, stays until its owner deletes it (`apps/web/src/lib/tidy.ts`).
+- On the old page, saved films stay on the device until the viewer deletes them. Only when a
   new film needs the room do older ones go: partly saved films first, then
   the ones watched longest ago. A film that still doesn't fit isn't saved
   (it still plays).
@@ -303,8 +311,8 @@ when that isn't one of the allowed addresses.
 Drive may refuse a public file that has been downloaded a great deal in a day
 ("too many downloads"); Sang says so. Try later, or upload a fresh copy.
 
-**A whole Drive folder** can be a library: share the folder as **Anyone with
-the link**, then on the home page **Libraries → New library → Drive folder**
+**A whole Drive folder** can go in a playlist: share the folder as **Anyone with
+the link**, then in the **Library** press **Add link**
 and paste its link (`drive.google.com/drive/folders/…`). Films in its
 folders count too (three levels deep), and shows are grouped by season the
 same way as on the PC. Sang lists the folder with the same API key, keeps the
@@ -386,25 +394,58 @@ host refused (HTTP 403), open **Headers** and add, for example,
 Sang says why when a link can't play (expired, refused, web page
 instead of video, DASH).
 
-## Libraries
+## Library and playlists
 
-A library is a named set of films from one or more places: folders on the PC
-and shared Google Drive folders. On the home page, **Libraries** shows them
-all:
+The **Library** has every video you have, set out the way YouTube does it:
 
-- **New library**: a name, then add a **Drive folder** link or a **PC folder**
-  (pick one of the folders already added, or, on the PC itself, type a path).
-- **Edit**: rename, add or take away a place, or **Delete** the library (the
-  films themselves are never touched).
-- **Hide films**: click films to hide them from this library; they wait in
-  **Hidden** until you show them again.
-- On first start, Sang makes one library per folder it already had ("Films"
-  for the movies folder).
+- **History:** what you were watching, with your place in each.
+- **Playlists:** lists of videos. **Downloads**, what's kept on this device, is
+  the first of them.
+- **Videos:** every link you've played or added, and on the hosted Sang every
+  YouTube or Drive video you've watched, once each, in a playlist or not.
+  Newest first, or by name; **Not in a playlist** narrows it to the rest.
 
-Each room chooses its libraries: in the room's Library, **Libraries in this
-room → Choose**. A room with none chosen uses all of them, and a film from
-another library can't be played in it. Anyone on the PC or the tailnet can
-manage libraries; visitors from the internet can only browse.
+A playlist is one of two kinds:
+
+- **Your own** holds videos from anywhere (Drive, YouTube, links and, on the
+  PC, its films), up to 500, in your order. **Save all to a playlist** copies
+  one playlist's videos into another.
+- **An imported one** shows what's in its source: add the link of a shared
+  Drive folder or a YouTube playlist, or a PC folder, and it follows it.
+  Nothing is added to it or taken out here; rename, share, refresh or delete
+  it, or save any of its videos to a playlist of your own.
+
+A long YouTube playlist (up to 1,000 videos) needs the **YouTube Data API v3**
+switched on in the Google Cloud project of `SANG_DRIVE_KEY`, and ticked in that
+key's API restrictions if it has any; or a key of its own, `SANG_YOUTUBE_KEY`,
+which stays on the server. Without it only 15 of its videos show, and the page
+says so. Private lists, Watch later and Mixes can't be read.
+
+A download shows its progress as a ring; tap it to pause, and again to carry on.
+
+Each video has a **⋮** menu: **Save to playlist** (tick as many as you like, or
+make a new one), Download, and the ways to remove it. Taking a video out of a
+playlist, deleting the playlist, or clearing it from History leaves it in the
+Library. **Remove from Library** takes it out of all of them.
+
+A playlist's page has **Play all** and **Shuffle** (the rest becomes the queue,
+at most 50), and in your own you drag a video by its handle to move it. Its ⋮
+menu renames it, adds a link, or deletes it; the films themselves are never
+touched. On first start, the PC's Sang makes one playlist per folder it
+already had ("Films" for the movies folder).
+
+The PC's Sang has no accounts, so its playlists belong to the PC, and each
+device keeps its own list of single videos.
+
+Each room can use some playlists only. On the PC, a room with none chosen uses
+all of them, and a film from another playlist can't be played in it. (The API
+and the settings file still call a playlist a library, its old name.)
+
+Anyone on the PC or the tailnet can
+manage playlists; visitors from the internet can only browse. The PC's Sang
+has no accounts, so nothing there is private to one person: a room's password
+is what keeps others out of it. (The hosted Sang has private, unlisted and
+public instead: see [Host it on Cloudflare](#host-it-on-cloudflare-optional).)
 
 ### PC folders
 
@@ -486,15 +527,38 @@ ffmpeg -i "Movie.mkv" -map 0:s:0 "Movie.vtt"
 (That works for text subtitles such as SRT or ASS. Picture-based ones, PGS or
 VobSub, can't be converted this way.)
 
+## Watch solo, then with others
+
+Tap a video anywhere and it plays for you alone, with no room; from a playlist,
+the rest of it is the queue. The room icon under the video carries on in a room
+you have or a new one, from the same second and with the same queue. With a room
+open in the mini player, tapping a video asks: add it to that room's queue, play
+it there for everyone, or watch it solo.
+
+## The queue
+
+A queue is what plays after this video. It belongs to the room and goes away
+with it; a playlist is what you keep. With nothing queued, no queue shows. With
+one, a **Next** line above the chat opens it over the chat, and in fullscreen a
+button beside the chat's does. Drag a video by its handle to move it, swipe it
+sideways to take it out (of the queue only), or tap it to play it now. Starting a
+playlist replaces the queue; adding one video puts it at the end. **Save** keeps
+the video playing and its queue as a playlist in your own Library.
+
 ## Rooms and passwords
 
-The home page (`/`) lists every room with how many people are inside and
+**Rooms** (`/rooms`, in the bar at the bottom of a phone and in the side menu, and **See all** on the home
+page) lists every room with how many people are inside and
 whether it has a password. **New room** asks for a name and an optional
-password. Each room has a plain link, `/r/<name>` (for example
+password. A room's **⋮** opens its own page: rename it, choose how many people it
+holds, what it shares, or delete it. Each room has a plain link, `/r/<name>` (for example
 `https://<machine>.<tailnet>.ts.net/r/movie-night`): send it to whoever
 should join. The first run makes one room, "Movie night".
 
 - Each room has its own film, position, speed, chat and voice chat.
+- **Size:** a new room holds four people. Choose any number from two up to
+  what Sang allows, when you make it or on its page. Someone whose connection drops keeps their place for 30 seconds. Lowering
+  it sends nobody out.
 - **Password:** whoever opens a locked room types it once; that device then
   stays signed in to the room for 30 days (an HttpOnly cookie signed by the
   server, so no accounts). Who is inside a locked room is hidden from the
@@ -571,8 +635,12 @@ holding. If the holder leaves mid-hold, the speed goes back too.
 
 The gear on the video opens: playback speed (0.25× to 2×, the same for
 everyone, mpv included), captions (off or which track) and their size, audio
-track (when there is more than one), fit or fill, and a screen lock that
-ignores touches until you tap Unlock.
+track, and fit or fill. The lock beside the gear ignores touches until you tap
+Unlock. While the speed isn't normal it shows beside the time; tap it to go back.
+
+**Audio track** is yours alone: each person in a room can listen in another
+language. It lists the languages inside the film's own file (Drive, a link or a
+converted copy) and any files next to it on the PC.
 
 Extra tracks are files next to the video: `Film.vtt` and `Film.<name>.vtt`
 are subtitles (a `WEBVTT English` first line names `Film.vtt`), and
@@ -594,8 +662,9 @@ it on a phone held upright). **Cinema** (`t`) makes the film the full width
 and dims the rest while it plays.
 
 The controls show when you move the mouse or tap the film and fade after
-three seconds; they stay while the film is paused, while you're using one of
-them, or while a menu is open.
+three seconds; they stay while you're using one of them or a menu is open.
+Paused, a tap beside the play button puts them away for a clean frame, and
+another brings them back.
 
 **Your settings** (the gear at the top, or *Your settings* in the player's
 gear) are kept on each device:
@@ -605,57 +674,59 @@ gear) are kept on each device:
 - **Chat pop-ups:** new messages show over the film while the chat is put away.
 - **Reactions:** show the emoji others send, or not.
 - **Cinema mode** on or off.
-- **Lower the film while people talk** (off unless you turn it on).
+- **Lower the film while people talk**, to half its volume (off unless you turn it on).
 
 Sang follows the device's *reduce motion* and *more contrast* settings.
 
-## Voice chat
+## Calls
 
-**Voice** under the film turns your voice on (the browser asks for the
-microphone once). Pick per person, from the chip in the voice bar:
-
-- **Push to talk**: hold *Hold to talk* (or `v` on a keyboard).
-- **Open mic**: your mic is on until you tap *Mute*.
-
-You hear the others whether or not your own mic is on. A green ring shows
-who is talking. If you turn on *Lower the film while people talk*, the film
-dips to a quarter of its volume while someone else talks. Headphones keep the
-film's sound out of your mic.
-
-Audio goes straight between your devices over WebRTC; the server only passes
-along the setup messages. Both ends are on the tailnet, so no STUN or TURN
-server is used.
-
-## Video call
-
-**Call** under the film starts a video call in the room, or joins the one
-that's going (it shows how many are in it). A call holds four people at most;
-the server turns away a fifth until someone leaves.
+The green **call button** in the film's controls, beside the queue, starts a call in
+the room, or joins the one that's going (it shows how many are in it). It turns red while you're in the
+call; pressing it then leaves. You join with your mic and camera the way you last
+left them on that device; the first time, the mic is on and the camera off. The
+server turns away whoever comes once the call is full (`callMax`).
 
 Everyone in the call shows as a round bubble floating over the film, in the
 normal view, in landscape and in fullscreen. The bubbles start in a row at
 the film's top right; drag one anywhere on the screen. Over the film they
 dim so the film shows through, and brighten under the pointer or while you
-drag. Someone with their camera off shows as their initial, and a small red
-badge means their mic is off. Sang remembers where you put each bubble and
-how big it is, on this device. In the mini player the call goes on but the
-bubbles wait until you're back.
+drag. Someone with their camera off shows as their picture. Sang remembers where you
+put each bubble and how big it is, on this device. They stay in place over the
+whole app while the film is in the mini player.
 
-Tap a bubble for its card. On your own: your mic and camera, smaller and
-bigger, and leave the call. On anyone else's: mute them or hide their video
-for you only, smaller and bigger, and leave. A crossed-out button on white
-means off. While you're in a call or on voice, a mic button (and a camera
-button in a call) also sits in the player's control bar; `Shift M` does the
-same. Muting yourself always works, whatever else is going on. Out of a call
-that's going, a small camera chip over the film's top right joins it, so you
-can join from fullscreen too.
+Tap a bubble for its buttons. The bottom right corner drags it bigger or smaller.
+On your own, the mic and the camera go on and off by themselves; with both off
+you're still in the call and hear everyone. On anyone else's, the same two turn
+their mic or camera off for everyone, and a muted person's ring changes colour a
+little. Anyone in the call can do it; only that person can turn theirs back on.
+
+**Hold to talk:** while you're muted, press and hold your own bubble with a still
+finger. It glows while your mic is on; let go and it's off again.
+
+**Not hearing the call:** press and hold the sound button in the film's controls.
+Only you stop hearing it, nobody is told, and holding again brings it back. A tap
+is the film's sound, as always.
+
+A green ring shows who is talking. If you turn on *Lower the film while people
+talk*, the film drops to half its volume while someone else talks.
+Headphones keep the film's sound out of your mic.
+
+**Noise cancelling** (Settings → Sound in calls) has three choices. **Clear
+Voice** is Sang's own: [RNNoise](https://github.com/xiph/rnnoise) runs on the
+device, and the voice stays at an even level. **Standard** is the browser's.
+**Original Sound** changes nothing. On a phone, the browser's own mic effects
+switch the whole phone to its call sound, and the film with it. So with
+headphones, the film stays crisp on Clear Voice or Original Sound with *Wired
+headphones mode* or *Keep Bluetooth stereo* turned on.
+
+Sound and pictures go straight between your devices over WebRTC; the server only
+passes along the setup messages.
 
 Reactions rise in lanes on the film's right and skip any lane a bubble sits
 in, so they never run across a face.
 
 Cameras are kept small (about 320x240 at 15 frames a second). A device with
-no camera joins with its mic. Joining a call leaves voice chat, and the other
-way round, since the call already carries your voice.
+no camera, or no mic, joins without it.
 
 Like voice chat, pictures and sound go straight between the browsers (WebRTC);
 Sang's server only passes the setup messages between people in the call. The
@@ -696,8 +767,20 @@ The layout follows how the screen is held, not its width. Held upright
 column beside it. Turning the phone switches between the two at any time, in
 fullscreen or not. In fullscreen the chat button (an outline when the chat is
 hidden, filled white when it shows) puts it away so the film takes the whole
-screen. Sideways in fullscreen, drag the chat by its header to float it over
-the film; drop it on the right edge to dock it again.
+screen. Sideways in fullscreen, swipe the chat right from its left
+edge to close it.
+
+Held upright, swipe down on the title or the buttons under the video for
+fullscreen without turning the phone: only the video, in the middle. The chat
+slides up from the bottom, with the video above it, below the camera cutout; pull
+its top edge down to close it. Swiping down on the video itself still makes it
+the mini player.
+
+On a phone held sideways, a normal keyboard covers half the film. The small
+**i** at the top right of the chat shows, in four pictures, how to make the
+keyboard float and fit it over the chat instead. **Show me where** marks the
+spot on the chat itself while you drag the keyboard into it. A web page can't
+turn floating mode on, so that part is yours to do.
 
 Notes that pop up (the banner over the video, Undo in the library, the home
 page's note) all go away with their × or a swipe sideways or up. A dismissed
@@ -710,7 +793,7 @@ Swipe down on the video, press `i`, or click Home or the Sang logo: the film
 shrinks to a small player in the corner (a strip along the bottom on a
 phone) and keeps playing, in sync, while you browse the home page. The home
 page there shows this room's libraries; pick a film and it plays in the
-room. Tap the mini player, its open button or Back to bring the room back;
+room. Tap the mini player or Back to bring the room back;
 its × leaves the room.
 
 ## How the sync works
@@ -764,13 +847,38 @@ going with your PC off.
   email. The first account is the admin and needs the setup code
   (`SANG_SETUP_CODE`). After that, sign-ups are closed unless `SANG_SIGNUPS`
   is `open`.
-- **Guests:** anyone with a room's link joins with just a name. Room ids end
-  in random letters and only signed-in people see the list, so the link is
-  the invite.
+- **Who sees what:** every room, playlist and video is **private** (only
+  you, and for a room the people you add), **unlisted** (anyone with an account and its link; it's listed only for
+  people who have opened it) or **public** (listed for every account). New
+  rooms are unlisted, new playlists and videos private. Only the owner changes
+  it, and the Worker enforces it, for the admin too: the admin page shows
+  other people's unlisted and private rooms only as "Unlisted room" or
+  "Private room", with whose it is, how many are in it and a Close button.
+  Making a room private sends everyone else in it out.
+- **Adding people to a room:** its owner adds them by username on the room's
+  page (**People added**). They can then open it even when it's private, and
+  it's on their Home. Taking someone off a private room sends them out at once.
+  The room's limit on people still counts.
+- **Links that stop working:** a video that doesn't open two times in a row is
+  marked in the Library (**Link may have expired**), so you can take it out. Sang
+  never does that by itself, and the note goes when it plays again.
+- **Blocking people from a room:** its owner, or the admin, blocks a username on
+  the room's page (**People blocked**). A blocked person is out at once and
+  can't open the room, even when it's public or they were added, until they're
+  unblocked. It goes by account.
+- **Sharing a playlist with a room:** a room's owner picks the playlists it
+  shares (the room's menu → **Playlists shared here**). People in the room
+  can pick from them there, private ones included, and see them nowhere else.
+  With none picked, each person sees only their own. A video in a playlist is
+  seen by whoever sees the playlist. Playing a link in a room puts it in the
+  Library of whoever played it, and shows the others nothing of that Library.
+- **What it can't do:** a film plays straight from Drive, YouTube or its own
+  link, so someone who has already been shown it may still open it there.
 - **Switches:** `SANG_SWITCHES` (JSON, e.g. `{"videoCalls":false}`), the same
   ones as on the PC. Uploads are always off.
-- **Libraries** are Drive folders only. Anyone signed in can make one; only
-  its maker or the admin can change it. A room's owner chooses its libraries.
+- **The Library** holds links only: Drive folders and videos, YouTube videos and
+  video links. Anyone signed in can make a playlist; only its maker, or the
+  admin if the admin can see it, can change it.
 
 To run your own:
 
@@ -778,27 +886,33 @@ To run your own:
 npx wrangler login
 npx wrangler d1 create sang                  # put its id in .env as SANG_D1_ID
 echo 'SANG_WORKER_DOMAIN=sang.example.com' >> .env   # a domain on your Cloudflare account
-npm run worker:deploy                        # builds, migrates D1, deploys
+pnpm worker:deploy                           # builds, migrates D1, deploys
 npx wrangler secret put SANG_SETUP_CODE -c worker/wrangler.jsonc
 npx wrangler secret put SANG_DRIVE_KEY -c worker/wrangler.jsonc   # optional, for Drive links
+npx wrangler secret put SANG_YOUTUBE_KEY -c worker/wrangler.jsonc # optional, a separate key for YouTube playlists
 ```
 
-`npm run worker:build` writes `worker/wrangler.jsonc` from
+`pnpm worker:build` writes `worker/wrangler.jsonc` from
 [`worker/wrangler.example.jsonc`](worker/wrangler.example.jsonc) and your
 `.env`, so the domain and Cloudflare ids stay out of the repository. For Drive
 links, add `https://<your domain>/*` to the API key's website restrictions.
-`npm run worker:dev` runs it locally (put `SANG_SETUP_CODE=…` in
+`pnpm worker:dev` runs it locally (put `SANG_SETUP_CODE=…` in
 `worker/.dev.vars`).
+
+**Versions** are dates: `2026.12.23` is what went live that day (India's time),
+and `2026.12.23.2` the second one that day. Your picture at the top right shows
+the one you are using, under Sign out, and `/version.json` says it too. Every
+deploy names itself, going by what the site ran before.
 
 ## Tests
 
 ```sh
-npm test
+pnpm test
 ```
 
 Covers the movie list, range requests and ETags, path safety, the password
 and who it asks, the switches and kick, libraries (Drive folders against a stand-in API, hiding, a room's
-libraries), the remuxer's files and who's getting a film ready, one-click play, Drive links, the hosted Worker against SQLite, the play / pause /
+libraries), the remuxer's files and who's getting a film ready, one-click play, Drive links, the hosted Worker against SQLite (with who may see each room, library and item), the play / pause /
 seek / hold / waiting / chat / reaction messages between two clients, and
 video links: Referer handling, expired links, HLS playlist rewriting, the
 proxy's host limits and the Android share target.
@@ -806,3 +920,6 @@ proxy's host limits and the Android share target.
 ## License
 
 MIT: see [LICENSE](LICENSE).
+
+Noise cancelling uses [RNNoise](https://github.com/xiph/rnnoise) (BSD-3-Clause), as built for the web by
+[Jitsi](https://github.com/jitsi/rnnoise-wasm) (Apache-2.0).

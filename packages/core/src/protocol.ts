@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const MeSchema = z.object({
   hosted: z.boolean().default(false),
   accountOnly: z.boolean().optional(),
+  first: z.boolean().optional(),
   user: z
     .object({
       name: z.string(),
@@ -11,14 +12,21 @@ export const MeSchema = z.object({
     .nullable()
     .default(null),
   signups: z.boolean().optional(),
+  maxPeople: z.number().optional(),   // the most people any room here holds
 });
 export type MeResponse = z.infer<typeof MeSchema>;
+
+// Who sees a room, a library or a media item on the hosted Sang (the PC's Sang
+// has no accounts and never sends it).
+export const VisibilitySchema = z.enum(['public', 'unlisted', 'private']);
+export type Visibility = z.infer<typeof VisibilitySchema>;
 
 export const RoomSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   locked: z.boolean().default(false),
   access: z.boolean().default(true),
+  pinned: z.boolean().default(true),
   people: z.number().default(0),
   names: z.array(z.string()).default([]),
   watching: z.string().nullable().default(null),
@@ -28,6 +36,15 @@ export const RoomSummarySchema = z.object({
   rate: z.number().default(1),
   created: z.number().optional(),
   libraries: z.array(z.string()).nullable().optional(),
+  maxPeople: z.number().nullable().optional(),   // its own limit; null: only the site's
+  canEdit: z.boolean().optional(),               // may change its name and limit (one room's own answer)
+  // Hosted: its level, whether it's yours, whether you've been in it, and whose it is.
+  visibility: VisibilitySchema.optional(),
+  mine: z.boolean().optional(),
+  joined: z.boolean().optional(),
+  by: z.string().optional(),
+  added: z.array(z.string()).optional(),         // usernames its owner added; only the owner gets them
+  blocked: z.array(z.string()).optional(),       // usernames kept out of it; only the owner and the admin get them
 });
 export type RoomSummary = z.infer<typeof RoomSummarySchema>;
 
@@ -39,6 +56,13 @@ export const MovieMembershipSchema = z.object({
   lib: z.string(),
   rel: z.string(),
   hidden: z.boolean().optional(),
+  // The folder (PC or Drive) this film came from, to show it as one collection.
+  col: z.string().optional(),
+  colName: z.string().optional(),
+  // The single item (a link) this film is, for removing it.
+  item: z.string().optional(),
+  // Its place in a YouTube playlist.
+  n: z.number().optional(),
 });
 
 export const MovieItemSchema = z.object({
@@ -49,14 +73,24 @@ export const MovieItemSchema = z.object({
   playable: z.boolean().default(true),
   reason: z.string().optional(),
   drive: z.boolean().optional(),
+  yt: z.boolean().optional(),
+  link: z.string().optional(),
   thumb: z.string().nullable().optional(),
   subtitles: z.string().nullable().optional(),
+  convertedTo: z.string().nullable().optional(),
+  job: z.object({ state: z.string(), pct: z.number().optional() }).nullable().optional(),
   in: z.array(MovieMembershipSchema).optional(),
 });
 export type MovieItem = z.infer<typeof MovieItemSchema>;
 
+// One item of a playlist (a library, in the API): a video (`driveFile`,
+// `youtube`, `link`, or `film`: one in the PC's folders), or the source an
+// imported playlist follows (`folder`, `drive`, `ytPlaylist`).
 export const LibrarySourceSchema = z.object({
-  type: z.enum(['drive', 'pc']).optional(),
+  key: z.string().optional(),
+  mediaId: z.string().optional(),
+  type: z.string().optional(),
+  kind: z.string().optional(),
   id: z.string().optional(),
   drive: z.string().optional(),
   folder: z.string().optional(),
@@ -64,14 +98,32 @@ export const LibrarySourceSchema = z.object({
   count: z.number().nullable().optional(),
   at: z.number().nullable().optional(),
   url: z.string().optional(),
+  thumb: z.string().nullable().optional(),
+  where: z.string().optional(),
+  missing: z.boolean().optional(),
+  // A YouTube playlist that isn't all listed: why (sources.js listYouTubePlaylist).
+  partial: z.string().optional(),
+  visibility: VisibilitySchema.optional(),
+  owned: z.boolean().optional(),
+  by: z.string().optional(),
+  share: z.string().optional(),       // the key of its link, /l/<share>
+  lists: z.array(z.string()).optional(),   // the playlists this item of yours is in
+  added: z.number().optional(),            // when it came into the Library
+  failing: z.boolean().optional(),         // it didn't open the last times someone went to play it
 });
+export type LibrarySource = z.infer<typeof LibrarySourceSchema>;
 
 export const LibrarySummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   sources: z.union([z.number(), z.array(LibrarySourceSchema)]).optional(),
+  items: z.array(LibrarySourceSchema).optional(),
   hidden: z.array(z.string()).optional(),
-  mine: z.boolean().optional(),
+  mine: z.boolean().optional(),       // may change it (its owner, or the admin)
+  visibility: VisibilitySchema.optional(),
+  owned: z.boolean().optional(),
+  by: z.string().optional(),
+  share: z.string().optional(),
 });
 export type LibrarySummary = z.infer<typeof LibrarySummarySchema>;
 
@@ -87,13 +139,23 @@ export const MoviesResponseSchema = z.object({
 });
 export type MoviesResponse = z.infer<typeof MoviesResponseSchema>;
 
-export const LibrariesResponseSchema = z.object({
-  canManage: z.boolean().default(false),
-  onPC: z.boolean().default(false),
-  driveKey: z.boolean().default(false),
-  folders: z.array(z.object({ id: z.string(), name: z.string(), dir: z.string().optional(), kind: z.string().optional() })).default([]),
-  libraries: z.array(LibrarySummarySchema).default([]),
-});
+export const LibrariesResponseSchema = z
+  .object({
+    canManage: z.boolean().default(false),
+    onPC: z.boolean().default(false),
+    driveKey: z.boolean().default(false),
+    folders: z.array(z.object({ id: z.string(), name: z.string(), dir: z.string().optional(), kind: z.string().optional() })).default([]),
+    libraries: z.array(LibrarySummarySchema).default([]),
+    media: z.array(LibrarySourceSchema).default([]),
+    // Other people's media: public, or opened by link.
+    shared: z.array(LibrarySourceSchema).default([]),
+    // After a change: the playlist it made, how many videos went in, and how many didn't fit.
+    made: z.string().optional(),
+    added: z.number().optional(),
+    left: z.number().optional(),
+  })
+  // The PC server doesn't say whose a library is: there, whoever may manage libraries owns them all.
+  .transform((d) => ({ ...d, libraries: d.libraries.map((l) => ({ ...l, mine: l.mine ?? d.canManage })) }));
 export type LibrariesResponse = z.infer<typeof LibrariesResponseSchema>;
 
 export const AdminOverviewSchema = z.object({
@@ -124,9 +186,14 @@ export const AdminOverviewSchema = z.object({
       watching: z.string().nullable().default(null),
       playing: z.boolean().default(false),
       position: z.number().nullable().optional(),
+      visibility: VisibilitySchema.optional(),
+      by: z.string().optional(),
+      // Someone else's room the admin can't open: no name, people or film, and `id` is only a handle to close it by.
+      concealed: z.boolean().default(false),
     }),
   ),
   libraries: z.number(),
+  media: z.number().optional(),
   signups: z.enum(['open', 'closed']),
   switches: z.object({
     videoCalls: z.boolean(),
@@ -138,6 +205,8 @@ export const AdminOverviewSchema = z.object({
     maxPeople: z.number(),
     callMax: z.number(),
   }),
+  // The number switches' limits (from switches.js), for the steppers.
+  limits: z.record(z.string(), z.object({ min: z.number(), max: z.number() })).default({}),
   driveKey: z.boolean(),
 });
 export type AdminOverview = z.infer<typeof AdminOverviewSchema>;
@@ -148,19 +217,42 @@ export interface RoomUser {
   loading?: boolean;
   ready?: boolean;
   voice?: boolean;
-  call?: { cam: boolean; mic: boolean } | null;
+  /** `muted`, `camOff`: someone else turned their mic or camera off; only they can turn it back on. */
+  call?: { cam: boolean; mic: boolean; muted?: boolean; camOff?: boolean } | null;
   progress?: number | null;
 }
 
+export interface QueueItem {
+  id: string;
+  movie: string | null;
+  url: string | null;
+  title: string;
+  kind?: string;
+  addedBy?: string;
+}
+
+export interface P2pShareState {
+  hostId: number;
+  hostName: string;
+  title: string;
+  duration?: number | null;
+}
+
 export interface RoomMedia {
-  kind?: 'file' | 'drive' | 'yt' | 'hls' | 'direct';
+  kind?: 'file' | 'drive' | 'yt' | 'youtube' | 'hls' | 'direct' | 'p2p';
   title?: string;
   src?: string;
   url?: string;
   id?: string;
+  videoId?: string;
   size?: number;
+  hostId?: number;
+  hostName?: string;
   playable?: boolean;
   remux?: boolean;
+  prepare?: boolean;
+  version?: string;
+  type?: string;
   subtitles?: string | null;
   subtitleTracks?: Array<{ label: string; src: string }>;
   audioTracks?: Array<{ label: string; src: string }>;
@@ -168,6 +260,8 @@ export interface RoomMedia {
 }
 
 export interface RoomState {
+  /** Its name and limit as they are now: they can change while you're in it. */
+  room?: { id: string; name: string; maxPeople: number | null } | null;
   movie: string | null;
   media: RoomMedia | null;
   pos: number;
@@ -177,7 +271,11 @@ export interface RoomState {
   at: number;
   users: RoomUser[];
   waiting: string[];
+  queue?: QueueItem[];
+  p2p?: P2pShareState | null;
   holding?: string | null;
+  boost?: { id?: number; name?: string } | null;
+  preparing?: Array<{ name: string; pct: number }>;
   pausedFor?: string | null;
   features?: { calls: boolean; voice: boolean; chat: boolean; uploads: boolean };
   callMax?: number;

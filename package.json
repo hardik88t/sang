@@ -1,6 +1,5 @@
 {
   "name": "sang",
-  "version": "1.0.0",
   "private": true,
   "description": "Watch films from your own folder together, in sync, in the browser",
   "type": "module",
@@ -19,7 +18,7 @@
     "test:all": "pnpm build && pnpm typecheck && pnpm test:unit && pnpm test && pnpm test:e2e",
     "worker:build": "pnpm --filter @sang/web build && node worker/build.mjs",
     "worker:dev": "pnpm worker:build && npx --yes wrangler dev -c worker/wrangler.jsonc",
-    "worker:deploy": "pnpm worker:build && npx --yes wrangler d1 migrations apply sang --remote -c worker/wrangler.jsonc -y && npx --yes wrangler deploy -c worker/wrangler.jsonc"
+    "worker:deploy": "SANG_VERSION=$(node worker/version.mjs) pnpm worker:build && npx --yes wrangler d1 migrations apply sang --remote -c worker/wrangler.jsonc -y && npx --yes wrangler deploy -c worker/wrangler.jsonc"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

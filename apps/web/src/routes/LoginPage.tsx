@@ -1,11 +1,11 @@
 import * as React from 'react';
-import { useState } from 'react';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, Sparkles } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/button';
-import { Badge, Card, Input } from '@/components/ui/primitives';
+import { Badge, Input } from '@/components/ui/primitives';
 
 export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
   const navigate = useNavigate();
@@ -17,6 +17,21 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
     queryFn: () => api.me(),
   });
 
+  const { data: inviteCheck, isLoading: inviteChecking } = useQuery({
+    queryKey: ['invite-check', inviteCode],
+    queryFn: () => api.checkInvite(inviteCode),
+    enabled: Boolean(inviteCode),
+    retry: false,
+  });
+
+  const inviteInvalid = Boolean(inviteCode && !inviteChecking && inviteCheck && !inviteCheck.valid);
+  const inviteInvalidMsg =
+    inviteCheck?.reason === 'used'
+      ? 'This one-time invite link has already been used.'
+      : inviteCheck?.reason === 'expired'
+        ? 'This one-time invite link has expired.'
+        : 'This invite link is no longer valid.';
+
   const [mode, setMode] = useState<'login' | 'signup'>(inviteCode ? 'signup' : 'login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -25,9 +40,14 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const safeNext = typeof search?.next === 'string' && search.next.startsWith('/') && !search.next.startsWith('//')
-    ? search.next
-    : '/';
+  useEffect(() => {
+    if (!inviteCode && me?.first) setMode('signup');
+  }, [inviteCode, me?.first]);
+
+  const safeNext =
+    typeof search?.next === 'string' && search.next.startsWith('/') && !search.next.startsWith('//')
+      ? search.next
+      : '/';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,36 +73,88 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
     }
   };
 
+  const signedInAsInvite = Boolean(inviteCode && me?.user);
+
+  const signOutForInvite = async () => {
+    await api.logout().catch(() => {});
+    await qc.invalidateQueries({ queryKey: ['me'] });
+  };
+
   return (
-    <div className="min-h-dvh flex items-center justify-center p-5 bg-[radial-gradient(circle_at_50%_0%,rgba(255,185,56,0.14),transparent_55%)]">
-      <Card className="w-full max-w-sm p-6 space-y-5">
+    <div className="flex min-h-dvh flex-col overflow-y-auto bg-background px-5 py-6 text-foreground">
+      <div className="my-auto mx-auto w-full max-w-[340px] space-y-5">
         <div className="flex flex-col items-center text-center gap-2">
-          <img src="/icons/icon.svg" alt="Sang" className="h-14 w-14 rounded-2xl shadow-md" />
-          <h1 className="text-xl font-bold tracking-tight">
-            {mode === 'signup' ? 'Join Sang' : 'Sign in to Sang'}
+          <img src="/icons/icon.svg" alt="Sang" className="h-16 w-16 rounded-2xl" />
+          <h1 className="text-2xl font-bold tracking-tight">
+            {signedInAsInvite
+              ? 'Already signed in'
+              : mode === 'signup'
+                ? (me?.first ? 'Set up Sang' : 'Join Sang')
+                : 'Sign in to Sang'}
           </h1>
-          {inviteCode && (
-            <Badge variant="primary">
-              <Sparkles className="h-3 w-3" /> One-time invite
+          {inviteCode && !signedInAsInvite && (
+            <Badge variant={inviteInvalid ? 'warn' : 'default'}>
+              {inviteInvalid ? 'Invite unavailable' : 'One-time invite'}
             </Badge>
           )}
           <p className="text-sm text-muted-foreground">
-            {inviteCode
-              ? 'Pick a username and password to create your account.'
-              : 'Watch films together in sync, manage rooms and shared libraries.'}
+            {signedInAsInvite
+              ? `You’re currently signed in as ${me?.user?.name}. Sign out first to create a new account with this invite link.`
+              : inviteInvalid
+                ? inviteInvalidMsg
+                : inviteCode
+                  ? 'Pick a username and password to create your account.'
+                  : me?.first
+                    ? 'Make the first account: it runs this Sang. You need the setup code.'
+                    : 'Sign in to watch together, manage rooms and shared playlists.'}
           </p>
         </div>
 
+        {signedInAsInvite ? (
+          <div className="space-y-2.5">
+            <Button
+              type="button"
+              className="w-full h-11 rounded-xl text-[15px] font-semibold"
+              onClick={() => void navigate({ to: '/' })}
+            >
+              Continue as {me?.user?.name}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full h-11 rounded-xl text-[15px] font-semibold"
+              onClick={() => void signOutForInvite()}
+            >
+              Sign out &amp; redeem invite
+            </Button>
+          </div>
+        ) : inviteInvalid ? (
+          <div className="space-y-3 text-center">
+            <p className="text-xs text-muted-foreground">
+              Ask the admin for a fresh invite link, or sign in if you already have an account.
+            </p>
+            <Button
+              type="button"
+              className="w-full h-11 rounded-xl text-[15px] font-semibold"
+              onClick={() => void navigate({ to: '/login' })}
+            >
+              Sign in
+            </Button>
+          </div>
+        ) : (
         <form onSubmit={submit} className="space-y-3">
           <div className="space-y-1">
-            <label htmlFor="auth-user" className="text-xs font-medium text-muted-foreground">Username</label>
+            <label htmlFor="auth-user" className="text-xs font-medium text-muted-foreground">
+              Username
+            </label>
             <Input
               id="auth-user"
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
-              placeholder="e.g. asha"
+              placeholder="Username"
               required
+              autoFocus
               minLength={2}
               maxLength={24}
               value={username}
@@ -91,13 +163,15 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="auth-pw" className="text-xs font-medium text-muted-foreground">Password</label>
+            <label htmlFor="auth-pw" className="text-xs font-medium text-muted-foreground">
+              Password
+            </label>
             <div className="relative">
               <Input
                 id="auth-pw"
                 type={showPw ? 'text' : 'password'}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                placeholder="8+ characters"
+                placeholder={mode === 'signup' ? 'Password (8+ characters)' : 'Password'}
                 required
                 minLength={8}
                 className="pr-10"
@@ -108,16 +182,19 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
                 type="button"
                 aria-label={showPw ? 'Hide password' : 'Show password'}
                 onClick={() => setShowPw((v) => !v)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-muted-foreground hover:text-foreground"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
           </div>
 
-          {mode === 'signup' && !inviteCode && !me?.signups && (
+          {/* Only the very first account needs the setup code (the server checks it then and only then). */}
+          {mode === 'signup' && !inviteCode && me?.first && (
             <div className="space-y-1">
-              <label htmlFor="auth-code" className="text-xs font-medium text-muted-foreground">Setup code (first admin only)</label>
+              <label htmlFor="auth-code" className="text-xs font-medium text-muted-foreground">
+                Setup code
+              </label>
               <Input
                 id="auth-code"
                 autoComplete="off"
@@ -129,26 +206,35 @@ export function LoginPage({ inviteCode = '' }: { inviteCode?: string }) {
           )}
 
           {error && (
-            <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+            <p role="alert" className="text-center text-xs font-medium text-[var(--bad)]">
               {error}
             </p>
           )}
 
-          <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
+          <Button type="submit" className="w-full h-11 rounded-xl text-[15px] font-semibold" disabled={submitting || inviteChecking}>
+            {submitting ? 'Please wait…' : inviteChecking ? 'Checking invite…' : mode === 'signup' ? 'Create account' : 'Sign in'}
           </Button>
         </form>
+        )}
 
-        {!inviteCode && me?.signups && (
+        {inviteCode && !inviteInvalid && !signedInAsInvite && (
+          <div className="text-center">
+            <Link to="/login" className="text-sm font-medium text-[var(--link)] hover:underline">
+              Already have an account? Sign in
+            </Link>
+          </div>
+        )}
+
+        {!inviteCode && me?.signups && !me?.first && (
           <button
             type="button"
             onClick={() => setMode((m) => (m === 'login' ? 'signup' : 'login'))}
-            className="w-full text-center text-xs font-semibold text-primary hover:underline cursor-pointer"
+            className="w-full text-center text-sm font-medium text-[var(--link)] hover:underline cursor-pointer"
           >
-            {mode === 'login' ? 'New here? Create an account' : 'Already have an account? Sign in'}
+            {mode === 'login' ? 'New here? Make an account' : 'Have an account? Sign in'}
           </button>
         )}
-      </Card>
+      </div>
     </div>
   );
 }

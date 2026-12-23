@@ -2,7 +2,7 @@
 // its handle to move it, swipe it sideways to take it out (of the queue only),
 // tap it to play it now. Beside the video a swipe to the right closes the whole
 // window, so there only a swipe to the left takes a video out.
-import { useEffect, useRef, useState, type PointerEvent as Pointer, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as Pointer } from 'react';
 import { Bookmark, EllipsisVertical, ListVideo, Play, Plus, Trash2, X } from 'lucide-react';
 import type { LibrarySource, QueueItem } from '@sang/core';
 import { queueSource, movedTo } from '@/lib/queue';
@@ -113,14 +113,13 @@ function Row({ item, index, mine, leftOnly, dragging, shift, onHandle, onPlay, o
   );
 }
 
-export function QueuePanel({ items, now, leaving, side, help, me, canSave, onClose, onPlay, onRemove, onMove, onMore, onSave, onAdd }: {
+export function QueuePanel({ items, now, leaving, side, me, canSave, onClose, onPlay, onRemove, onMove, onMore, onSave, onAdd }: {
   items: QueueItem[];
   now: { title: string; source: LibrarySource | null; thumb?: string | null } | null;
   leaving?: boolean;
   /** Beside the video in fullscreen: a swipe to the side closes it, not a pull down or an X. */
   side?: SideSwipe | null;
   /** One more button in its top row. */
-  help?: ReactNode;
   /** This person's name, as the queue has it. */
   me?: string | null;
   canSave: boolean;
@@ -179,7 +178,6 @@ export function QueuePanel({ items, now, leaving, side, help, me, canSave, onClo
           <button type="button" onClick={onMore} title="More" aria-label="More for the queue" aria-haspopup="dialog" className="sang-icon-btn !h-10 !w-10">
             <EllipsisVertical className="h-5 w-5" />
           </button>
-          {help}
           {!side && (
             <button type="button" onClick={onClose} title="Close the queue" aria-label="Close the queue" className="sang-icon-btn !h-10 !w-10">
               <X className="h-5 w-5" />

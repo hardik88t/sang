@@ -2,13 +2,15 @@
 // pasted link. The same links play as in a room, for any signed-in account,
 // and what's played goes in that account's own Library, as it does from a room.
 import { parseDrive, parseYouTube, parseMediaLink, linkOfKey, lookUpDrive, lookUpYouTube, driveMedia, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
-import { checkLink } from './room.js';
+import { checkLink, unseenLink } from './room.js';
 import { keepWatched, noteLink } from './libraries.js';
 import { copiesOn, copyFor, holdLink, playable, withCopy } from './copies.js';
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
 //   POST /api/play   { movie } or { link, title? }  ->  { movie, media, pos, copies }
+//                    { …, seen: true }: Sang was refused, but this person's browser
+//                    got in (an error with `maybe` asks the page to try)
 //                    { …, check: true }: a player gave up on it, so does the link
 //                    still open? Nothing is kept or played.  ->  { ok: true }
 export async function playApi(env, req, user) {
@@ -19,10 +21,10 @@ export async function playApi(env, req, user) {
   const link = typeof body?.link === 'string' ? body.link : linkOfKey(typeof body?.movie === 'string' ? body.movie : '');
   if (!link) return json(404, { error: 'That film isn’t there any more' });
   try {
-    const found = await open(env, link.slice(0, 2000), typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '');
+    const found = await open(env, link.slice(0, 2000), typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '', { hold: body.check !== true, seen: body.seen === true });
     if (body.check === true) return json(200, { ok: true });     // it opens, so the fault is elsewhere
     await keepWatched(env, user.id, found.keep).catch((err) => console.error(err));     // it plays either way
-    await noteLink(env, found.keep, true);
+    if (!found.unopened) await noteLink(env, found.keep, true);
     return json(200, {
       movie: found.movie, media: withCopy(found.media, found.copy), pos: found.pos || 0, copies: copiesOn(env),
       ...(found.hold ? { hold: found.hold } : {}),      // sent back when the player can't play it (/api/copies)
@@ -31,11 +33,11 @@ export async function playApi(env, req, user) {
     const known = err instanceof DriveError || err instanceof YouTubeError;
     if (!known) console.error(err);
     if (err.gone) await noteLink(env, parseMediaLink(link), false);
-    return json(known ? 400 : 502, { error: known ? err.message : 'Something went wrong opening that link.' });
+    return json(known ? 400 : 502, { error: known ? err.message : 'Something went wrong opening that link.', ...(err.maybe ? { maybe: true } : {}) });
   }
 }
 
-async function open(env, text, title) {
+async function open(env, text, title, { hold: wanted, seen }) {
   const site = env.SANG_PUBLIC_URL || 'https://localhost';
   const gd = parseDrive(text);
   if (gd) {
@@ -63,11 +65,12 @@ async function open(env, text, title) {
   // A copy plays even when its link doesn't work any more.
   const copy = await copyOf(env, 'link', found.ref);
   let hold = null;
-  const look = copiesOn(env) ? async () => { hold = await holdLink(env, found.ref); return hold; } : undefined;
-  const l = playable(copy) ? { kind: 'direct', title: copy.title, url: found.ref } : await checkLink(found.ref, http, look);
+  const look = wanted && copiesOn(env) ? async () => { hold = await holdLink(env, found.ref); return hold; } : undefined;
+  const l = playable(copy) ? { kind: 'direct', title: copy.title, url: found.ref } : seen ? unseenLink(found.ref, http) : await checkLink(found.ref, http, look);
   const name = title || l.title;
   return {
     copy,
+    unopened: playable(copy),
     hold: hold?.id,
     movie: `url:${found.ref}`,
     media: { kind: l.kind, title: name, src: l.url, url: l.url },

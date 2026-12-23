@@ -38,27 +38,39 @@ export function siteSwitches(env) {
 
 // Only https: the page is served over https, so the browser would block an
 // http video. (An http Sang, as in local testing, may also play http links.)
-// `look` opens the link and says what it answered (film-file.js factsOf).
-export async function checkLink(url, allowHttp = false, look = peek) {
+function webLink(url, allowHttp) {
   let u;
   try { u = new URL(url); } catch { throw new DriveError('That isn’t a link.'); }
   if (!(u.protocol === 'https:' || (allowHttp && u.protocol === 'http:'))) {
     throw new DriveError(allowHttp ? 'Only http and https links can play.' : 'Only https links can play here.');
   }
-  let hls = /\.m3u8(\?|$)/i.test(u.pathname + u.search);
-  const { ok, status, type, format, size, print } = await look(u.href).catch(() => { throw gone(new DriveError('Couldn’t reach that link.')); });
-  if (status === 403 || status === 401) throw gone(new DriveError('That link refused (it may have expired, or need the site’s cookies).'));
-  if (status === 429) throw new DriveError('That link is asked for too often right now. Try again in a while.');
-  if (!ok) throw gone(new DriveError(`That link answered ${status}.`));
+  return u;
+}
+const isHls = (u) => /\.m3u8(\?|$)/i.test(u.pathname + u.search);
+const nameOf = (u) => (decodeURIComponent(u.pathname.split('/').pop() || '').replace(/\.[a-z0-9]{2,4}$/i, '') || u.hostname).slice(0, 120);
+
+// A link Sang couldn't open or make sense of may still play in someone's
+// browser (`maybe`): some sites turn servers away. The page tries, and says so.
+const maybe = (err) => Object.assign(err, { maybe: true });
+
+// `look` opens the link and says what it answered (film-file.js factsOf).
+export async function checkLink(url, allowHttp = false, look = peek) {
+  const u = webLink(url, allowHttp);
+  const { ok, status, type, format, size, print } = await look(u.href).catch(() => { throw maybe(gone(new DriveError('Couldn’t reach that link.'))); });
+  if (status === 403 || status === 401) throw maybe(gone(new DriveError('That link refused (it may have expired, or need the site’s cookies).')));
+  if (status === 429) throw maybe(new DriveError('That link is asked for too often right now. Try again in a while.'));
+  if (!ok) throw maybe(gone(new DriveError(`That link answered ${status}.`)));
   // What the file is goes by its first bytes: names and types are often wrong.
-  if (format === 'page' || (!format && /text\/html/.test(type))) throw gone(new DriveError('That’s a web page, not a video. Copy the video’s own link.'));
-  hls ||= format === 'hls' || /mpegurl/i.test(type);
-  if (!hls && !format && !/^video\//.test(type) && !/octet-stream/.test(type)) throw new DriveError(`That link isn’t a video (${type || 'unknown type'}).`);
-  const name = decodeURIComponent(u.pathname.split('/').pop() || '').replace(/\.[a-z0-9]{2,4}$/i, '') || u.hostname;
-  return {
-    url: u.href, kind: hls ? 'hls' : 'direct', title: name.slice(0, 120),
-    ...(hls ? {} : { size, print }),
-  };
+  if (format === 'page' || (!format && /text\/html/.test(type))) throw maybe(gone(new DriveError('That’s a web page, not a video. Copy the video’s own link.')));
+  const hls = isHls(u) || format === 'hls' || /mpegurl/i.test(type);
+  if (!hls && !format && !/^video\//.test(type) && !/octet-stream/.test(type)) throw maybe(new DriveError(`That link isn’t a video (${type || 'unknown type'}).`));
+  return { url: u.href, kind: hls ? 'hls' : 'direct', title: nameOf(u), ...(hls ? {} : { size, print }) };
+}
+
+/** A link that plays in someone's browser though Sang itself couldn't open it. */
+export function unseenLink(url, allowHttp = false) {
+  const u = webLink(url, allowHttp);
+  return { url: u.href, kind: isHls(u) ? 'hls' : 'direct', title: nameOf(u) };
 }
 
 async function peek(url) {
@@ -628,12 +640,13 @@ export class Room {
 
   // Whoever plays a link has it in their own Library from then on. Nobody else
   // in the room is told, or gets it from here.
-  keep(me, item) {
+  // `opened`: false when a copy plays in place of the link.
+  keep(me, item, opened = true) {
     if (!me.account || !this.env?.DB) return;
     const task = (async () => {
       const row = await this.env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(me.account).first();
       if (row) await keepWatched(this.env, row.id, item);
-      await noteLink(this.env, item, true);
+      if (opened) await noteLink(this.env, item, true);
     })().catch((err) => console.error(err));     // the film plays either way
     this.state?.waitUntil?.(task);
   }
@@ -702,7 +715,7 @@ export class Room {
       const copy = await this.copyAlready(`link:${lid}`, 'link', ref);
       let hold = null;
       const look = copiesOn(this.env) ? async () => { hold = await holdLink(this.env, ref); return hold; } : undefined;
-      const link = playable(copy) ? { url: ref, kind: 'direct', title: copy.title, size: copy.size } : await checkLink(found[0], allowHttp, look);
+      const link = playable(copy) ? { url: ref, kind: 'direct', title: copy.title, size: copy.size } : msg.seen === true ? unseenLink(found[0], allowHttp) : await checkLink(found[0], allowHttp, look);
       if (msg.title) link.title = String(msg.title).slice(0, 120);
       link.ref = ref;
       if (await this.sameFilm(me, { kind: 'link', ref, size: link.size, print: link.print }, status, hold?.id)) return undefined;
@@ -711,14 +724,14 @@ export class Room {
       this.engine.start(room, `link:${lid}`, { playing, pos: startPos });
       this.watchHold();                                     // the last film's
       this.held = hold?.id ? { movie: `link:${lid}`, id: hold.id, ok: 0 } : null;
-      this.keep(me, { kind: 'link', ref, title: link.title });
+      this.keep(me, { kind: 'link', ref, title: link.title }, !playable(copy));
       status({ ok: true, text: `Playing "${link.title}" for everyone.` });
       return this.engine.system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);
     } catch (err) {
       const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof CopyError;
       if (!known) console.error(err);
       if (err.gone) await noteLink(this.env, parseMediaLink(text), false);
-      return status({ ok: false, text: known ? err.message : 'Something went wrong opening that link.' });
+      return status({ ok: false, text: known ? err.message : 'Something went wrong opening that link.', ...(err.maybe ? { maybe: { url: msg.url, title: msg.title, pos: msg.pos, play: msg.play } } : {}) });
     }
   }
 }

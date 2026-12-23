@@ -66,7 +66,7 @@ async function open(env, userId, text, title, { hold: wanted, seen }) {
   const inZip = await entryLink(env, userId, found.ref);
   if (inZip) {
     const name = title || inZip.title;
-    return { copy: await copyOf(env, 'link', found.ref), movie: `url:${found.ref}`, media: { kind: 'direct', title: name, src: inZip.url, url: inZip.url }, keep: { kind: 'link', ref: found.ref, title: name } };
+    return { copy: await copyOf(env, 'link', found.ref), movie: `url:${found.ref}`, media: { kind: 'direct', title: name, src: inZip.url, url: inZip.url, ...(inZip.prepare ? { prepare: true, size: inZip.size, version: inZip.version, type: inZip.type } : {}) }, keep: { kind: 'link', ref: found.ref, title: name } };
   }
   let http = false;
   try { http = new URL(site).protocol === 'http:'; } catch { /* https only */ }

@@ -19,7 +19,7 @@
 // an MKV, gets a copy of its own the way any link does (./copies.js), and the
 // copier reads it from here too (`openEntry`). Opening, listing or queueing a
 // video copies nothing; adding the zip copies the zip.
-import { parseZipEntry, zipEntryRef, ZIP_HOST } from '../../sources.js';
+import { DRIVE_PLAYABLE, parseZipEntry, zipEntryRef, ZIP_HOST } from '../../sources.js';
 import { isAdded, isBlocked, listedFor } from './access.js';
 import { askForCopy, CopyError, copiesOn, copyFor, rangeOf, removeCopy } from './copies.js';
 
@@ -243,7 +243,7 @@ export async function entryLink(env, userId, ref) {
   if (!found) return null;
   const { zip, file } = found;
   if (!userId || !(await canSeeZipFilm(env, { id: userId }, zip.id, ref))) throw new ZipError(GONE);
-  return { kind: 'direct', title: titleOf(file.name).slice(0, 120), url: srcOf(zip, file), size: file.size };
+  return { kind: 'direct', title: titleOf(file.name).slice(0, 120), url: srcOf(zip, file), size: file.size, ...(DRIVE_PLAYABLE.test(file.name) ? {} : { prepare: true, version: `zip:${zip.id}:${file.n}`, type: 'video/x-matroska' }) };
 }
 
 // Where a video's bytes start inside the zip, learned from its header there.

@@ -136,7 +136,7 @@ export class Room {
     if (key.startsWith('yt:')) { const id = key.slice(3); return youTubeMedia(id, this.known.yt[id]); }
     if (key.startsWith('link:')) {
       const l = this.known.links[key.slice(5)];
-      return l ? withCopy({ kind: l.kind, title: l.title, src: l.url, url: l.url }, this.copyOf(key)) : null;
+      return l ? withCopy({ kind: l.kind, title: l.title, src: l.url, url: l.url, ...(l.prepare ? { prepare: true, size: l.size, version: l.version, type: l.type } : {}) }, this.copyOf(key)) : null;
     }
     return null;
   }

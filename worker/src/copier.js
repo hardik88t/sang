@@ -17,7 +17,7 @@
 // can watch that much, and a new link to the same file carries on from there.
 import { DRIVE_API, parseZipEntry } from '../../sources.js';
 import { folderOf, goesAt, copyById, copier, makeSpace } from './copies.js';
-import { openEntry, ZipError } from './zips.js';
+import { openEntry, zipLimit, ZipError } from './zips.js';
 import { factsOf, moovAfter, PLAIN, PRINT_BYTES, printOf, sizeFrom, sniff, TYPE_OF } from './film-file.js';
 
 const MB = 1024 * 1024;
@@ -368,7 +368,7 @@ export class Copier {
     job.raw = { key: job.upload.key, size: job.size };
     job.junk = [...(job.junk || []), ...(old ? [old.key] : [])];
     Object.assign(job, { upload: null, parts: [], kept: null, tries: 0 });
-    const make = job.convert || !PLAIN.has(job.format);
+    const make = job.format !== 'zip' && (job.convert || !PLAIN.has(job.format));
     if (make && this.converter()) {
       job.stage = 'convert';
       await this.row({ state: 'converting', got: job.size, pct: PULL_SHARE });
@@ -376,7 +376,7 @@ export class Copier {
       await this.tell();
       return this.convert(job);
     }
-    return this.ready(job, { file: job.raw.key, size: job.size, type: TYPE_OF[job.format] || 'video/x-matroska' });
+    return this.ready(job, { file: job.raw.key, size: job.size, type: job.format === 'zip' ? 'application/zip' : TYPE_OF[job.format] || 'video/x-matroska' });
   }
 
   // Ask the link for the film from `offset` on.
@@ -415,8 +415,14 @@ export class Copier {
   // because there's one of the same file already.
   async first(job, bytes, size, res) {
     const { env } = this;
-    job.format = sniff(bytes);
-    if (job.format === 'page' || job.format === 'hls' || !job.format) {
+    // A zip is copied whole (./zips.js), and as it is.
+    const zip = job.kind === 'zip';
+    if (zip) {
+      if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Over('That link doesn’t send a zip file');
+      if ((size || 0) > zipLimit(env)) throw new Over(`That zip is bigger than ${zipLimit(env) / 1e9} GB`);
+      job.format = 'zip';
+    } else job.format = sniff(bytes);
+    if (!zip && (job.format === 'page' || job.format === 'hls' || !job.format)) {
       throw new Over(job.format === 'hls' ? 'That’s a stream in pieces, which can’t be copied' : 'The link doesn’t send a video');
     }
     job.size = size || 0;
@@ -436,7 +442,7 @@ export class Copier {
       return false;
     }
     // While an MP4 is made of it, both files are there.
-    const space = job.size * (job.convert || !PLAIN.has(job.format) ? 2 : 1);
+    const space = job.size * (!zip && (job.convert || !PLAIN.has(job.format)) ? 2 : 1);
     if (space && !(await makeSpace(env, space, job.id))) throw new Over('Sang’s storage is full. The admin can clear some space');
     await this.row({ size: job.size, print: job.print, space });
     // An MP4 can say what's in it at the very end. If the link stops halfway,
@@ -576,6 +582,7 @@ export class Copier {
       await this.row({ state: 'part', error: said, expires_at: row ? (row.keep === 'auto' ? goesAt(row) : row.expires_at) : null });
       await this.tell(said);
     };
+    if (job.format === 'zip') return this.clear(job, said);       // half a zip is no use
     if (job.kept && job.parts.length * PART <= job.kept.size) return back();
     if (!job.parts.length || !this.converter() || !job.format) return this.clear(job, said);
     try {
@@ -661,8 +668,9 @@ export class Copier {
   async progress(job, got, pct = null) {
     if (Date.now() - this.told < TELL_MS) return;
     this.told = Date.now();
-    const make = job.convert || !PLAIN.has(job.format);
+    const make = job.format !== 'zip' && (job.convert || !PLAIN.has(job.format));
     const of = job.size ? Math.min(99, Math.floor((got / job.size) * (make && this.converter() ? PULL_SHARE : 100))) : 0;
+    if (job.kind === 'zip' && got > zipLimit(this.env)) throw new Over(`That zip is bigger than ${zipLimit(this.env) / 1e9} GB`);
     if (!job.size) {
       if (!(await makeSpace(this.env, got, job.id))) throw new Over('Sang’s storage is full. The admin can clear some space');
       await this.row({ space: got });

@@ -13,5 +13,6 @@ export function configFor(example, { domain, d1, bucket = '', copiesGb = '' }) {
   c.durable_objects.bindings = c.durable_objects.bindings.filter((b) => b.name !== 'COPIER');
   for (const part of ['r2_buckets', 'containers', 'triggers']) delete c[part];
   delete c.vars.SANG_COPIES_GB;
+  delete c.vars.SANG_ZIP_GB;
   return c;
 }

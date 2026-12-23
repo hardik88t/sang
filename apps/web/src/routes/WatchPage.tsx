@@ -95,6 +95,8 @@ import { itemFromKey, useLibrary } from '@/lib/media';
 import { queueMessage, takePlayAll } from '@/lib/playAll';
 import { nextInFolder } from '@/lib/queue';
 import { roomSocket } from '@/lib/roomSocket';
+import { copySaid } from '@/lib/media';
+import { opensHere } from '@/lib/opensHere';
 import { isSolo, takeCarried } from '@/lib/soloRoom';
 import { WatchTogetherSheet } from '@/components/WatchTogetherSheet';
 import { subtitleFileToVttUrl } from '@/lib/subtitles';
@@ -229,7 +231,7 @@ function SettingRow({ icon: Icon, label, value, more, onClick, children }: { ico
   return (
     <div>
       <div className={cls}>{line}</div>
-      <div className="pb-2.5 pl-14 pr-5">{children}</div>
+      {children && <div className="pb-2.5 pl-14 pr-5">{children}</div>}
     </div>
   );
 }
@@ -811,7 +813,14 @@ export function WatchPage({
         void qc.invalidateQueries({ queryKey: ['room', roomId] });
       } else if (t === 'link-status') {
         const txt = String(msg.text || '');
-        if (msg.ok === false) {
+        const maybe = msg.ok === false ? (msg.maybe as { url: string } | undefined) : undefined;
+        if (maybe) {
+          // The site turned Sang away, but it may let this browser in.
+          void opensHere(maybe.url).then((yes) => {
+            if (yes) send({ ...maybe, type: 'link', seen: true });
+            else toast.error(txt);
+          });
+        } else if (msg.ok === false) {
           toast.error(txt);
           void qc.invalidateQueries({ queryKey: ['libraries'] });     // it may have a note now
         } else if (!msg.pending) {
@@ -848,7 +857,7 @@ export function WatchPage({
         roomSocket.disconnect();
       }
     };
-  }, [roomId, Boolean(myName), pushReaction, flushPendingLaunch]);
+  }, [roomId, Boolean(myName), pushReaction, flushPendingLaunch, send]);
 
   useEffect(() => {
     if (connState === 'missing') {
@@ -975,14 +984,33 @@ export function WatchPage({
   // The player gave up. Whether it was the link, only the server can tell for
   // sure; if so it counts, and the Library says so once it keeps happening.
   const gaveUpOn = videoError && hostedSang && !isP2p ? roomState?.movie || '' : '';
-  useEffect(() => {
-    if (!gaveUpOn || !navigator.onLine) return;
-    const link = roomStateRef.current?.media?.url;
-    void api.checkVideo(gaveUpOn.startsWith('link:') ? { link } : { movie: gaveUpOn })
-      .catch(() => { void qc.invalidateQueries({ queryKey: ['libraries'] }); });
-  }, [gaveUpOn, qc]);
-
   const isHls = !isP2p && Boolean(mediaSrc) && (roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc || ''));
+
+  // Sang then makes a copy that plays, from its own connection to the link. The
+  // room waits for whoever needs it, as for anyone still loading.
+  const copy = roomState?.media?.copy;
+  const canCopy = Boolean(roomState?.copies && !isP2p && !isHls && /^(link|url|drive):/.test(roomState.movie || ''));
+  const copyWanted = canCopy && navigator.onLine && copy?.state !== 'ready' ? gaveUpOn : '';
+  const makingCopy = Boolean(copyWanted && copy?.state !== 'failed' && copy?.state !== 'part');
+  useEffect(() => {
+    if (copyWanted) send({ type: 'cant-play', movie: copyWanted });
+  }, [copyWanted, send]);
+  useEffect(() => {
+    if (!makingCopy) return;
+    send({ type: 'loading', loading: true, movie: gaveUpOn, prep: copy?.pct || 0 });
+  }, [makingCopy, gaveUpOn, copy?.pct, send]);
+  useEffect(() => {
+    if (!makingCopy) return undefined;
+    return () => send({ type: 'loading', loading: false, movie: gaveUpOn });
+  }, [makingCopy, gaveUpOn, send]);
+
+  const linkGone = gaveUpOn && !makingCopy ? gaveUpOn : '';
+  useEffect(() => {
+    if (!linkGone || !navigator.onLine) return;
+    const link = roomStateRef.current?.media?.url;
+    void api.checkVideo(linkGone.startsWith('link:') ? { link } : { movie: linkGone })
+      .catch(() => { void qc.invalidateQueries({ queryKey: ['libraries'] }); });
+  }, [linkGone, qc]);
 
   const ytId = useMemo(() => {
     const m = roomState?.media;
@@ -1296,7 +1324,8 @@ export function WatchPage({
         videoRef.current.src = mediaSrc;
         videoRef.current.load();
       }
-      if (!isHls && !isP2p && roomState?.movie) {
+      // A copy that stopped partway isn't the film: nothing of it is kept here.
+      if (!isHls && !isP2p && roomState?.movie && (roomState.media?.copy?.until ?? null) === null) {
         void saverRef.current?.start(mediaSrc, { movie: roomState.movie, title }, mMeta);
       }
       // Check if a complete local saved copy exists for Drive-down / offline P2P fallback
@@ -3184,6 +3213,12 @@ export function WatchPage({
             onPause={onNativePlayPause}
             onEnded={() => {
               if (isYouTubeRef.current) return;
+              // That's as far as the copy goes, not the end of the film.
+              if ((roomStateRef.current?.media?.copy?.until ?? null) !== null) {
+                send({ type: 'pause', pos: videoRef.current?.duration ?? duration });
+                toast.info('That’s as far as the copy goes. Paste a new link to the same film to carry on.', { duration: 10_000 });
+                return;
+              }
               if (syncedQueue.length > 0 && !isP2p) {
                 // id: the server ignores it if someone else already moved the queue on.
                 send({ type: 'queue-play-next', after: roomStateRef.current?.movie, id: syncedQueue[0]!.id });
@@ -3305,10 +3340,22 @@ export function WatchPage({
           )}
 
           {/* Graceful error banner (works for both HTML5 video & YouTube, with offline/saved P2P fallback!) */}
-          {videoError && mediaSrc && (
+          {/* The link doesn't play here, so Sang is copying the film: nothing to do but wait */}
+          {makingCopy && mediaSrc && (
+            <div data-theme="dark" className="absolute inset-0 z-25 flex flex-col items-center justify-center gap-3 bg-black/85 p-5 text-center text-white">
+              <div className="text-sm font-medium">{copy?.pct ? `Getting it ready to play here · ${copy.pct}%` : 'Getting it ready to play here…'}</div>
+              <div className="h-1.5 w-52 overflow-hidden rounded-full bg-white/20">
+                <div className="h-full bg-[var(--coral)] transition-[width] duration-500" style={{ width: `${Math.max(4, copy?.pct || 0)}%` }} />
+              </div>
+              <p className="max-w-xs text-xs text-white/70">{`The link doesn’t play on this device as it is. It starts ${solo ? '' : 'for everyone '}once it’s ready.`}</p>
+            </div>
+          )}
+
+          {videoError && !makingCopy && mediaSrc && (
             <div data-theme="dark" className="absolute inset-0 z-25 flex flex-col items-center justify-center gap-3 bg-black/85 p-5 text-center text-white">
               <AlertTriangle className="h-7 w-7 text-[var(--warn)]" />
               <p className="max-w-md text-sm leading-snug">{videoError}</p>
+              {canCopy && copy?.state === 'failed' && copy.error && <p className="max-w-md text-xs text-white/70">{`Sang couldn’t copy it either: ${copy.error}`}</p>}
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {localSavedMatch && (
                   <Button size="sm" onClick={() => void startSavedP2p(localSavedMatch)}>
@@ -4765,6 +4812,14 @@ export function WatchPage({
                 setVideoSettingsOpen(false);
               }}
             />
+            {canCopy && (
+              <SettingRow
+                icon={Archive}
+                label="Copy in Sang"
+                value={copySaid(copy)}
+                onClick={!copy || copy.state === 'failed' ? () => send({ type: 'save-copy', movie: roomState?.movie }) : undefined}
+              />
+            )}
             <SettingRow icon={Moon} label="Sleep timer" value={sleepAt ? `${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60_000))} min left` : 'Off'}>
               <div className="grid grid-cols-4 gap-1.5">
                 {([0, 15, 30, 60] as const).map((mins) => (

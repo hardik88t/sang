@@ -4,9 +4,10 @@
 //
 // Going on in a real room takes along the film, the second it's at, whether it
 // was playing, and the queue (carryTo / takeCarried).
-import type { QueueItem, RoomMedia } from '@sang/core';
+import type { FilmCopy, QueueItem, RoomMedia } from '@sang/core';
 import { createRoomEngine, makeRoom, position } from '../../../../room.js';
-import { api } from './api';
+import { api, ApiError } from './api';
+import { opensHere } from './opensHere';
 import { listSavedFilms } from './saver';
 
 export const SOLO_ROOM = '@solo';
@@ -73,6 +74,8 @@ export class SoloSocket {
   private source: Source = {};
   private listName = '';
   private opening = 0;          // counts opens, so a slow one never replaces a newer pick
+  private hold = '';           // the link of the film on now, held open by Sang in case it doesn't play here
+  private canCopy = false;
   private first = true;
   private room = makeRoom({ id: SOLO_ROOM, name: 'Solo' });
   private me = { id: 1 };
@@ -82,6 +85,7 @@ export class SoloSocket {
     media: (movie: string | null) => (movie && this.media.get(movie)) || null,
     title: (movie: string) => this.media.get(movie)?.title || 'a film',
     canSelect: () => false,
+    copies: () => this.canCopy,
   });
 
   constructor() {
@@ -136,6 +140,10 @@ export class SoloSocket {
       void this.open(next.url ? { link: next.url, title: next.title } : { movie: next.movie || '' }, 0, true);
       return;
     }
+    if (msg.type === 'cant-play' || msg.type === 'save-copy') {
+      void this.copy(str(msg.movie), msg.type === 'cant-play' ? 'unplayable' : 'asked', msg.copy === true);
+      return;
+    }
     if (msg.type === 'queue-list') this.listName = str(msg.name);
     this.engine.handle(this.room, this, this.me, msg);
   }
@@ -144,9 +152,9 @@ export class SoloSocket {
     const turn = ++this.opening;
     const kept = this.first ? takeKept(source) : null;
     this.first = false;
-    let got: { movie: string; media: RoomMedia; pos: number };
+    let got: { movie: string; media: RoomMedia; pos: number; hold?: string; copies?: boolean };
     try {
-      got = await api.play(source);
+      got = await play(source);
     } catch (err) {
       const saved = await savedCopy(source);
       if (turn !== this.opening) return;
@@ -158,6 +166,8 @@ export class SoloSocket {
     }
     if (turn !== this.opening) return;
     this.media.set(got.movie, got.media);
+    this.hold = got.hold || '';
+    this.canCopy = Boolean(got.copies);
     this.source = { ...(source.movie ? { movie: source.movie } : { link: source.link }), ...(source.title ? { title: source.title } : {}) };
     if (kept) {
       (this.room as { queue: QueueItem[] }).queue = kept.queue;
@@ -165,6 +175,58 @@ export class SoloSocket {
     }
     this.engine.start(this.room, got.movie, { playing, pos: kept ? kept.pos : pos || got.pos });
     this.deliver({ type: 'link-status', ok: true, text: '' });
+    if (got.media.copy) void this.follow(got.movie, got.media.copy);
+  }
+
+  // The film doesn't play here as it is, or they want a copy kept (worker/src/copies.js).
+  private async copy(movie: string, why: 'asked' | 'unplayable', onCopy: boolean) {
+    if (!movie || movie !== this.room.movie || (why === 'unplayable' && onCopy)) return;
+    const hold = this.hold;
+    this.hold = '';
+    try {
+      const { copy } = await api.saveCopy({ ...this.source, title: this.media.get(movie)?.title || this.source.title, why, ...(hold ? { hold } : {}) });
+      await this.follow(movie, copy);
+    } catch (err) {
+      this.copyNews(movie, { id: '', state: 'failed', pct: 0, error: (err as Error).message });
+    }
+  }
+
+  private copyNews(movie: string, copy: FilmCopy) {
+    const m = this.media.get(movie);
+    if (m) this.media.set(movie, { ...m, copy });
+    if (this.room.movie === movie) this.deliver({ type: 'copy', movie, copy });
+  }
+
+  // Asks how it's going until it's done, and plays it as soon as there's something to play.
+  private async follow(movie: string, first: FilmCopy) {
+    let copy = first;
+    this.copyNews(movie, copy);
+    while (this.readyState === 1 && this.room.movie === movie) {
+      const got = await api.copyStatus(copy).catch((err) => (err instanceof ApiError && err.status === 404 ? null : undefined));
+      if (this.readyState !== 1 || this.room.movie !== movie) return;
+      if (got === null) return;                 // cleared
+      if (got) {
+        copy = got.copy;
+        const was = this.media.get(movie);
+        if (got.media && got.media.src !== was?.src) {
+          this.media.set(movie, { ...got.media, title: was?.title || got.media.title });
+          this.engine.update(this.room, () => {});
+        } else this.copyNews(movie, copy);
+        if (copy.state !== 'copying' && copy.state !== 'converting') return;
+      }
+      await new Promise((r) => { setTimeout(r, 2000); });
+    }
+  }
+}
+
+// Sang looks first. When only it was turned away, this browser may still get in.
+async function play(source: Source) {
+  try {
+    return await api.play(source);
+  } catch (err) {
+    const link = source.link || (source.movie?.startsWith('url:') ? source.movie.slice(4) : '');
+    if (!(err instanceof ApiError && err.maybe && link && await opensHere(link))) throw err;
+    return api.play({ ...source, seen: true });
   }
 }
 

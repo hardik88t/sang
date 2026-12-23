@@ -315,7 +315,7 @@ export function CallBubblesLayer({
         const muteIncoming = !item.isMe && (deaf || !item.micOn);
         const live = item.isMe && callState.talking;
         const videoMuted = item.isMe || muteIncoming;
-        const dimmed = overVideo && !isDragging && !isResizing && !isSelected && !live;
+        const dimmed = overVideo && !isDragging && !isResizing && !isSelected;
 
         return (
           <div
@@ -410,11 +410,9 @@ export function CallBubblesLayer({
           >
             <div
               data-live={live || undefined}
-              className={`relative h-full w-full overflow-hidden rounded-full bg-zinc-900 ${
-                live ? 'shadow-[0_0_0_4px_rgba(43,166,64,0.45),0_0_24px_8px_rgba(43,166,64,0.7)]' : 'shadow-[0_4px_16px_rgba(0,0,0,0.55)]'
-              } ${
+              className={`relative h-full w-full overflow-hidden rounded-full bg-zinc-900 shadow-[0_4px_16px_rgba(0,0,0,0.55)] ${
                 live
-                  ? 'ring-[2.5px] ring-[#2ba640]'
+                  ? 'ring-2 ring-[#67d5e0]/80'
                   : isSelected
                   ? 'ring-[2.5px] ring-[var(--coral)]'
                   : item.speaking && !muteIncoming

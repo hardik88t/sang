@@ -2,12 +2,14 @@ import * as React from 'react';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Copy, LogOut, Minus, Plus, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
+import { Camera, Cloud, Copy, DoorOpen, Link2, LogOut, MessageSquare, Mic, Plus, Trash2, UserMinus, UserPlus, Users, Video, X } from 'lucide-react';
 import type { AdminOverview } from '@sang/core';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/button';
-import { Badge, Card, Input, Switch } from '@/components/ui/primitives';
+import { MenuButton, MenuSheet, type MenuView } from '@/components/library/MenuSheet';
+import { NumberControl, SettingsPageFrame, SettingsRow, SettingsSection } from '@/components/SettingRows';
+import { Badge, Input, Sheet, Switch } from '@/components/ui/primitives';
 import { toast } from 'sonner';
 import { createSwitchSaver, type Switches } from '@/lib/switchSaver';
 
@@ -18,7 +20,9 @@ export function AdminPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [newUser, setNewUser] = useState('');
   const [newPass, setNewPass] = useState('');
-  const [armedDelete, setArmedDelete] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuView | null>(null);
+  // What's about to be deleted, asked once more.
+  const [sure, setSure] = useState<{ title: string; text: string; button: string; go: () => void } | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['admin-overview'],
@@ -57,21 +61,17 @@ export function AdminPage() {
 
   const inviteMut = useMutation({
     mutationFn: () => api.adminCreateInvite(),
-    onSuccess: async (inv) => {
+    onSuccess: (inv) => {
       refresh();
-      try {
-        await navigator.clipboard.writeText(inv.url);
-        toast.success('1-time invite link copied (valid 24h)');
-      } catch {
-        toast.info(inv.url);
-      }
+      void copy(inv.url, 'Invite link copied. It works once, for 24 hours.');
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Could not create invite'),
   });
 
   const revokeInviteMut = useMutation({
     mutationFn: (code: string) => api.adminDeleteInvite(code),
-    onSuccess: () => { refresh(); toast.success('Invite revoked'); },
+    onSuccess: () => { refresh(); toast.success('Invite link turned off'); },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That didn’t work. Try again.'),
   });
 
   const addUserMut = useMutation({
@@ -91,45 +91,41 @@ export function AdminPage() {
 
   const revokeUserMut = useMutation({
     mutationFn: (id: number) => api.adminRevokeUser(id),
-    onSuccess: () => { refresh(); toast.success('Signed user out of all devices'); },
+    onSuccess: () => { refresh(); toast.success('Signed out on every device'); },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That didn’t work. Try again.'),
   });
 
   const deleteUserMut = useMutation({
     mutationFn: (id: number) => api.adminDeleteUser(id),
-    onSuccess: () => { setArmedDelete(null); refresh(); toast.success('Account deleted'); },
+    onSuccess: () => { refresh(); toast.success('Account deleted'); },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Delete failed'),
   });
 
   const kickMut = useMutation({
     mutationFn: ({ roomId, id }: { roomId: string; id: number }) => api.adminKick(roomId, id, 10),
-    onSuccess: () => { refresh(); toast.success('Removed from room for 10 min'); },
+    onSuccess: () => { refresh(); toast.success('Out of the room for 10 minutes'); },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That didn’t work. Try again.'),
   });
 
   const deleteRoomMut = useMutation({
     mutationFn: (id: string) => api.adminCloseRoom(id),
-    onSuccess: () => { setArmedDelete(null); refresh(); toast.success('Room deleted'); },
+    onSuccess: () => { refresh(); toast.success('Room closed'); },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That didn’t work. Try again.'),
   });
 
-  const confirmTap = (key: string, fn: () => void) => {
-    if (armedDelete !== key) {
-      setArmedDelete(key);
-      setTimeout(() => setArmedDelete((v) => (v === key ? null : v)), 3500);
-      return;
+  const copy = async (text: string, done: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(done);
+    } catch {
+      toast.info(text, { duration: 15_000 });
     }
-    fn();
   };
 
-  if (isLoading) return <div className="px-4 md:px-6 py-5"><p className="text-sm text-muted-foreground">Loading admin console…</p></div>;
+  if (isLoading) return <SettingsPageFrame title="Admin console" sub="Loading…">{null}</SettingsPageFrame>;
   if (error || !data) {
     return (
-      <div className="px-4 md:px-6 py-5">
-        <Card className="max-w-md p-6 space-y-2">
-          <h1 className="font-bold text-base">Admin access required</h1>
-          <p className="text-sm text-muted-foreground">
-            {error instanceof ApiError ? error.message : 'Sign in as the owner account to manage Sang.'}
-          </p>
-        </Card>
-      </div>
+      <SettingsPageFrame title="Admin console" sub={error instanceof ApiError ? error.message : 'Sign in with the owner’s account to manage Sang.'}>{null}</SettingsPageFrame>
     );
   }
 
@@ -137,270 +133,158 @@ export function AdminPage() {
   const signups = draft.signups ?? data.signups;
   const liveRooms = data.rooms.filter((r) => r.people > 0).length;
 
+  const userMenu = (u: AdminOverview['users'][number]) => setMenu({
+    title: u.username,
+    actions: [
+      { label: 'Sign out everywhere', icon: LogOut, sub: 'On every device they use', onClick: () => revokeUserMut.mutate(u.id) },
+      ...(u.role !== 'admin'
+        ? [{
+            label: 'Delete account',
+            icon: Trash2,
+            danger: true,
+            onClick: () => setSure({ title: `Delete ${u.username}?`, text: 'Their account goes, and they’re signed out everywhere. This can’t be undone.', button: 'Delete', go: () => deleteUserMut.mutate(u.id) }),
+          }]
+        : []),
+    ],
+  });
+  const roomMenu = (r: AdminOverview['rooms'][number]) => setMenu({
+    title: r.name,
+    actions: [
+      ...(!r.concealed ? [{ label: 'Copy link', icon: Copy, onClick: () => void copy(`${location.origin}/r/${r.id}`, 'Room link copied') }] : []),
+      ...r.members.map((m) => ({ label: `Remove ${m.name}`, icon: UserMinus, sub: 'They can come back in 10 minutes', onClick: () => kickMut.mutate({ roomId: r.id, id: m.id }) })),
+      {
+        label: 'Close room',
+        icon: Trash2,
+        danger: true,
+        onClick: () => setSure({ title: `Close ${r.name}?`, text: 'The room is deleted, and everyone in it goes back to the room list.', button: 'Close room', go: () => deleteRoomMut.mutate(r.id) }),
+      },
+    ],
+  });
+
   return (
-    <div className="px-4 md:px-6 py-5 space-y-5 max-w-3xl">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h1 className="text-lg font-bold tracking-tight">Admin Console</h1>
-          <Badge variant="primary"><ShieldCheck className="h-3 w-3" /> Owner</Badge>
-        </div>
-        <Button size="sm" onClick={() => inviteMut.mutate()} disabled={inviteMut.isPending}>
-          <Plus className="h-3.5 w-3.5" /> 1-Time Invite
-        </Button>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Card className="p-3.5 text-center">
-          <div className="text-2xl font-bold">{data.users.length}</div>
-          <div className="text-xs text-muted-foreground">Users</div>
-        </Card>
-        <Card className="p-3.5 text-center">
-          <div className="text-2xl font-bold">{liveRooms}</div>
-          <div className="text-xs text-muted-foreground">Live rooms</div>
-        </Card>
-        <Card className="p-3.5 text-center">
-          <div className="text-2xl font-bold">{data.libraries}</div>
-          <div className="text-xs text-muted-foreground">Playlists</div>
-        </Card>
-        <Card className="p-3.5 text-center">
-          <div className="text-2xl font-bold">{data.media ?? 0}</div>
-          <div className="text-xs text-muted-foreground">Media items</div>
-        </Card>
-      </div>
-
-      {/* Media sources */}
-      <Card className="p-4 space-y-2">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Media sources</h2>
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span>Google Drive</span>
-          <Badge variant={data.driveKey ? 'success' : 'warn'}>{data.driveKey ? 'API key set' : 'No API key'}</Badge>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {data.driveKey
-            ? 'Each phone fetches Drive films straight from Google. If Google blocks a network for too many requests, it lifts on its own after a few hours.'
-            : 'Drive folders and videos need SANG_DRIVE_KEY set on the Worker.'}
-        </p>
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span>YouTube and video links</span>
-          <Badge variant="success">Ready</Badge>
-        </div>
-        <Link to="/library" className="inline-block pt-1 text-xs font-medium text-[var(--link)] hover:underline">Open the Library</Link>
-      </Card>
-
-      {/* Sign-ups & Invites */}
-      <Card className="p-4 space-y-3">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Access &amp; Invites</h2>
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <div className="text-sm font-semibold">Open public sign-ups</div>
-            <div className="text-xs text-muted-foreground">
-              {signups === 'open' ? 'Anyone can register an account' : 'Closed — 1-time invite link only (recommended)'}
-            </div>
-          </div>
-          <Switch
-            aria-label="Open public sign-ups"
-            checked={signups === 'open'}
-            onCheckedChange={(on) => setSwitch('signups', on ? 'open' : 'closed')}
-          />
-        </div>
-
-        {data.invites.length > 0 && (
-          <div className="space-y-2 border-t border-border pt-3">
-            <div className="text-xs font-medium text-muted-foreground">Active 1-time invite links</div>
-            {data.invites.map((inv) => {
-              const url = `${location.origin}/invite/${inv.code}`;
-              return (
-                <div key={inv.code} className="flex items-center justify-between gap-2 rounded-lg bg-secondary/60 px-3 py-2 text-xs">
-                  <code className="truncate font-mono">{inv.code}</code>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(url).catch(() => {});
-                        toast.success('Invite link copied');
-                      }}
-                    >
-                      <Copy className="h-3.5 w-3.5" /> Copy
-                    </Button>
-                    <Button size="sm" variant="destructive" onClick={() => revokeInviteMut.mutate(inv.code)}>
-                      Revoke
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Card>
-
-      {/* Accounts */}
-      <Card className="p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Accounts</h2>
-          <Button size="sm" variant="secondary" onClick={() => setAddOpen((v) => !v)}>
-            <UserPlus className="h-3.5 w-3.5" /> Add user
-          </Button>
-        </div>
-
-        {addOpen && (
-          <form onSubmit={(e) => addUserMut.mutate(e)} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] pt-1">
-            <Input placeholder="Username" required minLength={2} maxLength={24} value={newUser} onChange={(e) => setNewUser(e.target.value)} />
-            <Input type="password" placeholder="Password (8+ chars)" required minLength={8} value={newPass} onChange={(e) => setNewPass(e.target.value)} />
-            <Button type="submit" disabled={addUserMut.isPending}>Create</Button>
-          </form>
-        )}
-
-        <div className="divide-y divide-border">
-          {data.users.map((u) => (
-            <div key={u.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Avatar name={u.username} size="sm" />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-sm font-semibold">
-                    <span className="truncate">{u.username}</span>
-                    {u.role === 'admin' && <Badge variant="primary">Admin</Badge>}
-                  </div>
-                  <div className="text-xs text-muted-foreground">{u.sessions} active session{u.sessions === 1 ? '' : 's'}</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Button size="sm" variant="secondary" onClick={() => revokeUserMut.mutate(u.id)}>
-                  <LogOut className="h-3.5 w-3.5" /> Sign out
-                </Button>
-                {u.role !== 'admin' && (
-                  <Button size="sm" variant="destructive" onClick={() => confirmTap(`u:${u.id}`, () => deleteUserMut.mutate(u.id))}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {armedDelete === `u:${u.id}` ? 'Sure?' : 'Delete'}
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {/* Live Rooms */}
-      <Card className="p-4 space-y-3">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Rooms</h2>
-        {data.rooms.length === 0 && <p className="text-xs text-muted-foreground">No rooms created yet.</p>}
-        <div className="space-y-2.5">
-          {data.rooms.map((r) => (
-            <div key={r.id} className="rounded-lg border border-border p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Avatar kind="room" name={r.name} size="sm" />
-                  <div className="min-w-0">
-                    <div className="font-semibold text-sm truncate">{r.name}</div>
-                    <div className="text-xs text-muted-foreground truncate">
-                      {r.concealed
-                        ? `by ${r.by} · ${r.people ? `${r.people} inside` : 'empty'}`
-                        : r.people > 0 ? `${r.people} watching · ${r.watching || 'idle'}` : 'Empty'}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {!r.concealed && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(`${location.origin}/r/${r.id}`).catch(() => {});
-                        toast.success('Room link copied');
-                      }}
-                    >
-                      <Copy className="h-3.5 w-3.5" /> Copy link
-                    </Button>
-                  )}
-                  <Button size="sm" variant="destructive" onClick={() => confirmTap(`r:${r.id}`, () => deleteRoomMut.mutate(r.id))}>
-                    {armedDelete === `r:${r.id}` ? 'Sure?' : 'Close'}
-                  </Button>
-                </div>
-              </div>
-              {r.members.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {r.members.map((m) => (
-                    <Button
-                      key={m.id}
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => kickMut.mutate({ roomId: r.id, id: m.id })}
-                    >
-                      <UserMinus className="h-3.5 w-3.5 text-destructive" /> Kick {m.name}
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {/* Server-Enforced Site Switches */}
-      <Card className="p-4 space-y-3">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Site Switches (Server-Enforced)</h2>
-        {([
-          ['videoCalls', 'Calls (video + voice)', 'Allow WebRTC calls in rooms'],
-          ['voiceChat', 'Voice chat', 'Allow audio-only room voice'],
-          ['chat', 'Live chat', 'Allow room chat messages'],
-        ] as const).map(([key, title, sub]) => (
-          <div key={key} className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-semibold">{title}</div>
-              <div className="text-xs text-muted-foreground">{sub}</div>
-            </div>
-            <Switch
-              aria-label={title}
-              checked={Boolean(switches[key])}
-              onCheckedChange={(on) => setSwitch(key, on)}
-            />
+    <SettingsPageFrame
+      title="Admin console"
+      sub="Changes here count for everyone."
+      action={<Button onClick={() => inviteMut.mutate()} disabled={inviteMut.isPending}><Plus className="h-4 w-4" /> Invite link</Button>}
+    >
+      <div className="mx-3 mt-4 grid grid-cols-4 gap-2 sm:mx-0">
+        {([[data.users.length, 'People'], [liveRooms, 'Live rooms'], [data.libraries, 'Playlists'], [data.media ?? 0, 'Videos']] as const).map(([n, name]) => (
+          <div key={name} className="min-w-0 rounded-xl bg-[var(--chip)] px-2 py-3 text-center">
+            <div className="text-[20px] font-bold leading-6 tabular-nums">{n}</div>
+            <div className="truncate text-xs text-muted-foreground">{name}</div>
           </div>
         ))}
+      </div>
+
+      <SettingsSection
+        title="People"
+        action={(
+          <button type="button" className="sang-chip-btn" aria-expanded={addOpen} onClick={() => setAddOpen((v) => !v)}>
+            <UserPlus className="h-4 w-4" /> Add person
+          </button>
+        )}
+      >
+        {addOpen && (
+          <form onSubmit={(e) => addUserMut.mutate(e)} className="mx-3 grid gap-2 py-2 sm:mx-0 sm:grid-cols-[1fr_1fr_auto]">
+            <Input placeholder="Username" aria-label="Username" autoComplete="off" required minLength={2} maxLength={24} value={newUser} onChange={(e) => setNewUser(e.target.value)} />
+            <Input type="password" placeholder="Password, 8 or more letters" aria-label="Password" autoComplete="new-password" required minLength={8} value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+            <Button type="submit" className="h-10" disabled={addUserMut.isPending}>Create</Button>
+          </form>
+        )}
+        {data.users.map((u) => (
+          <SettingsRow
+            key={u.id}
+            picture={<Avatar name={u.username} size="sm" />}
+            name={<span className="flex items-center gap-2"><span className="truncate">{u.username}</span>{u.role === 'admin' && <Badge>Admin</Badge>}</span>}
+            sub={u.sessions === 0 ? 'Signed out' : `Signed in on ${u.sessions} ${u.sessions === 1 ? 'device' : 'devices'}`}
+          >
+            <MenuButton name={u.username} onClick={() => userMenu(u)} className="-mr-2" />
+          </SettingsRow>
+        ))}
+        <SettingsRow icon={DoorOpen} name="Anyone can sign up" sub={signups === 'open' ? 'Everyone who opens Sang can make an account' : 'Off: only people with an invite link'}>
+          <Switch aria-label="Anyone can sign up" checked={signups === 'open'} onCheckedChange={(on) => setSwitch('signups', on ? 'open' : 'closed')} />
+        </SettingsRow>
+        {data.invites.length > 0 && (
+          <>
+            <h3 className="px-3 pb-1 pt-3 text-[13px] sm:px-2 font-medium text-muted-foreground">Invite links not used yet</h3>
+            {data.invites.map((inv) => (
+              <SettingsRow key={inv.code} icon={Link2} name={<code className="block truncate font-mono text-[13px]">{inv.code}</code>}>
+                <button type="button" className="sang-icon-btn" title="Copy the invite link" aria-label="Copy the invite link" onClick={() => void copy(`${location.origin}/invite/${inv.code}`, 'Invite link copied')}>
+                  <Copy className="h-5 w-5" />
+                </button>
+                <button type="button" className="sang-icon-btn -ml-3 -mr-2" title="Turn this link off" aria-label="Turn this invite link off" onClick={() => revokeInviteMut.mutate(inv.code)}>
+                  <X className="h-5 w-5" />
+                </button>
+              </SettingsRow>
+            ))}
+          </>
+        )}
+      </SettingsSection>
+
+      <SettingsSection title="Rooms">
+        {data.rooms.length === 0 && <p className="mx-3 py-2 text-sm text-muted-foreground sm:mx-0">No rooms yet.</p>}
+        {data.rooms.map((r) => (
+          <SettingsRow
+            key={r.id}
+            picture={<Avatar kind="room" name={r.name} size="sm" className="rounded-lg" />}
+            name={<span className="line-clamp-1 break-all">{r.name}</span>}
+            sub={(
+              <span className="line-clamp-2">
+                {r.concealed
+                  ? `By ${r.by} · ${r.people ? `${r.people} inside` : 'Nobody here'}`
+                  : r.people > 0 ? `${r.people} watching · ${r.watching || 'Nothing playing'}` : 'Nobody here'}
+                {r.members.length > 0 && ` · ${r.members.map((m) => m.name).join(', ')}`}
+              </span>
+            )}
+          >
+            <MenuButton name={r.name} onClick={() => roomMenu(r)} className="-mr-2" />
+          </SettingsRow>
+        ))}
+      </SettingsSection>
+
+      <SettingsSection title="What rooms can do">
         {([
-          ['maxPeople', 'People per room', 'Most people in one room at once', 2, 50],
-          ['callMax', 'Cameras per call', 'Most people on one video call', 2, 8],
-        ] as const).map(([key, title, sub, min0, max0]) => {
-          const min = data.limits[key]?.min ?? min0;
-          const max = data.limits[key]?.max ?? max0;
-          const value = switches[key];
-          return (
-            <div key={key} className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-sm font-semibold">{title}</div>
-                <div className="text-xs text-muted-foreground">{sub}</div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="w-8 px-0"
-                  aria-label={`Fewer: ${title}`}
-                  disabled={value <= min}
-                  onClick={() => setSwitch(key, value - 1)}
-                >
-                  <Minus className="h-3.5 w-3.5" />
-                </Button>
-                <span className="w-7 text-center text-sm font-bold tabular-nums">{value}</span>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="w-8 px-0"
-                  aria-label={`More: ${title}`}
-                  disabled={value >= max}
-                  onClick={() => setSwitch(key, value + 1)}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          );
-        })}
-        <div className="flex items-center justify-between border-t border-border pt-3 text-xs">
-          <span className="text-muted-foreground">Google Drive API key</span>
-          <Badge variant={data.driveKey ? 'success' : 'warn'}>{data.driveKey ? 'Configured' : 'Not set'}</Badge>
+          ['videoCalls', 'Calls', 'Video and voice calls in rooms', Video],
+          ['voiceChat', 'Voice chat', 'Talking in a room without video', Mic],
+          ['chat', 'Live chat', 'Messages in rooms', MessageSquare],
+        ] as const).map(([key, name, sub, icon]) => (
+          <SettingsRow key={key} icon={icon} name={name} sub={sub}>
+            <Switch aria-label={name} checked={Boolean(switches[key])} onCheckedChange={(on) => setSwitch(key, on)} />
+          </SettingsRow>
+        ))}
+        {([
+          ['maxPeople', 'People per room', 'The most in one room at once', 2, 50, Users],
+          ['callMax', 'Cameras per call', 'The most on one video call', 2, 8, Camera],
+        ] as const).map(([key, name, sub, min, max, icon]) => (
+          <SettingsRow key={key} icon={icon} name={name} sub={sub}>
+            <NumberControl name={name} value={switches[key]} min={data.limits[key]?.min ?? min} max={data.limits[key]?.max ?? max} onChange={(n) => setSwitch(key, n)} />
+          </SettingsRow>
+        ))}
+      </SettingsSection>
+
+      <SettingsSection title="Video sources" action={<Link to="/library" className="sang-chip-btn">Open Library</Link>}>
+        <SettingsRow
+          icon={Cloud}
+          name="Google Drive"
+          sub={data.driveKey
+            ? 'Each phone gets Drive films straight from Google. If Google blocks a network for asking too often, that ends by itself after a few hours.'
+            : 'Drive folders and videos need SANG_DRIVE_KEY set for this Sang.'}
+        >
+          <Badge variant={data.driveKey ? 'success' : 'warn'} className="shrink-0">{data.driveKey ? 'Ready' : 'No key'}</Badge>
+        </SettingsRow>
+        <SettingsRow icon={Link2} name="YouTube and video links"><Badge variant="success" className="shrink-0">Ready</Badge></SettingsRow>
+      </SettingsSection>
+
+      <MenuSheet menu={menu} onClose={() => setMenu(null)} />
+      <Sheet open={Boolean(sure)} onClose={() => setSure(null)} title={sure?.title}>
+        <div className="space-y-4 px-5 pb-4">
+          <p className="text-sm text-muted-foreground">{sure?.text}</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setSure(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={() => { sure?.go(); setSure(null); }}><Trash2 className="h-4 w-4" /> {sure?.button}</Button>
+          </div>
         </div>
-      </Card>
-    </div>
+      </Sheet>
+    </SettingsPageFrame>
   );
 }

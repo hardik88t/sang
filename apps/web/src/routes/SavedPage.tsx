@@ -1,11 +1,14 @@
 // Downloads, the way YouTube has them: what's on this device, playable offline,
 // each with its ⋮ menu; then the device's space and how films are saved.
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { Download, Eraser, HardDrive, ListPlus, Play, Trash2, X } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { CalendarClock, ChevronRight, CloudDownload, Download, Eraser, HardDrive, ListPlus, Play, Trash2, X } from 'lucide-react';
 import { formatBytes, formatClock, type LibrarySource } from '@sang/core';
 import { Button } from '@/components/ui/button';
-import { Card, Sheet, Switch } from '@/components/ui/primitives';
+import { PAGE, PageHead } from '@/components/PageHead';
+import { SettingsRow, SettingsSection } from '@/components/SettingRows';
+import { coverIcon } from '@/components/library/items';
+import { Sheet, Switch } from '@/components/ui/primitives';
 import { DATA_MODE_OPTIONS, effectiveDataMode, usePrefs } from '@/lib/prefs';
 import { cleanupOldDownloads, listSavedFilms, removeSavedFilm, type SavedFilmEntry } from '@/lib/saver';
 import { cancelDownload, enqueueDownload, useDownloads, type DownloadJob } from '@/lib/downloads';
@@ -113,99 +116,87 @@ export function SavedPage() {
   };
 
   return (
-    <div className="max-w-4xl space-y-6 px-0 pb-8 pt-5 sm:px-3 md:px-6">
-      <div className="px-3 sm:px-0">
-        <h1 className="text-[26px] font-bold leading-tight">Downloads</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          {ready.length} {ready.length === 1 ? 'video' : 'videos'} on this device{quota ? ` · ${formatBytes(quota.usage)} used` : ''}
-        </p>
-      </div>
+    <div className={PAGE}>
+      <PageHead title="Downloads" sub={`${ready.length} ${ready.length === 1 ? 'video' : 'videos'} on this device${quota ? ` · ${formatBytes(quota.usage)} used` : ''}`} />
 
       {pending.length > 0 && (
-        <section className="space-y-2 px-3 sm:px-0">
-          <h2 className="text-sm font-semibold">Downloading <span className="font-normal text-muted-foreground">· {pending.length}</span></h2>
-          <Card className="divide-y divide-border">
-            {pending.map((d) => (
-              <div key={d.movie} className="flex items-center gap-3 px-3 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-semibold">{d.title}</div>
-                  <div className={`text-xs ${d.state === 'error' ? 'text-[var(--warn)]' : 'text-muted-foreground'}`}>
-                    {d.state === 'queued' ? 'Waiting' : d.state === 'downloading' ? `Downloading · ${d.pct}%` : d.state === 'paused' ? `Paused · ${d.pct}%` : d.error || 'Failed'}
-                  </div>
-                </div>
-                <DownloadButton job={d.job} variant="row" />
-                {(d.state === 'error' || d.state === 'paused') && (
-                  <button type="button" onClick={() => cancelDownload(d.movie)} aria-label={d.state === 'paused' ? `Stop downloading ${d.title}` : `Dismiss ${d.title}`} title={d.state === 'paused' ? 'Stop' : 'Dismiss'} className="sang-icon-btn !h-8 !w-8 text-muted-foreground">
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </Card>
-        </section>
+        <SettingsSection title="Downloading">
+          <div className="grid gap-x-4 xl:grid-cols-2">
+            {pending.map((d) => {
+              const item = itemFromKey(d.movie, d.title);
+              return (
+                <MediaRow
+                  key={d.movie}
+                  name={d.title}
+                  sub={(
+                    <span className={d.state === 'error' ? 'text-[var(--warn)]' : ''}>
+                      {d.state === 'queued' ? 'Waiting' : d.state === 'downloading' ? `Downloading · ${d.pct}%` : d.state === 'paused' ? `Paused · ${d.pct}%` : d.error || 'It didn’t work'}
+                    </span>
+                  )}
+                  thumbs={item?.thumb ? [item.thumb] : []}
+                  icon={item ? coverIcon(item.type) : 'film'}
+                  pct={d.pct / 100}
+                  after={(
+                    <>
+                      <DownloadButton job={d.job} variant="row" />
+                      {(d.state === 'error' || d.state === 'paused') && (
+                        <button type="button" onClick={() => cancelDownload(d.movie)} aria-label={d.state === 'paused' ? `Stop downloading ${d.title}` : `Dismiss ${d.title}`} title={d.state === 'paused' ? 'Stop' : 'Dismiss'} className="sang-icon-btn text-muted-foreground">
+                          <X className="h-5 w-5" />
+                        </button>
+                      )}
+                    </>
+                  )}
+                />
+              );
+            })}
+          </div>
+        </SettingsSection>
       )}
 
-      {ready.length > 0 && <section>{ready.map(row)}</section>}
+      {ready.length > 0 && <div className="grid gap-x-4 xl:grid-cols-2">{ready.map(row)}</div>}
 
       {partial.length > 0 && (
-        <section>
-          <h2 className="px-3 text-sm font-semibold sm:px-0">Not finished <span className="font-normal text-muted-foreground">· {partial.length}</span></h2>
-          <p className="mb-1 px-3 text-xs text-muted-foreground sm:px-0">Kept while you watched. Tap download to finish one now, or it finishes the next time you watch it.</p>
-          {partial.map(row)}
-        </section>
+        <SettingsSection title="Not finished" note="Kept while you watched. Tap download to finish one now, or it finishes the next time you watch it.">
+          <div className="grid gap-x-4 xl:grid-cols-2">{partial.map(row)}</div>
+        </SettingsSection>
       )}
 
-      {items.length === 0 && (
-        <Card className="mx-3 p-6 text-center text-sm text-muted-foreground sm:mx-0">
+      {items.length === 0 && pending.length === 0 && (
+        <div className="mx-3 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground sm:mx-0">
           Nothing downloaded yet. Tap ⋮ on a Drive or PC film and choose Download. Films are also kept here while you watch them.
-        </Card>
+        </div>
       )}
 
-      <section className="mx-3 space-y-2 sm:mx-0">
-        <h2 className="text-sm font-semibold">On this device</h2>
-      <Card className="p-4 space-y-3">
-        {quota && (
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1.5 font-medium"><HardDrive className="h-3.5 w-3.5" /> {formatBytes(quota.usage)} used</span>
-              <span className="text-muted-foreground">{formatBytes(Math.max(0, quota.quota - quota.usage))} free</span>
-            </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-[var(--chip)]">
-              <div className="h-full rounded-full bg-[var(--link)]" style={{ width: `${Math.max(1, usedPct)}%` }} />
-            </div>
-          </div>
-        )}
-        <div className="flex items-center justify-between gap-3 border-t border-border pt-3 text-sm">
-          <div className="min-w-0">
-            <div className="font-medium">While you watch: {mode?.label}</div>
-            <div className="text-xs text-muted-foreground">{mode?.desc(false)}</div>
-          </div>
-          <Link to="/settings" className="sang-chip-btn !h-8 !text-xs shrink-0">Change</Link>
-        </div>
-        <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
-          <div>
-            <div className="text-sm font-medium">Delete downloads not watched in 7 days</div>
-            <div className="text-xs text-muted-foreground">Off unless you turn it on</div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" disabled={cleaning} onClick={() => void handleCleanupOld()}>
-              <Eraser className="h-3.5 w-3.5" /> Now
-            </Button>
-            <Switch
-              aria-label="Delete downloads not watched in 7 days, every time"
-              checked={prefs.autoCleanDownloads}
-              onCheckedChange={(on) => setPref('autoCleanDownloads', on)}
+      <div className="max-w-[768px]">
+        <SettingsSection title="On this device">
+          {quota && (
+            <SettingsRow
+              icon={HardDrive}
+              name={`${formatBytes(quota.usage)} used`}
+              sub={(
+                <>
+                  {formatBytes(Math.max(0, quota.quota - quota.usage))} free
+                  <span className="mt-2 block h-1 overflow-hidden rounded-full bg-[var(--chip)]">
+                    <span className="block h-full rounded-full bg-[var(--link)]" style={{ width: `${Math.max(1, usedPct)}%` }} />
+                  </span>
+                </>
+              )}
             />
-          </div>
-        </div>
-      </Card>
-
-        {items.length > 0 && (
-          <Button variant="ghost" className="text-[var(--bad)]" onClick={() => setDeletingAll(true)}>
-            <Trash2 className="h-4 w-4" /> Delete all downloads
-          </Button>
-        )}
-      </section>
+          )}
+          <SettingsRow icon={CloudDownload} name={`While you watch: ${mode?.label}`} sub={mode?.desc(false)} onClick={() => void navigate({ to: '/settings' })}>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </SettingsRow>
+          <SettingsRow icon={CalendarClock} name="Delete downloads not watched in 7 days" sub="Off unless you turn it on">
+            <Switch aria-label="Delete downloads not watched in 7 days, every time" checked={prefs.autoCleanDownloads} onCheckedChange={(on) => setPref('autoCleanDownloads', on)} />
+          </SettingsRow>
+          {items.length > 0 && (
+            <>
+              <SettingsRow icon={Eraser} name="Delete those now" sub={cleaning ? 'Looking…' : 'Only what you haven’t watched in 7 days'} onClick={() => { if (!cleaning) void handleCleanupOld(); }} />
+              <SettingsRow icon={Trash2} name="Delete all downloads" danger onClick={() => setDeletingAll(true)} />
+            </>
+          )}
+        </SettingsSection>
+      </div>
 
       <MenuSheet menu={menuFor && { title: menuFor.title, actions: actions(menuFor) }} onClose={() => setMenuFor(null)} />
       <SaveToPlaylistSheet item={saving} onClose={() => setSaving(null)} />

@@ -1,6 +1,7 @@
 import * as React from 'react';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { usePullDown } from '@/lib/usePullDown';
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('rounded-xl border border-border bg-card text-card-foreground', className)} {...props} />;
@@ -15,6 +16,26 @@ export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInp
       )}
       {...props}
     />
+  );
+}
+
+/** The phone's own picker with our arrow: like the filter chips, or like a text box with `field`. */
+export function Select({ className, children, field, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { field?: boolean }) {
+  return (
+    <span className={cn('relative inline-flex shrink-0', className)}>
+      <select
+        className={cn(
+          'cursor-pointer appearance-none text-sm text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--link)]',
+          field
+            ? 'h-10 w-full rounded-xl border border-[var(--input-line)] bg-[var(--input)] pl-3 pr-9'
+            : 'h-8 rounded-lg bg-[var(--chip)] pl-3 pr-[30px] font-medium hover:bg-[var(--chip-hover)]',
+        )}
+        {...props}
+      >
+        {children}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-[10px] top-1/2 h-4 w-4 -translate-y-1/2" strokeWidth={2} aria-hidden />
+    </span>
   );
 }
 
@@ -175,6 +196,9 @@ export function Sheet({
   tall?: boolean;
   children: React.ReactNode;
 }) {
+  // From the bottom of a phone it can be pulled down to close. On a wide screen it's a window in the middle.
+  const panel = React.useRef<HTMLDivElement>(null);
+  usePullDown(panel, onClose, open && !window.matchMedia('(min-width: 768px)').matches, true);
   React.useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -193,6 +217,7 @@ export function Sheet({
       aria-modal="true"
     >
       <div
+        ref={panel}
         onClick={(e) => e.stopPropagation()}
         className={cn(
           'w-full md:w-[min(560px,calc(100vw-24px))] bg-popover text-popover-foreground rounded-t-2xl md:rounded-2xl shadow-[var(--shadow)] border border-border flex flex-col overflow-hidden',

@@ -846,6 +846,10 @@ going with your PC off.
   page (**People added**). They can then open it even when it's private, and
   it's on their Home. Taking someone off a private room sends them out at once.
   The room's limit on people still counts.
+- **Blocking people from a room:** its owner, or the admin, blocks a username on
+  the room's page (**People blocked**). A blocked person is out at once and
+  can't open the room, even when it's public or they were added, until they're
+  unblocked. It goes by account.
 - **Sharing a playlist with a room:** a room's owner picks the playlists it
   shares (the room's menu → **Playlists shared here**). People in the room
   can pick from them there, private ones included, and see them nowhere else.

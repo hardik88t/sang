@@ -5,25 +5,30 @@ import { useRef, type ReactNode } from 'react';
 import { HardDriveUpload, Link2, ListPlus, Play, RefreshCw, X } from 'lucide-react';
 import { formatClock, tidyTitle, type LibrarySummary, type MovieItem } from '@sang/core';
 import { pickerGroups } from '@/lib/queue';
+import type { SideSwipe } from '@/lib/sideSwipe';
 import { usePullDown } from '@/lib/usePullDown';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/primitives';
 
-function Panel({ leaving, onClose, children }: { leaving?: boolean; onClose: () => void; children: ReactNode }) {
+function Panel({ leaving, side, onClose, children }: { leaving?: boolean; side?: SideSwipe | null; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLElement>(null);
-  usePullDown(box, onClose);
+  usePullDown(box, onClose, !side);
   return (
-    <section ref={box} aria-label="Add videos" className={`sang-watch-queue ${leaving ? 'is-leaving' : ''} flex min-h-0 min-w-0 flex-col overflow-hidden bg-background`}>
+    <section ref={box} aria-label="Add videos" {...(side || {})} className={`sang-watch-queue ${leaving ? 'is-leaving' : ''} ${side ? 'touch-pan-y' : ''} flex min-h-0 min-w-0 flex-col overflow-hidden bg-background`}>
       <div className="sang-sheet-grip mx-auto mt-3 h-1 w-9 shrink-0 rounded-full bg-[var(--chip-hover)]" aria-hidden />
       {children}
     </section>
   );
 }
 
-export function AddVideosSheet({ panel, leaving, onClose, movies, libraries, playing, query, setQuery, emptyText, onPlay, onQueue, onPlayAll, onLink, onFile, onRefresh }: {
+export function AddVideosSheet({ panel, leaving, side, noX, onClose, movies, libraries, playing, query, setQuery, emptyText, onPlay, onQueue, onPlayAll, onLink, onFile, onRefresh }: {
   /** Under the video, not in a window over it. */
   panel: boolean;
   leaving?: boolean;
+  /** Beside the video in fullscreen: a swipe to the side closes it, not a pull down. */
+  side?: SideSwipe | null;
+  /** The queue button closes it, so it has no X. */
+  noX?: boolean;
   onClose: () => void;
   movies: MovieItem[];
   libraries: LibrarySummary[];
@@ -57,15 +62,17 @@ export function AddVideosSheet({ panel, leaving, onClose, movies, libraries, pla
           <button type="button" onClick={onRefresh} className="sang-icon-btn !h-10 !w-10" title="Refresh" aria-label="Refresh the list">
             <RefreshCw className="h-4 w-4" />
           </button>
-          <button type="button" onClick={onClose} className="sang-icon-btn !h-10 !w-10" aria-label="Close">
-            <X className="h-5 w-5" />
-          </button>
+          {!noX && (
+            <button type="button" onClick={onClose} className="sang-icon-btn !h-10 !w-10" aria-label="Close">
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
         <div className="flex shrink-0 touch-none gap-2 border-b border-border px-4 pb-2.5">
           <Button size="sm" variant="secondary" onClick={onLink}><Link2 className="h-4 w-4" /> Paste a link</Button>
           <Button size="sm" variant="secondary" onClick={onFile}><HardDriveUpload className="h-4 w-4" /> A file on this device</Button>
         </div>
-        <div data-pull-list className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1" style={{ paddingBottom: panel ? 'max(12px, env(safe-area-inset-bottom))' : 4 }}>
+        <div data-pull-list className={`min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1 ${side ? 'touch-pan-y' : ''}`} style={{ paddingBottom: panel ? 'max(12px, env(safe-area-inset-bottom))' : 4 }}>
           {groups.length === 0 && <p className="px-5 py-8 text-center text-sm text-muted-foreground">{q ? 'Nothing here matches.' : emptyText}</p>}
           {groups.map((g) => (
             <section key={g.key} className="pb-2">
@@ -101,5 +108,5 @@ export function AddVideosSheet({ panel, leaving, onClose, movies, libraries, pla
         </div>
       </div>
   );
-  return panel ? <Panel leaving={leaving} onClose={onClose}>{body}</Panel> : <Sheet open onClose={onClose} tall>{body}</Sheet>;
+  return panel ? <Panel leaving={leaving} side={side} onClose={onClose}>{body}</Panel> : <Sheet open onClose={onClose} tall>{body}</Sheet>;
 }

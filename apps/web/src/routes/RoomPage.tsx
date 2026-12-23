@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ChevronRight, LibraryBig, Lock, Pencil, Pin, PinOff, Play, Share2, Trash2, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, Ban, ChevronRight, LibraryBig, Lock, Pencil, Pin, PinOff, Play, Share2, Trash2, UserPlus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
@@ -47,6 +47,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
   const [levelOpen, setLevelOpen] = useState(false);
   const [libsOpen, setLibsOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [blocksOpen, setBlocksOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -156,6 +157,14 @@ export function RoomPage({ roomId }: { roomId: string }) {
               onClick={() => setPeopleOpen(true)}
             />
           )}
+          {room.blocked && (
+            <Row
+              icon={<Ban className="h-5 w-5" />}
+              title={`People blocked: ${room.blocked.length ? room.blocked.join(', ') : 'none'}`}
+              sub="They can’t open it, even with its link"
+              onClick={() => setBlocksOpen(true)}
+            />
+          )}
           {me?.hosted && room.mine && (
             <Row
               icon={<LibraryBig className="h-5 w-5" />}
@@ -181,7 +190,19 @@ export function RoomPage({ roomId }: { roomId: string }) {
           <h2 className="mb-1 px-1 text-base font-bold">Inside now</h2>
           <ul className="m-0 list-none p-0">
             {names.map((n) => (
-              <li key={n} className="flex items-center gap-3 px-1 py-2 text-sm font-medium"><Avatar name={n} size="sm" /> <span className="truncate">{n}</span></li>
+              <li key={n} className="flex items-center gap-3 px-1 py-2 text-sm font-medium"><Avatar name={n} size="sm" /> <span className="min-w-0 flex-1 truncate">{n}</span>
+                {room.blocked && n !== me?.user?.name && n !== room.by && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void attempt(async () => { await api.changeRoomBlocks(roomId, { add: n }); await reload(); toast.success(`Blocked ${n}`); })}
+                    aria-label={`Block ${n} from this room`}
+                    className="sang-chip-btn"
+                  >
+                    <Ban className="h-4 w-4" /> Block
+                  </button>
+                )}
+              </li>
             ))}
           </ul>
         </section>
@@ -215,11 +236,22 @@ export function RoomPage({ roomId }: { roomId: string }) {
         />
       )}
       <RoomPeopleSheet
+        kind="blocked"
+        open={blocksOpen}
+        onClose={() => setBlocksOpen(false)}
+        roomId={roomId}
+        name={room.name}
+        people={room.blocked || []}
+        isPrivate={room.visibility === 'private'}
+        onChanged={reload}
+      />
+      <RoomPeopleSheet
+        kind="added"
         open={peopleOpen}
         onClose={() => setPeopleOpen(false)}
         roomId={roomId}
         name={room.name}
-        added={room.added || []}
+        people={room.added || []}
         isPrivate={room.visibility === 'private'}
         onChanged={reload}
       />

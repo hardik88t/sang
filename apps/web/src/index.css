@@ -712,6 +712,14 @@ video.cc-huge::cue {
   .sang-watch-queue .sang-sheet-grip {
     display: none;
   }
+  /* A window beside the video, not a sheet that slides up. */
+  .sang-watch-queue {
+    animation: none;
+  }
+  /* Messages stay clear of the player's buttons. */
+  [data-sonner-toaster][data-y-position='bottom'] {
+    bottom: 64px !important;
+  }
   .sang-watch-root:not(.is-minimized) .sang-watch-player {
     aspect-ratio: auto;
     max-height: none;
@@ -774,8 +782,9 @@ video.cc-huge::cue {
 .sang-watch-stage.is-vertical-fs .sang-portrait-seek {
   display: none !important;
 }
-.sang-watch-stage:fullscreen .sang-watch-queue {
+.sang-watch-stage:fullscreen:not(.is-vertical-fs) .sang-watch-queue {
   grid-area: chat;
+  animation: none;
 }
 .sang-watch-stage.is-vertical-fs:not(.has-chat, .chat-leaving) .sang-watch-chat {
   display: none !important;

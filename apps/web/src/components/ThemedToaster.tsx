@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Toaster, toast } from 'sonner';
 import { usePrefs } from '@/lib/prefs';
 
@@ -62,7 +63,15 @@ export function ThemedToaster() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
-  return (
+  // In fullscreen a page shows only what's inside the fullscreen part.
+  const [inside, setInside] = useState<Element | null>(null);
+  useEffect(() => {
+    const on = () => setInside(document.fullscreenElement);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+
+  const toaster = (
     <Toaster
       theme={resolved}
       position="bottom-center"
@@ -82,4 +91,5 @@ export function ThemedToaster() {
       }}
     />
   );
+  return inside ? createPortal(toaster, inside) : toaster;
 }

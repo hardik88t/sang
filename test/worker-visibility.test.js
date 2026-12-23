@@ -186,6 +186,10 @@ test('the room itself: /only closes every connection but the owner’s and the a
   clearTimeout(room.saving);
   assert.deepEqual(conns.map((c) => c.code), [undefined, 4404, 4404, undefined]);
   assert.deepEqual([...room.room.clients.values()].map((c) => c.account), ['asha', 'cara']);
+  // Blocked: that account's connections go, nobody else's.
+  await room.fetch(new Request('https://room/block', { method: 'POST', headers: { 'X-Sang-Room': 'r1', 'X-Sang-Room-Name': 'R1' }, body: JSON.stringify({ account: 'cara' }) }));
+  clearTimeout(room.saving);
+  assert.deepEqual(conns.map((c) => c.code), [undefined, 4404, 4404, 4404]);
 });
 
 test('someone added by username opens a private room and has it on their Home; nobody else does, the admin included', skip, async () => {
@@ -245,6 +249,54 @@ test('taken off a private room: out at once and off their Home; making it privat
   await call(`/api/rooms/${room.id}/people`, asha, { add: 'ben' });
   await call(`/api/rooms/${room.id}/people`, asha, { remove: 'ben' });
   assert.equal(only().length, n);
+});
+
+test('blocked from a room: out at once, and it’s gone for them at every level, by link, list, socket and playlist', skip, async () => {
+  const lib = await newLibrary(asha, 'Family');
+  const room = await newRoom(asha, { name: 'Club', visibility: 'public', libraries: [lib.id] });
+  const blocks = `/api/rooms/${room.id}/blocks`;
+  await call(`/api/rooms/${room.id}/people`, asha, { add: 'ben' });
+  assert.equal(await join(room.id, ben), true);
+  assert.deepEqual([await roomsOf(ben), await status(`/api/film?movie=drive:${FILM}`, ben)], [['Club'], 200]);
+
+  const res = await call(blocks, asha, { add: ' @Ben ' });
+  assert.deepEqual([res.status, (await res.json()).blocked], [200, ['ben']]);
+  assert.deepEqual(calls.filter((c) => c.path === '/block').map((c) => JSON.parse(c.body)), [{ account: 'ben' }], 'sent out on every device');
+  assert.equal(await status(blocks, asha, { add: 'ben' }), 200, 'again is fine');
+  const mine = await get(`/api/rooms/${room.id}`, asha);
+  assert.deepEqual([mine.blocked, mine.added], [['ben'], []]);
+  for (const visibility of ['public', 'unlisted', 'private']) {
+    await call(`/api/rooms/${room.id}/visibility`, asha, { visibility });
+    assert.deepEqual([await status(`/api/rooms/${room.id}`, ben), await join(room.id, ben), await roomsOf(ben), await status(`/api/movies?room=${room.id}`, ben), await status(`/api/film?movie=drive:${FILM}`, ben)], [404, 4404, [], 404, 404], visibility);
+  }
+  assert.equal(await status(`/api/rooms/${room.id}/people`, asha, { add: 'ben' }), 400, 'adding doesn’t get past it');
+  assert.equal(await status(blocks, ben, { remove: 'ben' }), 404);
+
+  await call(`/api/rooms/${room.id}/visibility`, asha, { visibility: 'public' });
+  assert.deepEqual((await (await call(blocks, asha, { remove: 'ben' })).json()).blocked, []);
+  assert.deepEqual([await join(room.id, ben), await roomsOf(ben)], [true, ['Club']]);
+  await call(blocks, asha, { add: 'ben' });
+  await call(`/api/rooms/${room.id}/delete`, asha, {});
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM room_blocks').get().n, 0);
+});
+
+test('who may block: the room’s owner and the admin, and never the owner', skip, async () => {
+  const room = await newRoom(asha, { name: 'Club', visibility: 'public' });
+  const blocks = `/api/rooms/${room.id}/blocks`;
+  assert.equal(await status(blocks, ben, { add: 'boss' }), 403);
+  assert.equal('blocked' in await get(`/api/rooms/${room.id}`, ben), false, 'others don’t see who is');
+  assert.equal(await status(blocks, asha, { add: 'asha' }), 400);
+  assert.equal(await status(blocks, admin, { add: 'asha' }), 400);
+  assert.equal(await status(blocks, asha, { add: 'nobody' }), 404);
+  for (const body of [{ add: ' ' }, {}, { add: 7 }]) assert.equal(await status(blocks, asha, body), 400);
+  assert.equal(await status(blocks, asha), 405);
+  assert.equal(await status(blocks, admin, { add: 'ben' }), 200);
+  assert.deepEqual((await get(`/api/rooms/${room.id}`, admin)).blocked, ['ben']);
+  assert.equal(await status(blocks, admin, { remove: 'ben' }), 200);
+
+  // A private room stays closed to the admin, so its blocks do too.
+  await call(`/api/rooms/${room.id}/visibility`, asha, { visibility: 'private' });
+  assert.equal(await status(blocks, admin, { add: 'ben' }), 404);
 });
 
 test('a private room with people added: they see its playlists there only, and its list goes with it', skip, async () => {

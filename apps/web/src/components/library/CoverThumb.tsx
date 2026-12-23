@@ -1,13 +1,13 @@
 // A 16:9 cover in Home's card style (.sang-thumb): one picture, or for a
 // folder a grid of its first pictures, or a quiet graphic when there are none.
 import { useState, type ReactNode } from 'react';
-import { FolderOpen, Link2, Youtube, Cloud, Film } from 'lucide-react';
+import { FolderOpen, Link2, Youtube, Cloud, Film, Users } from 'lucide-react';
 import { nameHue } from '@sang/core';
 import { cn } from '@/lib/utils';
 
-export type CoverIcon = 'folder' | 'link' | 'youtube' | 'drive' | 'film';
+export type CoverIcon = 'folder' | 'link' | 'youtube' | 'drive' | 'film' | 'room';
 
-const ICONS = { folder: FolderOpen, link: Link2, youtube: Youtube, drive: Cloud, film: Film } as const;
+const ICONS = { folder: FolderOpen, link: Link2, youtube: Youtube, drive: Cloud, film: Film, room: Users } as const;
 
 function Tile({ src, className }: { src: string; className?: string }) {
   const [err, setErr] = useState(false);
@@ -79,7 +79,7 @@ export function CoverThumb({
         </div>
       )}
       {badge && (
-        <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded bg-black/80 px-1.5 py-0.5 text-xs font-medium leading-[18px] tabular-nums text-white">
+        <span className={cn('absolute flex items-center gap-1 rounded bg-black/80 font-medium tabular-nums text-white', small ? 'bottom-1 right-1 px-1 text-[11px] leading-[17px]' : 'bottom-2 right-2 px-1.5 py-0.5 text-xs leading-[18px]')}>
           {icon === 'folder' && <FolderOpen className="h-3.5 w-3.5" />}
           {badge}
         </span>

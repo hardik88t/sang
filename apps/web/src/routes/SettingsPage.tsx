@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
+import { Bluetooth, Check, CloudDownload, Eraser, FastForward, Headphones, MessageSquare, MonitorSmartphone, Moon, Radio, RectangleHorizontal, Smile, Sparkles, Sun, Volume1, Wand2, type LucideIcon } from 'lucide-react';
 import { EMOJI_CHOICES, oneEmoji } from '@sang/core';
 import { Button } from '@/components/ui/button';
-import { Card, Input, SegmentedControl, Switch } from '@/components/ui/primitives';
+import { SettingsPageFrame, SettingsRow, SettingsSection } from '@/components/SettingRows';
+import { Input, SegmentedControl, Switch } from '@/components/ui/primitives';
 import {
   DATA_MODE_OPTIONS,
   EMOJI_SLOT_COUNT,
@@ -16,6 +18,8 @@ import {
   type ThemeChoice,
 } from '@/lib/prefs';
 import { toast } from 'sonner';
+
+const MODE_ICON: Record<(typeof DATA_MODE_OPTIONS)[number]['value'], LucideIcon> = { auto: Wand2, full: CloudDownload, buffer: FastForward, stream: Radio };
 
 export function SettingsPage() {
   const [prefs, setPref] = usePrefs();
@@ -37,104 +41,69 @@ export function SettingsPage() {
       onClick={() => setSlot(i)}
       aria-label={`Slot ${i + 1}: ${e}`}
       aria-pressed={slot === i}
-      className={`h-10 rounded-xl border text-xl flex items-center justify-center cursor-pointer ${
-        slot === i ? 'border-foreground bg-[var(--chip)] ring-2 ring-foreground/25' : 'border-border bg-transparent hover:bg-[var(--hover)]'
-      }`}
+      className={`grid h-10 cursor-pointer place-items-center rounded-lg bg-[var(--chip)] text-xl hover:bg-[var(--chip-hover)] ${slot === i ? 'ring-2 ring-foreground' : ''}`}
     >
       {e}
     </button>
   );
 
   return (
-    <div className="px-4 md:px-6 py-5 space-y-5 max-w-2xl">
-      <div>
-        <h1 className="text-lg font-bold tracking-tight">Settings</h1>
-        <p className="text-xs text-muted-foreground">Saved on this device only.</p>
-      </div>
-
-      {/* Appearance */}
-      <Card className="p-4 space-y-3">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Appearance</h2>
-        <SegmentedControl<ThemeChoice>
-          value={prefs.theme}
-          onChange={(v) => setPref('theme', v)}
-          options={[
-            { value: 'system', label: 'System' },
-            { value: 'dark', label: 'Dark' },
-            { value: 'light', label: 'Light' },
-          ]}
-        />
-      </Card>
-
-      {/* While watching */}
-      <Card className="p-4 space-y-3.5">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">While watching</h2>
-        {([
-          ['toasts', 'Chat pop-ups', 'Show subtle chat toasts over video while chat is closed'],
-          ['reactions', 'Floating reactions', 'Show animated emoji reactions over the video'],
-          ['emojiEffects', 'Reaction edge effects', 'Subtle edge glow & sparkles for ❤️, 😘, 🔥, 😂, 🎉'],
-          ['cinema', 'Cinema mode', 'Full-width video with dimmed surroundings on desktop'],
-          ['duck', 'Lower film volume while people talk', 'Gently dips film audio during active call speech'],
-          ['headphones', 'Wired headphones mode', 'Disables browser echo-cancellation so wired stereo film audio stays crisp (Bluetooth buds still switch to mono if using the buds’ mic)'],
-          ['avoidBluetoothMic', 'Keep Bluetooth stereo (use device mic)', 'Uses your phone or laptop mic instead of Bluetooth headset mic so film audio stays stereo'],
-        ] as const).map(([key, title, sub]) => (
-          <div key={key} className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-semibold">{title}</div>
-              <div className="text-xs text-muted-foreground">{sub}</div>
-            </div>
-            <Switch aria-label={title} checked={Boolean(prefs[key])} onCheckedChange={(on) => setPref(key, on)} />
-          </div>
+    <SettingsPageFrame title="Settings" sub="Just for you, on this device.">
+      <SettingsSection title="Appearance">
+        {([['system', 'Use device theme', MonitorSmartphone], ['dark', 'Dark', Moon], ['light', 'Light', Sun]] as Array<[ThemeChoice, string, LucideIcon]>).map(([value, name, icon]) => (
+          <SettingsRow key={value} icon={icon} name={name} pressed={prefs.theme === value} onClick={() => setPref('theme', value)}>
+            <Check className={`h-5 w-5 shrink-0 text-[var(--coral)] ${prefs.theme === value ? '' : 'invisible'}`} />
+          </SettingsRow>
         ))}
-      </Card>
+      </SettingsSection>
 
-      {/* Data Usage */}
-      <Card className="p-4 space-y-3">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Data &amp; Offline Saving</h2>
-        <p className="text-xs text-muted-foreground">
-          How much of a film this device saves while you watch. <Link to="/saved" className="font-medium text-[var(--link)] hover:underline">See your downloads</Link>
-        </p>
-        <div className="space-y-2">
-          {DATA_MODE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setPref('dataMode', opt.value)}
-              className={`w-full rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
-                prefs.dataMode === opt.value ? 'border-foreground bg-[var(--chip)]' : 'border-border hover:bg-[var(--hover)]'
-              }`}
-            >
-              <div className="text-sm font-semibold">{opt.label}</div>
-              <div className="text-xs text-muted-foreground">{opt.desc(deviceSaveData())}</div>
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
-          <div>
-            <div className="text-sm font-semibold">Auto-clean 7+ day old downloads</div>
-            <div className="text-xs text-muted-foreground">Off by default — past downloads are kept until you delete them</div>
-          </div>
-          <Switch
-            aria-label="Auto-clean 7+ day old downloads"
-            checked={prefs.autoCleanDownloads}
-            onCheckedChange={(on) => setPref('autoCleanDownloads', on)}
-          />
-        </div>
-      </Card>
+      <SettingsSection title="While watching">
+        {([
+          ['toasts', 'Chat pop-ups', 'New messages show over the video while the chat is closed', MessageSquare],
+          ['reactions', 'Floating reactions', 'Emoji float over the video when someone reacts', Smile],
+          ['emojiEffects', 'Reaction edge effects', 'A soft glow at the screen’s edges for ❤️ 😘 🔥 😂 🎉', Sparkles],
+          ['cinema', 'Cinema mode', 'A full-width video with everything around it dimmed, on a computer', RectangleHorizontal],
+        ] as const).map(([key, name, sub, icon]) => (
+          <SettingsRow key={key} icon={icon} name={name} sub={sub}>
+            <Switch aria-label={name} checked={Boolean(prefs[key])} onCheckedChange={(on) => setPref(key, on)} />
+          </SettingsRow>
+        ))}
+      </SettingsSection>
 
-      {/* Custom Emoji Reactions & On-Screen Bar */}
-      <Card className="p-4 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Reaction row &amp; on-screen bar</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Select any slot in the reaction row or the rest of the on-screen bar, then tap an emoji. Hold the bar’s handle and drag it near an edge to attach it, or slide across to see more emojis.
-            </p>
-          </div>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="shrink-0"
+      <SettingsSection title="Sound in calls">
+        {([
+          ['duck', 'Lower the film while people talk', 'The film gets quieter while someone in the call speaks', Volume1],
+          ['headphones', 'Wired headphones mode', 'Turns off echo cancelling, so the film stays in clear stereo. Bluetooth buds still go to mono if you use their mic', Headphones],
+          ['avoidBluetoothMic', 'Keep Bluetooth stereo', 'Uses this device’s own mic instead of the headset’s, so the film stays in stereo', Bluetooth],
+        ] as const).map(([key, name, sub, icon]) => (
+          <SettingsRow key={key} icon={icon} name={name} sub={sub}>
+            <Switch aria-label={name} checked={Boolean(prefs[key])} onCheckedChange={(on) => setPref(key, on)} />
+          </SettingsRow>
+        ))}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Data and downloads"
+        note="How much of a film this device keeps while you watch."
+        action={<Link to="/saved" className="sang-chip-btn">See downloads</Link>}
+      >
+        {DATA_MODE_OPTIONS.map((opt) => (
+          <SettingsRow key={opt.value} icon={MODE_ICON[opt.value]} name={opt.label} sub={opt.desc(deviceSaveData())} pressed={prefs.dataMode === opt.value} onClick={() => setPref('dataMode', opt.value)}>
+            <Check className={`h-5 w-5 shrink-0 text-[var(--coral)] ${prefs.dataMode === opt.value ? '' : 'invisible'}`} />
+          </SettingsRow>
+        ))}
+        <SettingsRow icon={Eraser} name="Delete downloads not watched in 7 days" sub="Off unless you turn it on">
+          <Switch aria-label="Delete downloads not watched in 7 days" checked={prefs.autoCleanDownloads} onCheckedChange={(on) => setPref('autoCleanDownloads', on)} />
+        </SettingsRow>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Reactions"
+        note="Tap a place in the row or the bar, then the emoji to put there. Drag the bar over the video by its handle; near an edge it stays there."
+        action={(
+          <button
+            type="button"
+            className="sang-chip-btn"
             onClick={() => {
               setPref('emojis', null);
               setPref('extraEmojis', null);
@@ -142,13 +111,13 @@ export function SettingsPage() {
             }}
           >
             Reset
-          </Button>
-        </div>
-
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          </button>
+        )}
+      >
+        <div className="mx-3 space-y-4 pt-2 sm:mx-0">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <div className="text-xs font-medium text-muted-foreground">Bar size</div>
+              <div className="text-[13px] font-medium">Bar size</div>
               <SegmentedControl<EmojiBarSize>
                 value={prefs.emojiBarSize}
                 onChange={(v) => setPref('emojiBarSize', v)}
@@ -159,9 +128,8 @@ export function SettingsPage() {
                 ]}
               />
             </div>
-
             <div className="space-y-1.5">
-              <div className="text-xs font-medium text-muted-foreground">Opacity</div>
+              <div className="text-[13px] font-medium">Bar opacity</div>
               <SegmentedControl<EmojiBarOpacity>
                 value={prefs.emojiBarOpacity}
                 onChange={(v) => setPref('emojiBarOpacity', v)}
@@ -173,67 +141,57 @@ export function SettingsPage() {
               />
             </div>
           </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="text-xs font-medium text-muted-foreground">Reaction row</div>
-          <div className="grid grid-cols-8 gap-1.5">
-            {slots.slice(0, rowLength).map((e, i) => slotButton(e, i))}
+          <div className="space-y-1.5">
+            <div className="text-[13px] font-medium">Your reactions row</div>
+            <div className="grid grid-cols-8 gap-1.5">{slots.slice(0, rowLength).map((e, i) => slotButton(e, i))}</div>
           </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="text-xs font-medium text-muted-foreground">More on the on-screen bar</div>
-          <div className="grid grid-cols-8 gap-1.5">
-            {slots.slice(rowLength).map((e, i) => slotButton(e, rowLength + i))}
+          <div className="space-y-1.5">
+            <div className="text-[13px] font-medium">More on the bar over the video</div>
+            <div className="grid grid-cols-8 gap-1.5">{slots.slice(rowLength).map((e, i) => slotButton(e, rowLength + i))}</div>
           </div>
-        </div>
-
-        <div className="grid grid-cols-8 sm:grid-cols-10 gap-1 max-h-44 overflow-y-auto p-1">
-          {EMOJI_CHOICES.map((e) => (
-            <button
-              key={e}
-              type="button"
-              onClick={() => pickEmoji(e)}
-              className="h-9 rounded-lg text-lg hover:bg-accent flex items-center justify-center cursor-pointer"
-            >
-              {e}
-            </button>
-          ))}
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const parsed = oneEmoji(customEmoji);
-            if (!parsed) {
-              toast.error('Please enter a single emoji');
-              return;
-            }
-            pickEmoji(parsed);
-            setCustomEmoji('');
-            toast.success(`Added ${parsed} to slot ${slot + 1}`);
-          }}
-          className="flex gap-2"
-        >
-          <Input
-            placeholder="Type or paste any custom emoji…"
-            value={customEmoji}
-            onChange={(e) => {
-              const parsed = oneEmoji(e.target.value);
-              if (parsed) {
-                pickEmoji(parsed);
-                setCustomEmoji('');
-              } else {
-                setCustomEmoji(e.target.value);
+          <div className="space-y-1.5">
+            <div className="text-[13px] font-medium">Choose an emoji</div>
+            <div className="grid max-h-[176px] grid-cols-8 gap-1 overflow-y-auto overscroll-contain rounded-xl bg-[var(--chip)] p-1.5 sm:grid-cols-12">
+              {EMOJI_CHOICES.map((e) => (
+                <button key={e} type="button" onClick={() => pickEmoji(e)} className="grid h-9 cursor-pointer place-items-center rounded-lg text-lg hover:bg-[var(--chip-hover)]">
+                  {e}
+                </button>
+              ))}
+            </div>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const parsed = oneEmoji(customEmoji);
+              if (!parsed) {
+                toast.error('Please enter a single emoji');
+                return;
               }
+              pickEmoji(parsed);
+              setCustomEmoji('');
+              toast.success(`Added ${parsed} to slot ${slot + 1}`);
             }}
-          />
-          <Button type="submit" variant="secondary" className="h-10 shrink-0">
-            Set
-          </Button>
-        </form>
-      </Card>
-    </div>
+            className="flex gap-2"
+          >
+            <Input
+              placeholder="Type or paste any custom emoji…"
+              value={customEmoji}
+              onChange={(e) => {
+                const parsed = oneEmoji(e.target.value);
+                if (parsed) {
+                  pickEmoji(parsed);
+                  setCustomEmoji('');
+                } else {
+                  setCustomEmoji(e.target.value);
+                }
+              }}
+            />
+            <Button type="submit" variant="secondary" className="h-10 shrink-0">
+              Set
+            </Button>
+          </form>
+        </div>
+      </SettingsSection>
+    </SettingsPageFrame>
   );
 }

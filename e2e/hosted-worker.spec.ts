@@ -142,13 +142,13 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
 
   // 3. Visit Admin Console (/admin) — verify it renders completely (NOT blank!)
   await page.goto(`${workerUrl}/admin`);
-  await expect(page.getByRole('heading', { name: 'Admin Console' })).toBeVisible();
-  await expect(page.getByText('Access & Invites')).toBeVisible();
-  await expect(page.getByText('Site Switches (Server-Enforced)')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Admin console' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What rooms can do' })).toBeVisible();
 
   // Create a 1-time invite link from Admin UI
-  await page.getByRole('button', { name: /1-Time Invite/i }).click();
-  await expect(page.getByText('Active 1-time invite links')).toBeVisible();
+  await page.getByRole('button', { name: 'Invite link', exact: true }).click();
+  await expect(page.getByText('Invite links not used yet')).toBeVisible();
   const codeText = (await page.locator('code').first().textContent())?.trim() || '';
   expect(codeText.length).toBeGreaterThanOrEqual(16);
 
@@ -170,8 +170,8 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
   await ctx3.close();
 
   // 5. Owner creates a room and plays a real direct MP4 video inside the DO room
-  await page.goto(workerUrl);
-  await page.locator('[title="Make a new room"]:visible').first().click();
+  await page.goto(`${workerUrl}/rooms`);
+  await page.getByRole('button', { name: /^(New room|Make the first one)$/ }).click();
   // Verify random room name suggestion is pre-filled by default and editable
   const prefilledName = await page.getByPlaceholder('Movie night').inputValue();
   expect(prefilledName.trim().length).toBeGreaterThan(0);

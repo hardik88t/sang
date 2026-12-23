@@ -14,7 +14,7 @@
 // (optional), SANG_SETUP_CODE.
 import { Room, siteSwitches } from './room.js';
 import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
-import { canOpen, forget, isAdded, isLevel, listedFor, remember } from './access.js';
+import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, remember } from './access.js';
 import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
 import { playApi } from './play.js';
 import { SCHEMA, checkValue } from '../../switches.js';
@@ -126,20 +126,27 @@ function newRoomId(name) {
 
 // The same answer whether a room is gone or private, so asking doesn't tell.
 const NO_ROOM = 'There’s no room by that name, or it’s private';
-// A room as this account finds it: `added` says whether its owner added them.
+// A room as this account finds it: whether its owner added them, or they're blocked.
 const findRoom = async (env, id, user) => (ROOM_ID.test(id)
-  ? env.DB.prepare(`SELECT r.id, r.name, r.owner_id, r.libraries, r.pinned, r.visibility, r.max_people, r.active_people, r.active_names, (SELECT u.username FROM users u WHERE u.id = r.owner_id) AS owner_name, ${isAdded('r')} AS added FROM rooms r WHERE r.id = ?2`).bind(user?.id ?? 0, id).first()
+  ? env.DB.prepare(`SELECT r.id, r.name, r.owner_id, r.libraries, r.pinned, r.visibility, r.max_people, r.active_people, r.active_names, (SELECT u.username FROM users u WHERE u.id = r.owner_id) AS owner_name, ${isAdded('r')} AS added, ${isBlocked('r')} AS blocked FROM rooms r WHERE r.id = ?2`).bind(user?.id ?? 0, id).first()
   : null);
 // The people its owner added, and sending out everyone else once it's private.
 const addedTo = async (env, room) => (await env.DB.prepare('SELECT u.username FROM room_people rp JOIN users u ON u.id = rp.user_id WHERE rp.room_id = ? ORDER BY rp.added_at, u.username').bind(room.id).all()).results.map((u) => u.username);
 const onlyThese = async (env, room, owner) => roomStub(env, room.id, room.name)('/only', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts: [owner.username, ...await addedTo(env, room)] }),
 });
+const blockedFrom = async (env, room) => (await env.DB.prepare('SELECT u.username FROM room_blocks rb JOIN users u ON u.id = rb.user_id WHERE rb.room_id = ? ORDER BY rb.blocked_at, u.username').bind(room.id).all()).results.map((u) => u.username);
 const MAX_ADDED = 50;
+const MAX_BLOCKED = 200;
+// The account with this username, from what someone typed.
+const typedName = (v) => String(v ?? '').trim().replace(/^@/, '').toLowerCase().slice(0, 40);
+const userNamed = (env, name) => env.DB.prepare('SELECT id, username FROM users WHERE username = ?').bind(name).first();
+const nobodyNamed = (name) => json(404, { error: `Nobody here has the username “${name}”` });
 // Close a room and everything kept about it.
 async function deleteRoom(env, room) {
   await roomStub(env, room.id, room.name)('/close');
   await env.DB.prepare('DELETE FROM room_people WHERE room_id = ?').bind(room.id).run();
+  await env.DB.prepare('DELETE FROM room_blocks WHERE room_id = ?').bind(room.id).run();
   await env.DB.prepare('DELETE FROM rooms WHERE id = ?').bind(room.id).run();
   await forget(env, 'room', room.id);
 }
@@ -329,6 +336,7 @@ async function rooms(env, req, user, id, action, ctx) {
       maxPeople: room.max_people ?? null, people: names.length, names,
       canEdit: user.id === room.owner_id || user.role === 'admin',
       ...(user.id === room.owner_id ? { added: await addedTo(env, room) } : {}),
+      ...(user.id === room.owner_id || user.role === 'admin' ? { blocked: await blockedFrom(env, room) } : {}),
     });
   }
   // Its name and how many people it holds (null: only the site's limit).
@@ -364,12 +372,13 @@ async function rooms(env, req, user, id, action, ctx) {
     if (user.id !== room.owner_id) return json(403, { error: 'Only whoever made the room adds people to it' });
     const body = await readJson(req);
     const adding = typeof body?.add === 'string';
-    const name = String((adding ? body.add : body?.remove) ?? '').trim().replace(/^@/, '').toLowerCase().slice(0, 40);
+    const name = typedName(adding ? body.add : body?.remove);
     if (!name) return json(400, { error: 'Type a username' });
-    const who = await env.DB.prepare('SELECT id, username FROM users WHERE username = ?').bind(name).first();
-    if (!who) return json(404, { error: `Nobody here has the username “${name}”` });
+    const who = await userNamed(env, name);
+    if (!who) return nobodyNamed(name);
     if (adding) {
       if (who.id === user.id) return json(400, { error: 'That’s you: the room is already yours' });
+      if ((await blockedFrom(env, room)).includes(who.username)) return json(400, { error: `${who.username} is blocked here. Unblock them first` });
       if ((await addedTo(env, room)).length >= MAX_ADDED) return json(400, { error: `A room can have ${MAX_ADDED} people added` });
       await env.DB.prepare('INSERT INTO room_people (room_id, user_id, added_at) VALUES (?, ?, ?) ON CONFLICT(room_id, user_id) DO NOTHING').bind(room.id, who.id, Date.now()).run();
     } else {
@@ -379,6 +388,31 @@ async function rooms(env, req, user, id, action, ctx) {
       if (room.visibility === 'private') await onlyThese(env, room, user);
     }
     return json(200, { ok: true, added: await addedTo(env, room) });
+  }
+  // The owner (or the admin) blocks someone by username, or unblocks them: {add}
+  // or {remove}. Blocked, they're out at once and can't open or see the room at
+  // any level, by its link or by being added.
+  if (action === 'blocks') {
+    if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+    if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can block people from it' });
+    const body = await readJson(req);
+    const adding = typeof body?.add === 'string';
+    const name = typedName(adding ? body.add : body?.remove);
+    if (!name) return json(400, { error: 'Type a username' });
+    const who = await userNamed(env, name);
+    if (!who) return nobodyNamed(name);
+    if (adding) {
+      if (who.id === user.id) return json(400, { error: 'That’s you' });
+      if (who.id === room.owner_id) return json(400, { error: 'They made this room, so they can’t be blocked from it' });
+      if ((await blockedFrom(env, room)).length >= MAX_BLOCKED) return json(400, { error: `A room can have ${MAX_BLOCKED} people blocked` });
+      await env.DB.prepare('INSERT INTO room_blocks (room_id, user_id, blocked_at) VALUES (?, ?, ?) ON CONFLICT(room_id, user_id) DO NOTHING').bind(room.id, who.id, Date.now()).run();
+      await env.DB.prepare('DELETE FROM room_people WHERE room_id = ? AND user_id = ?').bind(room.id, who.id).run();
+      await forget(env, 'room', room.id, who);
+      await roomStub(env, room.id, room.name)('/block', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: who.username }) });
+    } else {
+      await env.DB.prepare('DELETE FROM room_blocks WHERE room_id = ? AND user_id = ?').bind(room.id, who.id).run();
+    }
+    return json(200, { ok: true, blocked: await blockedFrom(env, room) });
   }
   if (action === 'pin') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });

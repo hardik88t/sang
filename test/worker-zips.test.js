@@ -138,10 +138,13 @@ test('adding a zip makes a playlist of its videos, in episode order, and keeps t
   const films = await entries(asha, lib.id);
   assert.deepEqual(films.map((f) => f.name), ['Show S01E2', 'Show S01E10']);
   assert.ok(films.every((f) => parseZipEntry(f.link) && f.path === `url:${f.link}`));
-  // The whole zip is copied, as it is, and kept while the playlist is. Its videos aren't copied apart.
+  // The whole zip is copied into storage as it is. These videos are no real films, so none can be
+  // copied apart: the zip stays, and they play from it.
   const row = await s.until(() => { const r = s.db.prepare("SELECT * FROM copies WHERE kind = 'zip'").get(); return r?.state === 'ready' && r; });
-  assert.deepEqual([s.db.prepare('SELECT COUNT(*) AS n FROM copies').get().n, row.keep, row.expires_at, row.type], [1, 'forever', null, 'application/zip']);
+  assert.deepEqual([row.keep, row.expires_at, row.type], ['forever', null, 'application/zip']);
   assert.deepEqual(s.env.FILMS.files.get(row.file).bytes, zip(inZip()));
+  await s.until(() => s.db.prepare("SELECT COUNT(*) AS n FROM copies WHERE kind = 'link' AND state = 'failed'").get().n === 2);
+  assert.equal(s.db.prepare("SELECT state FROM copies WHERE kind = 'zip'").get().state, 'ready');
   assert.equal(JSON.stringify((await s.json(asha, 'GET', '/api/libraries')).body).includes('/copies/'), false, 'nobody is handed the zip file');
   // The same link again is the same playlist, and it can't be changed by hand.
   assert.match((await add(asha, pack)).body.error, /already have/);
@@ -191,31 +194,39 @@ test('whoever may see the playlist may play from it, and a pasted zip is no film
   await s.json(asha, 'POST', `/api/libraries/${lib.id}`, { visibility: 'private' });
 });
 
-test('a copy is made of a video in a zip only when asked, and the copier reads it out of the zip', skip, async () => {
-  serve('films.zip', zip([{ name: 'Part 1.mp4', data: film['start.mp4'] }, { name: 'Part 2.mp4', data: film['end.mp4'], squeeze: true }]));
+test('a zip of real films is unpacked into a copy of each, and the zip goes', skip, async () => {
+  const bytes = [film['start.mp4'], film['end.mp4']];
+  serve('films.zip', zip([{ name: 'Part 1.mp4', data: bytes[0] }, { name: 'Part 2.mp4', data: bytes[1], squeeze: true }]));
   const made = await add(ben, link('films.zip'));
   const lib = made.body.libraries.find((l) => l.id === made.body.made);
   const [one, two] = await entries(ben, lib.id);
-  const before = s.db.prepare('SELECT COUNT(*) AS n FROM copies').get().n;
-  assert.equal(before, 2, 'the zips are copied; the videos in them aren’t');
   const cold = await s.json(asha, 'POST', '/api/copies', { link: one.link });
   assert.equal(cold.status, 400, 'someone who can’t see the playlist can’t ask for a copy of its video, or learn its key');
-  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM copies').get().n, before);
-  for (const [f, bytes] of [[one, film['start.mp4']], [two, film['end.mp4']]]) {
-    const copy = (await s.json(ben, 'POST', '/api/copies', { link: f.link })).body.copy;
-    assert.equal(copy.state, 'copying');
-    const row = await s.until(() => { const r = s.row(copy.id); return r?.state === 'ready' && r; });
-    assert.deepEqual(s.env.FILMS.files.get(row.file).bytes.length > 0 && Buffer.compare(s.env.FILMS.files.get(row.file).bytes, bytes) === 0 ? 'same' : 'differs', 'same', f.name);
-  }
-  // It plays from the copy now, and the copy is kept while the playlist is.
+  const zipCopy = s.db.prepare("SELECT id FROM copies WHERE kind = 'zip' AND ref LIKE '%films.zip'").get();
+  // Each video gets a copy of its own, kept while the playlist is; then the zip's copy is deleted.
+  const films = await s.until(() => {
+    const rows = [one, two].map((f) => s.db.prepare("SELECT c.* FROM copies c JOIN copy_links cl ON cl.copy_id = c.id WHERE cl.ref = ?").get(f.link));
+    return rows.every((r) => r?.state === 'ready') && rows;
+  });
+  await s.until(() => !s.db.prepare("SELECT 1 FROM copies WHERE kind = 'zip' AND ref LIKE '%films.zip'").get());
+  films.forEach((r, i) => {
+    assert.deepEqual([r.keep, r.expires_at], ['forever', null]);
+    assert.ok(Buffer.compare(s.env.FILMS.files.get(r.file).bytes, bytes[i]) === 0, `video ${i + 1}`);
+  });
+  assert.equal([...s.env.FILMS.files.keys()].filter((k) => k.startsWith(`films/${zipCopy.id}/`)).length, 0, 'the zip’s file is deleted from storage');
+  // They play from their copies now, and the link can go.
+  s.films['films.zip'].refuse = 410;
   const played = (await s.json(ben, 'POST', '/api/play', { link: one.link })).body.media;
   assert.match(played.src, /^\/copies\//);
-  await s.json(ben, 'POST', '/api/admin/storage/tidy', {});
-  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM copies').get().n, before + 2);
-  // Deleting the playlist takes the zip's copy with it; the videos copied apart wait to be cleared, like any film nobody has.
+  assert.equal((await get(ben, played.src, 'bytes=0-9')).status, 206);
+  // Adding the same zip again needs nothing brought in.
+  const again = await s.json(asha, 'POST', '/api/media', { link: link('films.zip') });
+  assert.equal(again.status, 400, 'it can’t be listed any more, and says so');
+  delete s.films['films.zip'].refuse;
+  // Deleting the playlist takes the videos' copies with it.
   assert.equal((await s.json(ben, 'POST', `/api/libraries/${lib.id}/delete`, {})).status, 200);
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM copies WHERE ref LIKE '%zip.sang.invalid%' AND state = 'ready'").get().n, 0);
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM media WHERE kind = 'zip' AND owner_id = ?").get(ben.id).n, 0);
-  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM copies WHERE kind = 'zip'").get().n, 1, 'only the other playlist’s zip is left');
 });
 
 test('a zip link that stops opening says so, and a playlist keeps its list', skip, async () => {

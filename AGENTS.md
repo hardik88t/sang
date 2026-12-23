@@ -43,8 +43,9 @@ is **public and open source**: read "Privacy" before every commit.
   `SANG_DRIVE_API` and `SANG_YOUTUBE_API` at a stand-in, never the real ones.
 - **Zip links (hosted Sang)** are listed from their end with Range requests
   (`worker/src/zips.js`); adding one copies the whole zip into R2 (a copy of
-  kind `zip`, at most `SANG_ZIP_GB`, kept while a playlist follows it) and its
-  videos are read out of that copy, not unpacked into a second one. A video inside is a link to
+  kind `zip`, at most `SANG_ZIP_GB`), then the copier unpacks it: each video gets
+  a copy of its own, kept while a playlist follows the zip, and the zip's copy is
+  deleted once all are made (kept if one couldn't be). A video inside is a link to
   a made-up `zip.sang.invalid` address that Sang answers itself, only for those
   who may see the playlist (`canSeeZipFilm`), and is copied only like any link
   (`test/worker-zips.test.js`).

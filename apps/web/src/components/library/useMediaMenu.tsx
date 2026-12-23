@@ -124,7 +124,7 @@ export function useMediaMenu(lib: LibraryActions) {
     if (lib.copies && (item.type === 'link' || item.type === 'driveFile') && !/\.m3u8(\?|$)/i.test(item.id || '')) {
       if (!copy || copy.state === 'failed') {
         actions.push({ label: 'Save a copy in Sang', sub: copy?.error || 'So it plays even if its link stops working', icon: Archive, onClick: () => void attempt(async () => { await api.saveCopy({ movie: playKey(item)!, title: item.name }); lib.refresh(); }, 'Sang is copying it') });
-      } else if (copy.state === 'ready') actions.push({ label: 'Save to device as a file', sub: `From Sang’s copy${copy.size ? ` · ${formatBytes(copy.size)}` : ''}`, icon: FileDown, onClick: () => saveCopyAsFile(copy) });
+      } else if (copy.state === 'ready') actions.push({ label: 'Save to device as a file', sub: `From Sang’s copy${copy.size ? ` · ${formatBytes(copy.size)}` : ''}`, icon: FileDown, onClick: () => void attempt(() => saveCopyAsFile(copy), 'Saving it to your device') });
       else actions.push({ label: 'Copy in Sang', sub: isMaking(copy) ? copySaid(copy) : `${copySaid(copy)}. Paste a new link to the same film to carry on`, icon: Archive, onClick: () => {} });
     }
     if (own?.visibility && own.mediaId && !own.lists?.length) {

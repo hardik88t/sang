@@ -27,7 +27,8 @@ import { toast } from 'sonner';
 import { formatClock } from '@sang/core';
 import { api } from '@/lib/api';
 import { usePrefs, type CaptionSize } from '@/lib/prefs';
-import { watchFilm } from '@/lib/saver';
+import { getPreparedFilm } from '@/lib/prepare';
+import { holdFilm, watchFilm } from '@/lib/saver';
 import { useUnlockHint } from '@/lib/useUnlockHint';
 import { subtitleFileToVttUrl } from '@/lib/subtitles';
 import { Sheet } from '@/components/ui/primitives';
@@ -63,7 +64,23 @@ export function SoloPlayerPage() {
   const [offline, setOffline] = useState(() => !navigator.onLine);
 
   const title = search.title || 'Downloaded video';
-  const src = search.src || '';
+  const from = search.src || '';
+  // A film converted on this device goes by a key, not an address: it plays from its file.
+  const converted = Boolean(from) && !/^(\/|https?:|blob:)/.test(from);
+  const [src, setSrc] = useState(converted ? '' : from);
+  useEffect(() => {
+    if (!converted) { setSrc(from); return undefined; }
+    let url = '';
+    let gone = false;
+    const letGo = holdFilm(from);
+    void getPreparedFilm(from).then((file) => {
+      if (gone) return;
+      if (!file) { setVideoErr('That film isn’t on this device any more.'); return; }
+      url = URL.createObjectURL(file);
+      setSrc(url);
+    });
+    return () => { gone = true; letGo(); if (url) URL.revokeObjectURL(url); };
+  }, [from, converted]);
 
   useEffect(() => {
     const onNet = () => setOffline(!navigator.onLine);
@@ -99,11 +116,12 @@ export function SoloPlayerPage() {
   }, [sleepAt]);
 
   // It counts as watched, and the 7-day cleanup leaves it while it's open.
-  useEffect(() => (src ? watchFilm(src) : undefined), [src]);
+  useEffect(() => (from && !converted ? watchFilm(from) : undefined), [from, converted]);
 
   // Save resume position periodically + on unmount (queues cleanly offline!)
   useEffect(() => {
-    const key = search.movie || src;
+    // Only a film Continue watching could open again: not one known by its file alone.
+    const key = search.movie && search.movie !== from ? search.movie : converted || from.startsWith('/copies/') ? '' : from;
     if (!key) return;
     api.watching(key);
     const persist = () => {
@@ -121,7 +139,7 @@ export function SoloPlayerPage() {
       clearInterval(iv);
       persist();
     };
-  }, [search.movie, src, title]);
+  }, [search.movie, from, converted, title]);
 
   const wake = () => {
     setControlsShown(true);
@@ -165,7 +183,7 @@ export function SoloPlayerPage() {
     : prefs.ccSize === 'huge' ? 'cc-huge'
     : '';
 
-  if (!src) {
+  if (!from) {
     return (
       <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-sm text-muted-foreground">No video selected for solo playback.</p>
@@ -206,7 +224,7 @@ export function SoloPlayerPage() {
       <div className="relative flex-1 flex items-center justify-center overflow-hidden">
         <video
           ref={videoRef}
-          src={src}
+          src={src || undefined}
           poster={TRANSPARENT_POSTER}
           playsInline
           autoPlay

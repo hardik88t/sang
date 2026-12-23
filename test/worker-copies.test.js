@@ -59,7 +59,7 @@ test('only signed-in people with its key get a copy, any part of it, or as a fil
   assert.equal(some.headers.get('Content-Range'), `bytes 100-199/${film['start.mp4'].length}`);
   assert.deepEqual(Buffer.from(await some.arrayBuffer()), film['start.mp4'].subarray(100, 200));
   const file = await s.call(asha, 'GET', `${src}?save=1`);
-  assert.match(file.headers.get('Content-Disposition'), /^attachment; filename="b\.(mp4|bin)"/);
+  assert.match(file.headers.get('Content-Disposition'), /^attachment; filename="b\.mp4"/);
   assert.equal((await file.arrayBuffer()).byteLength, film['start.mp4'].length);
   // Nothing else in the bucket can be read this way.
   assert.equal((await s.call(asha, 'GET', src.replace(/[^/]+$/, '..%2Fx.mp4'))).status, 404);

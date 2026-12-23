@@ -4861,7 +4861,7 @@ export function WatchPage({
               />
             )}
             {canCopy && copy?.state === 'ready' && copy.src && (
-              <SettingRow icon={FileDown} label="Save to device as a file" value={copy.size ? formatBytes(copy.size) : ''} onClick={() => saveCopyAsFile(copy)} />
+              <SettingRow icon={FileDown} label="Save to device as a file" value={copy.size ? formatBytes(copy.size) : ''} onClick={() => void saveCopyAsFile(copy).then(() => toast.success('Saving it to your device'), (e: Error) => toast.error(e.message))} />
             )}
             <SettingRow icon={Moon} label="Sleep timer" value={sleepAt ? `${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60_000))} min left` : 'Off'}>
               <div className="grid grid-cols-4 gap-1.5">

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CircleStop, Download } from 'lucide-react';
 import { formatClock, tidyTitle, type LibrarySource, type MovieItem } from '@sang/core';
 import { api } from '@/lib/api';
+import { copySaid, isMaking } from '@/lib/copies';
 import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDownloads, type DownloadJob } from '@/lib/downloads';
 import { isFolder, mediaAsMovie } from '@/lib/media';
 import type { SavedFilmEntry } from '@/lib/saver';
@@ -60,7 +61,7 @@ export function useFilms(saved: SavedFilmEntry[]) {
       films: film ? [film] : movie ? [movie] : [],
       thumbs: src ? [src] : [],
       badge: dur ? formatClock(dur) : undefined,
-      sub: onPC && !path && !s.missing ? working || 'Needs converting' : `${s.failing ? failingNote(s) : itemLabel(s)}${state}`,
+      sub: onPC && !path && !s.missing ? working || 'Needs converting' : `${s.failing ? failingNote(s) : itemLabel(s)}${isMaking(s.copy) ? ` · ${copySaid(s.copy)}` : ''}${state}`,
       failing: Boolean(s.failing),
       convert: onPC && !path && !s.missing && !working ? movie!.path : null,
       pct: pos && dur ? pos / dur : 0,

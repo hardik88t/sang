@@ -18,19 +18,27 @@ export function copySaid(copy?: FilmCopy): string {
 
 export const isMaking = (copy?: FilmCopy) => copy?.state === 'copying' || copy?.state === 'converting';
 
-function click(href: string, name?: string) {
-  const a = document.createElement('a');
-  a.href = href;
-  if (name) a.download = name;
-  a.click();
+// A download starts in a frame of its own: closing a sheet goes back a step in
+// the page's history, and that would stop one started by the page itself.
+function frameFor(src: string): HTMLIFrameElement {
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.src = src;
+  document.body.append(frame);
+  return frame;
 }
 
 const fileName = (title: string, type?: string) =>
   `${title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Film'}.${type?.includes('webm') ? 'webm' : type?.includes('matroska') ? 'mkv' : 'mp4'}`;
 
 /** Sang's copy as a file on this device: the browser downloads it. */
-export function saveCopyAsFile(copy: FilmCopy): void {
-  if (copy.src) click(`${copy.src}?save=1`);
+export async function saveCopyAsFile(copy: FilmCopy): Promise<void> {
+  if (!copy.src) return;
+  const src = `${copy.src}?save=1`;
+  const there = await fetch(src, { method: 'HEAD' }).catch(() => null);
+  if (!there?.ok) throw new Error(there ? 'That copy isn’t there any more' : 'Couldn’t reach Sang. Check your connection');
+  const frame = frameFor(src);
+  window.setTimeout(() => frame.remove(), 60_000);
 }
 
 /**
@@ -44,7 +52,10 @@ export async function saveFilmAsFile(film: SavedFilmEntry): Promise<void> {
     const file = await getPreparedFilm(film.path);
     if (!file) throw new Error('That film isn’t here any more');
     const url = URL.createObjectURL(file);
-    click(url, name);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
     return;
   }
@@ -53,7 +64,6 @@ export async function saveFilmAsFile(film: SavedFilmEntry): Promise<void> {
   const id = Math.random().toString(36).slice(2);
   await new Promise<void>((ok, fail) => {
     const news = new BroadcastChannel('sang-save-film');
-    const frame = document.createElement('iframe');
     const ping = window.setInterval(() => sw.postMessage({ saving: id }), 10_000);
     const early = window.setTimeout(() => done('That didn’t start. Try again'), 15_000);
     function done(error?: string) {
@@ -68,8 +78,6 @@ export async function saveFilmAsFile(film: SavedFilmEntry): Promise<void> {
       if (e.data.state === 'started') { window.clearTimeout(early); ok(); }
       else done(e.data.state === 'failed' ? 'That film isn’t all here' : undefined);
     };
-    frame.hidden = true;
-    frame.src = `/save-film?${new URLSearchParams({ id, key: film.path, name })}`;
-    document.body.append(frame);
+    const frame = frameFor(`/save-film?${new URLSearchParams({ id, key: film.path, name })}`);
   });
 }

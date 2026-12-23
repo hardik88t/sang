@@ -268,6 +268,7 @@ export async function tidyCopies(env, { all = false } = {}) {
 // ---------- Playing one ----------
 
 const bad = (status, text) => new Response(text, { status, headers: { 'Cache-Control': 'no-store' } });
+const EXT = { 'video/webm': 'webm', 'video/x-matroska': 'mkv' };
 const fileName = (t) => String(t || 'Film').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Film';
 
 //   GET /copies/<id>/<key>/<file>        (?save=1: as a file to keep)
@@ -283,7 +284,7 @@ export async function serveCopy(env, ctx, req, user, [id, key, name], url) {
     'Content-Type': row.type || 'video/mp4', 'Accept-Ranges': 'bytes', ETag: etagOf(object), 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff',
   });
   if (url.searchParams.get('save')) {
-    const called = `${fileName(row.title)}.${name.split('.').pop()}`;
+    const called = `${fileName(row.title)}.${EXT[row.type] || 'mp4'}`;
     headers.set('Content-Disposition', `attachment; filename="${called.replace(/[^\x20-\x7e]|["%]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(called)}`);
   }
   const range = rangeOf(req.headers.get('Range'), head.size);

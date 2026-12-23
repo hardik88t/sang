@@ -20,7 +20,7 @@
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "COPIER", "class_name": "Copier" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Copier"] }],
   "r2_buckets": [{ "binding": "FILMS", "bucket_name": "<your R2 bucket>" }],
-  "containers": [{ "class_name": "Copier", "image": "../converter/Dockerfile", "instance_type": "basic", "max_instances": 3 }],
+  "containers": [{ "class_name": "Copier", "image": "../converter/Dockerfile", "instance_type": { "vcpu": 1, "memory_mib": 3072, "disk_mb": 4000 }, "max_instances": 3 }],
   "triggers": { "crons": ["0 * * * *"] },
   "d1_databases": [{ "binding": "DB", "database_name": "sang", "database_id": "<your D1 database id>", "migrations_dir": "migrations" }],
   "routes": [{ "pattern": "sang.example.com", "custom_domain": true }],

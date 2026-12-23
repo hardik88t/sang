@@ -320,8 +320,14 @@ export interface ChatMessage {
 /** The admin's storage page: what's kept, and for whom. */
 export interface StoredCopy {
   id: string;
-  /** null: someone else's private film. */
-  title: string | null;
+  title: string;
+  /** Someone else's private film: named here for the admin, but with no address and not to be taken. */
+  private: boolean;
+  kind: 'drive_file' | 'link' | 'zip';
+  /** The zip an episode came from. */
+  zip: string | null;
+  /** The film's real size, where `bytes` is what it holds in the bucket (more while an MP4 is made). */
+  size: number;
   by: string | null;
   trusted: boolean;
   state: FilmCopy['state'];

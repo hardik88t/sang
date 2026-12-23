@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { DEFAULT_EMOJIS, EXTRA_EMOJIS, oneEmoji } from '@sang/core';
 
 export type ThemeChoice = 'system' | 'dark' | 'light';
-export type DataMode = 'auto' | 'full' | 'buffer' | 'stream';
 export type CaptionSize = 'small' | 'normal' | 'large' | 'huge';
+/** 'clear': Sang's own (clearVoice.ts). 'standard': the browser's. 'original': none. */
+export type NoiseCancel = 'clear' | 'standard' | 'original';
 export type EmojiBarSize = 'sm' | 'md' | 'lg';
 export type EmojiBarOpacity = 'subtle' | 'medium' | 'solid';
 export type EmojiBarStyle = 'compact' | 'expanded';
@@ -12,6 +13,7 @@ export interface Prefs {
   theme: ThemeChoice;
   toasts: boolean;
   reactions: boolean;
+  /** Special effects: the glow at the edges (EMOJI_FX) and lib/emojiFx.ts. */
   emojiEffects: boolean;
   emojiBarSize: EmojiBarSize;
   emojiBarOpacity: EmojiBarOpacity;
@@ -22,14 +24,17 @@ export interface Prefs {
   duck: boolean;
   headphones: boolean;
   avoidBluetoothMic: boolean;
+  noiseCancel: NoiseCancel;
   audioOffsetMs: number;
-  dataMode: DataMode;
-  autoCleanDownloads: boolean;
+  /** Delete films not watched in 7 days: lib/tidy.ts. (`autoCleanDownloads`, before this, was off unless turned on.) */
+  tidyDownloads: boolean;
   ccSize: CaptionSize;
   /** Your reactions: see myBar. null = the built-in ones. */
   emojis: string[] | null;
   extraEmojis: string[] | null;
 }
+
+export const EFFECTS_NOTE = 'A glow at the edges, and more when people tap fast or together: try ❤️ 😂 🔥 👏 😭';
 
 const KEY = 'wp-prefs';
 
@@ -46,9 +51,9 @@ export const DEFAULT_PREFS: Prefs = {
   duck: false,
   headphones: false,
   avoidBluetoothMic: false,
+  noiseCancel: 'clear',
   audioOffsetMs: 0,
-  dataMode: 'full',
-  autoCleanDownloads: false,
+  tidyDownloads: true,
   ccSize: 'normal',
   emojis: null,
   extraEmojis: null,
@@ -138,36 +143,9 @@ export const emojiBarLook = (p: Prefs) => ({
   size: p.emojiBarSize === 'sm' ? 'h-8 w-8 text-lg' : p.emojiBarSize === 'lg' ? 'h-11 w-11 text-2xl' : 'h-9 w-9 text-xl',
 });
 
+/** Data Saver is on, or the connection is very slow. */
 export function deviceSaveData(): boolean {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
   const c = nav.connection;
   return Boolean(c?.saveData || c?.effectiveType === '2g' || c?.effectiveType === 'slow-2g');
 }
-
-export function effectiveDataMode(p: Prefs = current): 'full' | 'buffer' | 'stream' {
-  if (p.dataMode === 'full' || p.dataMode === 'buffer' || p.dataMode === 'stream') return p.dataMode;
-  return deviceSaveData() ? 'buffer' : 'full';
-}
-
-export const DATA_MODE_OPTIONS: ReadonlyArray<{ value: DataMode; label: string; desc: (saveData: boolean) => string }> = [
-  {
-    value: 'auto',
-    label: 'Auto (follow device)',
-    desc: (sd) => (sd ? 'Data Saver is on, so it keeps a few minutes ready ahead' : 'Saves the whole film while you watch'),
-  },
-  {
-    value: 'full',
-    label: 'Save full film',
-    desc: () => 'Saves the whole film while you watch, to play offline and skip around instantly',
-  },
-  {
-    value: 'buffer',
-    label: 'Save a little ahead',
-    desc: () => 'Keeps a few minutes ready ahead of where you are (about 200 MB for Drive films)',
-  },
-  {
-    value: 'stream',
-    label: 'Stream only',
-    desc: () => 'Saves nothing by itself (Drive films still keep about 200 MB ahead, so Drive doesn’t block you)',
-  },
-];

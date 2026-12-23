@@ -1,17 +1,16 @@
 import { Link } from '@tanstack/react-router';
-import { Bluetooth, Check, CloudDownload, Eraser, FastForward, Headphones, MessageSquare, MonitorSmartphone, Moon, Radio, RectangleHorizontal, Smile, Sparkles, Sun, Volume1, Wand2, type LucideIcon } from 'lucide-react';
+import { Bluetooth, Check, Headphones, MessageSquare, MonitorSmartphone, Moon, RectangleHorizontal, Smile, Sparkles, Sun, Volume1, type LucideIcon } from 'lucide-react';
+import { NoiseCancelSetting } from '@/components/NoiseCancelSetting';
 import { ReactionsSetup } from '@/components/ReactionsSetup';
 import { SettingsPageFrame, SettingsRow, SettingsSection } from '@/components/SettingRows';
+import { SAVING_NOTE, TidyRow } from '@/components/TidyRow';
 import { Switch } from '@/components/ui/primitives';
 import {
-  DATA_MODE_OPTIONS,
-  deviceSaveData,
+  EFFECTS_NOTE,
   resetBar,
   usePrefs,
   type ThemeChoice,
 } from '@/lib/prefs';
-
-const MODE_ICON: Record<(typeof DATA_MODE_OPTIONS)[number]['value'], LucideIcon> = { auto: Wand2, full: CloudDownload, buffer: FastForward, stream: Radio };
 
 export function SettingsPage() {
   const [prefs, setPref] = usePrefs();
@@ -30,7 +29,7 @@ export function SettingsPage() {
         {([
           ['toasts', 'Chat pop-ups', 'New messages show over the video while the chat is closed', MessageSquare],
           ['reactions', 'Floating reactions', 'Emoji float over the video when someone reacts', Smile],
-          ['emojiEffects', 'Reaction edge effects', 'A soft glow at the screen’s edges for ❤️ 😘 🔥 😂 🎉', Sparkles],
+          ['emojiEffects', 'Special effects', EFFECTS_NOTE, Sparkles],
           ['cinema', 'Cinema mode', 'A full-width video with everything around it dimmed, on a computer', RectangleHorizontal],
         ] as const).map(([key, name, sub, icon]) => (
           <SettingsRow key={key} icon={icon} name={name} sub={sub}>
@@ -49,21 +48,15 @@ export function SettingsPage() {
             <Switch aria-label={name} checked={Boolean(prefs[key])} onCheckedChange={(on) => setPref(key, on)} />
           </SettingsRow>
         ))}
+        <div className="px-3 py-2 sm:px-2"><NoiseCancelSetting /></div>
       </SettingsSection>
 
       <SettingsSection
         title="Data and downloads"
-        note="How much of a film this device keeps while you watch."
+        note={SAVING_NOTE}
         action={<Link to="/saved" className="sang-chip-btn">See downloads</Link>}
       >
-        {DATA_MODE_OPTIONS.map((opt) => (
-          <SettingsRow key={opt.value} icon={MODE_ICON[opt.value]} name={opt.label} sub={opt.desc(deviceSaveData())} pressed={prefs.dataMode === opt.value} onClick={() => setPref('dataMode', opt.value)}>
-            <Check className={`h-5 w-5 shrink-0 text-[var(--coral)] ${prefs.dataMode === opt.value ? '' : 'invisible'}`} />
-          </SettingsRow>
-        ))}
-        <SettingsRow icon={Eraser} name="Delete downloads not watched in 7 days" sub="Off unless you turn it on">
-          <Switch aria-label="Delete downloads not watched in 7 days" checked={prefs.autoCleanDownloads} onCheckedChange={(on) => setPref('autoCleanDownloads', on)} />
-        </SettingsRow>
+        <TidyRow />
       </SettingsSection>
 
       <SettingsSection

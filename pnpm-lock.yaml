@@ -45,6 +45,9 @@ importers:
       '@base-ui/react':
         specifier: ^1.0.0
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@jitsi/rnnoise-wasm':
+        specifier: 0.1.0
+        version: 0.1.0
       '@sang/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -573,6 +576,9 @@ packages:
 
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
+
+  '@jitsi/rnnoise-wasm@0.1.0':
+    resolution: {integrity: sha512-JujivPbOUvdRYa2xqByHYKfKGNGa7ZPyNLaNuh8hEp9XsiNfjaJAHdboq6M1VY9TP+765nyxC0LjpAw1VkikOQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1820,6 +1826,8 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.13': {}
+
+  '@jitsi/rnnoise-wasm@0.1.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

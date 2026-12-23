@@ -27,6 +27,8 @@ import { toast } from 'sonner';
 import { formatClock } from '@sang/core';
 import { api } from '@/lib/api';
 import { usePrefs, type CaptionSize } from '@/lib/prefs';
+import { watchFilm } from '@/lib/saver';
+import { useUnlockHint } from '@/lib/useUnlockHint';
 import { subtitleFileToVttUrl } from '@/lib/subtitles';
 import { Sheet } from '@/components/ui/primitives';
 import { Button } from '@/components/ui/button';
@@ -50,7 +52,7 @@ export function SoloPlayerPage() {
   const [muted, setMuted] = useState(false);
   const [fillMode, setFillMode] = useState(false);
   const [locked, setLocked] = useState(false);
-  const [unlockHint, setUnlockHint] = useState(false);
+  const unlockHint = useUnlockHint();
   const [controlsShown, setControlsShown] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -95,6 +97,9 @@ export function SoloPlayerPage() {
     }, ms);
     return () => clearTimeout(id);
   }, [sleepAt]);
+
+  // It counts as watched, and the 7-day cleanup leaves it while it's open.
+  useEffect(() => (src ? watchFilm(src) : undefined), [src]);
 
   // Save resume position periodically + on unmount (queues cleanly offline!)
   useEffect(() => {
@@ -176,8 +181,7 @@ export function SoloPlayerPage() {
       onMouseMove={wake}
       onClick={() => {
         if (locked) {
-          setUnlockHint(true);
-          window.setTimeout(() => setUnlockHint(false), 2600);
+          unlockHint.show();
           return;
         }
         setControlsShown((v) => !v);
@@ -232,11 +236,11 @@ export function SoloPlayerPage() {
           </div>
         )}
 
-        {locked && unlockHint && (
+        {locked && unlockHint.shown && (
           <button
             type="button"
-            onClick={(e) => { e.stopPropagation(); setLocked(false); setUnlockHint(false); wake(); }}
-            className="sang-over sang-over-btn absolute bottom-28 left-1/2 z-30 -translate-x-1/2"
+            onClick={(e) => { e.stopPropagation(); setLocked(false); unlockHint.hide(); wake(); }}
+            className="sang-over sang-over-btn sang-over-pill absolute bottom-28 left-1/2 z-30 -translate-x-1/2"
           >
             <Unlock className="h-5 w-5" /> Tap to unlock
           </button>
@@ -420,7 +424,7 @@ export function SoloPlayerPage() {
           <Button
             variant="secondary"
             className="w-full"
-            onClick={() => { setSettingsOpen(false); setLocked(true); }}
+            onClick={() => { setSettingsOpen(false); setLocked(true); unlockHint.show(); }}
           >
             <Lock className="h-4 w-4" /> Lock screen
           </Button>

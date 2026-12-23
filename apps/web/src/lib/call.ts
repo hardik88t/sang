@@ -2,6 +2,8 @@
 // and camera are each on or off by themselves meanwhile, both off included, and
 // the others are heard either way.
 import type { RoomUser } from '@sang/core';
+import { clearVoiceNode, loadClearVoice, VOICE_RATE } from './clearVoice';
+import type { NoiseCancel } from './prefs';
 
 const VIDEO: MediaTrackConstraints = {
   width: { ideal: 320 },
@@ -25,7 +27,12 @@ function iceServers(): RTCIceServer[] {
   return [{ urls: 'stun:stun.cloudflare.com:3478' }];
 }
 
-async function audioConstraints(headphones: boolean, avoidBluetoothMic: boolean): Promise<MediaTrackConstraints> {
+// Any of the browser's three sound effects on a mic makes Android Chrome switch
+// the phone to its call sound, and the film goes flat with it. So with Sang's own
+// noise cancelling, or none, and nothing for the mic to hear the film from
+// (headphones, or Bluetooth buds with this device's own mic), all three are off.
+// On the speaker the echo one stays on, or everyone would hear this film twice.
+async function audioConstraints(headphones: boolean, avoidBluetoothMic: boolean, noise: NoiseCancel): Promise<MediaTrackConstraints> {
   let deviceId: ConstrainDOMString | undefined;
   if (avoidBluetoothMic && navigator.mediaDevices?.enumerateDevices) {
     try {
@@ -47,9 +54,9 @@ async function audioConstraints(headphones: boolean, avoidBluetoothMic: boolean)
   }
   return {
     ...(deviceId ? { deviceId } : {}),
-    echoCancellation: !headphones,
-    noiseSuppression: true,
-    autoGainControl: !headphones,
+    echoCancellation: !headphones && !(avoidBluetoothMic && noise !== 'standard'),
+    noiseSuppression: noise === 'standard',
+    autoGainControl: noise === 'standard' && !headphones,
   };
 }
 
@@ -130,6 +137,7 @@ export function createUnifiedCall(opts: {
   onChange: (st: CallStatus) => void;
   getHeadphones: () => boolean;
   getAvoidBluetoothMic?: () => boolean;
+  getNoiseCancel?: () => NoiseCancel;
   /** They turned their own mic or camera on or off: how they'll join next time. */
   onLeft?: (left: { mic: boolean; cam: boolean }) => void;
 }) {
@@ -150,7 +158,7 @@ export function createUnifiedCall(opts: {
   let talking = false;
   let micSetup = '';               // what the open mic was asked for
   let ctx: AudioContext | null = null;
-  let filterNodes: { src: MediaStreamAudioSourceNode; hp: BiquadFilterNode } | null = null;
+  let filterNodes: { src: MediaStreamAudioSourceNode; hp: BiquadFilterNode; voice: { node: AudioWorkletNode; stop: () => void } | null } | null = null;
   let meterTimer: number | null = null;
   let error = '';
 
@@ -171,7 +179,9 @@ export function createUnifiedCall(opts: {
   }
 
   function audioContext(): AudioContext {
-    if (!ctx) ctx = new AudioContext();
+    if (!ctx) {
+      try { ctx = new AudioContext({ sampleRate: VOICE_RATE }); } catch { ctx = new AudioContext(); }
+    }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
@@ -181,12 +191,14 @@ export function createUnifiedCall(opts: {
     try {
       filterNodes.src.disconnect();
       filterNodes.hp.disconnect();
+      filterNodes.voice?.stop();
     } catch { /* ignore */ }
     filterNodes = null;
   }
 
-  function filterAudioTrack(inputTrack: MediaStreamTrack): MediaStreamTrack {
+  async function filterAudioTrack(inputTrack: MediaStreamTrack, noise: NoiseCancel): Promise<MediaStreamTrack> {
     cleanupFilter();
+    if (noise === 'original') return inputTrack;
     try {
       const c = audioContext();
       const src = c.createMediaStreamSource(new MediaStream([inputTrack]));
@@ -195,9 +207,17 @@ export function createUnifiedCall(opts: {
       hp.frequency.value = 85;
       hp.Q.value = 0.7;
       const dst = c.createMediaStreamDestination();
+      const voice = noise === 'clear' ? await clearVoiceNode(c) : null;
+      // Turned off, or opened again, while it loaded.
+      if (rawAudioTrack !== inputTrack) { voice?.stop(); return inputTrack; }
       src.connect(hp);
-      hp.connect(dst);
-      filterNodes = { src, hp };
+      if (voice) {
+        hp.connect(voice.node).connect(dst);
+        // It broke: the mic goes on without it.
+        voice.node.onprocessorerror = () => { try { hp.connect(dst); } catch { /* closed */ } };
+      }
+      else hp.connect(dst);
+      filterNodes = { src, hp, voice };
       return dst.stream.getAudioTracks()[0] || inputTrack;
     } catch {
       return inputTrack;
@@ -231,14 +251,24 @@ export function createUnifiedCall(opts: {
     rebuildLocalStream();
   }
 
+  const noiseCancel = () => opts.getNoiseCancel?.() ?? 'clear';
+  const avoidBluetooth = () => opts.getAvoidBluetoothMic?.() ?? false;
+  // What the mic should be opened with, to tell whether it has to open again.
+  const setup = async (noise = noiseCancel()) => JSON.stringify([noise, await audioConstraints(opts.getHeadphones(), avoidBluetooth(), noise)]);
+
   async function acquireAudioTrack(): Promise<boolean> {
     if (!navigator.mediaDevices?.getUserMedia) {
       error = 'Microphone not available in this browser';
       return false;
     }
     try {
-      const audio = await audioConstraints(opts.getHeadphones(), opts.getAvoidBluetoothMic?.() ?? false);
-      micSetup = JSON.stringify(audio);
+      let noise = noiseCancel();
+      micSetup = await setup(noise);
+      // Where Sang's own can't work, the browser's does.
+      if (noise === 'clear') {
+        try { await loadClearVoice(audioContext()); } catch { noise = 'standard'; }
+      }
+      const audio = await audioConstraints(opts.getHeadphones(), avoidBluetooth(), noise);
       const ms = await navigator.mediaDevices.getUserMedia({ audio });
       const rt = ms.getAudioTracks()[0];
       if (!rt) {
@@ -246,7 +276,7 @@ export function createUnifiedCall(opts: {
         return false;
       }
       rawAudioTrack = rt;
-      filteredAudioTrack = filterAudioTrack(rt);
+      filteredAudioTrack = await filterAudioTrack(rt, noise);
       const st = rebuildLocalStream();
       for (const p of peers.values()) {
         if (p.audioSender) await p.audioSender.replaceTrack(filteredAudioTrack).catch(() => {});
@@ -544,13 +574,13 @@ export function createUnifiedCall(opts: {
       changed();
     },
 
-    /** The headphones or Bluetooth setting changed: an open mic opens again with it. A muted one reads it when it's next on. */
+    /** A sound setting changed: an open mic opens again with it. A muted one reads it when it's next on. */
     async resetMic() {
       const g = gen;
       while (joining) await new Promise((r) => { window.setTimeout(r, 50); });
       if (g !== gen || !joined || !mic) return;
-      const want = await audioConstraints(opts.getHeadphones(), opts.getAvoidBluetoothMic?.() ?? false);
-      if (g !== gen || joining || !mic || JSON.stringify(want) === micSetup) return;
+      const want = await setup();
+      if (g !== gen || joining || !mic || want === micSetup) return;
       // The old one closes first: some phones can't have two open.
       releaseAudioTracks();
       const ok = await turnOn(acquireAudioTrack);

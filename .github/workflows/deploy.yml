@@ -68,6 +68,9 @@ jobs:
         env:
           SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
           SANG_D1_ID: ${{ secrets.SANG_D1_ID }}
+          # Copies of films (README). In your own fork, set the variable SANG_R2_BUCKET to have them.
+          SANG_R2_BUCKET: ${{ vars.SANG_R2_BUCKET || (github.repository == 'hardik88t/sang' && 'sang-films') || '' }}
+          SANG_COPIES_GB: ${{ vars.SANG_COPIES_GB }}
         run: |
           SANG_VERSION="$(node worker/version.mjs)"
           echo "SANG_VERSION=$SANG_VERSION" >> "$GITHUB_ENV"

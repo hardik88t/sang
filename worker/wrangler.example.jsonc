@@ -2,6 +2,10 @@
 // it from Sang's .env (SANG_WORKER_DOMAIN, SANG_D1_ID). Secrets are set with
 // `wrangler secret put SANG_DRIVE_KEY` and `wrangler secret put SANG_SETUP_CODE`
 // (and SANG_YOUTUBE_KEY, only if YouTube playlists use a key of their own).
+//
+// Copies of films (src/copies.js) are the parts with FILMS, COPIER and Copier, the
+// timer and SANG_COPIES_GB. They need an R2 bucket and the Workers Paid plan, and
+// Docker where you deploy. Without SANG_R2_BUCKET, build.mjs leaves them out.
 {
   "name": "sang",
   "main": "src/index.js",
@@ -9,18 +13,22 @@
   "assets": {
     "directory": ".assets",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/login", "/invite/*", "/library", "/libraries", "/playlist/*", "/l/*", "/saved", "/admin", "/settings", "/solo", "/rooms", "/rooms/*", "/share", "/ws", "/api/*", "/r/*"],
+    "run_worker_first": ["/", "/login", "/invite/*", "/library", "/libraries", "/playlist/*", "/l/*", "/saved", "/admin", "/admin/*", "/settings", "/solo", "/rooms", "/rooms/*", "/share", "/ws", "/api/*", "/r/*", "/copies/*"],
     "html_handling": "none",
     "not_found_handling": "none"
   },
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "COPIER", "class_name": "Copier" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Copier"] }],
+  "r2_buckets": [{ "binding": "FILMS", "bucket_name": "<your R2 bucket>" }],
+  "containers": [{ "class_name": "Copier", "image": "../converter/Dockerfile", "instance_type": "basic", "max_instances": 3 }],
+  "triggers": { "crons": ["0 * * * *"] },
   "d1_databases": [{ "binding": "DB", "database_name": "sang", "database_id": "<your D1 database id>", "migrations_dir": "migrations" }],
   "routes": [{ "pattern": "sang.example.com", "custom_domain": true }],
   "vars": {
     "SANG_PUBLIC_URL": "https://sang.example.com",
     "SANG_SIGNUPS": "closed",
-    "SANG_SWITCHES": "{}"
+    "SANG_SWITCHES": "{}",
+    "SANG_COPIES_GB": "100"
   },
   "observability": { "enabled": true }
 }

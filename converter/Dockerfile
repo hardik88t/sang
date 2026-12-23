@@ -3,6 +3,7 @@ FROM node:22-alpine
 RUN apk add --no-cache ffmpeg util-linux-misc
 WORKDIR /app
 COPY server.mjs .
-ENV WORK_DIR=/tmp PORT=8080
+# ffmpeg waits for the uploads once this much is on the disk (a "basic" container has 4 GB in all).
+ENV WORK_DIR=/tmp PORT=8080 DISK_MB=2000
 EXPOSE 8080
 CMD ["node", "server.mjs"]

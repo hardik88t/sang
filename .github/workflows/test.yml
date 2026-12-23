@@ -43,6 +43,29 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test:unit
       - run: pnpm build
+  # The container that makes MP4s, as Cloudflare runs it: the same image, a
+  # quarter of a processor and 1 GB of memory ("basic").
+  converter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pnpm install --frozen-lockfile
+      - run: docker build -t sang-converter converter
+      - run: docker run -d --name converter --network host --cpus 0.25 --memory 1g sang-converter
+      - run: docker exec converter sh -c 'dd if=/dev/zero of=/tmp/x bs=1M count=8 2>/dev/null && fallocate --punch-hole -o 1048576 -l 4194304 /tmp/x && test "$(du -m /tmp/x | cut -f1)" -le 5 && rm /tmp/x'
+      - run: node --test --test-reporter=spec --test-name-pattern="an MKV becomes one MP4|stopped after ten minutes" test/worker-copies.test.js
+        env:
+          SANG_TEST_CONVERTER_URL: http://127.0.0.1:8080
+      - if: always()
+        run: docker logs converter
   secrets:
     runs-on: ubuntu-latest
     steps:

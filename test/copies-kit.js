@@ -142,10 +142,12 @@ export async function sang() {
   const from = await listen(source);
   env.SANG_DRIVE_API = from;
 
+  // The converter as a plain process, or its real container when one is running (see .github/workflows).
   const port = 20_000 + Math.floor(Math.random() * 20_000);
-  const converter = spawn(process.execPath, [path.join(root, 'converter', 'server.mjs')], { env: { ...process.env, PORT: port, WORK_DIR: dir, PART_MB: '5' }, stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise((r) => { converter.stdout.once('data', r); });
-  env.SANG_CONVERTER_URL = `http://127.0.0.1:${port}`;
+  const real = process.env.SANG_TEST_CONVERTER_URL;
+  const converter = real ? null : spawn(process.execPath, [path.join(root, 'converter', 'server.mjs')], { env: { ...process.env, PORT: port, WORK_DIR: dir, PART_MB: '5' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  if (converter) await new Promise((r) => { converter.stdout.once('data', r); });
+  env.SANG_CONVERTER_URL = real || `http://127.0.0.1:${port}`;
 
   const call = (user, method, url, body) => worker.fetch(new Request(new URL(url, env.SANG_PUBLIC_URL), {
     method, headers: { ...(user ? { Cookie: user.cookie } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
@@ -185,7 +187,7 @@ export async function sang() {
       for (const ns of [env.ROOMS, env.COPIER]) for (const o of ns.all.values()) { o.it.stopped = true; o.stop(); }
       await Promise.race([Promise.allSettled([...live]), new Promise((r) => { setTimeout(r, 3000); })]);
       for (const o of env.ROOMS.all.values()) { clearTimeout(o.it.saving); clearTimeout(o.it.summary?.timer); }
-      converter.kill('SIGKILL');
+      converter?.kill('SIGKILL');
       for (const s of [site, source]) { s.closeAllConnections(); s.close(); }
       fs.rmSync(dir, { recursive: true, force: true });
     },

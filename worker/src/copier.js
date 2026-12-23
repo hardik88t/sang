@@ -34,6 +34,11 @@ const SIP = 256 * 1024;                 // read this much,
 const SIP_MS = 15_000;                  // this often, while a link is only held
 // It's paid for by the second, and one processor is done in a quarter of the time of the small sizes.
 const CONVERTER = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
+const LANES = 5;                        // range requests at once (5 parts of PART bytes are held in memory)
+const SLOW_AFTER_MS = 2000;             // after this long, a request slower than MIN_BYTES_PER_MS is dropped
+const MIN_BYTES_PER_MS = 1000;          // about 1 MB/s
+const MAX_SLOW = 15;                    // drops for one part
+const MAX_LIMITED = 12;                 // "slow down" answers for one part
 const UNPACK_AT_ONCE = 2;               // films made from one zip at the same time
 const UNPACK_MS = 5_000;
 const PULL_SHARE = 80;                  // of the progress, when there's an MP4 to make too
@@ -110,6 +115,7 @@ export class Copier {
     this.stopped = false;
     this.told = 0;
     this.cut = null;
+    this.coolUntil = 0;                   // a host said slow down: no request before this
     this.held = null;                     // { res, taker, sip }: an open link
   }
 
@@ -313,6 +319,9 @@ export class Copier {
       }
     }
 
+    // A zip comes in short range requests, several at once (see pullRanged).
+    if (job.kind === 'zip' && job.size > PART && !job.kept && job.parts.length) return this.pullRanged(job, upload);
+
     const offset = job.parts.length * PART;
     if (!job.size || offset < job.size) {
       const { held } = this;
@@ -347,6 +356,12 @@ export class Copier {
           sent.catch(() => {});
           pending.push(sent);
           await settle(AT_ONCE - 1);
+          // The first part says the link allows range requests: the rest comes that way, much faster.
+          if (job.kind === 'zip' && n === 1 && res.status === 206 && job.size > PART && !taker.over) {
+            await settle(0);
+            taker.stop();
+            return this.pullRanged(job, upload);
+          }
           if (Date.now() > this.until && !taker.over) {
             if (res.status !== 206 && !job.size) continue;     // it would only start again from nothing
             await settle(0);
@@ -366,7 +381,12 @@ export class Copier {
       job.size ||= job.parts.length * PART;
     }
 
-    await upload.complete(job.parts);
+    return this.finishPull(job, upload);
+  }
+
+  // Every part is in the bucket: join them, then make the MP4 or call it done.
+  async finishPull(job, upload) {
+    await upload.complete([...job.parts].sort((a, b) => a.partNumber - b.partNumber));
     const old = job.kept;
     job.raw = { key: job.upload.key, size: job.size };
     job.junk = [...(job.junk || []), ...(old ? [old.key] : [])];
@@ -380,6 +400,111 @@ export class Copier {
       return this.convert(job);
     }
     return this.ready(job, { file: job.raw.key, size: job.size, type: job.format === 'zip' ? 'application/zip' : TYPE_OF[job.format] || 'video/x-matroska' });
+  }
+
+  // The rest of a file in parts of PART bytes, each its own short request, LANES at
+  // once. A host may hand out some connections at a crawl (about 0.4 MB/s, hours
+  // for a big zip) and others at full speed, and a long stream is stuck with the
+  // one it got. So a request that's slow after a couple of seconds is dropped and
+  // asked again, and a host that says "slow down" (429, 503) is left alone for a
+  // while by every lane, longer each time. Parts can end in any order; a restart
+  // goes on with the ones that are missing.
+  async pullRanged(job, upload) {
+    const total = Math.ceil(job.size / PART);
+    const have = new Set(job.parts.map((p) => p.partNumber));
+    const todo = [];
+    for (let n = 1; n <= total; n++) if (!have.has(n)) todo.push(n);
+    let failure = null;
+    const lane = async () => {
+      while (!failure && !this.stopped && todo.length && Date.now() < this.until) {
+        const n = todo.shift();
+        try {
+          const bytes = await this.fetchPart(job, n);
+          const { partNumber, etag } = await upload.uploadPart(n, bytes);
+          job.parts.push({ partNumber, etag });
+          job.tries = 0;
+          await this.progress(job, Math.min(job.size, job.parts.length * PART));
+        } catch (err) {
+          failure ??= err;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: LANES }, lane));
+    if (failure) {
+      await this.save(job);       // what did go in still counts
+      throw failure;
+    }
+    if (this.stopped) return undefined;
+    if (job.parts.length < total) return this.nextTurn(job);
+    return this.finishPull(job, upload);
+  }
+
+  // Waits out a "slow down" the host gave any lane.
+  async cool() {
+    while (this.coolUntil > Date.now() && !this.stopped) await wait(Math.min(250, this.coolUntil - Date.now()));
+  }
+
+  // Part `n` (from 1) of the file: its bytes, or throws.
+  async fetchPart(job, n) {
+    const from = (n - 1) * PART;
+    const length = Math.min(PART, job.size - from);
+    let slow = 0;
+    let limited = 0;
+    for (;;) {
+      await this.cool();
+      const cut = new AbortController();
+      let timer = setTimeout(() => cut.abort(), STALL_MS);
+      try {
+        const { url, headers } = this.source(job);
+        const res = await fetch(url, { headers: { ...headers, Range: `bytes=${from}-${from + length - 1}` }, redirect: 'follow', signal: cut.signal });
+        if (res.status === 429 || res.status === 503 || res.status === 500 || res.status === 408) {
+          res.body?.cancel().catch(() => {});
+          if (++limited > MAX_LIMITED) throw new Error(`The link kept answering ${res.status}`);
+          const pause = Math.min(30_000, 500 * 2 ** Math.min(limited, 6)) * (0.75 + Math.random() / 2);
+          this.coolUntil = Math.max(this.coolUntil, Date.now() + pause);
+          continue;
+        }
+        if (res.status !== 206 || !res.body) {
+          res.body?.cancel().catch(() => {});
+          throw new Over(res.status === 200 ? 'That link stopped allowing partial downloads' : `The link stopped working (${res.status})`);
+        }
+        const bytes = new Uint8Array(length);
+        const reader = res.body.getReader();
+        const began = Date.now();
+        let got = 0;
+        let crawling = false;
+        for (;;) {
+          clearTimeout(timer);
+          timer = setTimeout(() => cut.abort(), STALL_MS);
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (got + value.length > length) throw new Error('The link sent too much');
+          bytes.set(value, got);
+          got += value.length;
+          const took = Date.now() - began;
+          if (took > SLOW_AFTER_MS && got < took * MIN_BYTES_PER_MS && got < length) { crawling = true; break; }
+        }
+        if (crawling) {
+          cut.abort();
+          if (++slow > MAX_SLOW) throw new Error('The link is too slow');
+          await wait(100);
+          continue;
+        }
+        if (got !== length) throw new Error('The connection dropped');
+        return bytes;
+      } catch (err) {
+        // Cut short by this lane (or stalled): another try, from a new connection.
+        if (err instanceof Over || this.stopped) throw err;
+        if (cut.signal.aborted || err?.name === 'AbortError' || err?.name === 'TimeoutError') {
+          if (++slow > MAX_SLOW) throw new Error('The link is too slow');
+          continue;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+        cut.abort();
+      }
+    }
   }
 
   // Ask the link for the film from `offset` on.

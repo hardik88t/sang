@@ -25,7 +25,8 @@ describe('the storage page', () => {
     expect(copyStays(copy({}), now)).toBe('Goes in 19 hours');
     expect(copyStays(copy({ expires: now + 168 * H }), now)).toBe('Goes in 7 days');
     expect(copyStays(copy({ expires: null, keep: 'forever' }), now)).toBe('Kept forever');
-    expect(copyStays(copy({ expires: now - 1 }), now)).toBe('Goes after it’s watched');
+    expect(copyStays(copy({ expires: now - 1 }), now)).toBe('Goes within the hour');
+    expect(copyStays(copy({ expires: now - 1, playing: true }), now)).toBe('Goes after it’s watched');
     expect(copyStays(copy({ state: 'converting', pct: 40 }), now)).toBe('Converting · 40%');
     expect(copyStays(copy({ state: 'part' }), now)).toBe('Stopped partway · Goes in 19 hours');
   });

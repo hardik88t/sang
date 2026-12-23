@@ -44,7 +44,7 @@ export function copyStays(c: StoredCopy, now = Date.now()): string {
   if (c.state === 'failed') return 'Didn’t work';
   const part = c.state === 'part' ? 'Stopped partway · ' : '';
   if (c.expires === null) return `${part}${c.keep === 'forever' ? 'Kept forever' : 'Kept'}`;
-  return `${part}${c.expires <= now ? 'Goes after it’s watched' : `Goes in ${span(c.expires - now)}`}`;
+  return `${part}${c.expires <= now ? (c.playing ? 'Goes after it’s watched' : 'Goes within the hour') : `Goes in ${span(c.expires - now)}`}`;
 }
 
 const TIDY: Record<TidyView['items'][number]['what'], [string, string]> = {

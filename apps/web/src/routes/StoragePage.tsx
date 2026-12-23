@@ -30,6 +30,7 @@ export function StoragePage() {
   const { data, error, isLoading } = useQuery({
     queryKey: KEY,
     queryFn: () => api.adminStorage(),
+    retry: (n, e) => !(e instanceof ApiError) && n < 2,
     refetchInterval: (q) => (q.state.data?.copies.some((c) => c.state === 'copying' || c.state === 'converting') ? 4_000 : 20_000),
   });
   const now = (view: StorageView) => {

@@ -100,7 +100,7 @@ import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError, prepa
 import { followFilm, useFilmAudio } from '@/lib/useFilmAudio';
 import { itemFromKey, useLibrary } from '@/lib/media';
 import { queueMessage, takePlayAll } from '@/lib/playAll';
-import { nextInFolder } from '@/lib/queue';
+import { keyOfLink, nextInFolder } from '@/lib/queue';
 import { roomSocket } from '@/lib/roomSocket';
 import { copySaid, saveCopyAsFile } from '@/lib/copies';
 import { opensHere } from '@/lib/opensHere';
@@ -1955,6 +1955,22 @@ export function WatchPage({
     }
   };
 
+  // An earlier video of the playlist: it plays, and the ones after it are the queue again.
+  const playEarlier = (i: number) => {
+    const list = roomStateRef.current?.list;
+    const pick = list?.[i];
+    if (!list || !pick) return;
+    const path = pick.movie || (pick.url ? keyOfLink(pick.url) : '');
+    if (!path) return;
+    setEndedPrompt(false);
+    if (path.startsWith('drive:')) send({ type: 'link', url: `https://drive.google.com/file/d/${path.slice(6)}/view` });
+    else if (path.startsWith('yt:')) send({ type: 'link', url: `https://www.youtube.com/watch?v=${path.slice(3)}` });
+    else if (pick.url) send({ type: 'link', url: pick.url, title: pick.title });
+    else send({ type: 'select', movie: path, play: true });
+    const items = list.map((x) => ({ path: x.movie || (x.url ? keyOfLink(x.url) : ''), title: x.title }));
+    send({ ...queueMessage('the playlist', items.slice(i + 1), items), replace: true });
+  };
+
   const submitLink = (e: React.FormEvent) => {
     e.preventDefault();
     const u = linkUrl.trim();
@@ -2970,6 +2986,15 @@ export function WatchPage({
   const showVideoEmojiBtn = Boolean(!solo && !isVerticalSmall && !sideChatVisible);
   const { back: railOpacityCls, size: railBtnSizeCls } = emojiBarLook(prefs);
   const syncedQueue = roomState?.queue || [];
+  const queuedKeys = new Set(syncedQueue.map((q) => q.movie || (q.url ? keyOfLink(q.url) : '')));
+  // The playlist the playing video came from: the ones before it are shown above it.
+  const listPlace = (() => {
+    const list = roomState?.list;
+    const key = roomState?.movie;
+    if (!list || !key) return { before: [] as NonNullable<typeof list>, at: -1 };
+    const at = list.findIndex((x) => (x.movie || (x.url ? keyOfLink(x.url) : '')) === key);
+    return { before: at > 0 ? list.slice(0, at) : [], at };
+  })();
   syncedQueueLenRef.current = syncedQueue.length;
   const handleTogglePin = async () => {
     const nextPinned = !(roomMeta?.pinned ?? true);
@@ -4247,10 +4272,9 @@ export function WatchPage({
             {watchTitle}
           </h1>
 
-          {solo && <p className="m-0 mt-0.5 text-[12px] text-muted-foreground">Watching solo</p>}
-
           <div className="mt-2 flex min-w-0 items-center gap-2.5">
             {solo ? (
+              <>
               <button
                 type="button"
                 onClick={() => setTogetherOpen(true)}
@@ -4261,6 +4285,18 @@ export function WatchPage({
               >
                 <Users className="h-5 w-5" />
               </button>
+              <button
+                type="button"
+                onClick={() => setTogetherOpen(true)}
+                disabled={!mediaSrc}
+                tabIndex={-1}
+                aria-hidden="true"
+                className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-default"
+              >
+                <span className="block truncate text-[14px] font-medium leading-[18px]">Watching solo</span>
+                <span className="block truncate text-[12px] leading-4 text-muted-foreground">Tap to watch in a room</span>
+              </button>
+              </>
             ) : (
             <button
               type="button"
@@ -4545,10 +4581,12 @@ export function WatchPage({
         )}
 
         {!minimized && (
-          <Presence show={chatOpen && queueOpen && syncedQueue.length > 0} ms={beside ? 0 : 200}>
+          <Presence show={chatOpen && queueOpen && (syncedQueue.length > 0 || listPlace.before.length > 0)} ms={beside ? 0 : 200}>
             {(leaving) => (
               <QueuePanel
                 items={syncedQueue}
+                before={listPlace.before}
+                onPlayBefore={playEarlier}
                 now={mediaSrc || roomState?.movie ? { title: watchTitle, source: nowPlaying, thumb: roomState?.media?.thumb } : null}
                 leaving={leaving}
                 side={beside ? queueSwipe : null}
@@ -4582,6 +4620,7 @@ export function WatchPage({
               movies={moviesData?.movies || []}
               libraries={moviesData?.libraries || []}
               playing={roomState?.movie}
+              queued={queuedKeys}
               query={libQuery}
               setQuery={setLibQuery}
               emptyText={emptyLibraryText}

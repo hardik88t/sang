@@ -101,11 +101,11 @@ export function PlaylistPage({ id }: { id: string }) {
     if (first) launch(first.path, first.title, undefined, rest.map(({ path, title }) => ({ path, title })), list.name);
   };
 
-  // One video opened from here: the whole playlist is the queue. The ones after it
-  // come first, then the earlier ones, so every video is there and the order carries on.
+  // One video opened from here: the ones after it are the queue, and the room is told
+  // the whole playlist so its queue can show the earlier ones above the playing video.
   const playFrom = (path: string, title: string, pos?: number) => {
     const rest = queueFrom(order, path);
-    launch(path, title, pos, rest.map((x) => ({ path: x.path, title: x.title })), list.name);
+    launch(path, title, pos, rest.map((x) => ({ path: x.path, title: x.title })), list.name, order.map((x) => ({ path: x.path, title: x.title })));
   };
 
   // Shown moved at once; the server's answer settles it.

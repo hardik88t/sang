@@ -266,6 +266,7 @@ class RoomSocketManager {
           users: Array.isArray(msg.users) ? (msg.users as RoomState['users']) : [],
           waiting: Array.isArray(msg.waiting) ? (msg.waiting as string[]) : [],
           queue: Array.isArray(msg.queue) ? (msg.queue as RoomState['queue']) : [],
+          list: Array.isArray(msg.list) ? (msg.list as RoomState['list']) : null,
           p2p: (msg.p2p as RoomState['p2p']) ?? null,
           holding: (msg.hold as { name?: string } | null)?.name ?? null,
           boost: (msg.boost as RoomState['boost']) ?? null,

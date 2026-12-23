@@ -72,11 +72,13 @@ describe('pasted links', () => {
 });
 
 describe('Play all', () => {
-  it('opening episode 3 queues the later ones, then the earlier ones', () => {
-    const list = ['e1', 'e2', 'e3', 'e4'].map((path) => ({ path }));
-    expect(queueFrom(list, 'e3').map((x) => x.path)).toEqual(['e4', 'e1', 'e2']);
-    expect(queueFrom(list, 'e1').map((x) => x.path)).toEqual(['e2', 'e3', 'e4']);
+  it('opening episode 3 queues the later ones and sends the whole playlist along', () => {
+    const list = ['e1', 'e2', 'e3', 'e4'].map((path) => ({ path, title: path }));
+    expect(queueFrom(list, 'e3').map((x) => x.path)).toEqual(['e4']);
     expect(queueFrom(list, 'nope')).toEqual([]);
+    playAllAfter('e3', 'Show', queueFrom(list, 'e3'), list);
+    const msg = takePlayAll('e3') as { items: unknown[]; list: Array<{ movie: string }> };
+    expect([msg.items.length, msg.list.map((x) => x.movie)]).toEqual([1, ['e1', 'e2', 'e3', 'e4']]);
   });
 
   const film = (path: string, name: string, over: Partial<MovieItem> = {}): MovieItem => ({ path, name, playable: true, in: [{ lib: 'p', rel: `${name}.mp4`, hidden: false, col: 'f1' }], ...over });

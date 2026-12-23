@@ -1,12 +1,13 @@
 // What a video's ⋮ menu offers, the same wherever it's listed, and the sheets
 // those actions open.
 import { useState } from 'react';
-import { Download, ExternalLink, History, ListMinus, ListPlus, Play, Trash2, Wand2, X } from 'lucide-react';
+import { Archive, Download, ExternalLink, FileDown, History, ListMinus, ListPlus, Play, Trash2, Wand2, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { LibrarySource, LibrarySummary, MoviesResponse } from '@sang/core';
+import { formatBytes, type LibrarySource, type LibrarySummary, type MoviesResponse } from '@sang/core';
 import { api } from '@/lib/api';
 import { cancelDownload, downloadsSupported, enqueueDownload, useDownloads, type DownloadJob } from '@/lib/downloads';
+import { copySaid, isMaking, saveCopyAsFile } from '@/lib/copies';
 import { isFolder, itemsOf, playKey, refOf, sourceOf, type LibraryActions } from '@/lib/media';
 import { LEVEL_LABEL, shareLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import type { MenuAction, MenuView } from './MenuSheet';
@@ -117,6 +118,14 @@ export function useMediaMenu(lib: LibraryActions) {
     if (job && downloadsSupported()) {
       if (busy) actions.push({ label: `Stop downloading (${dl?.pct || 0}%)`, icon: X, onClick: () => cancelDownload(job.movie) });
       else if ((m.savedPct || 0) < 100) actions.push({ label: dl?.state === 'paused' ? `Carry on downloading (${dl.pct}%)` : 'Download', icon: Download, onClick: () => enqueueDownload(job) });
+    }
+    // Sang's own copy, for a film whose link may stop (worker/src/copies.js).
+    const { copy } = item;
+    if (lib.copies && (item.type === 'link' || item.type === 'driveFile') && !/\.m3u8(\?|$)/i.test(item.id || '')) {
+      if (!copy || copy.state === 'failed') {
+        actions.push({ label: 'Save a copy in Sang', sub: copy?.error || 'So it plays even if its link stops working', icon: Archive, onClick: () => void attempt(async () => { await api.saveCopy({ movie: playKey(item)!, title: item.name }); lib.refresh(); }, 'Sang is copying it') });
+      } else if (copy.state === 'ready') actions.push({ label: 'Save to device as a file', sub: `From Sang’s copy${copy.size ? ` · ${formatBytes(copy.size)}` : ''}`, icon: FileDown, onClick: () => saveCopyAsFile(copy) });
+      else actions.push({ label: 'Copy in Sang', sub: isMaking(copy) ? copySaid(copy) : `${copySaid(copy)}. Paste a new link to the same film to carry on`, icon: Archive, onClick: () => {} });
     }
     if (own?.visibility && own.mediaId && !own.lists?.length) {
       const level = own.visibility;

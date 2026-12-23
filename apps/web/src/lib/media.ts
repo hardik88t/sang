@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LibrariesResponse, LibrarySource, LibrarySummary, MovieItem, Visibility } from '@sang/core';
 import { api, type PlaylistEntry } from './api';
+import { isMaking } from './copies';
 import { linkKind } from '@/components/library/linkKind';
 
 const LOCAL_KEY = 'sang-my-media';
@@ -97,7 +98,9 @@ export function useLibrary() {
   const qc = useQueryClient();
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me(), staleTime: 30_000 });
   const hosted = Boolean(me?.hosted);
-  const { data, isLoading } = useQuery({ queryKey: ['libraries'], queryFn: () => api.libraries(), staleTime: 30_000 });
+  const { data, isLoading } = useQuery({ queryKey: ['libraries'], queryFn: () => api.libraries(), staleTime: 30_000,
+    // While a film is being copied, to show how far it is.
+    refetchInterval: (q) => (q.state.data?.media?.some((m) => isMaking(m.copy)) ? 5000 : false) });
   const [local, setLocal] = useState<LibrarySource[]>(() => readLocal());
 
   useEffect(() => {
@@ -221,7 +224,7 @@ export function useLibrary() {
   }, [hosted, local, playlists]);
 
   return {
-    hosted, data, isLoading, canManage: Boolean(data?.canManage), playlists, own, videos, shared, movies,
+    hosted, copies: Boolean(me?.copies), data, isLoading, canManage: Boolean(data?.canManage), playlists, own, videos, shared, movies,
     add, remove, saveTo, copyTo, takeOut, create, createFrom, deletePlaylist, inPlaylist, refresh,
   };
 }

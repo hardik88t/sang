@@ -14,7 +14,9 @@ import {
   ChevronRight,
   Captions,
   Copy,
+  Archive,
   Download,
+  FileDown,
   EarOff,
   FastForward,
   Gauge,
@@ -65,6 +67,7 @@ import { toast } from 'sonner';
 import {
   EMOJI_CHOICES,
   EMOJI_FX,
+  formatBytes,
   formatClock,
   oneEmoji,
   tidyTitle,
@@ -97,7 +100,7 @@ import { itemFromKey, useLibrary } from '@/lib/media';
 import { queueMessage, takePlayAll } from '@/lib/playAll';
 import { nextInFolder } from '@/lib/queue';
 import { roomSocket } from '@/lib/roomSocket';
-import { copySaid } from '@/lib/media';
+import { copySaid, saveCopyAsFile } from '@/lib/copies';
 import { opensHere } from '@/lib/opensHere';
 import { isSolo, takeCarried } from '@/lib/soloRoom';
 import { WatchTogetherSheet } from '@/components/WatchTogetherSheet';
@@ -1745,7 +1748,7 @@ export function WatchPage({
 
   // A download asked for by hand. Where Sang can't keep the film on this device
   // (the site doesn't let a page read it, say), the browser downloads it instead.
-  const canDownload = Boolean(mediaSrc) && !isYouTube && !isP2p && !isHls;
+  const canDownload = Boolean(mediaSrc) && !isYouTube && !isP2p && !isHls && (roomState?.media?.copy?.until ?? null) === null;
   const askedRef = useRef<{ src: string; title: string; timer: number; told?: boolean } | null>(null);
   const unsavableRef = useRef<string | null>(null);
   const browserDownload = (src: string, title: string) => {
@@ -4856,6 +4859,9 @@ export function WatchPage({
                 value={copySaid(copy)}
                 onClick={!copy || copy.state === 'failed' ? () => send({ type: 'save-copy', movie: roomState?.movie }) : undefined}
               />
+            )}
+            {canCopy && copy?.state === 'ready' && copy.src && (
+              <SettingRow icon={FileDown} label="Save to device as a file" value={copy.size ? formatBytes(copy.size) : ''} onClick={() => saveCopyAsFile(copy)} />
             )}
             <SettingRow icon={Moon} label="Sleep timer" value={sleepAt ? `${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60_000))} min left` : 'Off'}>
               <div className="grid grid-cols-4 gap-1.5">

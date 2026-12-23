@@ -80,7 +80,10 @@ export const letGo = (env, id) => copier(env, id)('/let-go').catch(() => {});
 
 // ---------- What a page is told ----------
 
-const srcOf = (row) => `/copies/${row.id}/${row.key}/${row.file.split('/').pop()}`;
+// ?part: a player keeps a whole film on its device (sw.js), but not half of one.
+const srcOf = (row) => `/copies/${row.id}/${row.key}/${row.file.split('/').pop()}${row.state === 'ready' ? '' : '?part=1'}`;
+// Its files never change, so a file's name says which version it is.
+const etagOf = (file) => `"${file.replace(/^films\//, '').replace(/[^\w.-]/g, '-')}"`;
 export const playable = (row) => Boolean(row?.file && (row.state === 'ready' || row.state === 'part' || row.state === 'copying' || row.state === 'converting'));
 // `until`: a copy that stopped partway plays up to there.
 export const copyView = (row) => ({
@@ -100,7 +103,7 @@ export function withCopy(media, row) {
     kind: 'direct',
     src: srcOf(row),
     size: row.file_size,
-    version: `copy:${row.file}`,
+    version: etagOf(row.file),
     type: row.type || 'video/mp4',
     prepare: row.type === 'video/x-matroska',
     copy,
@@ -277,7 +280,7 @@ export async function serveCopy(env, ctx, req, user, [id, key, name], url) {
   const head = await env.FILMS.head(object);
   if (!head) return bad(404, 'That copy isn’t there any more');
   const headers = new Headers({
-    'Content-Type': row.type || 'video/mp4', 'Accept-Ranges': 'bytes', ETag: head.httpEtag, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff',
+    'Content-Type': row.type || 'video/mp4', 'Accept-Ranges': 'bytes', ETag: etagOf(object), 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff',
   });
   if (url.searchParams.get('save')) {
     const called = `${fileName(row.title)}.${name.split('.').pop()}`;

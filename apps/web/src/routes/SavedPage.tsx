@@ -2,7 +2,7 @@
 // each with its ⋮ menu; then the device's space and how films are saved.
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Download, Eraser, HardDrive, ListPlus, Pin, Play, Trash2, X } from 'lucide-react';
+import { Download, Eraser, FileDown, HardDrive, ListPlus, Pin, Play, Trash2, X } from 'lucide-react';
 import { formatBytes, formatClock, type LibrarySource } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { PAGE, PageHead } from '@/components/PageHead';
@@ -10,6 +10,7 @@ import { SettingsRow, SettingsSection } from '@/components/SettingRows';
 import { coverIcon } from '@/components/library/items';
 import { Sheet } from '@/components/ui/primitives';
 import { usePrefs } from '@/lib/prefs';
+import { saveFilmAsFile } from '@/lib/copies';
 import { tidyDownloads } from '@/lib/tidy';
 import { SAVING_NOTE, TidyRow } from '@/components/TidyRow';
 import { keepFilm, listSavedFilms, removeSavedFilm, type SavedFilmEntry } from '@/lib/saver';
@@ -100,6 +101,7 @@ export function SavedPage() {
       ...(it.pct < 100 && job ? [{ label: 'Finish downloading', sub: `${it.pct}% is here`, icon: Download, onClick: () => enqueueDownload(job) }] : []),
       ...(item && lib.canManage ? [{ label: 'Save to playlist', icon: ListPlus, onClick: () => setSaving(item) }] : []),
       ...(it.pct >= 100 && !it.kept ? [{ label: 'Keep on this device', sub: 'Stays until you delete it, watched or not', icon: Pin, onClick: () => void keep(it) }] : []),
+      ...(it.pct >= 100 ? [{ label: 'Save to device as a file', sub: 'Uses no internet. It takes the space twice until you delete it here', icon: FileDown, onClick: () => void saveFilmAsFile(it).then(() => toast.success(`Saving “${it.title}” to your device`), (e: Error) => toast.error(e.message)) }] : []),
       { label: 'Delete from downloads', sub: `Frees ${formatBytes(it.pct >= 100 ? it.size : (it.size * it.pct) / 100)} on this device`, icon: Trash2, danger: true, onClick: () => void remove(it) },
     ];
   };

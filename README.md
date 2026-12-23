@@ -417,10 +417,11 @@ A playlist is one of two kinds:
 - **A zip link** (hosted Sang): paste a link that ends in `.zip` and it becomes
   an imported playlist of the videos inside, in episode order. Sang reads the
   zip's list of files from its end, then copies the whole zip into its storage
-  (up to `SANG_ZIP_GB`, 20) and plays each video out of that copy; until it's
-  there they play from the link, which has to allow partial downloads. The copy
-  stays as long as a playlist follows the zip, and is never cleared to make room.
-  A video a device can't play (an MKV, say) gets a copy of its own like any link.
+  (up to `SANG_ZIP_GB`, 20) and unpacks it there: every video becomes a copy of
+  its own (MKVs made into MP4s), and once all are made the zip is deleted. Until
+  a video's copy is ready it plays out of the zip or its link, which has to allow
+  partial downloads. The copies stay as long as a playlist follows the zip, and
+  are never cleared to make room. If some video couldn't be copied, the zip stays.
 
 A long YouTube playlist (up to 1,000 videos) needs the **YouTube Data API v3**
 switched on in the Google Cloud project of `SANG_DRIVE_KEY`, and ticked in that

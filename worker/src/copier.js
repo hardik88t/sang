@@ -16,8 +16,8 @@
 // Under ten minutes of film, everything is cleared. Otherwise it stays, people
 // can watch that much, and a new link to the same file carries on from there.
 import { DRIVE_API, parseZipEntry } from '../../sources.js';
-import { folderOf, goesAt, copyById, copier, makeSpace } from './copies.js';
-import { openEntry, zipLimit, ZipError } from './zips.js';
+import { folderOf, goesAt, copyById, copier, makeSpace, askForCopy, CopyError } from './copies.js';
+import { openEntry, refOf, sorted, titleOf, zipLimit, ZipError } from './zips.js';
 import { factsOf, moovAfter, PLAIN, PRINT_BYTES, printOf, sizeFrom, sniff, TYPE_OF } from './film-file.js';
 
 const MB = 1024 * 1024;
@@ -34,6 +34,8 @@ const SIP = 256 * 1024;                 // read this much,
 const SIP_MS = 15_000;                  // this often, while a link is only held
 // It's paid for by the second, and one processor is done in a quarter of the time of the small sizes.
 const CONVERTER = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
+const UNPACK_AT_ONCE = 2;               // films made from one zip at the same time
+const UNPACK_MS = 5_000;
 const PULL_SHARE = 80;                  // of the progress, when there's an MP4 to make too
 
 // It's over, and trying again won't help. The message is for people.
@@ -168,7 +170,7 @@ export class Copier {
   // Once more: a new link for a copy that stopped partway, a failed one from
   // the start, or a finished one that a device still couldn't play.
   async again(job, { kind, ref, why }) {
-    if (job.stage === 'pull' || job.stage === 'convert') return;
+    if (job.stage === 'pull' || job.stage === 'convert' || job.stage === 'unpack') return;
     if (kind && ref) Object.assign(job, { kind, ref });
     Object.assign(job, { tries: 0, parts: [], upload: null, over: null });
     if (job.state === 'part') {
@@ -256,6 +258,7 @@ export class Copier {
     try {
       if (job.stage === 'pull') await this.pull(job);
       else if (job.stage === 'convert') await this.convert(job);
+      else if (job.stage === 'unpack') await this.unpack(job);
       else if (job.junk?.length) {
         await this.env.FILMS.delete(job.junk);
         job.junk = [];
@@ -558,7 +561,8 @@ export class Copier {
     const row = await copyById(this.env, job.id);
     if (!row) return;
     const junk = [...new Set([...(job.junk || []), ...(job.part ? [job.part.key] : []), ...(job.tail ? [job.tail.key] : [])])].filter((k) => k !== file);
-    Object.assign(job, { stage: 'done', state: 'ready', raw: file === job.raw?.key ? job.raw : null, part: null, tail: null, junk, tries: 0 });
+    // A zip is unpacked next: each video becomes a copy of its own.
+    Object.assign(job, { stage: job.format === 'zip' ? 'unpack' : 'done', state: 'ready', raw: file === job.raw?.key ? job.raw : null, part: null, tail: null, junk, tries: 0 });
     await this.save(job);
     await this.row({
       state: 'ready', file, file_size: size, space: size, type, duration, got: job.size, pct: 100, error: null, print: job.print || null,
@@ -566,7 +570,72 @@ export class Copier {
     });
     await this.tell();
     // A little later: someone may still be reading the part they had.
-    if (junk.length) await this.state.storage.setAlarm(Date.now() + 2 * 60_000);
+    if (job.stage === 'unpack') await this.state.storage.setAlarm(Date.now());
+    else if (junk.length) await this.state.storage.setAlarm(Date.now() + 2 * 60_000);
+  }
+
+  // ---------- A zip, unpacked ----------
+
+  // Each video in the zip becomes a copy of its own, read out of the zip in the
+  // bucket, two at a time. Once every one is made, the zip goes. If some
+  // couldn't be made, the zip stays, because they play from it.
+  async unpack(job) {
+    const { env } = this;
+    const at = (job.unpack ??= { next: 0, active: [], missed: 0, errors: 0 });
+    try {
+      const row = await copyById(env, job.id);
+      if (!row) return;
+      const zip = await env.DB.prepare('SELECT id, files FROM zips WHERE url = ? LIMIT 1').bind(job.ref).first();
+      const files = zip ? sorted(JSON.parse(zip.files)) : [];
+      const keep = (ref) => env.DB.prepare("UPDATE copies SET keep = 'forever', expires_at = NULL WHERE id IN (SELECT copy_id FROM copy_links WHERE kind = 'link' AND ref = ?)").bind(ref).run();
+      const still = [];
+      for (const a of at.active) {
+        const r = await copyById(env, a.id);
+        if (r?.state === 'copying' || r?.state === 'converting') { still.push(a); continue; }
+        // Made, or the same film was made already (then its row is the other one's).
+        const done = r || await env.DB.prepare("SELECT c.state FROM copies c JOIN copy_links cl ON cl.copy_id = c.id WHERE cl.kind = 'link' AND cl.ref = ?").bind(a.ref).first();
+        if (done?.state === 'ready') await keep(a.ref); else at.missed++;
+      }
+      at.active = still;
+      while (at.active.length < UNPACK_AT_ONCE && at.next < files.length) {
+        const f = files[at.next++];
+        const ref = refOf({ id: zip.id }, f);
+        try {
+          const got = await askForCopy(env, { id: row.owner_id }, { kind: 'link', ref, title: titleOf(f.name).slice(0, 120), why: 'asked', size: f.size });
+          await keep(ref);
+          if (got.state === 'ready') continue;
+          if (got.state === 'copying' || got.state === 'converting') at.active.push({ id: got.id, ref });
+          else at.missed++;
+        } catch (err) {
+          if (!(err instanceof CopyError)) throw err;
+          at.missed++;
+        }
+      }
+      if (at.next >= files.length && !at.active.length) return this.unpacked(job, at.missed);
+    } catch (err) {
+      console.error(err);
+      if (++at.errors > 20) return this.unpacked(job, 1);
+    }
+    await this.save(job);
+    await this.state.storage.setAlarm(Date.now() + UNPACK_MS);
+    return undefined;
+  }
+
+  async unpacked(job, missed) {
+    const { env } = this;
+    if (missed) {
+      Object.assign(job, { stage: 'done' });
+      await this.save(job);
+      return;
+    }
+    const files = (await env.FILMS.list({ prefix: folderOf(job.id) })).objects.map((o) => o.key);
+    if (files.length) await env.FILMS.delete(files);
+    await env.DB.prepare('DELETE FROM copy_links WHERE copy_id = ?').bind(job.id).run();
+    await env.DB.prepare('DELETE FROM copies WHERE id = ?').bind(job.id).run();
+    this.stopped = true;
+    await this.state.storage.deleteAlarm?.();
+    await this.state.storage.deleteAll();
+    this.job = null;
   }
 
   // ---------- A link that stopped partway ----------

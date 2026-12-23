@@ -6,10 +6,10 @@
 // (`zips`). The link has to answer Range requests, as any file host does.
 //
 // Then the whole zip is copied into Sang's storage (a copy of kind `zip`, see
-// ./copies.js and ./copier.js), up to SANG_ZIP_GB (20) in size. It stays for as
-// long as a playlist follows it. Videos are read out of that copy, and from the
-// link until the copy is ready. The files aren't unpacked into a second copy,
-// which would only double the space.
+// ./copies.js and ./copier.js), up to SANG_ZIP_GB (20) in size. The copier then
+// unpacks it (Copier.unpack): every video becomes a copy of its own, read out of
+// the zip in storage, and the zip's copy is deleted once all are made. Until a
+// video's copy is ready it plays out of the zip (in storage, or at its link).
 //
 // A video inside is a plain link to a made-up address (`zipEntryRef`), which
 // Sang itself answers: /api/zip/<id>/<n>/<name> reads that file out of the zip
@@ -19,7 +19,7 @@
 // an MKV, gets a copy of its own the way any link does (./copies.js), and the
 // copier reads it from here too (`openEntry`). Opening, listing or queueing a
 // video copies nothing; adding the zip copies the zip.
-import { parseZipEntry, zipEntryRef } from '../../sources.js';
+import { parseZipEntry, zipEntryRef, ZIP_HOST } from '../../sources.js';
 import { isAdded, isBlocked, listedFor } from './access.js';
 import { askForCopy, CopyError, copiesOn, copyFor, rangeOf, removeCopy } from './copies.js';
 
@@ -190,6 +190,9 @@ export const videosOf = (zip) => sorted(zip.files).map((f) => ({
 /** Copy a zip into storage for whoever adds it. It stays as long as a playlist follows it. */
 export async function keepZip(env, user, zip) {
   if (!copiesOn(env)) return;
+  // Every video is copied already (the zip was unpacked before): nothing to bring in.
+  const all = await Promise.all(zip.files.map((f) => copyFor(env, 'link', refOf(zip, f)).then((r) => r?.state === 'ready', () => false)));
+  if (all.every(Boolean)) return;
   try {
     const row = await askForCopy(env, user, { kind: 'zip', ref: zip.url, title: zip.name, why: 'asked', size: zip.size });
     if (row) await env.DB.prepare("UPDATE copies SET keep = 'forever', expires_at = NULL WHERE id = ?").bind(row.id).run();
@@ -205,6 +208,10 @@ export async function releaseZips(env, urls) {
     if (await env.DB.prepare("SELECT 1 FROM media WHERE kind = 'zip' AND ref = ? LIMIT 1").bind(url).first()) continue;
     const row = await copyFor(env, 'zip', url).catch(() => null);
     if (row) await removeCopy(env, row);
+    // Its videos' copies went with it, kept only for this zip.
+    const { results } = await env.DB.prepare('SELECT DISTINCT c.* FROM copies c JOIN copy_links cl ON cl.copy_id = c.id WHERE cl.kind = ? AND instr(cl.ref, ?) = 1')
+      .bind('link', `${ZIP_HOST}/${await zipId(url)}/`).all();
+    for (const c of results) await removeCopy(env, c);
   }
 }
 

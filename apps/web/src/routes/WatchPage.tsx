@@ -4141,7 +4141,7 @@ export function WatchPage({
                     >
                       <span className={openMark(chatShown)}>
                         <MessageSquare className="h-5 w-5" />
-                        {unread > 0 && !chatShown && <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--bar)]" />}
+                        {unread > 0 && !chatShown && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--bar)]" />}
                       </span>
                     </button>
                   )}

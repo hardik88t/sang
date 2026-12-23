@@ -26,7 +26,7 @@
 // The same film added twice is one copy: `copy_links` says which links it
 // stands in for. Copies are served from here (/copies/<id>/<key>/<file>) to
 // signed-in people who have its key, which comes only with a film they may play.
-import { parseMediaLink, linkOfKey, lookUpDrive, DriveError } from '../../sources.js';
+import { parseMediaLink, parseZipEntry, linkOfKey, lookUpDrive, DriveError } from '../../sources.js';
 import { listedFor } from './access.js';
 import { keepWatched } from './libraries.js';
 import { canSeeZipFilm, entryOf, GONE as ZIP_GONE, ZipError } from './zips.js';
@@ -427,8 +427,8 @@ export async function copiesOf(env) {
 //   POST /api/admin/storage/<id>/keep          { for: week, month or forever }
 //   POST /api/admin/storage/<id>/mine          out of everyone else's Library and playlists
 //   POST /api/admin/storage/<id>/delete        the copy, and its film out of everyone's
-// Someone else's private film goes by "Private film": the admin can clear it
-// without being told what it is.
+// The admin sees every copy's name, and which zip a film came from. A film
+// that is someone's private one (`private`) has no address and can't be taken.
 export async function storageApi(env, req, user, target, sub) {
   if (!copiesOn(env)) return json(404, { error: 'This Sang has no storage for copies' });
   const get = req.method === 'GET';
@@ -472,12 +472,15 @@ async function storageView(env, user) {
       (SELECT COUNT(DISTINCT m.owner_id) FROM media m JOIN copy_links cl ON cl.kind = m.kind AND cl.ref = m.ref WHERE cl.copy_id = c.id) AS people
     FROM copies c LEFT JOIN users u ON u.id = c.owner_id ORDER BY c.created_at DESC`).bind(user.id).all();
   const { all, warn } = limits(env);
+  const { results: zips } = await env.DB.prepare('SELECT id, name FROM zips').all();
+  const zipName = new Map(zips.map((z) => [z.id, z.name]));
   return {
     used: results.reduce((n, r) => n + r.space, 0),
     limit: all,
     warn,
     copies: results.map((r) => ({
-      id: r.id, title: r.known ? r.title : null, by: r.by_name || null, trusted: Boolean(r.trusted), state: r.state, pct: r.pct,
+      id: r.id, title: r.title, private: !r.known, kind: r.kind, zip: (r.kind === 'link' && zipName.get(parseZipEntry(r.ref)?.id)) || null,
+      size: r.state === 'ready' ? r.file_size || r.size : r.size, by: r.by_name || null, trusted: Boolean(r.trusted), state: r.state, pct: r.pct,
       bytes: r.space, created: r.created_at, expires: r.expires_at, keep: r.keep, people: r.people, playing: r.used_at > now - IN_USE_MS && Boolean(r.file),
       ...(r.error ? { error: r.error } : {}),
       ...(r.known && r.state === 'ready' && r.kind !== 'zip' ? { src: srcOf(r) } : {}),

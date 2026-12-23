@@ -310,6 +310,13 @@ export function WatchPage({
   const docPipWinRef = useRef<Window | null>(null);
   const prepAbortRef = useRef<AbortController | null>(null);
   const localPauseRef = useRef(false);
+  // Paused on this device only while the room plays: said on screen, so nobody wonders.
+  const [localPaused, setLocalPausedState] = useState(false);
+  const setLocalPause = useCallback((on: boolean) => {
+    localPauseRef.current = on;
+    setLocalPausedState(on);
+  }, []);
+  const stalledRef = useRef(false);
   const prepBlobUrlRef = useRef<string | null>(null);
   // A saved film playing from its own file: the 7-day cleanup leaves it meanwhile.
   const heldFilmRef = useRef<(() => void) | null>(null);
@@ -334,6 +341,7 @@ export function WatchPage({
     to?: number;
     holdTimer?: number;
   } | null>(null);
+  const mouseClickTimerRef = useRef(0);
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right'; streak: number } | null>(null);
   const tapTimerRef = useRef<number | null>(null);
   const rippleTimerRef = useRef<number | null>(null);
@@ -1513,7 +1521,7 @@ export function WatchPage({
 
   useEffect(() => {
     // A new room state is the room speaking: it outranks a pause made on this device.
-    localPauseRef.current = false;
+    setLocalPause(false);
     syncPlayer();
     // (Not on `seeking`: the room hasn't heard the new position yet when a drag ends,
     // so syncing then would yank the player back; the 1 s tick and the next state cover it.)
@@ -1526,12 +1534,20 @@ export function WatchPage({
       if (!roomStateRef.current?.running || isYouTubeRef.current || p2pViewerRef.current) return;
       // Live streams (no finite duration) can't be held to the room clock every second.
       const v = videoRef.current;
+      // This film isn't ready to play but never said so (a stall with no `waiting`): tell the room, so it waits.
+      if (v && v.currentSrc && !v.error && !seekingRef.current) {
+        const stalled = v.readyState < 3 && !v.ended;
+        if (stalled !== stalledRef.current) {
+          stalledRef.current = stalled;
+          send({ type: 'loading', loading: stalled, movie: roomStateRef.current?.movie });
+        }
+      }
       if (v && v.currentSrc && !Number.isFinite(v.duration)) return;
       syncPlayer();
     }, 1000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        localPauseRef.current = false;
+        setLocalPause(false);
         syncPlayer();
       }
     };
@@ -1540,7 +1556,7 @@ export function WatchPage({
       clearInterval(iv);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [syncPlayer]);
+  }, [syncPlayer, send]);
 
   // The <video> paused or played on its own (system picture-in-picture, Android's
   // media notification, a headset button): bring it back in line with the room.
@@ -1549,7 +1565,7 @@ export function WatchPage({
     const vid = videoRef.current;
     if (!st || !vid || isYouTubeRef.current || p2pViewerRef.current) return;
     if (vid.paused === !st.running) {
-      if (!vid.paused) localPauseRef.current = false;
+      if (!vid.paused) setLocalPause(false);
       return;
     }
     // In the system picture-in-picture window, pause/play is the person's own choice:
@@ -1565,10 +1581,10 @@ export function WatchPage({
     // device: leave it paused (the 1 s tick won't restart it) until the room's next
     // state or the person comes back to the tab.
     if (vid.paused && st.running) {
-      localPauseRef.current = true;
+      setLocalPause(true);
       return;
     }
-    localPauseRef.current = false;
+    setLocalPause(false);
     syncPlayer();
   }, [syncPlayer, send, getActiveDuration, roomClockPos]);
 
@@ -1734,7 +1750,7 @@ export function WatchPage({
     const roomPos = dur > 0 ? Math.min(dur, roomClockPos()) : roomClockPos();
     // Paused only on this device (headset, notification): Play picks the room back up.
     if (localPauseRef.current && roomStateRef.current?.playing && !endedNow) {
-      localPauseRef.current = false;
+      setLocalPause(false);
       syncPlayer();
       return;
     }
@@ -2486,7 +2502,7 @@ export function WatchPage({
       return;
     }
     if (screenLocked) {
-      if (!(e.target as HTMLElement).closest('[data-unlock-btn], [data-chat-pop]')) {
+      if (!(e.target as HTMLElement).closest('[data-unlock-btn], [data-chat-pop], .sang-emoji-rail')) {
         unlockHint.show();
       }
       return;
@@ -2648,8 +2664,17 @@ export function WatchPage({
         return;
       }
       if ((e.target as HTMLElement).closest('button, input, a, .sang-emoji-rail, [data-call-bubble], [data-call-bubble-menu]')) return;
-      togglePlay();
-      wakeControls();
+      // A double click is fullscreen only: the first click waits to see if a second comes.
+      if (mouseClickTimerRef.current) {
+        clearTimeout(mouseClickTimerRef.current);
+        mouseClickTimerRef.current = 0;
+        return;
+      }
+      mouseClickTimerRef.current = window.setTimeout(() => {
+        mouseClickTimerRef.current = 0;
+        togglePlay();
+        wakeControls();
+      }, 220);
       return;
     }
 
@@ -3148,6 +3173,8 @@ export function WatchPage({
           }}
           onDoubleClick={(e) => {
             if (minimized) return;
+            clearTimeout(mouseClickTimerRef.current);
+            mouseClickTimerRef.current = 0;
             // NEVER trigger fullscreen/orientation change on touch double-tap (touch double-tap is strictly ±5s seek!)
             if (lastPointerTypeRef.current !== 'mouse' || Date.now() - lastTouchAtRef.current < 900) return;
             if (!(e.target as HTMLElement).closest('button, input, a, .sang-emoji-rail, [data-call-bubble], [data-call-bubble-menu]')) {
@@ -3257,6 +3284,11 @@ export function WatchPage({
               if (!isYouTubeRef.current && !videoError && !isP2p) {
                 send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie });
               }
+            }}
+            onPlaying={() => {
+              if (isYouTubeRef.current || isP2p) return;
+              stalledRef.current = false;
+              send({ type: 'loading', loading: false, movie: roomStateRef.current?.movie });
             }}
             onCanPlay={() => {
               if (isYouTubeRef.current) return;
@@ -3643,6 +3675,14 @@ export function WatchPage({
             </div>
           )}
 
+          {/* This device is paused while the room plays: say so, and offer the way back */}
+          {localPaused && roomState?.running && !needsTap && !videoError && !screenLocked && (
+            <div className="sang-over absolute left-3 top-[6.5rem] z-21 flex max-w-[calc(100%-24px)] items-center gap-2.5">
+              <span className="min-w-0 truncate">Paused on this device. The room is playing</span>
+              <button type="button" onClick={(e) => { e.stopPropagation(); setLocalPause(false); syncPlayer(); }} className="sang-over-chip">Catch up</button>
+            </div>
+          )}
+
           {/* 2x Hold Boost Badge */}
           {(holding2x || roomState?.boost) && (
             <div className="sang-over absolute left-1/2 top-3 z-21 -translate-x-1/2 flex h-7 items-center gap-1.5">
@@ -3753,7 +3793,7 @@ export function WatchPage({
           )}
 
           {/* Movable, Attachable, Swipeable Full On-Screen Emoji Bar — NEVER shown in vertical portrait mode or when side chat is open! */}
-          <Presence show={showOnScreenEmojiBar && !screenLocked}>
+          <Presence show={showOnScreenEmojiBar}>
             {(leaving) => (
             <div
               onClick={(e) => e.stopPropagation()}
@@ -3842,7 +3882,7 @@ export function WatchPage({
                   onClick={enterMiniPlayer}
                   title="Minimize to mini player (i)"
                   aria-label="Mini player"
-                  className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <ChevronDown className="h-6 w-6" />
                 </button>
@@ -3879,7 +3919,7 @@ export function WatchPage({
                         }}
                         title="Stop P2P share"
                         aria-label="Stop P2P share"
-                        className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/15 cursor-pointer"
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/10 transition-colors cursor-pointer"
                       >
                         <X className="h-5 w-5" />
                       </button>
@@ -3902,7 +3942,7 @@ export function WatchPage({
                           : 'Download video for offline watching'
                     }
                     aria-label={downloading ? downloadLabel : 'Download for offline'}
-                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     {downloading && saveStatus ? (
                       <span className="relative grid h-[24px] w-[24px] place-items-center">
@@ -3924,7 +3964,7 @@ export function WatchPage({
                     onClick={keepDownload}
                     title={saveStatus.kept ? 'Downloaded: stays until you delete it' : 'On this device: plays offline. Tap to keep it until you delete it'}
                     aria-label={saveStatus.kept ? 'Downloaded' : 'On this device. Keep it until you delete it'}
-                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     <CircleCheck className="h-5 w-5" />
                   </button>
@@ -3937,7 +3977,7 @@ export function WatchPage({
                   }}
                   title="Lock the screen, so a stray touch does nothing"
                   aria-label="Lock the screen"
-                  className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <Lock className="h-5 w-5" />
                 </button>
@@ -3947,7 +3987,7 @@ export function WatchPage({
                   onClick={() => { setVideoSettingsPage('main'); setVideoSettingsOpen(true); }}
                   title="Video settings (speed, captions, picture)"
                   aria-label="Video settings"
-                  className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <Settings className="h-5 w-5" />
                 </button>
@@ -4024,7 +4064,7 @@ export function WatchPage({
                     type="button"
                     onClick={togglePlay}
                     aria-label={roomState?.playing && !isAtEnd ? 'Pause' : 'Play'}
-                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer [@media(pointer:coarse)]:hidden"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer [@media(pointer:coarse)]:hidden"
                   >
                     {roomState?.playing && !isAtEnd ? (
                       <Pause className="h-5 w-5" fill="currentColor" />
@@ -4081,7 +4121,7 @@ export function WatchPage({
                       onClick={() => setPref('emojiRow', !prefs.emojiRow)}
                       title="Toggle emoji bar (r)"
                       aria-label="Emoji bar"
-                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                     >
                       {prefs.emojiRow ? <SmileFilled className="h-5 w-5" /> : <SmilePlus className="h-5 w-5" />}
                     </button>
@@ -4097,7 +4137,7 @@ export function WatchPage({
                       title="Toggle chat (Shift+C)"
                       aria-label="Toggle chat"
                       aria-pressed={chatShown}
-                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                     >
                       <span className={openMark(chatShown)}>
                         <MessageSquare className="h-5 w-5" />
@@ -4112,7 +4152,7 @@ export function WatchPage({
                       onClick={() => setPref('cinema', !prefs.cinema)}
                       title="Cinema mode (t)"
                       aria-label="Cinema mode"
-                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                     >
                       {prefs.cinema ? <RectangleHorizontalFilled className="h-5 w-5" /> : <RectangleHorizontal className="h-5 w-5" />}
                     </button>
@@ -4126,7 +4166,7 @@ export function WatchPage({
                     onClick={() => void toggleOsPip()}
                     title={osPip ? 'Exit picture-in-picture (p)' : 'Picture-in-picture (p)'}
                     aria-label={osPip ? 'Exit picture-in-picture' : 'Picture-in-picture'}
-                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     {osPip ? <PictureInPictureFilled className="h-5 w-5" /> : <PictureInPicture2 className="h-5 w-5" />}
                   </button>
@@ -4136,7 +4176,7 @@ export function WatchPage({
                     onClick={() => void toggleFullscreen()}
                     title="Fullscreen (f)"
                     aria-label="Fullscreen"
-                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     {inAnyFullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
                   </button>
@@ -5266,7 +5306,7 @@ export function WatchPage({
         </div>
       </Sheet>
 
-      {keyboardHelpFits && keyboardHelp === 'guide' && (
+      {guideFits && keyboardHelp === 'guide' && (
         <KeyboardGuide onClose={() => setKeyboardHelp(null)} onShowSpot={() => { setQueueOpen(false); setKeyboardHelp('spot'); }} />
       )}
 

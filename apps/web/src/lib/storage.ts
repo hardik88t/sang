@@ -61,3 +61,6 @@ export function tidyLines(view: TidyView): Array<{ what: string; line: string; s
     return of.length ? [{ what, line: `${of.length} ${TIDY[what][of.length === 1 ? 0 : 1]}`, size: gb(of.reduce((n, i) => n + i.bytes, 0)) }] : [];
   });
 }
+
+/** The film's real size, and what it holds in the bucket while that is more (an MP4 being made). */
+export const sizeLine = (c: StoredCopy) => (c.size > 0 && c.bytes > c.size * 1.05 ? `${gb(c.size)} · holds ${gb(c.bytes)} for now` : gb(c.size > 0 ? c.size : c.bytes));

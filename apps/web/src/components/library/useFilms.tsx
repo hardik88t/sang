@@ -33,7 +33,7 @@ export function useFilms(saved: SavedFilmEntry[]) {
         films,
         thumbs: [...new Set(films.map(filmThumb).filter((x): x is string => Boolean(x)))],
         badge: s.missing ? 'Missing' : `${n} ${n === 1 ? 'video' : 'videos'}`,
-        sub: s.type === 'drive' ? 'Google Drive folder' : s.type === 'ytPlaylist' ? 'YouTube playlist' : itemLabel(s),
+        sub: s.type === 'drive' ? 'Google Drive folder' : s.type === 'ytPlaylist' ? 'YouTube playlist' : s.type === 'zip' ? 'Zip file' : itemLabel(s),
         failing: false,
         pct: 0,
         path: null,

@@ -29,6 +29,7 @@
 import { parseMediaLink, linkOfKey, lookUpDrive, DriveError } from '../../sources.js';
 import { listedFor } from './access.js';
 import { keepWatched } from './libraries.js';
+import { canSeeZipFilm, entryOf, GONE as ZIP_GONE, ZipError } from './zips.js';
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const HOUR = 60 * 60_000;
@@ -210,7 +211,8 @@ async function deleteFiles(env, files) {
 // Is the film still in anyone's Library, by itself or in a Drive folder they follow?
 const WANTED = `EXISTS (SELECT 1 FROM copy_links cl WHERE cl.copy_id = c.id AND (
   EXISTS (SELECT 1 FROM media m WHERE m.kind = cl.kind AND m.ref = cl.ref)
-  OR (cl.kind = 'drive_file' AND EXISTS (SELECT 1 FROM drive_folders d JOIN media m ON m.kind = 'drive_folder' AND m.ref = d.id WHERE instr(d.files, '"' || cl.ref || '"') > 0))))`;
+  OR (cl.kind = 'drive_file' AND EXISTS (SELECT 1 FROM drive_folders d JOIN media m ON m.kind = 'drive_folder' AND m.ref = d.id WHERE instr(d.files, '"' || cl.ref || '"') > 0))
+  OR (cl.kind = 'link' AND EXISTS (SELECT 1 FROM zips z JOIN media m ON m.kind = 'zip' AND m.ref = z.url WHERE instr(cl.ref, 'https://zip.sang.invalid/' || z.id || '/') = 1))))`;
 // May the account with id ?1 know which film it is? Theirs, or listed for them.
 const KNOWN = `(c.owner_id = ?1 OR EXISTS (SELECT 1 FROM copy_links cl JOIN media m ON m.kind = cl.kind AND m.ref = cl.ref WHERE cl.copy_id = c.id AND (${listedFor('m', 'media')}
   OR EXISTS (SELECT 1 FROM library_items li JOIN libraries l ON l.id = li.library_id WHERE li.media_id = m.id AND ${listedFor('l', 'library')}))))`;
@@ -371,6 +373,9 @@ export async function copiesApi(env, req, user, [id, key], check) {
   const why = body.why === 'unplayable' ? 'unplayable' : 'asked';
   const hold = typeof body.hold === 'string' ? body.hold : null;
   try {
+    // A film in a zip is copied for those who may see it, and no one else is told its copy's key.
+    const inZip = found.kind === 'link' ? await entryOf(env, found.ref) : null;
+    if (inZip && !(await canSeeZipFilm(env, user, inZip.zip.id, found.ref))) throw new CopyError(ZIP_GONE);
     let row = await copyFor(env, found.kind, found.ref);
     let info = {};
     if (!row || row.state === 'failed' || row.state === 'part') {
@@ -382,18 +387,23 @@ export async function copiesApi(env, req, user, [id, key], check) {
         info = { size: f.size, version: f.version };
         title ||= f.name.replace(/\.[a-z0-9]{2,4}$/i, '');
       } else if (found.kind === 'link') {
-        const held = await stillHeld(env, hold, found.ref);
-        const l = await check(found.ref, held && (async () => held));
-        if (l.kind === 'hls') throw new CopyError('That’s a live stream or a stream in pieces, which can’t be copied');
-        size = l.size || 0;
-        title ||= l.title;
+        if (inZip) {
+          size = inZip.file.size;
+          title ||= inZip.file.name.split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '').slice(0, 120);
+        } else {
+          const held = await stillHeld(env, hold, found.ref);
+          const l = await check(found.ref, held && (async () => held));
+          if (l.kind === 'hls') throw new CopyError('That’s a live stream or a stream in pieces, which can’t be copied');
+          size = l.size || 0;
+          title ||= l.title;
+        }
       }
       row = await askForCopy(env, user, { ...found, title, why, size, hold });
     } else if (why === 'unplayable') row = await askForCopy(env, user, { ...found, title: row.title, why });
     await keepWatched(env, user.id, { ...found, title: title || row.title, info }).catch((err) => console.error(err));
     return json(200, { copy: copyView(row) });
   } catch (err) {
-    const known = err instanceof CopyError || err instanceof DriveError;
+    const known = err instanceof CopyError || err instanceof DriveError || err instanceof ZipError;
     if (!known) console.error(err);
     return json(known ? 400 : 502, { error: known ? err.message : 'That didn’t work' });
   }

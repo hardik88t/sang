@@ -61,6 +61,8 @@ describe('pasted links', () => {
     expect(linkKind('https://www.youtube.com/watch?v=abcdefghij1&list=PL123')).toBe('youtube');
     expect(linkKind('https://drive.google.com/drive/folders/abcdefghijklmnopqrstuv')).toBe('drive_folder');
     expect(linkKind('https://x.example/playlist?list=PL123')).toBe('link');
+    expect(linkKind('https://files.example/packs/Show.ZIP?dl=1')).toBe('zip');
+    expect(linkKind('https://files.example/packs/show.mp4')).toBe('link');
   });
 
   it('offer the playlist a video was opened from, unless YouTube keeps it to itself', () => {

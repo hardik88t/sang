@@ -1,6 +1,6 @@
 // What a pasted link looks like, for the Add link sheet's hint only: the
 // server checks it for real (sources.js parseMediaLink) and says what's wrong.
-export type LinkKind = 'drive_folder' | 'drive_file' | 'youtube' | 'youtube_playlist' | 'link';
+export type LinkKind = 'drive_folder' | 'drive_file' | 'youtube' | 'youtube_playlist' | 'zip' | 'link';
 
 const DRIVE_ID = /^[\w-]{20,}$/;
 
@@ -26,7 +26,7 @@ export function linkKind(text: string): LinkKind | null {
     if (u.hostname === 'youtu.be' || (u.pathname === '/watch' && u.searchParams.get('v')) || /^\/(shorts|live|embed|v)\//.test(u.pathname)) return 'youtube';
     if (u.searchParams.get('list')) return 'youtube_playlist';
   }
-  return 'link';
+  return /\.zip$/i.test(u.pathname) ? 'zip' : 'link';
 }
 
 /** The playlist a video's link was opened from, as a link of its own. null when there's none, or YouTube won't share it (a Mix, Watch later). */
@@ -41,5 +41,6 @@ export const LINK_KIND_LABEL: Record<LinkKind, string> = {
   drive_file: 'Google Drive video',
   youtube: 'YouTube video',
   youtube_playlist: 'YouTube playlist',
+  zip: 'Zip file',
   link: 'Video link',
 };

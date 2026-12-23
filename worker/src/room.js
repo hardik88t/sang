@@ -6,9 +6,10 @@
 // Uses Cloudflare's WebSocket Hibernation API (state.acceptWebSocket + alarm)
 // so idle or empty rooms hibernate at near-$0 DO duration cost.
 import { createRoomEngine, headcount, makeRoom, people, running, position, TIMING } from '../../room.js';
-import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, gone, DriveError, YouTubeError } from '../../sources.js';
+import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, gone, parseZipEntry, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { keepWatched, noteLink } from './libraries.js';
+import { entryLink, ZipError } from './zips.js';
 import { askForCopy, carryOn, copiesOn, copyFor, copyView, CopyError, holdLink, letGo, playable, withCopy } from './copies.js';
 import { PRINT_BYTES, factsOf } from './film-file.js';
 
@@ -709,13 +710,17 @@ export class Room {
       status({ ok: true, pending: true, text: 'Checking the link…' });
       let allowHttp = false;
       try { allowHttp = new URL(this.env.SANG_PUBLIC_URL || 'https://x').protocol === 'http:'; } catch { /* https only */ }
-      const { ref } = parseMediaLink(found[0]);
+      const parsed = parseMediaLink(found[0]);
+      if (parsed.kind === 'zip') throw new DriveError('A zip is a playlist of its own: add it in your Library, then play a video from it.');
+      const { ref } = parsed;
+      const who = me.account && parseZipEntry(ref) ? await this.env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(me.account).first() : null;
+      const inZip = await entryLink(this.env, who?.id, ref);
       const lid = crypto.randomUUID().slice(0, 8);
       // A copy plays even when its link doesn't work any more.
       const copy = await this.copyAlready(`link:${lid}`, 'link', ref);
       let hold = null;
-      const look = copiesOn(this.env) ? async () => { hold = await holdLink(this.env, ref); return hold; } : undefined;
-      const link = playable(copy) ? { url: ref, kind: 'direct', title: copy.title, size: copy.size } : msg.seen === true ? unseenLink(found[0], allowHttp) : await checkLink(found[0], allowHttp, look);
+      const look = copiesOn(this.env) && !inZip ? async () => { hold = await holdLink(this.env, ref); return hold; } : undefined;
+      const link = playable(copy) ? { url: ref, kind: 'direct', title: copy.title, size: copy.size } : inZip ? { ...inZip } : msg.seen === true ? unseenLink(found[0], allowHttp) : await checkLink(found[0], allowHttp, look);
       if (msg.title) link.title = String(msg.title).slice(0, 120);
       link.ref = ref;
       if (await this.sameFilm(me, { kind: 'link', ref, size: link.size, print: link.print }, status, hold?.id)) return undefined;
@@ -728,7 +733,7 @@ export class Room {
       status({ ok: true, text: `Playing "${link.title}" for everyone.` });
       return this.engine.system(room, `${me.name} shared ${link.title}${link.kind === 'hls' ? ' (stream)' : ''}`);
     } catch (err) {
-      const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof CopyError;
+      const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof CopyError || err instanceof ZipError;
       if (!known) console.error(err);
       if (err.gone) await noteLink(this.env, parseMediaLink(text), false);
       return status({ ok: false, text: known ? err.message : 'Something went wrong opening that link.', ...(err.maybe ? { maybe: { url: msg.url, title: msg.title, pos: msg.pos, play: msg.play } } : {}) });

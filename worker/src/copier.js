@@ -15,8 +15,9 @@
 // If the link stops working partway, what came is made into an MP4 of its own.
 // Under ten minutes of film, everything is cleared. Otherwise it stays, people
 // can watch that much, and a new link to the same file carries on from there.
-import { DRIVE_API } from '../../sources.js';
+import { DRIVE_API, parseZipEntry } from '../../sources.js';
 import { folderOf, goesAt, copyById, copier, makeSpace } from './copies.js';
+import { openEntry, ZipError } from './zips.js';
 import { factsOf, moovAfter, PLAIN, PRINT_BYTES, printOf, sizeFrom, sniff, TYPE_OF } from './film-file.js';
 
 const MB = 1024 * 1024;
@@ -381,6 +382,13 @@ export class Copier {
   // Ask the link for the film from `offset` on.
   async open(job, offset) {
     this.cut = new AbortController();
+    // A film in a zip is read out of it (./zips.js), not from an address.
+    if (job.kind === 'link' && parseZipEntry(job.ref)) {
+      try { return await openEntry(this.env, job.ref, offset, this.cut.signal); } catch (err) {
+        if (err instanceof ZipError) throw new Over(err.message);
+        throw err;
+      }
+    }
     const { url, headers } = this.source(job);
     const t = setTimeout(() => this.cut.abort(), STALL_MS);
     let res;
@@ -434,7 +442,7 @@ export class Copier {
     // An MP4 can say what's in it at the very end. If the link stops halfway,
     // the half that came can't be played without that, so get it now.
     const end = job.format === 'mp4' && res.status === 206 && job.size ? moovAfter(bytes) : 0;
-    if (end && end < job.size && job.size - end < MAX_TAIL && this.converter()) {
+    if (end && end < job.size && job.size - end < MAX_TAIL && this.converter() && !parseZipEntry(job.ref)) {
       const { url, headers } = this.source(job);
       const tail = await fetch(url, { headers: { ...headers, Range: `bytes=${end}-` }, signal: AbortSignal.timeout(STALL_MS) }).catch(() => null);
       if (tail?.status === 206) {

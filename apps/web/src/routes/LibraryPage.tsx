@@ -152,7 +152,7 @@ export function LibraryPage() {
         <span className="mt-2 block truncate text-[14px] font-medium leading-5">{l.name}</span>
         <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
           {l.visibility && <VisibilityIcon level={l.visibility} className="h-3 w-3 shrink-0" />}
-          {source ? { drive: 'Google Drive', ytPlaylist: 'YouTube', folder: 'PC folder' }[source.type || ''] : l.visibility ? LEVEL_LABEL[l.visibility] : 'Playlist'}
+          {source ? { drive: 'Google Drive', ytPlaylist: 'YouTube', zip: 'Zip file', folder: 'PC folder' }[source.type || ''] : l.visibility ? LEVEL_LABEL[l.visibility] : 'Playlist'}
           {l.by ? ` · by ${l.by}` : ''}
         </span>
       </Link>

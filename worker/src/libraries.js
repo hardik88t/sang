@@ -26,9 +26,10 @@
 // again when it's over half an hour old.
 import {
   listDriveFolder, listYouTubePlaylist, youTubeAt, lookUpDrive, lookUpYouTube, parseMediaLink, linkTitle, driveThumb, isSource,
-  DRIVE_PLAYABLE, DriveError, YouTubeError,
+  DRIVE_PLAYABLE, DriveError, YouTubeError, parseZipEntry,
 } from '../../sources.js';
 import { copiesOf } from './copies.js';
+import { knownZip, refOf, sorted, titleOf, videosOf, zipOf, ZipError, STALE_MS as ZIP_STALE } from './zips.js';
 import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, newShareKey, remember, SHARE_KEY } from './access.js';
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -41,14 +42,14 @@ const MAX_SHARED = 200;
 const MAX_LIBRARIES = 100;
 const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
 const slug = (name) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
-const TYPE = { drive_folder: 'drive', youtube_playlist: 'ytPlaylist', drive_file: 'driveFile', youtube: 'youtube', link: 'link' };
+const TYPE = { drive_folder: 'drive', youtube_playlist: 'ytPlaylist', zip: 'zip', drive_file: 'driveFile', youtube: 'youtube', link: 'link' };
 const newMediaId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 class MediaError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 
 // The source an imported playlist follows, or null for someone's own.
 const sourceOf = (l) => (l.items.length === 1 && isSource(l.items[0].kind) ? l.items[0] : null);
-const FOLLOWS = { drive_folder: 'This playlist shows what’s in its Drive folder, so change it there. To make a list of your own, save its videos to one of your playlists', youtube_playlist: 'This playlist shows what’s in the YouTube playlist, so change it there. To make a list of your own, save its videos to one of your playlists' };
-const ALONE = 'A Drive folder or a YouTube playlist is a playlist of its own: add it without choosing a playlist';
+const FOLLOWS = { drive_folder: 'This playlist shows what’s in its Drive folder, so change it there. To make a list of your own, save its videos to one of your playlists', youtube_playlist: 'This playlist shows what’s in the YouTube playlist, so change it there. To make a list of your own, save its videos to one of your playlists', zip: 'This playlist shows what’s in the zip, so it can’t be changed here. To make a list of your own, save its videos to one of your playlists' };
+const ALONE = 'A Drive folder, a YouTube playlist or a zip is a playlist of its own: add it without choosing a playlist';
 
 // Libraries matching an SQL condition on `l` (and its parameters), with their
 // items. Every read goes through here, so the condition is what decides who
@@ -175,7 +176,7 @@ async function ytPlaylist(env, id, { force = false, strict = false } = {}) {
     .bind(id, found.name, JSON.stringify(found.videos), found.partial, at).run();
   return { ...found, at };
 }
-const listSource = (env, m, opts) => (m.kind === 'youtube_playlist' ? ytPlaylist(env, m.ref, opts) : folder(env, m.ref, opts));
+const listSource = (env, m, opts) => (m.kind === 'youtube_playlist' ? ytPlaylist(env, m.ref, opts) : m.kind === 'zip' ? zipOf(env, m.ref, opts) : folder(env, m.ref, opts));
 
 // A playlist's videos in order, a source opened out, without the hidden ones.
 async function videosIn(env, l) {
@@ -183,6 +184,8 @@ async function videosIn(env, l) {
   for (const m of l.items) {
     if (m.kind === 'youtube_playlist') {
       out.push(...(await ytPlaylist(env, m.ref)).videos.map((v) => ({ kind: 'youtube', ref: v.id, title: v.title })));
+    } else if (m.kind === 'zip') {
+      out.push(...videosOf(await zipOf(env, m.ref)));
     } else if (m.kind === 'drive_folder') {
       const { files } = await folder(env, m.ref);
       out.push(...[...files].sort((a, b) => a.rel.localeCompare(b.rel, 'en', { numeric: true }))
@@ -204,6 +207,11 @@ async function itemView(env, m) {
   if (m.kind === 'drive_folder') {
     const f = await knownFolder(env, m.ref);
     return { ...base, name: f?.name || m.title, count: f ? f.count : null, at: f?.at || null, url: `https://drive.google.com/drive/folders/${m.ref}` };
+  }
+  if (m.kind === 'zip') {
+    // Not the link itself: it may be one only its owner should have.
+    const z = await knownZip(env, m.ref);
+    return { ...base, id: m.id, ref: m.id, name: z?.name || m.title, count: z ? z.count : null, at: z?.at || null };
   }
   if (m.kind === 'youtube_playlist') {
     const p = await env.DB.prepare('SELECT name, listed_at, partial, videos FROM youtube_playlists WHERE id = ?').bind(m.ref).first();
@@ -253,7 +261,7 @@ async function newMedia(env, user, input) {
   }
   const bare = String(text).trim();
   const found = parseMediaLink(bare) || (/^[\w-]{20,}$/.test(bare) ? { kind: 'drive_folder', ref: bare } : null);
-  if (!found) throw new MediaError('Paste a Google Drive, YouTube or video link');
+  if (!found) throw new MediaError('Paste a Google Drive, YouTube, zip or video link');
   const custom = typeof input?.title === 'string' ? input.title.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   let title = custom;
   let info = {};
@@ -264,6 +272,8 @@ async function newMedia(env, user, input) {
     title = custom || listed.name;
   } else if (found.kind === 'youtube_playlist') {
     title = custom || (await ytPlaylist(env, found.ref, { force: true, strict: true })).name;
+  } else if (found.kind === 'zip') {
+    title = custom || (await zipOf(env, found.ref, { force: true, strict: true })).name;
   } else if (found.kind === 'drive_file') {
     if (!env.SANG_DRIVE_KEY) throw new DriveError('Drive links need the site’s Drive API key (SANG_DRIVE_KEY).');
     const f = await lookUpDrive(found.ref, env.SANG_DRIVE_KEY, referer(env), env.SANG_DRIVE_API || undefined);
@@ -314,8 +324,10 @@ export async function keepWatched(env, userId, { kind, ref, title, info }) {
         WHERE m.owner_id = ?2 AND m.kind = 'drive_folder' AND instr(d.files, ?9) > 0))
       AND NOT (?3 = 'youtube' AND EXISTS (SELECT 1 FROM media m JOIN youtube_playlists y ON y.id = m.ref
         WHERE m.owner_id = ?2 AND m.kind = 'youtube_playlist' AND instr(y.videos, ?9) > 0))
+      AND NOT (?3 = 'link' AND ?10 <> '' AND EXISTS (SELECT 1 FROM media m JOIN zips z ON z.url = m.ref
+        WHERE m.owner_id = ?2 AND m.kind = 'zip' AND z.id = ?10))
       AND (SELECT COUNT(*) FROM media WHERE owner_id = ?2) < ${MAX_MINE}`)
-    .bind(newMediaId(), userId, kind, ref, String(title || '').trim().slice(0, 140) || 'Video', JSON.stringify(info || {}), Date.now(), newShareKey(), `"${ref}"`).run();
+    .bind(newMediaId(), userId, kind, ref, String(title || '').trim().slice(0, 140) || 'Video', JSON.stringify(info || {}), Date.now(), newShareKey(), `"${ref}"`, kind === 'link' ? parseZipEntry(ref)?.id || '' : '').run();
 }
 
 // Videos into a playlist, after what's there and in this order, each into the
@@ -404,11 +416,11 @@ async function makePlaylist(env, user, { name, visibility = 'private', list }) {
 
 // Sources no playlist follows any more (their videos were never items).
 const dropSources = (env, items) => env.DB.prepare(
-  "DELETE FROM media WHERE kind IN ('drive_folder', 'youtube_playlist') AND id IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM library_items li WHERE li.media_id = media.id)",
+  "DELETE FROM media WHERE kind IN ('drive_folder', 'youtube_playlist', 'zip') AND id IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM library_items li WHERE li.media_id = media.id)",
 ).bind(JSON.stringify(items.filter((m) => isSource(m.kind)).map((m) => m.id))).run();
 
 const failed = (err) => {
-  const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof MediaError;
+  const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof MediaError || err instanceof ZipError;
   return json(err.status || 400, { error: known ? err.message : 'That didn’t work' });
 };
 
@@ -660,6 +672,14 @@ async function itemMovies(env, ctx, m, lib, hidden, byKey, all = true) {
     p.videos.forEach((v, n) => push(`yt:${v.id}`, {
       path: `yt:${v.id}`, name: v.title, yt: true, playable: true, thumb: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`,
     }, { lib, rel: `${String(n + 1).padStart(4, '0')} ${v.title.replaceAll('/', ' ')}`, col: m.id, colName: p.name, n }));
+  } else if (m.kind === 'zip') {
+    let z;
+    try { z = await zipOf(env, m.ref); } catch { return; }
+    if (Date.now() - z.at > ZIP_STALE) ctx?.waitUntil?.(zipOf(env, m.ref, { force: true }).catch(() => {}));
+    for (const f of sorted(z.files)) {
+      const ref = refOf(z, f);
+      push(`url:${ref}`, { path: `url:${ref}`, name: titleOf(f.name), link: ref, playable: true, size: f.size, thumb: null }, { lib, rel: f.name, col: m.id, colName: z.name || m.title });
+    }
   } else if (m.kind === 'drive_file') {
     push(`drive:${m.ref}`, {
       path: `drive:${m.ref}`, name: m.title, drive: true, playable: true, size: m.info?.size, thumb: driveThumb(m.ref),

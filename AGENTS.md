@@ -33,7 +33,7 @@ is **public and open source**: read "Privacy" before every commit.
 - **The Library** is media items (Drive videos, YouTube videos, plain video
   links, PC films) and **playlists**, which hold videos only. A playlist is
   either someone's own list, or follows one source (a Drive folder, a YouTube
-  playlist, a PC folder): the servers refuse adding to, reordering or taking out
+  playlist, a zip link on the hosted Sang, a PC folder): the servers refuse adding to, reordering or taking out
   of that kind. Code,
   API and database call a playlist a *library*, its old name; the pages never
   do. A link played in a room, or a video watched, becomes an item of whoever
@@ -41,6 +41,11 @@ is **public and open source**: read "Privacy" before every commit.
   Leaving a playlist never deletes the item. Anyone but internet visitors may
   manage playlists; a room plays only from its own (`canSelect`). Tests point
   `SANG_DRIVE_API` and `SANG_YOUTUBE_API` at a stand-in, never the real ones.
+- **Zip links (hosted Sang)** are read from their end with Range requests
+  (`worker/src/zips.js`), never downloaded to open. A video inside is a link to
+  a made-up `zip.sang.invalid` address that Sang answers itself, only for those
+  who may see the playlist (`canSeeZipFilm`), and is copied only like any link
+  (`test/worker-zips.test.js`).
 - **A queue is the room's and temporary; a playlist is kept.** Say *queue* in the
   pages, never *Up Next*. Watching solo runs `room.js` in the browser
   (`apps/web/src/lib/soloRoom.ts`), and asks `POST /api/play` what to load, which

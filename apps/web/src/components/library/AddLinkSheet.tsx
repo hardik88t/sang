@@ -3,7 +3,7 @@
 // it can't be added. A folder or a YouTube playlist becomes a playlist of its
 // own. AddToLibrary.tsx is this sheet with the adding done for you.
 import { useEffect, useState } from 'react';
-import { Cloud, FolderOpen, Link2, ListVideo, Plus, Youtube } from 'lucide-react';
+import { Cloud, FileArchive, FolderOpen, Link2, ListVideo, Plus, Youtube } from 'lucide-react';
 import type { LibrarySummary } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Sheet } from '@/components/ui/primitives';
@@ -13,7 +13,7 @@ import { linkKind, LINK_KIND_LABEL, playlistInLink, type LinkKind } from './link
 export const MINE = '@mine';
 export const NEW = '@new';
 
-const KIND_ICON: Record<LinkKind, typeof Link2> = { drive_folder: FolderOpen, drive_file: Cloud, youtube: Youtube, youtube_playlist: ListVideo, link: Link2 };
+const KIND_ICON: Record<LinkKind, typeof Link2> = { drive_folder: FolderOpen, drive_file: Cloud, youtube: Youtube, youtube_playlist: ListVideo, zip: FileArchive, link: Link2 };
 
 export interface AddLinkInput {
   link: string;
@@ -58,7 +58,7 @@ export function AddLinkSheet({
   const listLink = linkKind(link) === 'youtube' ? playlistInLink(link) : null;
   const wanted = listLink && whole ? listLink : link.trim();
   const kind = linkKind(wanted);
-  const isSource = kind === 'drive_folder' || kind === 'youtube_playlist';
+  const isSource = kind === 'drive_folder' || kind === 'youtube_playlist' || kind === 'zip';
   const own = libraries.filter((l) => !sourceOf(l));
   const into = isSource || (target !== NEW && !own.some((l) => l.id === target)) ? MINE : target;
 
@@ -124,7 +124,9 @@ export function AddLinkSheet({
         <Input placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} aria-label="Name" />
         {isSource ? (
           <p className="text-xs text-muted-foreground">
-            It becomes a playlist that keeps up with the {kind === 'drive_folder' ? 'Drive folder' : 'YouTube playlist'}. You can save its videos to playlists of your own.
+            {kind === 'zip'
+              ? 'It becomes a playlist of the videos in the zip. Sang reads them out of the zip link as they play, so the link has to stay up.'
+              : `It becomes a playlist that keeps up with the ${kind === 'drive_folder' ? 'Drive folder' : 'YouTube playlist'}. You can save its videos to playlists of your own.`}
           </p>
         ) : (
           <div className="space-y-1.5">

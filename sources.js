@@ -75,8 +75,28 @@ export class YouTubeError extends Error {}
 /** The video itself didn't open (not: too many asked, or it isn't set up here). Twice in a row and the Library says so. */
 export const gone = (err) => Object.assign(err, { gone: true });
 
+// A link to a zip file: its path ends in .zip (the hosted Sang opens it as a playlist).
+export function parseZip(text) {
+  const found = String(text ?? '').match(/https?:\/\/[^\s"'<>]+/i);
+  if (!found) return null;
+  try {
+    const u = new URL(found[0]);
+    return /\.zip$/i.test(u.pathname) && !parseDrive(found[0]) && !parseDriveFolder(found[0]) ? { url: found[0].slice(0, 2000) } : null;
+  } catch { return null; }
+}
+
+// A film inside a zip is a plain link to this made-up address, which only Sang
+// understands (worker/src/zips.js): <zip's id>/<its number>/<file name>. `.invalid`
+// never resolves, so nothing else can be reached through it.
+export const ZIP_HOST = 'https://zip.sang.invalid';
+export const zipEntryRef = (zipId, n, name) => `${ZIP_HOST}/${zipId}/${n}/${encodeURIComponent(String(name).slice(0, 120)) || 'film'}`;
+export function parseZipEntry(ref) {
+  const m = /^https:\/\/zip\.sang\.invalid\/([a-f0-9]{16})\/(\d{1,5})\/[^/?#]*$/.exec(String(ref ?? ''));
+  return m ? { id: m[1], n: Number(m[2]) } : null;
+}
+
 // What a pasted link is, as a media item a library can hold:
-//   { kind: 'drive_folder' | 'drive_file' | 'youtube' | 'youtube_playlist' | 'link', ref }
+//   { kind: 'drive_folder' | 'drive_file' | 'youtube' | 'youtube_playlist' | 'zip' | 'link', ref }
 // ref is the folder id, file id, video id, playlist id or the link itself. null
 // when it isn't a web link at all. A video's link that also names a playlist is
 // the video.
@@ -93,6 +113,8 @@ export function parseMediaLink(text) {
   const found = raw.match(/https?:\/\/[^\s"'<>]+/i);
   if (!found) return null;
   try { new URL(found[0].split('|')[0]); } catch { return null; }
+  const zip = parseZip(raw);
+  if (zip) return { kind: 'zip', ref: zip.url };
   return { kind: 'link', ref: found[0].slice(0, 2000) };
 }
 
@@ -121,7 +143,7 @@ export function linkTitle(url) {
 export const MEDIA_KINDS = ['drive_folder', 'youtube_playlist', 'drive_file', 'youtube', 'link'];
 // The kinds that hold videos rather than being one: each is a playlist of its
 // own, which shows what its source holds.
-export const isSource = (kind) => kind === 'drive_folder' || kind === 'youtube_playlist';
+export const isSource = (kind) => kind === 'drive_folder' || kind === 'youtube_playlist' || kind === 'zip';
 
 export const DRIVE_PLAYABLE = /\.(mp4|m4v|webm|mov)$/i;
 export const DRIVE_API = 'https://www.googleapis.com/drive/v3';

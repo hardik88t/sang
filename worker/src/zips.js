@@ -289,6 +289,8 @@ export async function entryStream(env, found, range = null, signal) {
       status: range ? 206 : 200,
       headers: {
         'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': String(r.length),
+        // Without a version a device can't keep it: it saves the film ahead only with one.
+        ETag: `"zip-${zip.id}-${file.n}"`,
         ...(range ? { 'Content-Range': `bytes ${r.offset}-${r.offset + r.length - 1}/${file.size}` } : {}),
       },
       body: res.body,

@@ -16,6 +16,9 @@ export function itemLabel(s: LibrarySource): string {
   }
 }
 
+/** For a video that keeps failing. Sang never takes it out by itself. */
+export const failingNote = (s: LibrarySource) => (s.type === 'link' ? 'Link may have expired' : 'May have been removed');
+
 export const coverIcon = (type?: string): CoverIcon =>
   type === 'drive' || type === 'folder' ? 'folder' : type === 'youtube' || type === 'ytPlaylist' ? 'youtube' : type === 'driveFile' ? 'drive' : type === 'film' ? 'film' : 'link';
 

@@ -109,6 +109,7 @@ export const LibrarySourceSchema = z.object({
   share: z.string().optional(),       // the key of its link, /l/<share>
   lists: z.array(z.string()).optional(),   // the playlists this item of yours is in
   added: z.number().optional(),            // when it came into the Library
+  failing: z.boolean().optional(),         // it didn't open the last times someone went to play it
 });
 export type LibrarySource = z.infer<typeof LibrarySourceSchema>;
 

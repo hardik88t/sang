@@ -545,7 +545,7 @@ the video playing and its queue as a playlist in your own Library.
 **Rooms** (`/rooms`, in the bar at the bottom of a phone and in the side menu, and **See all** on the home
 page) lists every room with how many people are inside and
 whether it has a password. **New room** asks for a name and an optional
-password. A room's **ⓘ** opens its own page: rename it, choose how many people it
+password. A room's **⋮** opens its own page: rename it, choose how many people it
 holds, what it shares, or delete it. Each room has a plain link, `/r/<name>` (for example
 `https://<machine>.<tailnet>.ts.net/r/movie-night`): send it to whoever
 should join. The first run makes one room, "Movie night".
@@ -846,6 +846,9 @@ going with your PC off.
   page (**People added**). They can then open it even when it's private, and
   it's on their Home. Taking someone off a private room sends them out at once.
   The room's limit on people still counts.
+- **Links that stop working:** a video that doesn't open two times in a row is
+  marked in the Library (**Link may have expired**), so you can take it out. Sang
+  never does that by itself, and the note goes when it plays again.
 - **Blocking people from a room:** its owner, or the admin, blocks a username on
   the room's page (**People blocked**). A blocked person is out at once and
   can't open the room, even when it's public or they were added, until they're

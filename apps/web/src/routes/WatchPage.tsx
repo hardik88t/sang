@@ -810,8 +810,10 @@ export function WatchPage({
         void qc.invalidateQueries({ queryKey: ['room', roomId] });
       } else if (t === 'link-status') {
         const txt = String(msg.text || '');
-        if (msg.ok === false) toast.error(txt);
-        else if (!msg.pending) {
+        if (msg.ok === false) {
+          toast.error(txt);
+          void qc.invalidateQueries({ queryKey: ['libraries'] });     // it may have a note now
+        } else if (!msg.pending) {
           if (txt) toast.success(txt);
           // Whoever plays a link has it in their Library from then on.
           void qc.invalidateQueries({ queryKey: ['libraries'] });
@@ -968,6 +970,16 @@ export function WatchPage({
     if (roomState.movie) return `/media/${roomState.movie.split('/').map(encodeURIComponent).join('/')}`;
     return null;
   }, [isP2p, isP2pHost, p2pLocalSrc, roomState?.movie, roomState?.media]);
+
+  // The player gave up. Whether it was the link, only the server can tell for
+  // sure; if so it counts, and the Library says so once it keeps happening.
+  const gaveUpOn = videoError && hostedSang && !isP2p ? roomState?.movie || '' : '';
+  useEffect(() => {
+    if (!gaveUpOn || !navigator.onLine) return;
+    const link = roomStateRef.current?.media?.url;
+    void api.checkVideo(gaveUpOn.startsWith('link:') ? { link } : { movie: gaveUpOn })
+      .catch(() => { void qc.invalidateQueries({ queryKey: ['libraries'] }); });
+  }, [gaveUpOn, qc]);
 
   const isHls = !isP2p && Boolean(mediaSrc) && (roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc || ''));
 
@@ -1542,7 +1554,7 @@ export function WatchPage({
   }, [lockOrientation]);
 
   // Back leaves upright fullscreen for the room, not the room itself.
-  const vfsLayerRef = useRef<((stepBack?: boolean) => void) | null>(null);
+  const vfsLayerRef = useRef<(() => void) | null>(null);
   const exitFsRef = useRef<(() => Promise<void>) | null>(null);
 
   const enterVerticalFullscreen = useCallback(async () => {
@@ -1566,14 +1578,14 @@ export function WatchPage({
     }
   }, [lockOrientation]);
 
-  const exitAnyFullscreen = useCallback(async (leaving = false) => {
+  const exitAnyFullscreen = useCallback(async () => {
     lastFsExitAtRef.current = Date.now();
     setVerticalFs(false);
     verticalFsRef.current = false;
     if (!window.matchMedia('(min-width: 1000px) and (min-height: 560px)').matches) {
       setChatOpen(true);
     }
-    vfsLayerRef.current?.(!leaving);
+    vfsLayerRef.current?.();
     vfsLayerRef.current = null;
     if (document.fullscreenElement) {
       await document.exitFullscreen().catch(() => {});
@@ -1656,7 +1668,7 @@ export function WatchPage({
   // Smooth Minimize to Floating PiP (NEVER unmounts <video>, YT.Player, or WebRTC call!)
   const enterMiniPlayer = useCallback(() => {
     if (document.fullscreenElement || verticalFsRef.current) {
-      void exitAnyFullscreen(true);
+      void exitAnyFullscreen();
     }
     if (!mediaSrc && !callState.joined) {
       leaveWatch();
@@ -1669,7 +1681,7 @@ export function WatchPage({
   const handleLeaveRoom = useCallback(() => {
     setMenuOpen(false);
     if (document.fullscreenElement || verticalFsRef.current) {
-      void exitAnyFullscreen(true);
+      void exitAnyFullscreen();
     }
     leaveWatch();
     void navigate({ to: '/' });
@@ -2133,6 +2145,8 @@ export function WatchPage({
   useEffect(() => { if (minimized) setLibOpen(false); }, [minimized]);
   useBackLayer(!minimized && !isDesktop && chatOpen && queueOpen, hideQueue);
   useBackLayer(!minimized && addPanel, () => setLibOpen(false));
+  useBackLayer(!minimized && accountOpen, () => setAccountOpen(false));
+  useBackLayer(!minimized && guideOpen, () => setGuideOpen(false));
   const queueLength = roomState?.queue?.length ?? 0;
   useEffect(() => { if (!queueLength) setQueueOpen(false); }, [queueLength]);
   // Solo has no chat, so beside the video its queue takes that place by itself.
@@ -2756,11 +2770,11 @@ export function WatchPage({
     </button>
   );
   const sideChatVisible = chatOpen && (!solo || queueLength > 0 || addPanel);
-  // The queue; while it's empty, straight to what can go in it. A circle around
+  // The queue; while it's empty, straight to what can go in it. A soft round behind
   // the queue's or the chat's icon says that's the one open.
   const queueShown = chatOpen && (queueOpen || addPanel);
   const chatShown = sideChatVisible && !queueOpen && !addPanel;
-  const openMark = (on: boolean) => `relative grid h-8 w-8 place-items-center rounded-full border-[1.5px] ${on ? 'border-white' : 'border-transparent'}`;
+  const openMark = (on: boolean) => `relative grid h-[36px] w-[36px] place-items-center rounded-full transition-colors ${on ? 'bg-white/25' : ''}`;
   const queueButton = (
     <button
       type="button"
@@ -2797,10 +2811,8 @@ export function WatchPage({
   };
 
   // On-screen movable/attachable emoji bar NEVER shows in vertical portrait mode OR when side chat is open!
-  // Paused with the controls tapped away, nothing stays on the frame.
-  const cleanFrame = !controlsShown && Boolean(roomState?.media) && !roomState?.playing;
-  // Upright fullscreen is only the video until a tap, so the bar comes with the controls there.
-  const showOnScreenEmojiBar = Boolean(!solo && prefs.emojiRow && !isVerticalSmall && !sideChatVisible && !cleanFrame && (!verticalFs || controlsShown));
+  // Turned on, the bar stays when the controls go, playing or paused. The emoji button turns it off.
+  const showOnScreenEmojiBar = Boolean(!solo && prefs.emojiRow && !isVerticalSmall && !sideChatVisible);
   const chatEmojiShown = inAnyFullscreen ? prefs.emojiRow : chatEmojiOpen;
   const showVideoEmojiBtn = Boolean(!solo && !isVerticalSmall && !sideChatVisible);
   // Plain value, not useMemo: hooks can't follow the `needsName` early return above.

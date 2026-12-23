@@ -23,6 +23,7 @@ import { suggestRoomName, type Visibility } from '@sang/core';
 import { api } from '@/lib/api';
 import { usePrefs } from '@/lib/prefs';
 import { usePlayLink } from '@/lib/playLink';
+import { useBackLayer } from '@/lib/backLayer';
 import { mayPullToReload } from '@/lib/reload';
 import { cleanupOldDownloads } from '@/lib/saver';
 import { isSolo } from '@/lib/soloRoom';
@@ -59,6 +60,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [guideMini, setGuideMini] = useState(false);
   const [mobileSearch, setMobileSearch] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  useBackLayer(guideOpen, () => setGuideOpen(false));
+  useBackLayer(accountOpen, () => setAccountOpen(false));
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [newRoomName, setNewRoomName] = useState(() => suggestRoomName());

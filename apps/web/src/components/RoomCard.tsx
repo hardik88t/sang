@@ -1,7 +1,7 @@
 // A room as a card on Home, or as a row on the Rooms page: tap it to go in, or
-// its ⓘ for the room's own page.
+// its ⋮ for the room's own page.
 import { Link } from '@tanstack/react-router';
-import { Info, Lock, Users } from 'lucide-react';
+import { EllipsisVertical, Lock, Users } from 'lucide-react';
 import { tidyTitle, type RoomSummary } from '@sang/core';
 import { cn } from '@/lib/utils';
 import { Avatar } from './Avatar';
@@ -64,8 +64,8 @@ export function RoomCard({ room, className }: { room: RoomSummary; className?: s
             <span className="block truncate text-[14px] leading-5 text-muted-foreground">{describeRoom(r)}</span>
           </span>
         </Link>
-        <Link to="/rooms/$roomId" params={{ roomId: r.id }} aria-label={`About ${r.name}`} title="About this room" className="sang-icon-btn -mr-2 -mt-1 shrink-0">
-          <Info className="h-5 w-5" />
+        <Link to="/rooms/$roomId" params={{ roomId: r.id }} aria-label={`About ${r.name}`} title="About this room" className="sang-icon-btn -mr-2 -mt-1 shrink-0 text-muted-foreground">
+          <EllipsisVertical className="h-5 w-5" />
         </Link>
       </div>
     </div>
@@ -103,7 +103,7 @@ export function RoomRow({ room }: { room: RoomSummary }) {
         </span>
       </Link>
       <Link to="/rooms/$roomId" params={{ roomId: r.id }} aria-label={`About ${r.name}`} title="About this room" className="sang-icon-btn shrink-0 text-muted-foreground">
-        <Info className="h-5 w-5" />
+        <EllipsisVertical className="h-5 w-5" />
       </Link>
     </div>
   );

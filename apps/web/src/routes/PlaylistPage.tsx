@@ -220,7 +220,7 @@ export function PlaylistPage({ id }: { id: string }) {
                     <MediaRow
                       fixed
                       name={r.title}
-                      sub={l.sub}
+                      sub={l.failing ? <span className="text-[var(--warn)]">{l.sub}</span> : l.sub}
                       thumbs={l.thumbs}
                       icon={coverIcon(s.type)}
                       badge={l.badge}

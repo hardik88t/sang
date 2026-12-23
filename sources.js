@@ -72,6 +72,8 @@ function toSeconds(t) {
 
 export class DriveError extends Error {}
 export class YouTubeError extends Error {}
+/** The video itself didn't open (not: too many asked, or it isn't set up here). Twice in a row and the Library says so. */
+export const gone = (err) => Object.assign(err, { gone: true });
 
 // What a pasted link is, as a media item a library can hold:
 //   { kind: 'drive_folder' | 'drive_file' | 'youtube' | 'youtube_playlist' | 'link', ref }
@@ -190,7 +192,7 @@ export async function lookUpDrive(id, key, referer, api = DRIVE_API) {
   const res = await fetch(url, { headers: { Referer: referer }, signal: AbortSignal.timeout(10_000) });
   const data = await res.json().catch(() => ({}));
   const reason = data?.error?.errors?.[0]?.reason || '';
-  if (res.status === 404) throw new DriveError('Drive says that file doesn’t exist or isn’t shared. In Drive, share it as “Anyone with the link”.');
+  if (res.status === 404) throw gone(new DriveError('Drive says that file doesn’t exist or isn’t shared. In Drive, share it as “Anyone with the link”.'));
   if (reason === 'downloadQuotaExceeded' || reason === 'userRateLimitExceeded' || reason === 'rateLimitExceeded') {
     throw new DriveError('Google is limiting downloads of that file for now (too many today). Try again later, or upload a fresh copy.');
   }
@@ -225,7 +227,8 @@ export function driveMedia(id, file, key) {
 export async function lookUpYouTube(id) {
   const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { signal: AbortSignal.timeout(10_000) });
   if (res.status === 401 || res.status === 403) throw new YouTubeError('That YouTube video can’t be played here: its owner doesn’t allow it on other sites.');
-  if (!res.ok) throw new YouTubeError('That YouTube video isn’t available: it may be private or removed.');
+  if (res.status === 400 || res.status === 404) throw gone(new YouTubeError('That YouTube video isn’t available: it may be private or removed.'));
+  if (!res.ok) throw new YouTubeError(`YouTube answered ${res.status}. Try again in a while.`);
   const data = await res.json().catch(() => ({}));
   return String(data.title || 'YouTube video').slice(0, 200);
 }

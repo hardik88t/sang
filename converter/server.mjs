@@ -64,7 +64,7 @@ async function job({ in: source, out, part }) {
       '-i', source, '-map', `0:${video.index}`, ...audio.flatMap((a) => ['-map', `0:${a.index}`]),
       '-c', 'copy', ...(video.codec_name === 'hevc' ? ['-tag:v', 'hvc1'] : []),
       ...audio.flatMap((a, i) => (PLAY_AUDIO.has(a.codec_name) ? [] : [
-        `-c:a:${i}`, 'aac', `-b:a:${i}`, a.channels > 2 ? '384k' : '192k', ...(a.channels > 6 ? [`-ac:a:${i}`, '6'] : []),
+        `-c:a:${i}`, 'aac', `-aac_coder:a:${i}`, 'fast', `-b:a:${i}`, a.channels > 2 ? '384k' : '192k', ...(a.channels > 6 ? [`-ac:a:${i}`, '6'] : []),
       ])),
       '-map_metadata', '0', '-map_chapters', '-1', '-sn', '-dn', '-max_muxing_queue_size', '4096', '-strict', '-2',
       '-progress', 'pipe:1', '-f', 'mp4', file,

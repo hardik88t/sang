@@ -16,6 +16,8 @@ is **public and open source**: read "Privacy" before every commit.
 | `env.js`, `.env.schema` | Setup through Varlock; see the `varlock` skill |
 | `ctl.js`, `bin/sang` | Talk to the running server from the PC; `sang` is what the Omarchy plugin runs |
 | `public/` | The page, service worker (`sw.js`), saved-film store |
+| `worker/` | The hosted Sang on Cloudflare: accounts, Library, rooms; `src/copies.js` and `src/copier.js` copy films into R2 |
+| `converter/` | The container that turns a copied MKV into an MP4 (ffmpeg) |
 | `plugins/omarchy` | Git submodule: [hardik88t/sang-omarchy](https://github.com/hardik88t/sang-omarchy) |
 | `test/` | `node --test`; every test starts its own server on a free port |
 
@@ -49,6 +51,10 @@ is **public and open source**: read "Privacy" before every commit.
   limit and the site's `maxPeople`, by person, with a dropped person's place held.
 - **Pull to reload** is off unless a page is listed in `apps/web/src/lib/reload.ts`:
   list one only if a reload there loses nothing.
+- **Storage is the last resort (hosted Sang).** A film is copied to R2 only when
+  a player can't play its link, when three or more people watch a Drive video, or
+  when someone asks. Opening, listing or queueing never copies, nothing is copied
+  twice, and no banner or question suggests it (`test/worker-copies.test.js`).
 - **Private, unlisted, public (hosted Sang).** `worker/src/access.js` says who
   may open or list a room, playlist or media item. Every new route or query
   that returns one goes through `canOpen` or `listedFor`, with a test in

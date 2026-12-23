@@ -5,20 +5,26 @@ import {
   MoviesResponseSchema,
   RoomsResponseSchema,
   type AdminOverview,
+  type FilmCopy,
   type LibrariesResponse,
   type LibrarySource,
   type MeResponse,
   type MoviesResponse,
   type RoomMedia,
   type RoomSummary,
+  type StorageView,
+  type TidyView,
   type Visibility,
 } from '@sang/core';
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Sang was turned away, but this browser may get in (POST /api/play). */
+  maybe: boolean;
+  constructor(status: number, message: string, maybe = false) {
     super(message);
     this.status = status;
+    this.maybe = maybe;
   }
 }
 
@@ -34,7 +40,7 @@ async function reqJson<T>(url: string, init?: RequestInit): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = typeof data?.error === 'string' ? data.error : `Request failed (${res.status})`;
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, data?.maybe === true);
   }
   return data as T;
 }
@@ -304,7 +310,7 @@ export const api = {
   },
 
   /** Watching solo: what to load for a film or a pasted link (a room is told by its server). */
-  async play(input: { movie?: string; link?: string; title?: string; headers?: string }): Promise<{ movie: string; media: RoomMedia; pos: number }> {
+  async play(input: { movie?: string; link?: string; title?: string; headers?: string; seen?: boolean }): Promise<{ movie: string; media: RoomMedia; pos: number; hold?: string; copies?: boolean }> {
     return reqJson('/api/play', { method: 'POST', body: JSON.stringify(input) });
   },
 
@@ -384,6 +390,36 @@ export const api = {
   async deleteLibrary(id: string): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>(`/api/libraries/${encodeURIComponent(id)}/delete`, { method: 'POST', body: '{}' });
     return LibrariesResponseSchema.parse(raw);
+  },
+
+  /** Keep a copy of a film in Sang's own storage. `why`: 'unplayable' when a player gave up on it. */
+  async saveCopy(input: { movie?: string; link?: string; title?: string; why?: 'asked' | 'unplayable'; hold?: string }): Promise<{ copy: FilmCopy }> {
+    return reqJson('/api/copies', { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  async copyStatus(c: { id: string; key?: string }): Promise<{ copy: FilmCopy; media: RoomMedia | null }> {
+    return reqJson(`/api/copies/${c.id}/${c.key}`);
+  },
+
+  async adminStorage(): Promise<StorageView> {
+    return reqJson('/api/admin/storage');
+  },
+
+  /** What "Clean up now" would clear. */
+  async adminTidyLook(): Promise<TidyView> {
+    return reqJson('/api/admin/storage/tidy');
+  },
+
+  async adminTidy(): Promise<StorageView & { cleared: number; bytes: number }> {
+    return reqJson('/api/admin/storage/tidy', { method: 'POST', body: '{}' });
+  },
+
+  async adminCopy(id: string, what: 'keep' | 'mine' | 'delete', input: { for?: 'week' | 'month' | 'forever' } = {}): Promise<StorageView> {
+    return reqJson(`/api/admin/storage/${id}/${what}`, { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  async adminTrust(id: number, trusted: boolean): Promise<{ ok: boolean }> {
+    return reqJson(`/api/admin/users/${id}/trust`, { method: 'POST', body: JSON.stringify({ trusted }) });
   },
 
   async adminOverview(): Promise<AdminOverview> {

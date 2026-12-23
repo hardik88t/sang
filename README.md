@@ -840,8 +840,9 @@ overlay aren't visible there; everything else works.
 page, each room is a Durable Object running the same room engine
 ([`room.js`](room.js)), and accounts live in D1. Films come from links only
 (Google Drive, YouTube or a direct video link): every browser loads the film
-straight from its source, so no video passes through Cloudflare. Rooms keep
-going with your PC off.
+straight from its source, so no video passes through Cloudflare, unless you
+turn on [copies](#copies-of-films-that-wont-play). Rooms keep going with your
+PC off.
 
 - **Accounts:** a username and password (PBKDF2), a 30-day session cookie, no
   email. The first account is the admin and needs the setup code
@@ -898,6 +899,49 @@ npx wrangler secret put SANG_YOUTUBE_KEY -c worker/wrangler.jsonc # optional, a 
 links, add `https://<your domain>/*` to the API key's website restrictions.
 `pnpm worker:dev` runs it locally (put `SANG_SETUP_CODE=…` in
 `worker/.dev.vars`).
+
+### Copies of films that won't play
+
+With an R2 bucket, the hosted Sang can copy a film into storage of its own and
+play it from there. It's the last resort: a film plays straight from its link for
+as long as that works, and opening, browsing or queueing one never copies it.
+
+- **When:** someone's player can't play the link (the site blocks it, it opens
+  only once, or it's an MKV the browser can't read); three or more people watch
+  the same Drive video; or someone picks **Save a copy in Sang** in its ⋮ menu.
+  The whole room moves to the copy when it's ready.
+- **MKV:** becomes one MP4 with every audio track. The picture is never encoded
+  again; only sound browsers can't play (Dolby, DTS) is. A picture they can't
+  play stays unplayable.
+- **How long:** a day, or a week for people the admin trusts (Admin console → a
+  person's ⋮ → **Trust**). The same film added twice is one copy.
+- **A link that stops partway:** under ten minutes of film is cleared. More than
+  that stays playable, and a new link to the same file finishes it.
+- **Space:** `SANG_COPIES_GB`, 100 unless set. Past half of it the oldest copies
+  of people not trusted go first, past 80% trusted people's too, and when it's
+  full no new copies are made. A copy kept for 30 days or forever, or being
+  watched, is never cleared to make room.
+- **Admin console → Storage:** every copy with its size, age and who added it;
+  keep, delete, take it out of everyone else's Library, and **Clean up now**,
+  which shows what would go before it goes. Someone else's private film shows
+  only as "Private film".
+- **Save to device as a file:** once a copy is ready, in the film's ⋮ menu. A
+  film in Downloads can be saved as a file too, without using data; it takes the
+  space twice until you delete the one in Sang.
+
+It costs what R2 storage costs ($0.015 for each GB a month past the first 10 GB,
+in December 2026). The converter (`converter/`) is a Cloudflare Container that runs
+only while it makes an MP4, so it needs the Workers Paid plan, and Docker running
+where you deploy:
+
+```sh
+npx wrangler r2 bucket create sang-films
+npx wrangler r2 bucket lifecycle add sang-films half-uploads --abort-multipart-days 1
+echo 'SANG_R2_BUCKET=sang-films' >> .env
+pnpm worker:deploy
+```
+
+The deploy token of the GitHub workflow then also needs **Containers: Edit**.
 
 **Versions** are dates: `2026.12.23` is what went live that day (India's time),
 and `2026.12.23.2` the second one that day. Your picture at the top right shows

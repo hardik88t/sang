@@ -13,6 +13,7 @@ export const MeSchema = z.object({
     .default(null),
   signups: z.boolean().optional(),
   maxPeople: z.number().optional(),   // the most people any room here holds
+  copies: z.boolean().optional(),     // it can keep copies of films in its own storage
 });
 export type MeResponse = z.infer<typeof MeSchema>;
 
@@ -86,6 +87,22 @@ export type MovieItem = z.infer<typeof MovieItemSchema>;
 // One item of a playlist (a library, in the API): a video (`driveFile`,
 // `youtube`, `link`, or `film`: one in the PC's folders), or the source an
 // imported playlist follows (`folder`, `drive`, `ytPlaylist`).
+// A copy of a film in Sang's own storage (worker/src/copies.js). 'part': the link
+// stopped partway, and it plays up to `until` seconds.
+export const FilmCopySchema = z.object({
+  id: z.string().default(''),
+  key: z.string().optional(),
+  state: z.enum(['copying', 'converting', 'ready', 'part', 'failed']),
+  pct: z.number().default(0),
+  why: z.string().optional(),
+  until: z.number().nullable().optional(),
+  error: z.string().optional(),
+  src: z.string().optional(),
+  size: z.number().optional(),
+  expires: z.number().nullable().optional(),
+});
+export type FilmCopy = z.infer<typeof FilmCopySchema>;
+
 export const LibrarySourceSchema = z.object({
   key: z.string().optional(),
   mediaId: z.string().optional(),
@@ -110,6 +127,7 @@ export const LibrarySourceSchema = z.object({
   lists: z.array(z.string()).optional(),   // the playlists this item of yours is in
   added: z.number().optional(),            // when it came into the Library
   failing: z.boolean().optional(),         // it didn't open the last times someone went to play it
+  copy: FilmCopySchema.optional(),
 });
 export type LibrarySource = z.infer<typeof LibrarySourceSchema>;
 
@@ -166,6 +184,7 @@ export const AdminOverviewSchema = z.object({
       role: z.string(),
       created_at: z.number(),
       sessions: z.number(),
+      trusted: z.boolean().optional(),       // copies made for them stay a week, not a day
     }),
   ),
   invites: z.array(
@@ -192,6 +211,7 @@ export const AdminOverviewSchema = z.object({
       concealed: z.boolean().default(false),
     }),
   ),
+  copies: z.boolean().optional(),
   libraries: z.number(),
   media: z.number().optional(),
   signups: z.enum(['open', 'closed']),
@@ -259,6 +279,7 @@ export interface RoomMedia {
   subtitleTracks?: Array<{ label: string; src: string }>;
   audioTracks?: Array<{ label: string; src: string }>;
   thumb?: string | null;
+  copy?: FilmCopy;
 }
 
 export interface RoomState {
@@ -283,6 +304,8 @@ export interface RoomState {
   callMax?: number;
   /** How long the film is, told by a device that plays it; null until one has. */
   length?: number | null;
+  /** This Sang can keep copies of films. */
+  copies?: boolean;
 }
 
 export interface ChatMessage {
@@ -293,3 +316,25 @@ export interface ChatMessage {
   text: string;
   ts?: number;
 }
+
+/** The admin's storage page: what's kept, and for whom. */
+export interface StoredCopy {
+  id: string;
+  /** null: someone else's private film. */
+  title: string | null;
+  by: string | null;
+  trusted: boolean;
+  state: FilmCopy['state'];
+  pct: number;
+  bytes: number;
+  created: number;
+  expires: number | null;
+  keep: 'auto' | 'week' | 'month' | 'forever';
+  /** How many people have the film in their Library. */
+  people: number;
+  playing: boolean;
+  error?: string;
+  src?: string;
+}
+export interface StorageView { used: number; limit: number; warn: number; copies: StoredCopy[] }
+export interface TidyView { bytes: number; items: Array<{ what: 'expired' | 'half' | 'duplicate' | 'leftover' | 'orphan'; bytes: number; title: string | null }> }

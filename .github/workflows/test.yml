@@ -43,6 +43,35 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test:unit
       - run: pnpm build
+  # The container that makes MP4s, as Cloudflare runs it: the same image, one
+  # processor and 3 GB of memory (CONVERTER in worker/src/copier.js).
+  converter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pnpm install --frozen-lockfile
+      - run: docker build -t sang-converter converter
+      - run: docker run -d --name converter --network host --cpus 1 --memory 3g sang-converter
+      - run: docker exec converter sh -c 'dd if=/dev/zero of=/tmp/x bs=1M count=8 2>/dev/null && fallocate --punch-hole -o 1048576 -l 4194304 /tmp/x && test "$(du -m /tmp/x | cut -f1)" -le 5 && rm /tmp/x'
+      - run: node --test --test-reporter=spec --test-name-pattern="an MKV becomes one MP4|stopped after ten minutes" test/worker-copies.test.js
+        env:
+          SANG_TEST_CONVERTER_URL: http://127.0.0.1:8080
+      - if: always()
+        run: docker logs converter
+      - name: The Worker and its container would deploy
+        run: pnpm build && node worker/build.mjs && npx -y wrangler deploy --dry-run -c worker/wrangler.jsonc
+        env:
+          SANG_WORKER_DOMAIN: sang.example.com
+          SANG_D1_ID: 00000000-0000-0000-0000-000000000000
+          SANG_R2_BUCKET: sang-films
   secrets:
     runs-on: ubuntu-latest
     steps:

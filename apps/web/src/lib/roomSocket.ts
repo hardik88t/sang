@@ -2,7 +2,7 @@
 // Eliminates ghost peer leaks on minimize/expand, keeps 5s ping heartbeat alive (and drops a
 // socket that has gone silent), closes with 4000 on a deliberate leave and 1000 to reconnect,
 // and lets Home browse safely send queue a video directly into the active Watch!
-import type { ChatMessage, RoomState } from '@sang/core';
+import type { ChatMessage, FilmCopy, RoomState } from '@sang/core';
 import { isSolo, SoloSocket } from './soloRoom';
 
 export type ConnState = 'idle' | 'connecting' | 'open' | 'closed' | 'locked' | 'missing' | 'kicked' | 'full';
@@ -274,8 +274,15 @@ class RoomSocketManager {
           features: msg.features as RoomState['features'],
           callMax: Number(msg.callMax ?? 4),
           length: typeof msg.length === 'number' ? msg.length : null,
+          copies: Boolean(msg.copies),
         };
         this.emitSnap();
+      } else if (t === 'copy') {
+        // How the copy of the film on now is doing.
+        if (this.roomState?.media && msg.movie === this.roomState.movie) {
+          this.roomState = { ...this.roomState, media: { ...this.roomState.media, copy: msg.copy as FilmCopy } };
+          this.emitSnap();
+        }
       } else if (t === 'chat') {
         const entry: ChatMessage = {
           id: `${Date.now()}-${Math.random()}`,

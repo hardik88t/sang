@@ -1,8 +1,8 @@
 import * as React from 'react';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { Camera, Cloud, Copy, DoorOpen, Link2, LogOut, MessageSquare, Mic, Plus, Trash2, UserMinus, UserPlus, Users, Video, X } from 'lucide-react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { Camera, ChevronRight, Cloud, Copy, DoorOpen, Link2, HardDrive, LogOut, MessageSquare, Mic, Plus, Trash2, UserCheck, UserMinus, UserPlus, Users, Video, X } from 'lucide-react';
 import type { AdminOverview } from '@sang/core';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
@@ -11,12 +11,14 @@ import { MenuButton, MenuSheet, type MenuView } from '@/components/library/MenuS
 import { NumberControl, SettingsPageFrame, SettingsRow, SettingsSection } from '@/components/SettingRows';
 import { Badge, Input, Sheet, Switch } from '@/components/ui/primitives';
 import { toast } from 'sonner';
+import { gb } from '@/lib/storage';
 import { createSwitchSaver, type Switches } from '@/lib/switchSaver';
 
 const SWITCH_NAME: Record<string, string> = { signups: 'Sign-ups', videoCalls: 'Calls', voiceChat: 'Voice chat', chat: 'Live chat', maxPeople: 'People per room', callMax: 'Cameras per call' };
 
 export function AdminPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [addOpen, setAddOpen] = useState(false);
   const [newUser, setNewUser] = useState('');
   const [newPass, setNewPass] = useState('');
@@ -29,6 +31,8 @@ export function AdminPage() {
     queryFn: () => api.adminOverview(),
     refetchInterval: 8000,
   });
+
+  const storage = useQuery({ queryKey: ['admin-storage'], queryFn: () => api.adminStorage(), enabled: Boolean(data?.copies) });
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['admin-overview'] });
@@ -95,6 +99,12 @@ export function AdminPage() {
     onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That didn’t work. Try again.'),
   });
 
+  const trustMut = useMutation({
+    mutationFn: ({ id, trusted }: { id: number; trusted: boolean }) => api.adminTrust(id, trusted),
+    onSuccess: (_, { trusted }) => { refresh(); void qc.invalidateQueries({ queryKey: ['admin-storage'] }); toast.success(trusted ? 'Their copies stay a week now' : 'Their copies stay a day now'); },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That didn’t work. Try again.'),
+  });
+
   const deleteUserMut = useMutation({
     mutationFn: (id: number) => api.adminDeleteUser(id),
     onSuccess: () => { refresh(); toast.success('Account deleted'); },
@@ -136,6 +146,14 @@ export function AdminPage() {
   const userMenu = (u: AdminOverview['users'][number]) => setMenu({
     title: u.username,
     actions: [
+      ...(data.copies && u.role !== 'admin'
+        ? [{
+            label: u.trusted ? 'Stop trusting' : 'Trust',
+            icon: UserCheck,
+            sub: u.trusted ? 'Film copies made for them stay a day' : 'Film copies made for them stay a week, not a day',
+            onClick: () => trustMut.mutate({ id: u.id, trusted: !u.trusted }),
+          }]
+        : []),
       { label: 'Sign out everywhere', icon: LogOut, sub: 'On every device they use', onClick: () => revokeUserMut.mutate(u.id) },
       ...(u.role !== 'admin'
         ? [{
@@ -195,7 +213,7 @@ export function AdminPage() {
           <SettingsRow
             key={u.id}
             picture={<Avatar name={u.username} size="sm" />}
-            name={<span className="flex items-center gap-2"><span className="truncate">{u.username}</span>{u.role === 'admin' && <Badge>Admin</Badge>}</span>}
+            name={<span className="flex items-center gap-2"><span className="truncate">{u.username}</span>{u.role === 'admin' ? <Badge>Admin</Badge> : data.copies && u.trusted && <Badge>Trusted</Badge>}</span>}
             sub={u.sessions === 0 ? 'Signed out' : `Signed in on ${u.sessions} ${u.sessions === 1 ? 'device' : 'devices'}`}
           >
             <MenuButton name={u.username} onClick={() => userMenu(u)} className="-mr-2" />
@@ -272,6 +290,16 @@ export function AdminPage() {
         >
           <Badge variant={data.driveKey ? 'success' : 'warn'} className="shrink-0">{data.driveKey ? 'Ready' : 'No key'}</Badge>
         </SettingsRow>
+        {data.copies && (
+          <SettingsRow
+            icon={HardDrive}
+            name="Storage"
+            sub={storage.data ? `${gb(storage.data.used)} of ${gb(storage.data.limit)} used${storage.data.used >= storage.data.warn ? ' · Nearly full' : ''}` : 'Copies of films that wouldn’t play from their link'}
+            onClick={() => void navigate({ to: '/admin/storage' })}
+          >
+            <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+          </SettingsRow>
+        )}
         <SettingsRow icon={Link2} name="YouTube and video links"><Badge variant="success" className="shrink-0">Ready</Badge></SettingsRow>
       </SettingsSection>
 

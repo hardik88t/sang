@@ -411,11 +411,12 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     const isDrive = isDriveUrl(src);
     if (isDrive) rememberDriveSource(src);
     forceFull = Boolean(opts?.forceFull);
-    // The whole film, unless Data Saver is on, the connection is very slow or
-    // it doesn't fit here: then a few minutes ahead (a Drive film's in one long
-    // request instead of many small ones). A download by hand is always whole.
+    // The whole film, always, unless it doesn't fit here: then a few minutes
+    // ahead (a Drive film's in one long request instead of many small ones).
+    // Data Saver and a slow line don't change that: the film is saved ahead of
+    // the player, so the player never waits on the line.
     let fits = true;
-    const modeNow = (): 'full' | 'buffer' => (forceFull || (fits && !deviceSaveData()) ? 'full' : 'buffer');
+    const modeNow = (): 'full' | 'buffer' => (forceFull || fits ? 'full' : 'buffer');
     const mode = modeNow();
     if (!canSaveFilms() || !F) {
       onChange({ state: 'off', pct: 0, mode });

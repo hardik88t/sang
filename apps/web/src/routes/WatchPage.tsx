@@ -75,11 +75,10 @@ import {
 import { api } from '@/lib/api';
 import {
   DATA_MODE_OPTIONS,
-  allEmojiSlots,
   deviceSaveData,
-  myEmojis,
-  railEmojis,
-  saveEmojiSlot,
+  emojiBarLook,
+  myBar,
+  resetBar,
   usePrefs,
   type CaptionSize,
   type EmojiBarOpacity,
@@ -121,6 +120,7 @@ import {
   SmileFilled,
 } from '@/components/icons';
 import { InstallButton } from '@/components/InstallButton';
+import { ReactionsSetup } from '@/components/ReactionsSetup';
 import { KeyboardGuide, KeyboardSpot } from '@/components/KeyboardGuide';
 import { useShell } from '@/components/ShellContext';
 import { Button } from '@/components/ui/button';
@@ -457,8 +457,6 @@ export function WatchPage({
   const [savedFilms, setSavedFilms] = useState<SavedFilmEntry[]>([]);
   const [localSavedMatch, setLocalSavedMatch] = useState<SavedFilmEntry | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
-  const [emojiSlot, setEmojiSlot] = useState<number | null>(null);
-  const [customEmojiText, setCustomEmojiText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [topSearch, setTopSearch] = useState('');
 
@@ -542,7 +540,7 @@ export function WatchPage({
   useEffect(() => { verticalFsRef.current = verticalFs; }, [verticalFs]);
   useEffect(() => { durationRef.current = duration; }, [duration]);
 
-  const emojiRow = myEmojis(prefs);
+  const reactions = myBar(prefs);
 
   // Remember last room
   useEffect(() => {
@@ -617,6 +615,9 @@ export function WatchPage({
   const send = useCallback((msg: Record<string, unknown>) => {
     roomSocket.send(msg);
   }, []);
+
+  // Both are about the mic, so an open one takes them on at once.
+  useEffect(() => { void callRef.current?.resetMic(); }, [prefs.headphones, prefs.avoidBluetoothMic]);
 
   // Init Unified Call, Film Saver & Direct P2P Video once for the entire lifetime of this Watch session
   // (NEVER torn down on minimize/PiP — only when truly leaving the room!)
@@ -1463,7 +1464,7 @@ export function WatchPage({
 
   // Apply volume & film ducking (drives both <video> and YouTube!)
   useEffect(() => {
-    const duckMult = prefs.duck && callState.othersTalking && !deaf ? 0.28 : 1;
+    const duckMult = prefs.duck && callState.othersTalking && !deaf ? 0.5 : 1;
     const effVol = Math.max(0, Math.min(1, volume * duckMult));
     if (isYouTube) {
       // While it plays in its own small window, that one makes the sound.
@@ -2076,12 +2077,12 @@ export function WatchPage({
         else setPref('emojiRow', !prefs.emojiRow);
       } else if (e.shiftKey && e.code.startsWith('Digit')) {
         const idx = Number(e.code.slice(5)) - 1;
-        if (idx >= 0 && idx < emojiRow.length) sendReact(emojiRow[idx]!);
+        if (idx >= 0 && idx < Math.min(8, reactions.length)) sendReact(reactions[idx]!);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [minimized, exitAnyFullscreen, togglePlay, seekTo, currentTime, prefs.cinema, setPref, enterMiniPlayer, toggleOsPip, toggleFullscreen, chatOpen, isLandscapePhone, prefs.emojiRow, emojiRow, sendReact, send, subtitleTracks.length, toggleSound]);
+  }, [minimized, exitAnyFullscreen, togglePlay, seekTo, currentTime, prefs.cinema, setPref, enterMiniPlayer, toggleOsPip, toggleFullscreen, chatOpen, isLandscapePhone, prefs.emojiRow, reactions, sendReact, send, subtitleTracks.length, toggleSound]);
 
   // What's playing, as something to save to a playlist (not the PC's own files or a P2P film).
   const nowPlaying = (() => {
@@ -2815,21 +2816,7 @@ export function WatchPage({
   const showOnScreenEmojiBar = Boolean(!solo && prefs.emojiRow && !isVerticalSmall && !sideChatVisible);
   const chatEmojiShown = inAnyFullscreen ? prefs.emojiRow : chatEmojiOpen;
   const showVideoEmojiBtn = Boolean(!solo && !isVerticalSmall && !sideChatVisible);
-  // Plain value, not useMemo: hooks can't follow the `needsName` early return above.
-  const allRailEmojis = railEmojis(prefs);
-  // Same backing docked or floating; even "Subtle" stays readable over a bright film.
-  const railOpacityCls =
-    prefs.emojiBarOpacity === 'solid'
-      ? 'bg-[#181818]/95'
-      : prefs.emojiBarOpacity === 'subtle'
-        ? 'bg-black/55 opacity-90 hover:opacity-100 focus-within:opacity-100'
-        : 'bg-black/72';
-  const railBtnSizeCls =
-    prefs.emojiBarSize === 'sm'
-      ? 'h-8 w-8 text-lg'
-      : prefs.emojiBarSize === 'lg'
-        ? 'h-11 w-11 text-2xl'
-        : 'h-9 w-9 text-xl';
+  const { back: railOpacityCls, size: railBtnSizeCls } = emojiBarLook(prefs);
   const syncedQueue = roomState?.queue || [];
   syncedQueueLenRef.current = syncedQueue.length;
   const handleTogglePin = async () => {
@@ -3637,7 +3624,7 @@ export function WatchPage({
                     : 'flex-row overflow-x-auto max-w-[260px] px-0.5'
                 }`}
               >
-                {allRailEmojis.map((em) => (
+                {reactions.map((em) => (
                   <button
                     key={em}
                     type="button"
@@ -4083,7 +4070,7 @@ export function WatchPage({
                 type="button"
                 onClick={() => {
                   setPref('avoidBluetoothMic', true);
-                  toast.info('Built-in mic preferred on next call reconnect to preserve Bluetooth stereo');
+                  toast.info('Using this device’s own mic, so the film stays in stereo');
                 }}
                 className="shrink-0 font-semibold text-[var(--link)] hover:underline cursor-pointer"
               >
@@ -4255,7 +4242,7 @@ export function WatchPage({
               {chatEmojiShown && (
                 <div data-emoji-row className="border-t border-border px-2 py-1.5 shrink-0">
                   <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-pan-x">
-                    {allRailEmojis.map((em) => (
+                    {reactions.map((em) => (
                       <button
                         key={em}
                         type="button"
@@ -5013,7 +5000,7 @@ export function WatchPage({
               <div className="flex items-center justify-between gap-4 px-5 py-3">
                 <div>
                   <div className="text-[15px] font-medium">Lower film while people talk</div>
-                  <div className="text-xs text-muted-foreground">Gently lowers film volume during call speech</div>
+                  <div className="text-xs text-muted-foreground">The film drops to half its volume while someone in the call speaks</div>
                 </div>
                 <Switch checked={prefs.duck} onCheckedChange={(v) => setPref('duck', v)} aria-label="Lower film while people talk" />
               </div>
@@ -5033,33 +5020,11 @@ export function WatchPage({
               </div>
             </div>
 
-            <div className="px-5 pt-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">On-screen emoji bar</div>
-            <div className="px-5 py-2 space-y-2.5">
-              <div className="space-y-1">
-                <span className="text-xs text-muted-foreground">Size</span>
-                <SegmentedControl<EmojiBarSize>
-                  value={prefs.emojiBarSize}
-                  onChange={(v) => setPref('emojiBarSize', v)}
-                  options={[
-                    { value: 'sm', label: 'Compact' },
-                    { value: 'md', label: 'Normal' },
-                    { value: 'lg', label: 'Large' },
-                  ]}
-                />
-              </div>
-              <div className="space-y-1">
-                <span className="text-xs text-muted-foreground">Opacity</span>
-                <SegmentedControl<EmojiBarOpacity>
-                  value={prefs.emojiBarOpacity}
-                  onChange={(v) => setPref('emojiBarOpacity', v)}
-                  options={[
-                    { value: 'subtle', label: 'Subtle' },
-                    { value: 'medium', label: 'Medium' },
-                    { value: 'solid', label: 'Solid' },
-                  ]}
-                />
-              </div>
+            <div className="flex items-center justify-between gap-2 px-5 pt-3 pb-1">
+              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Your reactions</span>
+              <button type="button" className="sang-chip-btn" onClick={resetBar}>Reset</button>
             </div>
+            <div className="px-5 pt-1 pb-2"><ReactionsSetup /></div>
 
             <div className="px-5 pt-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Data usage</div>
             {DATA_MODE_OPTIONS.map((opt) => (
@@ -5071,78 +5036,6 @@ export function WatchPage({
                 </div>
               </button>
             ))}
-
-            {(() => {
-              // Every emoji slot can be changed: the reaction row and the rest of the on-screen bar.
-              const slots = allEmojiSlots(prefs);
-              const slotBtn = (em: string, i: number) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => setEmojiSlot(emojiSlot === i ? null : i)}
-                  aria-label={`Slot ${i + 1}: ${em}`}
-                  aria-pressed={emojiSlot === i}
-                  className={`grid h-10 w-10 place-items-center rounded-lg text-2xl bg-[var(--chip)] cursor-pointer ${
-                    emojiSlot === i ? 'ring-2 ring-foreground' : ''
-                  }`}
-                >
-                  {em}
-                </button>
-              );
-              return (
-                <>
-                  <div className="px-5 pt-4 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Your reactions row</div>
-                  <div className="flex flex-wrap justify-center gap-1.5 px-5 py-2">
-                    {slots.slice(0, emojiRow.length).map((em, i) => slotBtn(em, i))}
-                  </div>
-                  <div className="px-5 pt-2 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">More on the on-screen bar</div>
-                  <div className="flex flex-wrap justify-center gap-1.5 px-5 py-2">
-                    {slots.slice(emojiRow.length).map((em, i) => slotBtn(em, emojiRow.length + i))}
-                  </div>
-                </>
-              );
-            })()}
-            {emojiSlot !== null && (
-              <div className="space-y-2 px-5 pt-1">
-                <div className="grid grid-cols-8 gap-1 max-h-40 overflow-y-auto">
-                  {EMOJI_CHOICES.map((ch) => (
-                    <button
-                      key={ch}
-                      type="button"
-                      onClick={() => {
-                        saveEmojiSlot(emojiSlot, ch);
-                        setEmojiSlot(null);
-                      }}
-                      className="grid h-9 place-items-center rounded-lg text-xl hover:bg-[var(--hover)] cursor-pointer"
-                    >
-                      {ch}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Or paste any emoji"
-                    value={customEmojiText}
-                    onChange={(e) => setCustomEmojiText(e.target.value)}
-                  />
-                  <Button
-                    className="h-10 shrink-0"
-                    onClick={() => {
-                      const valid = oneEmoji(customEmojiText);
-                      if (!valid) return toast.error('Enter a single emoji');
-                      saveEmojiSlot(emojiSlot, valid);
-                      setCustomEmojiText('');
-                      setEmojiSlot(null);
-                    }}
-                  >
-                    Set
-                  </Button>
-                </div>
-              </div>
-            )}
-            <div className="flex justify-end px-5 pt-2">
-              <Button variant="secondary" size="sm" onClick={() => { setPref('emojis', null); setPref('extraEmojis', null); setEmojiSlot(null); }}>Reset emojis</Button>
-            </div>
           </div>
         )}
       </Sheet>

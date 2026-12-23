@@ -228,3 +228,71 @@ describe('hold to talk', () => {
     expect(told()).toHaveLength(n);
   });
 });
+
+describe('the headphones and Bluetooth settings during a call', () => {
+  const asked: Array<Record<string, unknown>> = [];
+  let mics: Track[];
+  let set = { headphones: false, own: false };
+  const BT = [{ kind: 'audioinput', deviceId: 'default', label: 'Default' }, { kind: 'audioinput', deviceId: 'bt', label: 'Bluetooth headset' }, { kind: 'audioinput', deviceId: 'own', label: 'Speakerphone' }];
+  const start = async (want = { mic: true, cam: false }) => {
+    asked.length = 0; mics = []; set = { headphones: false, own: false };
+    vi.stubGlobal('navigator', { mediaDevices: {
+      enumerateDevices: async () => BT,
+      getUserMedia: async (c: { audio: Record<string, unknown> }) => { if (blocked.includes('audio')) throw new Error('no'); asked.push(c.audio); mics.push(new Track('audio')); return new Stream([mics.at(-1)!]); },
+    } });
+    const call = createUnifiedCall({ send: (m) => sent.push(m), onChange: (s) => { st = s; }, getHeadphones: () => set.headphones, getAvoidBluetoothMic: () => set.own });
+    call.setRoom(1, [user(2, 'Bob')]);
+    await call.join(want);
+    return call;
+  };
+
+  it('an open mic takes them on at once, and nobody is told anything', async () => {
+    const call = await start();
+    const n = sent.length;
+    set.headphones = true;
+    await call.resetMic();
+    expect(asked.map((a) => a.echoCancellation)).toEqual([true, false]);
+    set.own = true;
+    await call.resetMic();
+    expect(asked[2]!.deviceId).toEqual({ ideal: 'own' });
+    set.own = false;
+    await call.resetMic();
+    expect(asked[3]!.deviceId).toBeUndefined();
+    expect(mics.map((t) => t.readyState)).toEqual(['ended', 'ended', 'ended', 'live']);
+    expect([st.joined, st.mic, st.joining]).toEqual([true, true, false]);
+    expect(sent).toHaveLength(n);
+    await call.resetMic();
+    expect(asked).toHaveLength(4);
+  });
+
+  it('a muted mic stays muted, and has them when it’s next on', async () => {
+    const call = await start({ mic: false, cam: false });
+    set.headphones = true;
+    await call.resetMic();
+    expect(asked).toEqual([]);
+    expect(st.mic).toBe(false);
+    await call.toggleMic();
+    expect(asked[0]!.echoCancellation).toBe(false);
+  });
+
+  it('muted by someone while it changes: it stays off', async () => {
+    const call = await start();
+    set.headphones = true;
+    const going = call.resetMic();
+    await Promise.resolve();
+    await Promise.resolve();
+    call.hush();
+    await going;
+    expect(st.mic).toBe(false);
+    expect(mics.every((t) => t.readyState === 'ended')).toBe(true);
+  });
+
+  it('a mic that won’t open again is off, and the others are told', async () => {
+    const call = await start();
+    set.headphones = true;
+    blocked = ['audio'];
+    await call.resetMic();
+    expect([st.joined, st.mic]).toEqual([true, false]);
+    expect(told().at(-1)).toEqual([false, false, false]);
+  });
+});

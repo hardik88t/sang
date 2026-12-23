@@ -148,6 +148,7 @@ export function createUnifiedCall(opts: {
   let hushed = false;
   let camHushed = false;
   let talking = false;
+  let micSetup = '';               // what the open mic was asked for
   let ctx: AudioContext | null = null;
   let filterNodes: { src: MediaStreamAudioSourceNode; hp: BiquadFilterNode } | null = null;
   let meterTimer: number | null = null;
@@ -237,6 +238,7 @@ export function createUnifiedCall(opts: {
     }
     try {
       const audio = await audioConstraints(opts.getHeadphones(), opts.getAvoidBluetoothMic?.() ?? false);
+      micSetup = JSON.stringify(audio);
       const ms = await navigator.mediaDevices.getUserMedia({ audio });
       const rt = ms.getAudioTracks()[0];
       if (!rt) {
@@ -539,6 +541,22 @@ export function createUnifiedCall(opts: {
         tell({ unmute: true });
       }
       left();
+      changed();
+    },
+
+    /** The headphones or Bluetooth setting changed: an open mic opens again with it. A muted one reads it when it's next on. */
+    async resetMic() {
+      const g = gen;
+      while (joining) await new Promise((r) => { window.setTimeout(r, 50); });
+      if (g !== gen || !joined || !mic) return;
+      const want = await audioConstraints(opts.getHeadphones(), opts.getAvoidBluetoothMic?.() ?? false);
+      if (g !== gen || joining || !mic || JSON.stringify(want) === micSetup) return;
+      // The old one closes first: some phones can't have two open.
+      releaseAudioTracks();
+      const ok = await turnOn(acquireAudioTrack);
+      if (g !== gen) return;
+      if (!mic) releaseAudioTracks();             // muted meanwhile
+      else if (!ok) { mic = false; talking = false; tell(); }
       changed();
     },
 

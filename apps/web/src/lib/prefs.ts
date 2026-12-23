@@ -26,8 +26,8 @@ export interface Prefs {
   dataMode: DataMode;
   autoCleanDownloads: boolean;
   ccSize: CaptionSize;
+  /** Your reactions: see myBar. null = the built-in ones. */
   emojis: string[] | null;
-  /** The on-screen bar's extra emojis after the reaction row (null = built-in set). */
   extraEmojis: string[] | null;
 }
 
@@ -107,56 +107,36 @@ export function usePrefs(): [Prefs, typeof setPref] {
   return [snap, setPref];
 }
 
-export function myEmojis(p: Prefs = current): string[] {
-  const list = p.emojis;
-  if (Array.isArray(list) && list.length === DEFAULT_EMOJIS.length && list.every((e) => oneEmoji(e) === e)) {
-    return list;
-  }
-  return [...DEFAULT_EMOJIS];
+const emojiList = (list: string[] | null, builtIn: readonly string[]): readonly string[] => (
+  Array.isArray(list) && list.every((e) => oneEmoji(e) === e) ? list : builtIn
+);
+
+/** Your reactions, in order, each once: the bar over the video and the row in the chat. */
+export function myBar(p: Prefs = current): string[] {
+  const all = [...new Set([...emojiList(p.emojis, DEFAULT_EMOJIS), ...emojiList(p.extraEmojis, EXTRA_EMOJIS)])];
+  return all.length ? all : [...DEFAULT_EMOJIS];
 }
 
-export function myExtraEmojis(p: Prefs = current): string[] {
-  const list = p.extraEmojis;
-  if (Array.isArray(list) && list.length === EXTRA_EMOJIS.length && list.every((e) => oneEmoji(e) === e)) {
-    return list;
-  }
-  return [...EXTRA_EMOJIS];
+/** Any number of them. (`extraEmojis` is from when the bar had two parts.) */
+export function setBar(list: string[]): void {
+  setPref('emojis', list);
+  setPref('extraEmojis', []);
 }
 
-/** Number of emoji slots you can set: the reaction row, then the bar's extras. */
-export const EMOJI_SLOT_COUNT = DEFAULT_EMOJIS.length + EXTRA_EMOJIS.length;
-
-/** Every slot in order: reaction row first (slots 0-7), then the on-screen bar's extras. */
-export function allEmojiSlots(p: Prefs = current): string[] {
-  return [...myEmojis(p), ...myExtraEmojis(p)];
+export function resetBar(): void {
+  setPref('emojis', null);
+  setPref('extraEmojis', null);
 }
 
-/** What the on-screen bar shows: every slot, each emoji once. */
-export function railEmojis(p: Prefs = current): string[] {
-  return [...new Set(allEmojiSlots(p))];
-}
-
-/**
- * Put `emoji` in `slot` (0-based over allEmojiSlots). If it already sits in
- * another slot, the two swap, so no emoji shows twice.
- */
-export function placeEmoji(p: Prefs, slot: number, emoji: string): { emojis: string[]; extraEmojis: string[] } {
-  const all = allEmojiSlots(p);
-  if (slot < 0 || slot >= all.length) {
-    return { emojis: myEmojis(p), extraEmojis: myExtraEmojis(p) };
-  }
-  const existing = all.indexOf(emoji);
-  if (existing !== -1 && existing !== slot) all[existing] = all[slot]!;
-  all[slot] = emoji;
-  return { emojis: all.slice(0, DEFAULT_EMOJIS.length), extraEmojis: all.slice(DEFAULT_EMOJIS.length) };
-}
-
-/** Save placeEmoji's result. */
-export function saveEmojiSlot(slot: number, emoji: string): void {
-  const next = placeEmoji(current, slot, emoji);
-  setPref('emojis', next.emojis);
-  setPref('extraEmojis', next.extraEmojis);
-}
+/** How the bar looks, docked or floating: even "Subtle" stays readable over a bright film. */
+export const emojiBarLook = (p: Prefs) => ({
+  back: p.emojiBarOpacity === 'solid'
+    ? 'bg-[#181818]/95'
+    : p.emojiBarOpacity === 'subtle'
+      ? 'bg-black/55 opacity-90 hover:opacity-100 focus-within:opacity-100'
+      : 'bg-black/72',
+  size: p.emojiBarSize === 'sm' ? 'h-8 w-8 text-lg' : p.emojiBarSize === 'lg' ? 'h-11 w-11 text-2xl' : 'h-9 w-9 text-xl',
+});
 
 export function deviceSaveData(): boolean {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };

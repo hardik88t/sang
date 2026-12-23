@@ -50,6 +50,7 @@ import {
   Search,
   Settings,
   Smartphone,
+  Monitor,
   Share2,
   Shield,
   SmilePlus,
@@ -110,7 +111,6 @@ import { NextInQueue, QueuePanel } from '@/components/room/QueuePanel';
 import { openLayer, useBackLayer } from '@/lib/backLayer';
 import { EDGE, useSideSwipe } from '@/lib/sideSwipe';
 import { MenuSheet } from '@/components/library/MenuSheet';
-import { CompanionPanel } from '@/components/room/CompanionPanel';
 import { SaveQueueSheet } from '@/components/room/SaveQueueSheet';
 import { Avatar } from '@/components/Avatar';
 import { CallBubblesLayer } from '@/components/CallBubblesLayer';
@@ -238,6 +238,8 @@ function SettingRow({ icon: Icon, label, value, more, onClick, children }: { ico
     </div>
   );
 }
+
+const COMPANION_SRC = 'companion';
 
 export function WatchPage({
   roomId,
@@ -923,13 +925,14 @@ export function WatchPage({
 
   // Helper to read active player currentTime & duration (works identically for <video> and YouTube!)
   const getActiveTime = useCallback(() => {
-    if (p2pViewerRef.current) return roomClockPos();
+    if (p2pViewerRef.current || companionRef.current) return roomClockPos();
     const t = isYouTubeRef.current ? ytRef.current?.currentTime : videoRef.current?.currentTime;
     if (t === undefined || t === null) return roomStateRef.current?.pos ?? 0;
     return Math.max(0, t - audioOffsetSec());
   }, [roomClockPos, audioOffsetSec]);
 
   const getActiveDuration = useCallback(() => {
+    if (companionRef.current) return roomStateRef.current?.length || roomStateRef.current?.p2p?.duration || 0;
     if (p2pViewerRef.current) return roomStateRef.current?.p2p?.duration || 0;
     if (isYouTubeRef.current) return ytRef.current?.duration || 0;
     const d = videoRef.current?.duration;
@@ -991,11 +994,24 @@ export function WatchPage({
   const [companionPick, setCompanionPick] = useState(readPick);
   useEffect(() => { setCompanionPick(readPick()); }, [companionKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const playHere = companionPick !== 'companion';
+  const companionRef = useRef(false);
+  companionRef.current = !playHere;
   const pickCompanion = (pick: 'here' | 'companion') => {
     sessionStorage.setItem(companionKey, pick);
     setCompanionPick(pick);
   };
   useEffect(() => { roomSocket.setCompanion(!playHere); }, [playHere, roomId]);
+  // No video here to read the time from: the bar follows the room's clock.
+  useEffect(() => {
+    if (playHere) return;
+    const tick = () => {
+      if (!seekingRef.current) setCurrentTime(roomClockPos());
+      setDuration(roomStateRef.current?.length || roomStateRef.current?.p2p?.duration || 0);
+    };
+    tick();
+    const t = window.setInterval(tick, 500);
+    return () => window.clearInterval(t);
+  }, [playHere, roomClockPos]);
   // Another device of mine got here first: ask once whether this one plays too.
   const askCompanion = !solo && companionPick === null && Boolean(me?.user) && myId !== null
     && Boolean(roomState?.users.some((u) => u.id < myId && u.name === me?.user?.name && !u.companion));
@@ -1003,7 +1019,8 @@ export function WatchPage({
   const isP2pHost = Boolean(isP2p && roomState?.p2p && myId !== null && roomState.p2p.hostId === myId);
   p2pViewerRef.current = isP2p && !isP2pHost;
   const mediaSrc = useMemo(() => {
-    if (!playHere) return null;
+    // A companion plays nothing, but its page still shows the player and its buttons.
+    if (!playHere) return roomState?.movie || roomState?.media ? COMPANION_SRC : null;
     if (isP2p) return isP2pHost ? p2pLocalSrc : 'p2p-remote';
     if (!roomState?.movie && !roomState?.media) return null;
     const m = roomState.media;
@@ -1098,7 +1115,7 @@ export function WatchPage({
   const filmAudio = useFilmAudio({
     videoRef,
     audioRef: altAudioRef,
-    src: isYouTube || (isP2p && !isP2pHost) || roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc || '') ? null : mediaSrc,
+    src: isYouTube || !playHere || (isP2p && !isP2pHost) || roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc || '') ? null : mediaSrc,
     sidecars: sidecarAudio,
     preparedUrlRef: prepBlobUrlRef,
     preparedTracksRef: prepTracksRef,
@@ -1287,7 +1304,7 @@ export function WatchPage({
   const loadedSrcRef = useRef<string | null>(null);
   useEffect(() => {
     const vid = videoRef.current;
-    if (!vid || isYouTube || !mediaSrc || (isP2p && !isP2pHost)) {
+    if (!vid || isYouTube || !mediaSrc || !playHere || (isP2p && !isP2pHost)) {
       prepAbortRef.current?.abort();
       setPrepStatus(null);
       if (hlsRef.current) {
@@ -1751,7 +1768,7 @@ export function WatchPage({
 
   // A download asked for by hand. Where Sang can't keep the film on this device
   // (the site doesn't let a page read it, say), the browser downloads it instead.
-  const canDownload = Boolean(mediaSrc) && !isYouTube && !isP2p && !isHls;
+  const canDownload = playHere && Boolean(mediaSrc) && !isYouTube && !isP2p && !isHls;
   const askedRef = useRef<{ src: string; title: string; timer: number; told?: boolean } | null>(null);
   const unsavableRef = useRef<string | null>(null);
   const browserDownload = (src: string, title: string) => {
@@ -3139,16 +3156,19 @@ export function WatchPage({
             }}
           />
 
-          {!playHere && !minimized && roomState?.movie && (
-            <CompanionPanel
-              title={tidyTitle(roomState.p2p?.title || roomState.media?.title || roomState.movie) || 'Film'}
-              playing={Boolean(roomState.playing)}
-              length={roomState.length ?? roomState.p2p?.duration ?? null}
-              clock={roomClockPos}
-              onToggle={togglePlay}
-              onSeek={seekTo}
-              onPlayHere={() => pickCompanion('here')}
-            />
+          {!playHere && roomState?.movie && (
+            <>
+            <div data-companion-note className="pointer-events-none absolute inset-0 bg-neutral-900" aria-hidden />
+            <div data-companion-note className="pointer-events-none absolute inset-x-0 bottom-14 z-10 flex items-center justify-center gap-2 px-4 text-center text-[13px] text-white/80">
+              <Monitor className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="truncate">{minimized ? 'On your other device' : 'Playing on your other device'}</span>
+              {!minimized && (
+                <button type="button" onClick={() => pickCompanion('here')} className="pointer-events-auto shrink-0 cursor-pointer rounded-full bg-white/15 px-3 py-1 text-xs text-white hover:bg-white/25">
+                  Play here
+                </button>
+              )}
+            </div>
+            </>
           )}
 
           {/* Synced YouTube IFrame API player host (always mounted, pointer-events: none under Sang controls!) */}

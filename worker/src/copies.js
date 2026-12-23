@@ -3,8 +3,8 @@
 // A film plays straight from its link, for as many people as the link takes.
 // Sang copies it only when it has to, and only once someone presses play:
 //   a link       when someone's player gives up on it
-//   a Drive film when three or more people watch (they share one Drive key), or
-//                a player gives up on it
+//   a Drive film never by itself: it plays from Google, and a device that can't
+//                read it as it is converts it on that device
 // Anyone can also press Save a copy. Opening, queueing or listing a film never
 // copies it. Each copy is made by a Copier (./copier.js), which turns an MKV
 // into an MP4 with every audio track kept.

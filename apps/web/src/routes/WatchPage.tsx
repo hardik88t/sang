@@ -1051,7 +1051,7 @@ export function WatchPage({
   // Sang then makes a copy that plays, from its own connection to the link. The
   // room waits for whoever needs it, as for anyone still loading.
   const copy = roomState?.media?.copy;
-  const canCopy = Boolean(roomState?.copies && !isP2p && !isHls && /^(link|url|drive):/.test(roomState.movie || ''));
+  const canCopy = Boolean(roomState?.copies && !isP2p && !isHls && /^(link|url):/.test(roomState.movie || ''));
   const copyWanted = canCopy && navigator.onLine && copy?.state !== 'ready' ? gaveUpOn : '';
   const makingCopy = Boolean(copyWanted && copy?.state !== 'failed' && copy?.state !== 'part');
   useEffect(() => {

@@ -172,7 +172,7 @@ test('a player that gives up later in the film gets a copy too: the link is open
   await s.until(() => a.state().media.src.startsWith('/copies/'));
 });
 
-test('with one or two people a Drive film comes straight from Drive', skip, async () => {
+test('a Drive film plays from Drive for any number of people, and a device that errors changes nothing', skip, async () => {
   const id = 'drv'.padEnd(28, '0');
   s.films[id] = { bytes: another(film['start.mp4']) };
   room('attic');
@@ -181,12 +181,18 @@ test('with one or two people a Drive film comes straight from Drive', skip, asyn
   const b = s.enter('attic', ben);
   await b.say({ type: 'pong' });
   await a.say({ type: 'link', url: `https://drive.google.com/file/d/${id}/view` });
-  await new Promise((r) => { setTimeout(r, 100); });
-  assert.equal(a.state().media.kind, 'drive');
-  assert.equal(a.state().media.copy, undefined);
-  assert.equal(count(), was);
   const c = s.enter('attic', cara);
   await c.say({ type: 'pong' });
+  await a.say({ type: 'pong' });
+  // One device's player gives up on Drive (a rate limit, say): the room stays on Drive.
+  await c.say({ type: 'cant-play', movie: a.state().movie });
+  await new Promise((r) => { setTimeout(r, 300); });
+  assert.equal(a.state().media.kind, 'drive');
+  assert.equal(a.state().media.copy, undefined);
+  assert.equal(b.state().media.src, a.state().media.src);
+  assert.equal(count(), was);
+  // Only someone asking for a copy makes one.
+  await c.say({ type: 'save-copy', movie: a.state().movie });
   await s.until(() => a.state().media.src.startsWith('/copies/'));
   assert.equal(b.state().media.src, a.state().media.src);
 });

@@ -11,6 +11,8 @@ import { itemFromKey, itemsOf, sourceOf, useLibrary } from '@/lib/media';
 import { AddToLibrary } from '@/components/library/AddToLibrary';
 import { CoverThumb } from '@/components/library/CoverThumb';
 import { coverIcon, everyVideo, filmThumb } from '@/components/library/items';
+import { PAGE, PageHead } from '@/components/PageHead';
+import { Select } from '@/components/ui/primitives';
 import { MediaRow } from '@/components/library/MediaRow';
 import { MenuButton } from '@/components/library/MenuSheet';
 import { NewPlaylistSheet } from '@/components/library/NewPlaylistSheet';
@@ -45,6 +47,8 @@ export function LibraryPage() {
   const [making, setMaking] = useState(false);
   const [loose, setLoose] = useState(false);     // only those in no playlist
   const [shown, setShown] = useState(STEP);
+  // On the page with everything: 12 at first, the rest at Show more.
+  const [some, setSome] = useState(FIRST);
 
   const downloaded = saved.filter((s) => s.pct >= 100).length;
   const all = useMemo(() => everyVideo(lib.videos, lib.playlists, films.movies), [lib.videos, lib.playlists, films.movies]);
@@ -164,18 +168,14 @@ export function LibraryPage() {
   ];
   const show = (v: View) => view === 'all' || view === v;
   const strip = view === 'all' ? 'sang-shelf' : 'sang-tiles';
-  const shownVideos = videos.slice(0, view === 'all' ? FIRST : shown);
+  const videosShown = view === 'all' ? some : shown;
+  const shownVideos = videos.slice(0, videosShown);
 
   return (
-    <div className="px-0 pb-8 pt-5 sm:px-3 md:px-6">
-      <div className="mx-3 mb-3 flex items-center justify-between gap-3 sm:mx-0">
-        <h1 className="text-[26px] font-bold leading-tight">Library</h1>
-        {lib.canManage && (
-          <Button onClick={() => setAdding(true)}>
-            <Plus className="h-4 w-4" /> Add link
-          </Button>
-        )}
-      </div>
+    <div className={PAGE}>
+      <PageHead title="Library">
+        {lib.canManage && <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add link</Button>}
+      </PageHead>
 
       <div className="mb-5 flex items-center gap-2.5 overflow-x-auto no-scrollbar px-3 sm:px-0">
         {chips.map(([v, label]) => (
@@ -192,16 +192,16 @@ export function LibraryPage() {
           </button>
         ))}
         {sortable && (
-          <select
+          <Select
             aria-label="Sort"
             value={sort}
             onChange={(e) => setSort(e.target.value as Sort)}
-            className="ml-auto h-8 shrink-0 rounded-lg bg-[var(--chip)] px-2 text-sm font-medium text-foreground cursor-pointer"
+            className="ml-auto"
           >
             <option value="new">Newest</option>
             <option value="az">A to Z</option>
             <option value="za">Z to A</option>
-          </select>
+          </Select>
         )}
       </div>
 
@@ -271,7 +271,7 @@ export function LibraryPage() {
           ) : (
             <>
               <div className="grid gap-x-4 xl:grid-cols-2">{shownVideos.map(row)}</div>
-              {view === 'videos' && videos.length > shown && <ShowMore left={videos.length - shown} onClick={() => setShown((n) => n + STEP)} />}
+              {videos.length > videosShown && <ShowMore left={videos.length - videosShown} onClick={() => (view === 'all' ? setSome : setShown)((n) => n + STEP)} />}
             </>
           )}
         </Section>

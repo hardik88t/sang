@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Hls from 'hls.js';
@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowUp,
+  Bluetooth,
   Check,
   CircleCheck,
   ChevronDown,
@@ -58,6 +59,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -84,9 +86,9 @@ import {
   type EmojiBarSize,
   type ThemeChoice,
 } from '@/lib/prefs';
-import { Ring } from '@/components/DownloadButton';
+import { Ring, RingNumber } from '@/components/DownloadButton';
 import { createUnifiedCall, detectAudioHardware, lastCall, rememberCall, type CallStatus } from '@/lib/call';
-import { createFilmSaver, findSavedFilmForMedia, listSavedFilms, primeFilm, readSavedFilmBlob, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
+import { createFilmSaver, findSavedFilmForMedia, isDriveUrl, listSavedFilms, primeFilm, readSavedFilmBlob, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
 import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError, preparedTracks } from '@/lib/prepare';
 import { followFilm, useFilmAudio } from '@/lib/useFilmAudio';
@@ -104,6 +106,8 @@ import { SaveToPlaylistSheet } from '@/components/library/SaveToPlaylistSheet';
 import { AddVideosSheet } from '@/components/room/AddVideosSheet';
 import { NextInQueue, QueuePanel } from '@/components/room/QueuePanel';
 import { openLayer, useBackLayer } from '@/lib/backLayer';
+import { EDGE, useSideSwipe } from '@/lib/sideSwipe';
+import { MenuSheet } from '@/components/library/MenuSheet';
 import { SaveQueueSheet } from '@/components/room/SaveQueueSheet';
 import { Avatar } from '@/components/Avatar';
 import { CallBubblesLayer } from '@/components/CallBubblesLayer';
@@ -208,6 +212,26 @@ export interface WatchPageProps {
   t?: number;
   launchNonce?: number;
   minimized?: boolean;
+}
+
+/** A line in the video settings: every icon, name, value and arrow in the same place, and what it sets under its name. */
+function SettingRow({ icon: Icon, label, value, more, onClick, children }: { icon: LucideIcon; label: string; value: string; more?: boolean; onClick?: () => void; children?: ReactNode }) {
+  const line = (
+    <>
+      <Icon className="h-5 w-5 shrink-0" />
+      <span className="shrink-0 text-[15px] font-medium">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-right text-sm tabular-nums text-muted-foreground">{value}</span>
+      <ChevronRight className={`-ml-2 -mr-1 h-4 w-4 shrink-0 text-muted-foreground ${more ? '' : 'invisible'}`} />
+    </>
+  );
+  const cls = 'flex h-[44px] w-full items-center gap-4 px-5 text-left';
+  if (onClick) return <button type="button" onClick={onClick} disabled={value === 'Only one' || value === 'Checking…'} className={`${cls} enabled:cursor-pointer enabled:hover:bg-[var(--hover)]`}>{line}</button>;
+  return (
+    <div>
+      <div className={cls}>{line}</div>
+      <div className="pb-2.5 pl-14 pr-5">{children}</div>
+    </div>
+  );
 }
 
 export function WatchPage({
@@ -343,7 +367,10 @@ export function WatchPage({
   const [chatToasts, setChatToasts] = useState<ChatToastItem[]>([]);
   // The queue opens over the chat. Closing it puts the chat back as it was.
   const [queueOpen, setQueueOpen] = useState(false);
+  const [queueMenu, setQueueMenu] = useState(false);
   const chatBeforeQueueRef = useRef(true);
+  const toggleChatRef = useRef<() => void>(() => {});
+  const toChatRef = useRef(false); // Add videos closes to show the chat
   const [savingQueue, setSavingQueue] = useState(false);
   // Upright fullscreen: the chat on its way down.
   const [chatLeaving, setChatLeaving] = useState(false);
@@ -355,6 +382,14 @@ export function WatchPage({
   const [seeking, setSeeking] = useState(false);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
+  const loudRef = useRef(1); // the last volume that could be heard
+  if (volume > 0) loudRef.current = volume;
+  // Volume at nothing is muted too, and unmuting brings back what it was.
+  const silent = muted || volume === 0;
+  const toggleSound = useCallback(() => {
+    setMuted(!silent);
+    if (silent) setVolume(loudRef.current);
+  }, [silent]);
   const [controlsShown, setControlsShown] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
@@ -934,6 +969,8 @@ export function WatchPage({
     return null;
   }, [isP2p, isP2pHost, p2pLocalSrc, roomState?.movie, roomState?.media]);
 
+  const isHls = !isP2p && Boolean(mediaSrc) && (roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc || ''));
+
   const ytId = useMemo(() => {
     const m = roomState?.media;
     if (m?.kind === 'youtube' || m?.kind === 'yt') {
@@ -1223,7 +1260,6 @@ export function WatchPage({
       return;
     }
 
-    const isHls = !isP2p && (roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc));
     const mMeta = {
       size: roomState?.media?.size,
       etag: roomState?.media?.version,
@@ -1418,7 +1454,8 @@ export function WatchPage({
     const duckMult = prefs.duck && callState.othersTalking && !deaf ? 0.28 : 1;
     const effVol = Math.max(0, Math.min(1, volume * duckMult));
     if (isYouTube) {
-      ytRef.current?.setVolume(effVol, muted);
+      // While it plays in its own small window, that one makes the sound.
+      ytRef.current?.setVolume(effVol, muted || osPip);
       return;
     }
     const vid = videoRef.current;
@@ -1430,7 +1467,7 @@ export function WatchPage({
       alt.muted = muted;
       alt.volume = effVol;
     }
-  }, [isYouTube, ytReadyTick, muted, volume, prefs.duck, callState.othersTalking, deaf, filmAudio.separate]);
+  }, [isYouTube, ytReadyTick, osPip, muted, volume, prefs.duck, callState.othersTalking, deaf, filmAudio.separate]);
 
   // Smooth ~2.2s controls auto-hide (matching YouTube APK; never flips off in <1s!)
   const scheduleHide = useCallback(() => {
@@ -1638,21 +1675,69 @@ export function WatchPage({
     void navigate({ to: '/' });
   }, [exitAnyFullscreen, leaveWatch, navigate]);
 
-  const startExplicitDownload = useCallback(() => {
-    if (!mediaSrc || isYouTube || isP2p) {
-      toast.info('Offline download works for library and direct videos');
-      return;
-    }
+  // A download asked for by hand. Where Sang can't keep the film on this device
+  // (the site doesn't let a page read it, say), the browser downloads it instead.
+  const canDownload = Boolean(mediaSrc) && !isYouTube && !isP2p && !isHls;
+  const askedRef = useRef<{ src: string; title: string; timer: number; told?: boolean } | null>(null);
+  const unsavableRef = useRef<string | null>(null);
+  const browserDownload = (src: string, title: string) => {
+    const go = () => {
+      const u = new URL(src, location.href);
+      const drive = isDriveUrl(src) ? u.pathname.split('/').pop() : null;
+      const a = document.createElement('a');
+      a.href = drive ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(drive)}` : u.href;
+      a.rel = 'noopener';
+      if (u.origin === location.origin) a.download = title;
+      else a.target = '_blank';
+      a.click();
+      toast.success(`Your browser is downloading "${title}"`, u.origin === location.origin || drive ? undefined : { description: 'If it plays instead, choose Download in its ⋮ menu.' });
+    };
+    // A page may open a download only right after a tap.
+    if (navigator.userActivation?.isActive === false) toast.info('Sang can’t save this one itself', { action: { label: 'Download it', onClick: go }, duration: 12_000 });
+    else go();
+  };
+  const downloadElsewhere = (src: string, title: string) => {
+    window.clearTimeout(askedRef.current?.timer);
+    askedRef.current = null;
+    unsavableRef.current = src;
+    saverRef.current?.stop();
+    browserDownload(src, title);
+  };
+  const startExplicitDownload = () => {
+    if (!mediaSrc || !canDownload) return toast.info('This one can’t be downloaded');
     const mNow = roomStateRef.current?.media;
     const title = tidyTitle(mNow?.title || roomStateRef.current?.movie || '') || 'Film';
+    if (unsavableRef.current === mediaSrc) return browserDownload(mediaSrc, title);
+    window.clearTimeout(askedRef.current?.timer);
+    askedRef.current = { src: mediaSrc, title, timer: window.setTimeout(() => downloadElsewhere(mediaSrc, title), 6000) };
     saverRef.current?.promoteFull();
     void saverRef.current?.start(
       mediaSrc,
       { movie: roomStateRef.current?.movie || mediaSrc, title, duration },
       { forceFull: true, size: mNow?.size, etag: mNow?.version, type: mNow?.type },
     );
-    toast.success(`Downloading "${title}" for offline watching`);
-  }, [mediaSrc, isYouTube, isP2p, duration]);
+  };
+  // What became of it.
+  useEffect(() => {
+    const asked = askedRef.current;
+    if (!asked || !saveStatus) return;
+    if (asked.src !== mediaSrc) { window.clearTimeout(asked.timer); askedRef.current = null; return; }
+    const { state, reason, pct } = saveStatus;
+    if (state === 'saving' || state === 'saved') {
+      window.clearTimeout(asked.timer);
+      if (!asked.told) toast.success(state === 'saved' ? `"${asked.title}" is already on this device` : `Downloading "${asked.title}" for offline watching`);
+      asked.told = true;
+      if (state === 'saved') askedRef.current = null;
+    } else if (state === 'error' && reason === 'quota') {
+      window.clearTimeout(asked.timer);
+      askedRef.current = null;
+      toast.error('This device is out of space for it. Delete some downloads and try again.');
+    } else if (state === 'off' || (state === 'error' && (reason !== 'failed' || pct === 0))) {
+      downloadElsewhere(asked.src, asked.title);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveStatus, mediaSrc]);
+  useEffect(() => () => window.clearTimeout(askedRef.current?.timer), []);
 
   const startLocalP2pBlob = useCallback((blob: Blob, title: string) => {
     const vid = videoRef.current;
@@ -1813,13 +1898,11 @@ export function WatchPage({
           iframe.style.cssText = 'border:0;width:100%;height:100%;display:block;';
           pipWin.document.body.appendChild(iframe);
 
-          ytRef.current?.setVolume(volume, true);
           setOsPip(true);
 
           pipWin.addEventListener('pagehide', () => {
             docPipWinRef.current = null;
             setOsPip(false);
-            ytRef.current?.setVolume(volume, muted);
           });
           return;
         } catch {
@@ -1858,7 +1941,7 @@ export function WatchPage({
       }
     }
     toast.info('This browser doesn’t support picture-in-picture from a button (try fullscreen + Home on Android)');
-  }, [getActiveTime, volume, muted]);
+  }, [getActiveTime]);
 
   // Media Session: the title and the play/pause/seek buttons on Android's media
   // notification, the lock screen and the system picture-in-picture window. The
@@ -1965,7 +2048,7 @@ export function WatchPage({
           setActiveCaption((v) => (v < 0 ? 0 : -1));
         }
       } else if (e.key === 'm') {
-        setMuted((v) => !v);
+        toggleSound();
       } else if (e.key === 'f') {
         void toggleFullscreen();
       } else if (e.key === 't') {
@@ -1975,7 +2058,7 @@ export function WatchPage({
       } else if (e.key === 'p') {
         void toggleOsPip();
       } else if (e.key === 'C' && e.shiftKey) {
-        setChatOpen((v) => !v);
+        toggleChatRef.current();
       } else if (e.key === 'r') {
         if (chatOpen && !document.fullscreenElement && !verticalFsRef.current && !isLandscapePhone) setChatEmojiOpen((v) => !v);
         else setPref('emojiRow', !prefs.emojiRow);
@@ -1986,7 +2069,7 @@ export function WatchPage({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [minimized, exitAnyFullscreen, togglePlay, seekTo, currentTime, prefs.cinema, setPref, enterMiniPlayer, toggleOsPip, toggleFullscreen, chatOpen, isLandscapePhone, prefs.emojiRow, emojiRow, sendReact, send, subtitleTracks.length]);
+  }, [minimized, exitAnyFullscreen, togglePlay, seekTo, currentTime, prefs.cinema, setPref, enterMiniPlayer, toggleOsPip, toggleFullscreen, chatOpen, isLandscapePhone, prefs.emojiRow, emojiRow, sendReact, send, subtitleTracks.length, toggleSound]);
 
   // What's playing, as something to save to a playlist (not the PC's own files or a P2P film).
   const nowPlaying = (() => {
@@ -1998,6 +2081,11 @@ export function WatchPage({
   const upNext = useMemo(() => nextInFolder(moviesData?.movies || [], roomState?.movie), [moviesData, roomState?.movie]);
   useEffect(() => { hasUpNextRef.current = Boolean(upNext); }, [upNext]);
 
+  // Fullscreen on its side: the chat, the queue and Add videos share the one window
+  // beside the video, and closing it leaves just the video.
+  const beside = (isFullscreen || isLandscapePhone) && !verticalFs;
+  const besideRef = useRef(beside);
+  besideRef.current = beside;
   const showQueue = () => {
     chatBeforeQueueRef.current = chatOpen;
     setChatOpen(true);
@@ -2010,26 +2098,33 @@ export function WatchPage({
     window.setTimeout(() => setChatLeaving(false), 240);
   };
   const hideQueue = () => {
+    setLibOpen(false);
     setQueueOpen(false);
-    if (chatBeforeQueueRef.current && !solo) return;
+    if (chatBeforeQueueRef.current && !solo && !beside) return;
     if (verticalFsRef.current) closeVerticalChat();
     else setChatOpen(false);
   };
+  // On a phone, Add videos takes the chat's place, like the queue.
+  const addPanel = libOpen && !isDesktop;
   // The chat button beside the video: the chat, whether it was closed or under the queue.
   const toggleChat = () => {
     setUnread(0);
-    if (chatOpen && queueOpen) setQueueOpen(false);
+    if (chatOpen && (queueOpen || addPanel)) {
+      toChatRef.current = addPanel;
+      setLibOpen(false);
+      setQueueOpen(false);
+    }
     else if (chatOpen && verticalFs) closeVerticalChat();
     else setChatOpen(!chatOpen);
   };
-  // On a phone, Add videos takes the chat's place, like the queue.
-  const addPanel = libOpen && !isDesktop;
+  toggleChatRef.current = toggleChat;
   useEffect(() => {
     if (!addPanel) return;
     const before = chatOpenRef.current;
     setChatOpen(true);
     return () => {
-      if (before || queueOpenRef.current) return;
+      if (toChatRef.current) { toChatRef.current = false; return; }
+      if (queueOpenRef.current || (before && !besideRef.current)) return;
       if (verticalFsRef.current) closeVerticalChat();
       else setChatOpen(false);
     };
@@ -2050,46 +2145,11 @@ export function WatchPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [solo, hasQueue, isDesktop]);
 
-  // Swipe right from the side chat's left edge: it follows the finger and closes.
-  // Never from the reactions row or while typing, and up or down still scrolls.
   const chatRef = useRef<HTMLElement | null>(null);
-  const chatSwipeRef = useRef<{ id: number; x0: number; y0: number; t0: number; on: boolean } | null>(null);
-  const onChatPointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    chatSwipeRef.current = null;
-    if (e.pointerType === 'mouse' || verticalFs || !inAnyFullscreen || !window.matchMedia('(orientation: landscape)').matches) return;
-    if ((e.target as HTMLElement).closest('textarea, input, [data-emoji-row]')) return;
-    if (e.clientX - e.currentTarget.getBoundingClientRect().left > 56) return;
-    chatSwipeRef.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, on: false };
-  };
-  const onChatPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const sw = chatSwipeRef.current;
-    if (!sw || sw.id !== e.pointerId) return;
-    const dx = e.clientX - sw.x0;
-    const dy = Math.abs(e.clientY - sw.y0);
-    if (!sw.on) {
-      if ((dy > 10 && dy > dx) || dx < -10) { chatSwipeRef.current = null; return; }
-      if (dx < 10) return;
-      sw.on = true;
-      e.currentTarget.setPointerCapture(e.pointerId);
-      e.currentTarget.style.transition = 'none';
-    }
-    e.currentTarget.style.transform = `translateX(${Math.max(0, dx)}px)`;
-  };
-  const onChatPointerUp = (e: React.PointerEvent<HTMLElement>) => {
-    const sw = chatSwipeRef.current;
-    chatSwipeRef.current = null;
-    if (!sw?.on || sw.id !== e.pointerId) return;
-    const el = e.currentTarget;
-    const dx = e.clientX - sw.x0;
-    const close = e.type === 'pointerup' && (dx > 80 || (dx > 30 && dx / Math.max(1, e.timeStamp - sw.t0) > 0.5));
-    el.style.transition = 'transform 160ms ease-out';
-    el.style.transform = close ? 'translateX(100%)' : '';
-    window.setTimeout(() => {
-      if (close) setChatOpen(false);
-      el.style.transition = '';
-      el.style.transform = '';
-    }, 170);
-  };
+  const canSwipe = () => beside && window.matchMedia('(orientation: landscape)').matches;
+  const chatSwipe = useSideSwipe(canSwipe, () => setChatOpen(false), EDGE);
+  const queueSwipe = useSideSwipe(canSwipe, hideQueue);
+  const addSwipe = useSideSwipe(canSwipe, () => setLibOpen(false));
 
   // Upright fullscreen: pull the chat's top edge down to close it.
   const chatPullRef = useRef<{ id: number; y0: number } | null>(null);
@@ -2643,7 +2703,7 @@ export function WatchPage({
   const downloading = saveStatus?.state === 'paused' || (saveStatus?.state === 'saving' && saveStatus.mode === 'full');
   const downloadLabel = saveStatus?.state === 'paused' ? `Download paused at ${Math.round(saveStatus.pct)}%. Tap to carry on` : `Downloading ${Math.round(saveStatus?.pct || 0)}%. Tap to pause`;
   const soundHoldEnd = () => window.clearTimeout(soundHoldRef.current.timer);
-  const soundTitle = `${muted ? 'Unmute' : 'Mute'}${callState.joined ? (deaf ? ' · Hold to hear the call again' : ' · Hold to stop hearing the call') : ''}`;
+  const soundTitle = `${silent ? 'Unmute' : 'Mute'}${callState.joined ? (deaf ? ' · Hold to hear the call again' : ' · Hold to stop hearing the call') : ''}`;
   // The player's own buttons. Its controls show them, and so does a bar of their
   // own while there's no video to have controls.
   const soundButton = (
@@ -2665,16 +2725,16 @@ export function WatchPage({
       onClick={() => {
         // Letting go of a hold isn't a tap.
         if (soundHoldRef.current.held) soundHoldRef.current.held = false;
-        else setMuted((v) => !v);
+        else toggleSound();
       }}
-      aria-label={muted ? 'Unmute' : 'Mute'}
+      aria-label={silent ? 'Unmute' : 'Mute'}
       title={soundTitle}
       className="relative grid h-10 w-10 shrink-0 select-none place-items-center rounded-full text-white/95 hover:bg-white/10 cursor-pointer"
     >
-      {muted || volume === 0 ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+      {silent ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
       {deaf && (
-        <span className="absolute right-0 top-0 grid h-4 w-4 place-items-center rounded-full bg-[#d93025]">
-          <EarOff className="h-2.5 w-2.5" />
+        <span className="absolute bottom-0.5 right-0 grid h-4 w-4 place-items-center rounded-full bg-black/80">
+          <EarOff className="h-3 w-3" />
           <span className="sr-only">Not hearing the call</span>
         </span>
       )}
@@ -2687,36 +2747,37 @@ export function WatchPage({
       disabled={callState.joining && !callState.joined}
       title={callTitle}
       aria-label={callTitle}
-      className={`relative grid h-10 w-10 place-items-center rounded-full text-white transition-colors cursor-pointer ${callState.joined ? 'shrink-0 bg-[#d93025] hover:bg-[#b3261e]' : 'hover:bg-white/10'}`}
+      className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
     >
-      {callState.joined ? <PhoneOff className="h-5 w-5" /> : <Phone className="h-5 w-5 text-[#2ba640]" fill="currentColor" />}
+      {callState.joined ? <PhoneOff className="h-5 w-5" /> : <Phone className="h-5 w-5" />}
       {!callState.joined && activeCallPeers > 0 && (
-        <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#2ba640] px-1 text-[10px] font-bold text-white">{activeCallPeers}</span>
+        <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-white px-1 text-[10px] font-bold text-black">{activeCallPeers}</span>
       )}
     </button>
   );
-  // The queue; while it's empty, straight to what can go in it.
-  const queueShown = chatOpen && queueOpen;
-  const queueButton = queueLength > 0 ? (
+  const sideChatVisible = chatOpen && (!solo || queueLength > 0 || addPanel);
+  // The queue; while it's empty, straight to what can go in it. A circle around
+  // the queue's or the chat's icon says that's the one open.
+  const queueShown = chatOpen && (queueOpen || addPanel);
+  const chatShown = sideChatVisible && !queueOpen && !addPanel;
+  const openMark = (on: boolean) => `relative grid h-8 w-8 place-items-center rounded-full border-[1.5px] ${on ? 'border-white' : 'border-transparent'}`;
+  const queueButton = (
     <button
       type="button"
-      onClick={() => (queueShown ? hideQueue() : showQueue())}
-      title={`Queue (${queueLength})`}
-      aria-label="Queue"
+      onClick={() => {
+        if (addPanel && !queueOpen) setLibOpen(false);
+        else if (queueShown) hideQueue();
+        else if (queueLength > 0) showQueue();
+        else setLibOpen(true);
+      }}
+      title={queueLength > 0 ? `Queue (${queueLength})` : 'Add videos'}
+      aria-label={queueLength > 0 ? 'Queue' : 'Add videos'}
       aria-pressed={queueShown}
-      className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
+      className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
     >
-      {queueShown ? <ListVideoFilled className="h-5 w-5" /> : <ListVideo className="h-5 w-5" />}
-    </button>
-  ) : (
-    <button
-      type="button"
-      onClick={() => setLibOpen(true)}
-      title="Add videos"
-      aria-label="Add videos"
-      className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
-    >
-      <ListPlus className="h-5 w-5" />
+      <span className={openMark(queueShown)}>
+        {queueLength > 0 ? <ListVideo className="h-5 w-5" /> : <ListPlus className="h-5 w-5" />}
+      </span>
     </button>
   );
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -2724,11 +2785,16 @@ export function WatchPage({
   const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap && controlsShown);
   const inAnyFullscreen = isFullscreen || verticalFs || isLandscapePhone;
   const isVerticalSmall = !inAnyFullscreen && !isDesktop;
-  const sideChatVisible = chatOpen && (!solo || queueLength > 0 || addPanel);
 
   // Beside the video on a touch screen, a keyboard that isn't floating covers half of both.
-  const keyboardHelpFits = sideChatVisible && !solo && !minimized && !queueOpen && !verticalFs && inAnyFullscreen
+  const guideFits = sideChatVisible && !solo && !minimized && !verticalFs && inAnyFullscreen
     && window.matchMedia('(pointer: coarse) and (orientation: landscape)').matches;
+  const keyboardHelpFits = guideFits && !queueOpen;
+  const openGuide = () => {
+    // Put the keyboard away first: the pop-up needs the height.
+    chatInputRef.current?.blur();
+    setKeyboardHelp('guide');
+  };
 
   // On-screen movable/attachable emoji bar NEVER shows in vertical portrait mode OR when side chat is open!
   // Paused with the controls tapped away, nothing stays on the frame.
@@ -3164,19 +3230,20 @@ export function WatchPage({
                 </button>
               )}
 
-              {callState.joined && (
+              {!solo && (
                 <button
                   type="button"
                   data-pip-btn
+                  disabled={callState.joining && !callState.joined}
                   onClick={(e) => {
                     e.stopPropagation();
-                    void callRef.current?.toggleMic();
+                    pressCall();
                   }}
                   className={`absolute ${mediaSrc ? 'left-11' : 'left-2'} top-2 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm hover:bg-black/85 cursor-pointer`}
-                  aria-label={callState.mic ? 'Mute yourself' : 'Turn your mic on'}
-                  title={callState.mic ? 'Mic on' : 'Mic off'}
+                  aria-label={callTitle}
+                  title={callTitle}
                 >
-                  {callState.mic ? <MicFilled className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                  {callState.joined ? <PhoneOff className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
                 </button>
               )}
 
@@ -3650,7 +3717,7 @@ export function WatchPage({
                     )}
                   </span>
                 )}
-                {!isP2p && !isYouTube && saveStatus?.state !== 'saved' && (
+                {canDownload && saveStatus?.state !== 'saved' && (
                   <button
                     type="button"
                     onClick={() => {
@@ -3669,12 +3736,12 @@ export function WatchPage({
                     className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
                   >
                     {downloading && saveStatus ? (
-                      <span className="relative grid h-7 w-7 place-items-center">
-                        <Ring pct={saveStatus.pct} size={28} />
+                      <span className="relative grid h-[24px] w-[24px] place-items-center">
+                        <Ring pct={saveStatus.pct} size={24} stroke={1.75} />
                         {saveStatus.state === 'paused' ? (
-                          <Pause className="relative h-3 w-3" fill="currentColor" />
+                          <Pause className="relative h-2.5 w-2.5" fill="currentColor" />
                         ) : (
-                          <span className="relative text-[10px] font-semibold tabular-nums leading-none">{Math.round(saveStatus.pct)}</span>
+                          <RingNumber pct={saveStatus.pct} />
                         )}
                       </span>
                     ) : (
@@ -3795,6 +3862,7 @@ export function WatchPage({
 
                   <div className="group/vol flex shrink-0 items-center">
                     {soundButton}
+                    {/* Only for a mouse: under a finger it opened where the button was, and set the sound to nothing. */}
                     <input
                       type="range"
                       min={0}
@@ -3807,7 +3875,7 @@ export function WatchPage({
                         if (v > 0 && muted) setMuted(false);
                       }}
                       aria-label="Volume"
-                      className="hidden sm:block w-0 opacity-0 group-hover/vol:w-16 group-hover/vol:opacity-100 group-hover/vol:mx-1.5 transition-all accent-white cursor-pointer"
+                      className="hidden sm:[@media(hover:hover)_and_(pointer:fine)]:block w-0 opacity-0 group-hover/vol:w-16 group-hover/vol:opacity-100 group-hover/vol:mx-1.5 transition-all accent-white cursor-pointer"
                     />
                   </div>
 
@@ -3830,9 +3898,8 @@ export function WatchPage({
 
                   <span className="flex-1" />
 
-                  {/* The call (its mic and camera are on your own circle) and the queue */}
+                  {/* The call (its mic and camera are on your own circle) */}
                   {callButton}
-                  {queueButton}
 
                   {/* Emoji button: ONLY when NOT vertical small screen AND side chat is OFF! */}
                   {showVideoEmojiBtn && (
@@ -3847,19 +3914,22 @@ export function WatchPage({
                     </button>
                   )}
 
-                  {/* Chat toggle (Fullscreen & Desktop — filled when open!) */}
+                  {queueButton}
+
+                  {/* Chat toggle (fullscreen and desktop) */}
                   {(inAnyFullscreen || isDesktop) && !solo && (
                     <button
                       type="button"
                       onClick={toggleChat}
                       title="Toggle chat (Shift+C)"
                       aria-label="Toggle chat"
-                      className="relative grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
+                      aria-pressed={chatShown}
+                      className="grid h-10 w-10 place-items-center rounded-full text-white/95 transition-colors hover:bg-white/10 cursor-pointer"
                     >
-                      {sideChatVisible && !queueOpen ? <MessageSquareFilled className="h-5 w-5" /> : <MessageSquare className="h-5 w-5" />}
-                      {unread > 0 && (!sideChatVisible || queueOpen) && (
-                        <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--bar)]" />
-                      )}
+                      <span className={openMark(chatShown)}>
+                        <MessageSquare className="h-5 w-5" />
+                        {unread > 0 && !chatShown && <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--bar)]" />}
+                      </span>
                     </button>
                   )}
 
@@ -4065,11 +4135,8 @@ export function WatchPage({
         <aside
           ref={chatRef}
           data-panel={solo ? 'next' : 'chat'}
-          className={`sang-watch-chat relative flex flex-col min-h-0 min-w-0 overflow-hidden bg-background ${inAnyFullscreen && !verticalFs ? 'touch-pan-y' : ''}`}
-          onPointerDown={onChatPointerDown}
-          onPointerMove={onChatPointerMove}
-          onPointerUp={onChatPointerUp}
-          onPointerCancel={onChatPointerUp}
+          className={`sang-watch-chat ${beside && (queueOpen || addPanel) ? 'invisible' : ''} relative flex flex-col min-h-0 min-w-0 overflow-hidden bg-background ${inAnyFullscreen && !verticalFs ? 'touch-pan-y' : ''}`}
+          {...chatSwipe}
         >
               {verticalFs && (
                 <div
@@ -4090,11 +4157,7 @@ export function WatchPage({
               {keyboardHelpFits && keyboardHelp !== 'spot' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    // Put the keyboard away first: the pop-up needs the height.
-                    chatInputRef.current?.blur();
-                    setKeyboardHelp('guide');
-                  }}
+                  onClick={openGuide}
                   title="Keep the keyboard off the video"
                   aria-label="Keep the keyboard off the video"
                   className={`absolute right-1 ${syncedQueue.length ? 'top-12' : 'top-1'} z-10 grid h-11 w-11 place-items-center text-muted-foreground hover:text-foreground cursor-pointer`}
@@ -4203,7 +4266,7 @@ export function WatchPage({
               {/* Chat Composer: Emoji toggle on left, auto-growing textarea, ArrowUp send button */}
               <form
                 onSubmit={sendChat}
-                className="flex shrink-0 items-end gap-1.5 border-t border-border px-2 py-2"
+                className="flex shrink-0 items-end gap-[6px] border-t border-border px-[10px] py-2"
                 style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom))' }}
               >
                 <button
@@ -4211,7 +4274,7 @@ export function WatchPage({
                   onClick={() => (inAnyFullscreen ? setPref('emojiRow', !prefs.emojiRow) : setChatEmojiOpen((v) => !v))}
                   title="Reactions (r)"
                   aria-label="Reactions"
-                  className="sang-icon-btn !w-9 !h-9"
+                  className="sang-icon-btn !h-[36px] !w-[36px]"
                 >
                   {chatEmojiShown ? <SmileFilled className="h-5 w-5" /> : <SmilePlus className="h-5 w-5" />}
                 </button>
@@ -4233,20 +4296,20 @@ export function WatchPage({
                   }}
                   placeholder="Chat…"
                   aria-label="Chat message"
-                  className="min-h-[36px] max-h-[104px] flex-1 resize-none rounded-[18px] bg-[var(--chip)] px-3.5 py-2 text-sm leading-5 text-foreground placeholder:text-muted-foreground outline-none focus:ring-[1.5px] focus:ring-[var(--link)]"
+                  className="min-h-[36px] max-h-[104px] flex-1 resize-none rounded-[18px] bg-[var(--chip)] px-3.5 pb-[7px] pt-[9px] text-sm leading-5 text-foreground placeholder:text-muted-foreground outline-none focus:ring-1 focus:ring-[var(--link)]"
                 />
                 <button
                   type="submit"
                   disabled={!chatText.trim()}
                   title="Send"
                   aria-label="Send"
-                  className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-default ${
+                  className={`grid h-[36px] w-[36px] shrink-0 place-items-center rounded-full transition-colors cursor-pointer disabled:cursor-default ${
                     chatText.trim()
                       ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)] hover:opacity-90'
-                      : 'bg-[var(--chip)] text-foreground'
+                      : 'bg-[var(--chip)] text-muted-foreground'
                   }`}
                 >
-                  <ArrowUp className="h-4 w-4 stroke-[2.5]" />
+                  <ArrowUp className="h-5 w-5" />
                 </button>
               </form>
               </>)}
@@ -4254,12 +4317,18 @@ export function WatchPage({
         )}
 
         {!minimized && (
-          <Presence show={chatOpen && queueOpen && syncedQueue.length > 0} ms={200}>
+          <Presence show={chatOpen && queueOpen && syncedQueue.length > 0} ms={beside ? 0 : 200}>
             {(leaving) => (
               <QueuePanel
                 items={syncedQueue}
                 now={mediaSrc || roomState?.movie ? { title: watchTitle, source: nowPlaying, thumb: roomState?.media?.thumb } : null}
                 leaving={leaving}
+                side={beside ? queueSwipe : null}
+                help={guideFits && (
+                  <button type="button" onClick={openGuide} title="Keep the keyboard off the video" aria-label="Keep the keyboard off the video" className="sang-icon-btn !h-10 !w-10">
+                    <Info className="h-5 w-5" />
+                  </button>
+                )}
                 canSave={canSaveToPlaylist}
                 onClose={hideQueue}
                 onPlay={(q, i) => {
@@ -4268,7 +4337,8 @@ export function WatchPage({
                 }}
                 onRemove={(id) => send({ type: 'queue-remove', id })}
                 onMove={(from, to) => send({ type: 'queue-move', from, to })}
-                onClear={() => { hideQueue(); send({ type: 'queue-clear' }); }}
+                me={myName}
+                onMore={() => setQueueMenu(true)}
                 onSave={() => setSavingQueue(true)}
                 onAdd={() => setLibOpen(true)}
               />
@@ -4278,11 +4348,13 @@ export function WatchPage({
 
         {/* What this room can play: under the video on a phone, over the queue if that's open. */}
         {!minimized && (
-          <Presence show={libOpen} ms={isDesktop ? 0 : 200}>
+          <Presence show={libOpen} ms={isDesktop || beside ? 0 : 200}>
             {(leaving) => (
             <AddVideosSheet
               panel={!isDesktop}
               leaving={leaving}
+              side={beside ? addSwipe : null}
+              noX={beside && !isDesktop && !queueOpen}
               onClose={() => setLibOpen(false)}
               movies={moviesData?.movies || []}
               libraries={moviesData?.libraries || []}
@@ -4328,6 +4400,10 @@ export function WatchPage({
       {/* SHEETS LIVE INSIDE <main ref={stageRef}> SO SETTINGS & MENUS WORK IN NATIVE FULLSCREEN! */}
       {!minimized && (
       <>
+      <MenuSheet
+        menu={queueMenu ? { title: 'Queue', actions: [{ label: 'Clear the queue', icon: Trash2, sub: 'What’s playing carries on', danger: true, onClick: () => { hideQueue(); send({ type: 'queue-clear' }); } }] } : null}
+        onClose={() => setQueueMenu(false)}
+      />
       <SaveQueueSheet
         open={savingQueue}
         onClose={() => setSavingQueue(false)}
@@ -4483,7 +4559,7 @@ export function WatchPage({
             </span>
           </button>
 
-          {mediaSrc && !isYouTube && !isP2p && saveStatus?.state !== 'saved' && (
+          {canDownload && saveStatus?.state !== 'saved' && (
             <button type="button" onClick={() => { setMenuOpen(false); startExplicitDownload(); }} className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer">
               <Download className="h-5 w-5 shrink-0" />
               <span>
@@ -4653,89 +4729,44 @@ export function WatchPage({
       >
         {videoSettingsPage === 'main' && (
           <div className="pb-3">
-            <button
-              type="button"
-              onClick={() => setVideoSettingsPage('speed')}
-              className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-            >
-              <Gauge className="h-5 w-5 shrink-0" />
-              <span className="flex-1 text-[15px] font-medium">Playback speed</span>
-              <span className="text-sm text-muted-foreground">
-                {!roomState?.rate || roomState.rate === 1 ? 'Normal' : `${roomState.rate}×`}
-              </span>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </button>
-
-            <button
-              type="button"
+            <SettingRow icon={Gauge} label="Playback speed" value={!roomState?.rate || roomState.rate === 1 ? 'Normal' : `${roomState.rate}×`} onClick={() => setVideoSettingsPage('speed')} more />
+            <SettingRow
+              icon={Captions}
+              label="Captions"
+              value={isYouTube
+                ? ytCaptionLang
+                  ? ytCaptionTracks.find((t) => t.languageCode === ytCaptionLang)?.displayName || ytCaptionLang.toUpperCase()
+                  : 'Off'
+                : activeCaption < 0 || !subtitleTracks[activeCaption]
+                  ? 'Off'
+                  : subtitleTracks[activeCaption]!.label}
               onClick={() => setVideoSettingsPage('cc')}
-              className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-            >
-              <Captions className="h-5 w-5 shrink-0" />
-              <span className="flex-1 text-[15px] font-medium">Captions</span>
-              <span className="text-sm text-muted-foreground">
-                {isYouTube
-                  ? ytCaptionLang
-                    ? ytCaptionTracks.find((t) => t.languageCode === ytCaptionLang)?.displayName || ytCaptionLang.toUpperCase()
-                    : 'Off'
-                  : activeCaption < 0 || !subtitleTracks[activeCaption]
-                    ? 'Off'
-                    : subtitleTracks[activeCaption]!.label}
-              </span>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setVideoSettingsPage('ccSize')}
-              className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-            >
-              <ALargeSmall className="h-5 w-5 shrink-0" />
-              <span className="flex-1 text-[15px] font-medium">Caption size</span>
-              <span className="text-sm text-muted-foreground">{CC_LABELS[prefs.ccSize]}</span>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </button>
-
+              more
+            />
+            <SettingRow icon={ALargeSmall} label="Caption size" value={CC_LABELS[prefs.ccSize]} onClick={() => setVideoSettingsPage('ccSize')} more />
             {(filmAudio.choices.length > 0 || ['idle', 'checking', 'done'].includes(filmAudio.status)) && (
-              <button
-                type="button"
-                disabled={filmAudio.choices.length === 0}
+              <SettingRow
+                icon={Headphones}
+                label="Audio track"
+                value={filmAudio.choices.length === 0
+                  ? filmAudio.status === 'done' ? 'Only one' : 'Checking…'
+                  : filmAudio.active === 0 ? filmAudio.defaultLabel : filmAudio.choices[filmAudio.active - 1]!.label}
                 onClick={() => setVideoSettingsPage('audio')}
-                className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-              >
-                <Headphones className="h-5 w-5 shrink-0" />
-                <span className="flex-1 text-[15px] font-medium">Audio track</span>
-                <span className="text-sm text-muted-foreground">
-                  {filmAudio.choices.length === 0
-                    ? filmAudio.status === 'done' ? 'Only one' : 'Checking…'
-                    : filmAudio.active === 0 ? filmAudio.defaultLabel : filmAudio.choices[filmAudio.active - 1]!.label}
-                </span>
-                {filmAudio.choices.length > 0 && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
-              </button>
+                more={filmAudio.choices.length > 0}
+              />
             )}
-
-            <button
-              type="button"
+            <SettingRow
+              icon={Maximize2}
+              label="Picture"
+              value={videoScale > 1.05 ? `Zoomed ${videoScale.toFixed(1)}×` : fillMode ? 'Fill screen' : 'Fit'}
               onClick={() => {
                 setFillMode((v) => !v);
                 setVideoScale(1);
                 setVideoPan({ x: 0, y: 0 });
                 setVideoSettingsOpen(false);
               }}
-              className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
-            >
-              <Maximize2 className="h-5 w-5 shrink-0" />
-              <span className="flex-1 text-[15px] font-medium">Picture</span>
-              <span className="text-sm text-muted-foreground">
-                {videoScale > 1.05 ? `Zoomed ${videoScale.toFixed(1)}×` : fillMode ? 'Fill screen' : 'Fit'}
-              </span>
-            </button>
-
-            <div className="px-5 py-2.5 space-y-2">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5 font-medium"><Moon className="h-3.5 w-3.5" /> Sleep timer</span>
-                <span>{sleepAt ? `${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60_000))}m left` : 'Off'}</span>
-              </div>
+            />
+            <SettingRow icon={Moon} label="Sleep timer" value={sleepAt ? `${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60_000))} min left` : 'Off'}>
               <div className="grid grid-cols-4 gap-1.5">
                 {([0, 15, 30, 60] as const).map((mins) => (
                   <button
@@ -4745,29 +4776,25 @@ export function WatchPage({
                       setSleepAt(mins ? Date.now() + mins * 60_000 : null);
                       toast.info(mins ? `Sleep timer set for ${mins} min` : 'Sleep timer off');
                     }}
-                    className="h-8 rounded-lg border border-border text-xs font-medium hover:bg-[var(--hover)] cursor-pointer"
+                    className={`h-9 rounded-full text-[13px] font-medium cursor-pointer ${!mins && !sleepAt ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)] hover:bg-[var(--chip-hover)]'}`}
                   >
-                    {mins === 0 ? 'Off' : `${mins}m`}
+                    {mins === 0 ? 'Off' : `${mins} min`}
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="px-5 py-2 space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span className="font-medium">Bluetooth audio sync offset</span>
-                <span className="font-mono tabular-nums">{prefs.audioOffsetMs > 0 ? `+${prefs.audioOffsetMs}` : prefs.audioOffsetMs} ms</span>
-              </div>
+            </SettingRow>
+            <SettingRow icon={Bluetooth} label="Bluetooth sound sync" value={`${prefs.audioOffsetMs > 0 ? '+' : ''}${prefs.audioOffsetMs} ms`}>
               <input
                 type="range"
+                aria-label="Bluetooth sound sync"
                 min={-300}
                 max={300}
                 step={25}
                 value={prefs.audioOffsetMs}
                 onChange={(e) => setPref('audioOffsetMs', Number(e.target.value))}
-                className="w-full accent-[var(--coral)] cursor-pointer"
+                className="block w-full accent-[var(--coral)] cursor-pointer"
               />
-            </div>
+            </SettingRow>
 
             <hr className="my-2 border-border" />
 
@@ -4781,15 +4808,15 @@ export function WatchPage({
                 <b className="block text-[15px] font-medium">App &amp; emoji bar settings</b>
                 <small className="block text-xs text-muted-foreground">Theme, data saver, audio &amp; emoji customization</small>
               </span>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              <ChevronRight className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
           </div>
         )}
 
         {videoSettingsPage === 'speed' && (
           <div className="pb-3">
-            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
-              <ArrowLeft className="h-4 w-4" /> Back
+            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-4 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
+              <ArrowLeft className="h-5 w-5" /> Back
             </button>
             {SPEEDS.map((r) => (
               <button
@@ -4810,8 +4837,8 @@ export function WatchPage({
 
         {videoSettingsPage === 'cc' && (
           <div className="pb-3">
-            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
-              <ArrowLeft className="h-4 w-4" /> Back
+            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-4 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
+              <ArrowLeft className="h-5 w-5" /> Back
             </button>
             {isYouTube ? (
               <>
@@ -4880,8 +4907,8 @@ export function WatchPage({
 
         {videoSettingsPage === 'ccSize' && (
           <div className="pb-3">
-            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
-              <ArrowLeft className="h-4 w-4" /> Back
+            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-4 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
+              <ArrowLeft className="h-5 w-5" /> Back
             </button>
             {(Object.entries(CC_LABELS) as Array<[CaptionSize, string]>).map(([k, label]) => (
               <button
@@ -4899,8 +4926,8 @@ export function WatchPage({
 
         {videoSettingsPage === 'audio' && (
           <div className="pb-3">
-            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
-              <ArrowLeft className="h-4 w-4" /> Back
+            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-4 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
+              <ArrowLeft className="h-5 w-5" /> Back
             </button>
             <button
               type="button"
@@ -4929,8 +4956,8 @@ export function WatchPage({
 
         {videoSettingsPage === 'app' && (
           <div className="pb-4">
-            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-3 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
-              <ArrowLeft className="h-4 w-4" /> Back to video settings
+            <button type="button" onClick={() => setVideoSettingsPage('main')} className="flex w-full items-center gap-4 px-5 py-2 text-sm text-muted-foreground hover:bg-[var(--hover)] cursor-pointer">
+              <ArrowLeft className="h-5 w-5" /> Back to video settings
             </button>
 
             <div className="px-5 pt-2 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Appearance</div>
@@ -5137,7 +5164,7 @@ export function WatchPage({
       </Sheet>
 
       {keyboardHelpFits && keyboardHelp === 'guide' && (
-        <KeyboardGuide onClose={() => setKeyboardHelp(null)} onShowSpot={() => setKeyboardHelp('spot')} />
+        <KeyboardGuide onClose={() => setKeyboardHelp(null)} onShowSpot={() => { setQueueOpen(false); setKeyboardHelp('spot'); }} />
       )}
 
       {/* SHEET 7: Keyboard Shortcuts */}

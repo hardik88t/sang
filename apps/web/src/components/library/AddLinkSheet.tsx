@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Cloud, FolderOpen, Link2, ListVideo, Plus, Youtube } from 'lucide-react';
 import type { LibrarySummary } from '@sang/core';
 import { Button } from '@/components/ui/button';
-import { Input, Sheet } from '@/components/ui/primitives';
+import { Input, Select, Sheet } from '@/components/ui/primitives';
 import { sourceOf } from '@/lib/media';
 import { linkKind, LINK_KIND_LABEL, playlistInLink, type LinkKind } from './linkKind';
 
@@ -129,16 +129,17 @@ export function AddLinkSheet({
         ) : (
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-muted-foreground" htmlFor="add-link-target">Save to playlist</label>
-            <select
+            <Select
+              field
               id="add-link-target"
               value={into}
               onChange={(e) => setTarget(e.target.value)}
-              className="h-10 w-full rounded-xl border border-[var(--input-line)] bg-[var(--input)] px-3 text-sm text-foreground"
+              className="w-full"
             >
               <option value={MINE}>{hosted ? 'Library only' : 'Library only (this device)'}</option>
               {own.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               <option value={NEW}>New playlist…</option>
-            </select>
+            </Select>
             {hosted && into === NEW && <p className="text-xs text-muted-foreground">Only you see a new playlist until you change that on it.</p>}
           </div>
         )}

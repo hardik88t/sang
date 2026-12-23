@@ -419,6 +419,12 @@ export class Room {
       const closed = account ? this.dropAccount(account, 4401, 'Signed out') : 0;
       return Response.json({ ok: true, closed });
     }
+    // Blocked from this room: out on every device, and the page doesn't try again.
+    if (url.pathname === '/block') {
+      const body = await req.json().catch(() => ({}));
+      const account = typeof body?.account === 'string' ? body.account : '';
+      return Response.json({ ok: true, closed: account ? this.dropAccount(account, 4404, 'You can’t open this room') : 0 });
+    }
     // The room is private: everyone but its owner and the people added goes.
     if (url.pathname === '/only') {
       const body = await req.json().catch(() => ({}));

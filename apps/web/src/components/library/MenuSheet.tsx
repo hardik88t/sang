@@ -24,7 +24,7 @@ export function MenuButton({ name, onClick, className = '' }: { name: string; on
         e.stopPropagation();
         onClick();
       }}
-      onKeyDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
       aria-label={`More for ${name}`}
       aria-haspopup="dialog"
       title="More"

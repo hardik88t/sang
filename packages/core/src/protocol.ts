@@ -44,6 +44,7 @@ export const RoomSummarySchema = z.object({
   joined: z.boolean().optional(),
   by: z.string().optional(),
   added: z.array(z.string()).optional(),         // usernames its owner added; only the owner gets them
+  blocked: z.array(z.string()).optional(),       // usernames kept out of it; only the owner and the admin get them
 });
 export type RoomSummary = z.infer<typeof RoomSummarySchema>;
 

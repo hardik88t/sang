@@ -2,15 +2,17 @@
 // then its videos in order. In one of your own, drag a video by its handle to
 // move it; ⋮ takes it out (it stays in the Library). An imported one shows what
 // its Drive folder, YouTube playlist or PC folder holds, and changes only there.
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Copy, ExternalLink, GripVertical, Link2, ListPlus, Pencil, Play, RefreshCw, Shuffle, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Copy, ExternalLink, Link2, ListPlus, Pencil, Play, RefreshCw, Shuffle, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { LibrariesResponse, LibrarySource } from '@sang/core';
 import { api } from '@/lib/api';
 import { itemsOf, refOf, sourceOf, useLibrary } from '@/lib/media';
+import { useRowDrag } from '@/lib/useRowDrag';
 import { shuffled } from '@/lib/playAll';
+import { RowHandle } from '@/components/RowHandle';
 import { AddToLibrary } from '@/components/library/AddToLibrary';
 import { CopyPlaylistSheet } from '@/components/library/CopyPlaylistSheet';
 import { coverIcon, everyVideo, partialNote, playlistRows } from '@/components/library/items';
@@ -53,10 +55,19 @@ export function PlaylistPage({ id }: { id: string }) {
   const [linking, setLinking] = useState(false);
   const [picking, setPicking] = useState<LibrarySource[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
-  const dragRef = useRef<{ id: number; from: number; over: number } | null>(null);
-
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const moveRef = useRef<(from: number, to: number) => void>(() => {});
   const list = lib.playlists.find((l) => l.id === id);
+  const items = list ? itemsOf(list) : [];
+  const rows = playlistRows(items, films.movies, id);
+  const drag = useRowDrag({
+    count: Math.min(shown, rows.length),
+    row: () => rowsRef.current?.firstElementChild?.getBoundingClientRect().height || 74,
+    scroller: () => document.scrollingElement as HTMLElement | null,
+    edge: [110, 130], // clear of the bars at the top and bottom
+    onMove: (from, to) => moveRef.current(from, to),
+  });
+
   if (!list) {
     return (
       <div className="px-4 py-10 text-center text-sm text-muted-foreground md:px-6">
@@ -66,10 +77,8 @@ export function PlaylistPage({ id }: { id: string }) {
     );
   }
 
-  const items = itemsOf(list);
   const source = sourceOf(list);
   const mine = Boolean(list.mine && !source);         // a list of their own, so it can be changed here
-  const rows = playlistRows(items, films.movies, id);
   const order = rows.flatMap((r) => (r.path ? [{ path: r.path, title: r.title, movie: r.movie }] : []));
   const cover = rows.slice(0, 4).flatMap((r) => films.look(r.item, id).thumbs);
 
@@ -107,53 +116,7 @@ export function PlaylistPage({ id }: { id: string }) {
     void attempt(async () => lib.refresh(await api.updateLibrary(id, { move: { media: s.mediaId || s.key || '', to } }))).then((ok) => { if (!ok) lib.refresh(); });
   };
 
-  const onDragMove = (e: PointerEvent) => {
-    const d = dragRef.current;
-    if (!d || d.id !== e.pointerId) return;
-    for (const row of document.querySelectorAll<HTMLElement>('[data-playlist-row]')) {
-      const r = row.getBoundingClientRect();
-      if (e.clientY >= r.top && e.clientY <= r.bottom) {
-        const over = Number(row.dataset.playlistRow);
-        if (over !== d.over) {
-          d.over = over;
-          setDrag({ from: d.from, over });
-        }
-        break;
-      }
-    }
-  };
-  const onDragEnd = (e: PointerEvent, keep: boolean) => {
-    const d = dragRef.current;
-    if (!d || d.id !== e.pointerId) return;
-    dragRef.current = null;
-    setDrag(null);
-    if (keep) move(d.from, d.over);
-  };
-
-  const handle = (i: number, name: string) => (
-    <span
-      role="button"
-      tabIndex={0}
-      aria-label={`Move ${name}: drag, or press the up and down arrows`}
-      title="Drag to move"
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        dragRef.current = { id: e.pointerId, from: i, over: i };
-        setDrag({ from: i, over: i });
-      }}
-      onPointerMove={onDragMove}
-      onPointerUp={(e) => onDragEnd(e, true)}
-      onPointerCancel={(e) => onDragEnd(e, false)}
-      onKeyDown={(e: KeyboardEvent) => {
-        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-        e.preventDefault();
-        move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
-      }}
-      className="-ml-2 grid h-11 w-8 shrink-0 cursor-grab touch-none select-none place-items-center text-muted-foreground"
-    >
-      <GripVertical className="h-5 w-5" />
-    </span>
-  );
+  moveRef.current = (from, to) => { if (rows[from] && rows[to]) move(rows[from].at, rows[to].at); };
 
   const refresh = () => void attempt(async () => lib.refresh(await api.refreshLibrary(id)), 'Up to date');
   const actions: MenuAction[] = [
@@ -179,23 +142,27 @@ export function PlaylistPage({ id }: { id: string }) {
 
   return (
     <div className="px-0 pb-8 pt-3 sm:px-3 md:px-6 md:pt-5 lg:flex lg:items-start lg:gap-8">
-      <header className="mx-3 mb-4 sm:mx-0 lg:sticky lg:top-20 lg:w-[320px] lg:shrink-0">
+      <header className="mx-3 mb-3 sm:mx-0 lg:sticky lg:top-20 lg:w-[320px] lg:shrink-0">
         <Link to="/library" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" /> Library
         </Link>
-        <div className="mx-auto max-w-[260px] sm:mx-0 lg:max-w-none">
-          <PlaylistCover thumbs={cover} name={list.name} />
+        <div className="flex items-center gap-3 lg:block">
+          <div className="w-[150px] shrink-0 sm:w-[220px] lg:w-auto">
+            <PlaylistCover thumbs={cover} name={list.name} />
+          </div>
+          <div className="min-w-0 flex-1 lg:mt-3">
+            <div className="flex items-start">
+              <h1 className="line-clamp-3 min-w-0 flex-1 break-words text-[20px] font-bold leading-[26px] sm:text-[24px] sm:leading-[30px]">{list.name}</h1>
+              {actions.length > 0 && <MenuButton name={list.name} onClick={() => setMore(true)} className="-mr-2 -mt-1" />}
+            </div>
+            <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">
+              {list.by && <span>by {list.by} · </span>}
+              {rows.length} {rows.length === 1 ? 'video' : 'videos'}
+            </p>
+          </div>
         </div>
-        <div className="mt-3 flex items-start gap-1">
-          <h1 className="min-w-0 flex-1 break-words text-[24px] font-bold leading-tight">{list.name}</h1>
-          {actions.length > 0 && <MenuButton name={list.name} onClick={() => setMore(true)} />}
-        </div>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
-          {list.by && <span>by {list.by} ·</span>}
-          <span>{rows.length} {rows.length === 1 ? 'video' : 'videos'}</span>
-        </p>
         {source && (
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-2 text-[13px] leading-[18px] text-muted-foreground">
             Shows what’s in {source.type === 'folder' && source.missing ? 'a PC folder that’s missing' : source.url ? (
               <a href={source.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--link)] hover:underline">
                 its {FROM[source.type as keyof typeof FROM]} <ExternalLink className="h-3 w-3" />
@@ -236,31 +203,36 @@ export function PlaylistPage({ id }: { id: string }) {
           </div>
         ) : (
           <>
-            {rows.slice(0, shown).map((r) => {
-              const s = r.item;
-              const l = films.look(s, id);
-              const play = r.path ? () => playFrom(r.path!, r.title, l.pos) : undefined;
-              const target = drag && drag.over === r.at && drag.from !== r.at;
-              return (
-                <div
-                  key={refOf(s)}
-                  data-playlist-row={r.at}
-                  className={`${drag?.from === r.at ? 'opacity-50' : ''} ${target ? (drag.over < drag.from ? 'shadow-[0_-2px_0_var(--link)]' : 'shadow-[0_2px_0_var(--link)]') : ''}`}
-                >
-                  <MediaRow
-                    name={r.title}
-                    sub={l.sub}
-                    thumbs={l.thumbs}
-                    icon={coverIcon(s.type)}
-                    badge={l.badge}
-                    pct={l.pct}
-                    onOpen={play}
-                    onMore={() => menu.openMenu({ item: s, playlist: list, job: l.job, savedPct: l.savedPct, play, convert: l.convert })}
-                    before={mine && items.length > 1 && !r.fromSource ? handle(r.at, r.title) : null}
-                  />
-                </div>
-              );
-            })}
+            <div ref={rowsRef} className={drag.dragging >= 0 ? 'select-none' : ''}>
+              {rows.slice(0, shown).map((r, i) => {
+                const s = r.item;
+                const l = films.look(s, id);
+                const play = r.path ? () => playFrom(r.path!, r.title, l.pos) : undefined;
+                const held = drag.dragging === i;
+                const by = drag.shift(i);
+                return (
+                  <div
+                    key={refOf(s)}
+                    data-playlist-row={i}
+                    style={{ transform: by ? `translateY(${by}px)` : undefined, transition: held || drag.dragging < 0 ? undefined : 'transform 160ms ease-out' }}
+                    className={held ? 'relative z-10 rounded-xl bg-[var(--raised)] shadow-[var(--shadow)]' : ''}
+                  >
+                    <MediaRow
+                      fixed
+                      name={r.title}
+                      sub={l.sub}
+                      thumbs={l.thumbs}
+                      icon={coverIcon(s.type)}
+                      badge={l.badge}
+                      pct={l.pct}
+                      onOpen={play}
+                      onMore={() => menu.openMenu({ item: s, playlist: list, job: l.job, savedPct: l.savedPct, play, convert: l.convert })}
+                      handle={mine && items.length > 1 && !r.fromSource ? <RowHandle name={r.title} index={i} on={drag.handle} /> : null}
+                    />
+                  </div>
+                );
+              })}
+            </div>
             {rows.length > shown && <ShowMore left={rows.length - shown} onClick={() => setShown((n) => n + STEP)} />}
           </>
         )}

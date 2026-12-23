@@ -102,7 +102,8 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
   // One panel, the chat: nothing queued means no queue anywhere. Pick Sintel from Add videos.
   await expect(page.getByRole('button', { name: /queue/i })).toHaveCount(0);
   await page.getByRole('button', { name: 'Add videos', exact: true }).first().click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Play', exact: true }).first().click();
+  // A window on a computer, a panel under the video on a phone.
+  await page.getByRole('dialog').or(page.getByRole('region', { name: 'Add videos' })).getByRole('button', { name: 'Play', exact: true }).first().click();
 
   // Verify real <video> loads and decodes frames
   const video = page.locator('video').first();
@@ -161,7 +162,7 @@ test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji 
 
   // 4. Verify Settings (theme switch + data saver) and Library/Downloads routes render cleanly
   await page.goto(`${baseUrl}/settings`);
-  await expect(page.getByText('Data & Offline Saving')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Data and downloads' })).toBeVisible();
   await page.getByRole('button', { name: 'Light' }).click();
   expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false);
   await page.getByRole('button', { name: 'Dark' }).click();

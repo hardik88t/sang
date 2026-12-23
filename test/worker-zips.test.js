@@ -259,3 +259,53 @@ test('a zip over the limit is refused, and so is one that’s no zip', skip, asy
   assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM copies WHERE ref LIKE '%huge.zip'").get().n, 0);
   assert.equal((await s.json(asha, 'POST', '/api/copies', { link: pack })).status, 400, 'a zip is copied by adding it, not by asking');
 });
+
+// A zip of several parts (PART is 8 MB) of bytes that don't squeeze: no real films, so the zip stays in storage.
+const MB = 1024 * 1024;
+const big = (mb, seed) => Buffer.from(Array.from({ length: mb * MB / 4 }, (_, i) => Math.imul(i + seed, 2654435761) >>> 0).reduce((out, v, i) => { out.writeUInt32LE(v, i * 4); return out; }, Buffer.alloc(mb * MB)));
+const stored = (name) => s.until(() => { const r = s.db.prepare('SELECT * FROM copies WHERE kind = \'zip\' AND ref LIKE ?').get(`%${name}`); return r?.state === 'failed' ? assert.fail(r.error) : r?.state === 'ready' && r; });
+
+test('a zip comes in short requests, and a request that crawls is dropped and asked again', skip, async () => {
+  const data = zip([{ name: 'Big/Part 1.mp4', data: big(50, 1) }]);
+  const log = [];
+  serve('crawl.zip', data, { log, crawl: 2 });
+  assert.equal((await add(asha, link('crawl.zip'))).status, 201);
+  const row = await stored('crawl.zip');
+  assert.ok(Buffer.compare(s.env.FILMS.files.get(row.file).bytes, data) === 0, 'every byte arrived, in order');
+  const parts = Math.ceil(data.length / (8 * MB));
+  assert.ok(log.filter((r) => r.status === 'slow').length >= 1, 'a slow request was made');
+  assert.ok(log.filter((r) => r.status === 206 && r.at >= 8 * MB).length >= parts - 1, 'each part after the first had its own request');
+  assert.ok(log.length > parts, 'a dropped request was asked again');
+});
+
+test('a host that says slow down is left alone for a while, and not asked again at once', skip, async () => {
+  const data = zip([{ name: 'Big/Part 1.mp4', data: big(34, 2) }]);
+  const log = [];
+  serve('limited.zip', data, { log, tooMany: 3 });
+  assert.equal((await add(asha, link('limited.zip'))).status, 201);
+  const row = await stored('limited.zip');
+  assert.ok(Buffer.compare(s.env.FILMS.files.get(row.file).bytes, data) === 0);
+  const limited = log.filter((r) => r.status === 429);
+  assert.equal(limited.length, 3, 'only as many as it took to be told');
+  // The lanes that started together were told together; whoever asked next waited out a pause first.
+  const first = limited[0].t;
+  const later = log.filter((r) => r.t > first + 200 && r.at >= 8 * MB);
+  assert.ok(later.length > 0);
+  assert.ok(later.every((r) => r.t - first >= 300), `no request came sooner than the pause: ${later.map((r) => r.t - first)}`);
+});
+
+test('a copy the old code began, one long stream, carries on from the parts it finished', skip, async () => {
+  const data = zip([{ name: 'Big/Part 1.mp4', data: big(34, 3) }]);
+  // As the old code left it: one stream (the host answers open-ended asks with the whole file), cut after two parts and a bit.
+  // The retry has two finished parts and carries on in short requests from the third.
+  const log = [];
+  serve('old.zip', data, { log, wholeFile: true, cut: 19 * MB, flaky: true, later: 300 });
+  assert.equal((await add(asha, link('old.zip'))).status, 201);
+  const row = await stored('old.zip');
+  assert.ok(Buffer.compare(s.env.FILMS.files.get(row.file).bytes, data) === 0, 'the file is whole');
+  const streams = log.filter((r) => r.status === 206 && r.at === 0 || r.status === 'whole');
+  const after = log.filter((r) => r.at >= 16 * MB);
+  assert.ok(after.length > 0, 'it carried on with the parts that were missing');
+  assert.equal(log.filter((r) => r.at > 0 && r.at < 16 * MB).length, 0, 'it never asked again for what had gone in');
+  assert.ok(streams.length >= 1);
+});

@@ -126,8 +126,17 @@ export async function sang() {
       return res.end(JSON.stringify({ name: f.name || 'Clip.mp4', mimeType: 'video/mp4', size: String(f.bytes.length), md5Checksum: 'abc' }));
     }
     if (f.opens !== undefined && f.opens-- <= 0) { res.writeHead(403); return res.end(); }
+    // Behaviour of a host: `wholeFile` (open-ended ranges get the whole file, 200); `log` notes every ranged request (when, from where, how it was answered).
+    // `tooMany`: the next n requests from the second part on are told to slow down (429).
+    // `crawl`: every nth request from the second part on is sent at a crawl, about 0.2 MB/s.
+    const at = Number(/^bytes=(\d+)-/.exec(req.headers.range || '')?.[1] || 0);
+    const entry = f.log && { t: Date.now(), at, status: 206 };
+    if (f.log) f.log.push(entry);
+    if (f.tooMany > 0 && at >= 8 * 1024 * 1024) { f.tooMany--; entry.status = 429; res.writeHead(429); return res.end('<Error><Code>SlowDown</Code></Error>'); }
+    const crawl = f.crawl && at >= 8 * 1024 * 1024 && (f.nth = (f.nth || 0) + 1) % f.crawl === 0;
     const last = f.ranges !== false && /^bytes=-(\d+)$/.exec(req.headers.range || '');     // the end of the file, as a zip is read
-    const m = f.ranges !== false && (/^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '') || (last && [0, String(Math.max(0, f.bytes.length - Number(last[1]))), '']));
+    let m = f.ranges !== false && (/^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '') || (last && [0, String(Math.max(0, f.bytes.length - Number(last[1]))), '']));
+    if (f.wholeFile && m && !m[2] && !last) m = false;     // "from here to the end" is answered with the whole file, as a host that streams does
     const from = m ? Number(m[1]) : 0;
     const to = m && m[2] ? Math.min(Number(m[2]), f.bytes.length - 1) : f.bytes.length - 1;
     res.writeHead(m ? 206 : 200, { 'Content-Type': f.type || 'video/mp4', 'Content-Length': to - from + 1, ...(m ? { 'Content-Range': `bytes ${from}-${to}/${f.bytes.length}` } : {}), ...(f.ranges === false ? {} : { 'Accept-Ranges': 'bytes' }) });
@@ -136,6 +145,17 @@ export async function sang() {
       const over = () => setTimeout(() => { if (!f.flaky) f.refuse = 403; else f.cut = 0; res.destroy(); }, f.later || 50);
       if (f.cut > from) res.write(f.bytes.subarray(from, f.cut), over);     // once it's read that far
       else over();
+      return undefined;
+    }
+    if (crawl) {
+      entry.status = 'slow';
+      let sent = from;
+      const drip = setInterval(() => {
+        if (res.destroyed || sent > to) { clearInterval(drip); return; }
+        res.write(f.bytes.subarray(sent, Math.min(sent += 20_000, to + 1)));
+        if (sent > to) { clearInterval(drip); res.end(); }
+      }, 100);
+      res.on('close', () => clearInterval(drip));
       return undefined;
     }
     return res.end(f.bytes.subarray(from, to + 1));

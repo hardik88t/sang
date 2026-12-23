@@ -689,6 +689,7 @@ async function linkSource(text, customTitle = '') {
   const found = parseMediaLink(text);
   if (!found) throw new Error('Paste a Google Drive, YouTube or video link');
   const custom = String(customTitle ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (found.kind === 'zip') throw new Error('Zip links work on the hosted Sang');
   try {
     if (found.kind === 'drive_folder') { await drive.listFolder(found.ref); return { drive: found.ref }; }
     if (found.kind === 'youtube_playlist') { await youtube.listPlaylist(found.ref); return { ytList: found.ref }; }

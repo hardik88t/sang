@@ -414,6 +414,11 @@ A playlist is one of two kinds:
   Drive folder or a YouTube playlist, or a PC folder, and it follows it.
   Nothing is added to it or taken out here; rename, share, refresh or delete
   it, or save any of its videos to a playlist of your own.
+- **A zip link** (hosted Sang): paste a link that ends in `.zip` and it becomes
+  an imported playlist of the videos inside, in episode order. Sang reads the
+  zip's list of files from its end and each video out of the zip as it plays, so
+  the link has to stay up and allow partial downloads. A video a device can't
+  play (an MKV, say) gets a copy in Sang's storage like any link.
 
 A long YouTube playlist (up to 1,000 videos) needs the **YouTube Data API v3**
 switched on in the Google Cloud project of `SANG_DRIVE_KEY`, and ticked in that

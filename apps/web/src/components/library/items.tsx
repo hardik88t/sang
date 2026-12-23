@@ -7,6 +7,7 @@ export function itemLabel(s: LibrarySource): string {
   switch (s.type) {
     case 'drive': return s.count == null ? 'Drive folder' : `Drive folder · ${s.count} ${s.count === 1 ? 'video' : 'videos'}`;
     case 'ytPlaylist': return s.count == null ? 'YouTube playlist' : `YouTube playlist · ${s.count} ${s.count === 1 ? 'video' : 'videos'}`;
+    case 'zip': return s.count == null ? 'Zip file' : `Zip file · ${s.count} ${s.count === 1 ? 'video' : 'videos'}`;
     case 'film': return s.missing ? 'On the PC · missing' : 'On the PC';
     case 'driveFile': return 'Google Drive';
     case 'youtube': return 'YouTube';
@@ -20,7 +21,7 @@ export function itemLabel(s: LibrarySource): string {
 export const failingNote = (s: LibrarySource) => (s.type === 'link' ? 'Link may have expired' : 'May have been removed');
 
 export const coverIcon = (type?: string): CoverIcon =>
-  type === 'drive' || type === 'folder' ? 'folder' : type === 'youtube' || type === 'ytPlaylist' ? 'youtube' : type === 'driveFile' ? 'drive' : type === 'film' ? 'film' : 'link';
+  type === 'drive' || type === 'folder' || type === 'zip' ? 'folder' : type === 'youtube' || type === 'ytPlaylist' ? 'youtube' : type === 'driveFile' ? 'drive' : type === 'film' ? 'film' : 'link';
 
 export const filmThumb = (m: MovieItem): string | null => (m.thumb === null ? null : m.thumb || `/thumb/${encodeURIComponent(m.path)}`);
 

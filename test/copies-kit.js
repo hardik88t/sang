@@ -126,7 +126,8 @@ export async function sang() {
       return res.end(JSON.stringify({ name: f.name || 'Clip.mp4', mimeType: 'video/mp4', size: String(f.bytes.length), md5Checksum: 'abc' }));
     }
     if (f.opens !== undefined && f.opens-- <= 0) { res.writeHead(403); return res.end(); }
-    const m = f.ranges !== false && /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    const last = f.ranges !== false && /^bytes=-(\d+)$/.exec(req.headers.range || '');     // the end of the file, as a zip is read
+    const m = f.ranges !== false && (/^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '') || (last && [0, String(Math.max(0, f.bytes.length - Number(last[1]))), '']));
     const from = m ? Number(m[1]) : 0;
     const to = m && m[2] ? Math.min(Number(m[2]), f.bytes.length - 1) : f.bytes.length - 1;
     res.writeHead(m ? 206 : 200, { 'Content-Type': f.type || 'video/mp4', 'Content-Length': to - from + 1, ...(m ? { 'Content-Range': `bytes ${from}-${to}/${f.bytes.length}` } : {}), ...(f.ranges === false ? {} : { 'Accept-Ranges': 'bytes' }) });

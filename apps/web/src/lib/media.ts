@@ -32,8 +32,8 @@ function writeLocal(list: LibrarySource[]) {
   for (const fn of listeners) fn();
 }
 
-/** Holds videos rather than being one: a Drive folder, a YouTube playlist or a PC folder. */
-export const isFolder = (s: LibrarySource) => s.type === 'drive' || s.type === 'ytPlaylist' || s.type === 'folder';
+/** Holds videos rather than being one: a Drive folder, a YouTube playlist, a zip or a PC folder. */
+export const isFolder = (s: LibrarySource) => s.type === 'drive' || s.type === 'ytPlaylist' || s.type === 'zip' || s.type === 'folder';
 
 /** The same video or folder, wherever it's listed. */
 export const refOf = (s: LibrarySource) => `${s.type}:${s.id}`;
@@ -140,7 +140,7 @@ export function useLibrary() {
   const add = useCallback(async (link: string, title?: string): Promise<string | null> => {
     const named = { link, ...(title ? { title } : {}) };
     const kind = linkKind(link);
-    if (hosted || kind === 'drive_folder' || kind === 'youtube_playlist') {
+    if (hosted || kind === 'drive_folder' || kind === 'youtube_playlist' || kind === 'zip') {
       const next = hosted ? await api.addMedia(named) : await api.createLibrary({ ...(title ? { name: title } : {}), add: { link } });
       refresh(next);
       return next.made || null;

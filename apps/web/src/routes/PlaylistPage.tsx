@@ -28,7 +28,7 @@ import { Input, Sheet } from '@/components/ui/primitives';
 import { PlaylistCover, ShowMore } from './LibraryPage';
 
 const STEP = 100;
-const FROM = { drive: 'Google Drive folder', ytPlaylist: 'YouTube playlist', folder: 'PC folder' } as const;
+const FROM = { drive: 'Google Drive folder', ytPlaylist: 'YouTube playlist', zip: 'zip file', folder: 'PC folder' } as const;
 
 const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'That didn’t work');
 
@@ -124,7 +124,7 @@ export function PlaylistPage({ id }: { id: string }) {
       ? [
           { label: 'Rename', icon: Pencil, onClick: () => setRenaming(list.name) },
           ...(mine ? [{ label: 'Add a link', icon: Link2, onClick: () => setLinking(true) }] : []),
-          ...(items.some((s) => s.type === 'drive' || s.type === 'ytPlaylist') ? [{ label: 'Refresh', icon: RefreshCw, onClick: refresh }] : []),
+          ...(items.some((s) => s.type === 'drive' || s.type === 'ytPlaylist' || s.type === 'zip') ? [{ label: 'Refresh', icon: RefreshCw, onClick: refresh }] : []),
         ]
       : []),
     ...(lib.canManage && rows.length > 0 ? [{ label: 'Save all to a playlist', icon: Copy, onClick: () => setCopying(true) }] : []),

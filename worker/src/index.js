@@ -20,6 +20,7 @@ import { currentUser, startSession, hashPassword, sha256, newToken, cookies, ses
 import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, remember } from './access.js';
 import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
 import { playApi } from './play.js';
+import { serveZip } from './zips.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { cleanMax, newMax } from '../../room.js';
 import { lookUpDrive, driveMedia } from '../../sources.js';
@@ -613,6 +614,7 @@ export default {
     }
     const user = await currentUser(env, req);
 
+    if (p.startsWith('/api/zip/')) return serveZip(env, req, user, p.split('/').slice(3));
     if (p.startsWith('/copies/')) return serveCopy(env, ctx, req, user, p.split('/').slice(2), url);
     if (p.startsWith('/api/auth/')) return auth(env, req, p.slice('/api/auth/'.length), ctx);
     if (p === '/api/me') {

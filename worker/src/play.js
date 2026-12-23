@@ -5,6 +5,7 @@ import { parseDrive, parseYouTube, parseMediaLink, linkOfKey, lookUpDrive, lookU
 import { checkLink, unseenLink } from './room.js';
 import { keepWatched, noteLink } from './libraries.js';
 import { copiesOn, copyFor, holdLink, playable, withCopy } from './copies.js';
+import { entryLink, ZipError } from './zips.js';
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
@@ -21,7 +22,7 @@ export async function playApi(env, req, user) {
   const link = typeof body?.link === 'string' ? body.link : linkOfKey(typeof body?.movie === 'string' ? body.movie : '');
   if (!link) return json(404, { error: 'That film isn’t there any more' });
   try {
-    const found = await open(env, link.slice(0, 2000), typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '', { hold: body.check !== true, seen: body.seen === true });
+    const found = await open(env, user.id, link.slice(0, 2000), typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '', { hold: body.check !== true, seen: body.seen === true });
     if (body.check === true) return json(200, { ok: true });     // it opens, so the fault is elsewhere
     await keepWatched(env, user.id, found.keep).catch((err) => console.error(err));     // it plays either way
     if (!found.unopened) await noteLink(env, found.keep, true);
@@ -30,14 +31,14 @@ export async function playApi(env, req, user) {
       ...(found.hold ? { hold: found.hold } : {}),      // sent back when the player can't play it (/api/copies)
     });
   } catch (err) {
-    const known = err instanceof DriveError || err instanceof YouTubeError;
+    const known = err instanceof DriveError || err instanceof YouTubeError || err instanceof ZipError;
     if (!known) console.error(err);
     if (err.gone) await noteLink(env, parseMediaLink(link), false);
     return json(known ? 400 : 502, { error: known ? err.message : 'Something went wrong opening that link.', ...(err.maybe ? { maybe: true } : {}) });
   }
 }
 
-async function open(env, text, title, { hold: wanted, seen }) {
+async function open(env, userId, text, title, { hold: wanted, seen }) {
   const site = env.SANG_PUBLIC_URL || 'https://localhost';
   const gd = parseDrive(text);
   if (gd) {
@@ -59,7 +60,14 @@ async function open(env, text, title, { hold: wanted, seen }) {
     return { movie: `yt:${yt.id}`, media: youTubeMedia(yt.id, name), pos: yt.start, keep: { kind: 'youtube', ref: yt.id, title: name } };
   }
   const found = parseMediaLink(text);
+  if (found?.kind === 'zip') throw new DriveError('A zip is a playlist of its own: add it in your Library, then play a video from it.');
   if (found?.kind !== 'link') throw new DriveError('Paste a Google Drive, YouTube or video link.');
+  // A video inside a zip: Sang reads it out of the zip as it plays.
+  const inZip = await entryLink(env, userId, found.ref);
+  if (inZip) {
+    const name = title || inZip.title;
+    return { copy: await copyOf(env, 'link', found.ref), movie: `url:${found.ref}`, media: { kind: 'direct', title: name, src: inZip.url, url: inZip.url }, keep: { kind: 'link', ref: found.ref, title: name } };
+  }
   let http = false;
   try { http = new URL(site).protocol === 'http:'; } catch { /* https only */ }
   // A copy plays even when its link doesn't work any more.

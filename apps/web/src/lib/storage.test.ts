@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { StoredCopy } from '@sang/core';
-import { copyAge, copyStays, listCopies, peopleIn, sizeLine, tidyLines } from './storage';
+import { copyAge, copyStays, listCopies, peopleIn, sizeLine, spaceBy, tidyLines } from './storage';
 
 const H = 3_600_000;
 const now = 1_000 * H;
 const copy = (x: Partial<StoredCopy>): StoredCopy => ({ id: 'a', title: 'Film', private: false, kind: 'link', zip: null, size: 1e9, by: 'asha', trusted: false, state: 'ready', pct: 100, bytes: 1e9, created: now - 5 * H, expires: now + 19 * H, keep: 'auto', people: 1, playing: false, ...x });
 
 describe('the storage page', () => {
+  it('adds up the space for each person, biggest first', () => {
+    expect(spaceBy([copy({ id: 'a', by: 'asha', bytes: 1e9 }), copy({ id: 'b', by: 'ravi', bytes: 3e9 }), copy({ id: 'c', by: 'asha', bytes: 1e9 })])).toEqual([
+      { name: 'ravi', bytes: 3e9, count: 1 },
+      { name: 'asha', bytes: 2e9, count: 2 },
+    ]);
+  });
+
   it('says the real size, and what a conversion holds meanwhile', () => {
     expect(sizeLine(copy({ size: 1.21e9, bytes: 2.4e9, state: 'converting' }))).toBe('1.2 GB · holds 2.4 GB for now');
     expect(sizeLine(copy({ size: 1e9, bytes: 1e9 }))).toBe('1 GB');

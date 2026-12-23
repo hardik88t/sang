@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LibrarySource, MovieItem } from '@sang/core';
 import { itemFromKey, mergeLocal, playKey, sourceOf } from '../media';
-import { playAllAfter, queueMessage, shuffled, takePlayAll } from '../playAll';
+import { queueFrom, playAllAfter, queueMessage, shuffled, takePlayAll } from '../playAll';
 import { everyVideo, folderRows, playlistRows, playOrder } from '../../components/library/items';
 import { linkKind, playlistInLink } from '../../components/library/linkKind';
 import { sortItems } from '../../routes/LibraryPage';
@@ -72,6 +72,15 @@ describe('pasted links', () => {
 });
 
 describe('Play all', () => {
+  it('opening episode 3 queues the later ones and sends the whole playlist along', () => {
+    const list = ['e1', 'e2', 'e3', 'e4'].map((path) => ({ path, title: path }));
+    expect(queueFrom(list, 'e3').map((x) => x.path)).toEqual(['e4']);
+    expect(queueFrom(list, 'nope')).toEqual([]);
+    playAllAfter('e3', 'Show', queueFrom(list, 'e3'), list);
+    const msg = takePlayAll('e3') as { items: unknown[]; list: Array<{ movie: string }> };
+    expect([msg.items.length, msg.list.map((x) => x.movie)]).toEqual([1, ['e1', 'e2', 'e3', 'e4']]);
+  });
+
   const film = (path: string, name: string, over: Partial<MovieItem> = {}): MovieItem => ({ path, name, playable: true, in: [{ lib: 'p', rel: `${name}.mp4`, hidden: false, col: 'f1' }], ...over });
   const movies = [film('drive:2', 'Show S01E02'), film('drive:1', 'Show S01E01'), film('drive:3', 'Show S01E03', { in: [{ lib: 'p', rel: 'x', hidden: true, col: 'f1' }] })];
 

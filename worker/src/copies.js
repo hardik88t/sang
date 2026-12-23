@@ -242,7 +242,7 @@ async function clutter(env, user = null) {
               : !row.wanted && !pinned && row.created_at < now - HOUR ? 'orphan' : null;
     if (row.state === 'ready' && row.print && !twin && !what) first.set(row.print, row);
     if (what) {
-      out.push({ what, bytes: row.space, title: row.known ? row.title : null, go: async () => {
+      out.push({ what, bytes: row.space, title: row.title, go: async () => {
         if (what === 'duplicate') await env.DB.prepare('UPDATE copy_links SET copy_id = ? WHERE copy_id = ?').bind(twin.id, row.id).run();
         await removeCopy(env, row);
       } });
@@ -251,7 +251,7 @@ async function clutter(env, user = null) {
     // Beside the film itself: only what a copy that stopped partway needs to carry on.
     if (row.state !== 'ready') continue;
     for (const f of files.filter((x) => x.key.startsWith(folderOf(row.id)) && x.key !== row.file && x.at < now - 5 * 60_000)) {
-      out.push({ what: 'leftover', bytes: f.size, title: row.known ? row.title : null, go: () => deleteFiles(env, [f]) });
+      out.push({ what: 'leftover', bytes: f.size, title: row.title, go: () => deleteFiles(env, [f]) });
     }
   }
   const known = new Set(rows.map((r) => r.id));

@@ -2,7 +2,7 @@
 // its handle to move it, swipe it sideways to take it out (of the queue only),
 // tap it to play it now. Beside the video a swipe to the right closes the whole
 // window, so there only a swipe to the left takes a video out.
-import { useEffect, useRef, useState, type PointerEvent as Pointer, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as Pointer } from 'react';
 import { Bookmark, EllipsisVertical, ListVideo, Play, Plus, Trash2, X } from 'lucide-react';
 import type { LibrarySource, QueueItem } from '@sang/core';
 import { queueSource, movedTo } from '@/lib/queue';
@@ -113,14 +113,16 @@ function Row({ item, index, mine, leftOnly, dragging, shift, onHandle, onPlay, o
   );
 }
 
-export function QueuePanel({ items, now, leaving, side, help, me, canSave, onClose, onPlay, onRemove, onMove, onMore, onSave, onAdd }: {
+export function QueuePanel({ items, before = [], onPlayBefore, now, leaving, side, me, canSave, onClose, onPlay, onRemove, onMove, onMore, onSave, onAdd }: {
   items: QueueItem[];
+  /** The playlist's videos before the playing one, in order: tap one to play it. */
+  before?: Array<Pick<QueueItem, 'movie' | 'url' | 'title'>>;
+  onPlayBefore?: (index: number) => void;
   now: { title: string; source: LibrarySource | null; thumb?: string | null } | null;
   leaving?: boolean;
   /** Beside the video in fullscreen: a swipe to the side closes it, not a pull down or an X. */
   side?: SideSwipe | null;
   /** One more button in its top row. */
-  help?: ReactNode;
   /** This person's name, as the queue has it. */
   me?: string | null;
   canSave: boolean;
@@ -179,7 +181,6 @@ export function QueuePanel({ items, now, leaving, side, help, me, canSave, onClo
           <button type="button" onClick={onMore} title="More" aria-label="More for the queue" aria-haspopup="dialog" className="sang-icon-btn !h-10 !w-10">
             <EllipsisVertical className="h-5 w-5" />
           </button>
-          {help}
           {!side && (
             <button type="button" onClick={onClose} title="Close the queue" aria-label="Close the queue" className="sang-icon-btn !h-10 !w-10">
               <X className="h-5 w-5" />
@@ -189,6 +190,21 @@ export function QueuePanel({ items, now, leaving, side, help, me, canSave, onClo
       </div>
 
       <div ref={scroller} data-pull-list className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${side ? 'touch-pan-y' : ''}`} style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
+        {before.length > 0 && (
+          <ul className="m-0 p-0" aria-label="Earlier in the playlist">
+            {before.map((b, i) => (
+              <li key={`${i}-${b.movie || b.url}`} className="list-none">
+                <button type="button" onClick={() => onPlayBefore?.(i)} aria-label={`Play ${b.title}`} className="flex w-full cursor-pointer items-center gap-3 px-4 text-left opacity-70 hover:bg-[var(--hover)] hover:opacity-100" style={{ height: ROW }}>
+                  <CoverThumb srcs={thumbOf(queueSource(b))} name={b.title} icon={queueSource(b) ? coverIcon(queueSource(b)!.type) : 'film'} small className={PICTURE} />
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 break-words text-sm font-medium leading-[19px]">{b.title}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">Earlier</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {now && (
           <div className="flex items-center gap-3 bg-[var(--chip)] px-4" style={{ height: ROW }} aria-current="true">
             <CoverThumb

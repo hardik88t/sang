@@ -100,7 +100,7 @@ import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError, prepa
 import { followFilm, useFilmAudio } from '@/lib/useFilmAudio';
 import { itemFromKey, useLibrary } from '@/lib/media';
 import { queueMessage, takePlayAll } from '@/lib/playAll';
-import { nextInFolder } from '@/lib/queue';
+import { keyOfLink, nextInFolder } from '@/lib/queue';
 import { roomSocket } from '@/lib/roomSocket';
 import { copySaid, saveCopyAsFile } from '@/lib/copies';
 import { opensHere } from '@/lib/opensHere';
@@ -245,6 +245,16 @@ function SettingRow({ icon: Icon, label, value, more, onClick, children }: { ico
 }
 
 const COMPANION_SRC = 'companion';
+
+/** A thin line under the seek bar for the stretches of the film already on this device. */
+function SavedStrip({ parts, className }: { parts?: Array<[number, number]>; className: string }) {
+  if (!parts?.length) return null;
+  return (
+    <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 h-[2px] ${className}`}>
+      {parts.map(([a, b]) => <span key={a} className="absolute inset-y-0 rounded-full bg-emerald-400" style={{ left: `${a}%`, width: `${Math.max(0.4, b - a)}%` }} />)}
+    </div>
+  );
+}
 
 export function WatchPage({
   roomId,
@@ -1384,7 +1394,7 @@ export function WatchPage({
 
     const title = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Film';
     // Drive MKV (or non-MP4 container marked prepare=true): check & remux on-device cleanly!
-    if (!isP2p && roomState?.media?.kind === 'drive' && roomState.media.prepare) {
+    if (!isP2p && roomState?.media?.prepare && (roomState.media.kind === 'drive' || (roomState.media.kind === 'direct' && !roomState.media.copy))) {
       const prepKey = roomState.media.version || roomState.movie || mediaSrc;
       void runDrivePrepare(mediaSrc, prepKey, title, roomState.media.size);
       return;
@@ -1943,6 +1953,22 @@ export function WatchPage({
     } else {
       send({ type: 'select', movie: m.path, play: true });
     }
+  };
+
+  // An earlier video of the playlist: it plays, and the ones after it are the queue again.
+  const playEarlier = (i: number) => {
+    const list = roomStateRef.current?.list;
+    const pick = list?.[i];
+    if (!list || !pick) return;
+    const path = pick.movie || (pick.url ? keyOfLink(pick.url) : '');
+    if (!path) return;
+    setEndedPrompt(false);
+    if (path.startsWith('drive:')) send({ type: 'link', url: `https://drive.google.com/file/d/${path.slice(6)}/view` });
+    else if (path.startsWith('yt:')) send({ type: 'link', url: `https://www.youtube.com/watch?v=${path.slice(3)}` });
+    else if (pick.url) send({ type: 'link', url: pick.url, title: pick.title });
+    else send({ type: 'select', movie: path, play: true });
+    const items = list.map((x) => ({ path: x.movie || (x.url ? keyOfLink(x.url) : ''), title: x.title }));
+    send({ ...queueMessage('the playlist', items.slice(i + 1), items), replace: true });
   };
 
   const submitLink = (e: React.FormEvent) => {
@@ -2960,6 +2986,15 @@ export function WatchPage({
   const showVideoEmojiBtn = Boolean(!solo && !isVerticalSmall && !sideChatVisible);
   const { back: railOpacityCls, size: railBtnSizeCls } = emojiBarLook(prefs);
   const syncedQueue = roomState?.queue || [];
+  const queuedKeys = new Set(syncedQueue.map((q) => q.movie || (q.url ? keyOfLink(q.url) : '')));
+  // The playlist the playing video came from: the ones before it are shown above it.
+  const listPlace = (() => {
+    const list = roomState?.list;
+    const key = roomState?.movie;
+    if (!list || !key) return { before: [] as NonNullable<typeof list>, at: -1 };
+    const at = list.findIndex((x) => (x.movie || (x.url ? keyOfLink(x.url) : '')) === key);
+    return { before: at > 0 ? list.slice(0, at) : [], at };
+  })();
   syncedQueueLenRef.current = syncedQueue.length;
   const handleTogglePin = async () => {
     const nextPinned = !(roomMeta?.pinned ?? true);
@@ -4057,6 +4092,7 @@ export function WatchPage({
                     onBlur={commitSeekInput}
                     className="sang-seek"
                   />
+                  <SavedStrip parts={saveStatus?.parts} className="top-[calc(50%+3.5px)]" />
                 </div>
 
                 <div className="@container flex h-11 items-center gap-0.5">
@@ -4141,7 +4177,7 @@ export function WatchPage({
                     >
                       <span className={openMark(chatShown)}>
                         <MessageSquare className="h-5 w-5" />
-                        {unread > 0 && !chatShown && <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--bar)]" />}
+                        {unread > 0 && !chatShown && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--bar)]" />}
                       </span>
                     </button>
                   )}
@@ -4217,6 +4253,7 @@ export function WatchPage({
               onBlur={commitSeekInput}
               className={`sang-seek sang-seek-seam ${controlsShown || seeking ? '' : 'thumb-hidden'}`}
             />
+            <SavedStrip parts={saveStatus?.parts} className="top-[3px]" />
           </div>
         )}
 
@@ -4235,10 +4272,9 @@ export function WatchPage({
             {watchTitle}
           </h1>
 
-          {solo && <p className="m-0 mt-0.5 text-[12px] text-muted-foreground">Watching solo</p>}
-
           <div className="mt-2 flex min-w-0 items-center gap-2.5">
             {solo ? (
+              <>
               <button
                 type="button"
                 onClick={() => setTogetherOpen(true)}
@@ -4249,6 +4285,18 @@ export function WatchPage({
               >
                 <Users className="h-5 w-5" />
               </button>
+              <button
+                type="button"
+                onClick={() => setTogetherOpen(true)}
+                disabled={!mediaSrc}
+                tabIndex={-1}
+                aria-hidden="true"
+                className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-default"
+              >
+                <span className="block truncate text-[14px] font-medium leading-[18px]">Watching solo</span>
+                <span className="block truncate text-[12px] leading-4 text-muted-foreground">Tap to watch in a room</span>
+              </button>
+              </>
             ) : (
             <button
               type="button"
@@ -4533,18 +4581,15 @@ export function WatchPage({
         )}
 
         {!minimized && (
-          <Presence show={chatOpen && queueOpen && syncedQueue.length > 0} ms={beside ? 0 : 200}>
+          <Presence show={chatOpen && queueOpen && (syncedQueue.length > 0 || listPlace.before.length > 0)} ms={beside ? 0 : 200}>
             {(leaving) => (
               <QueuePanel
                 items={syncedQueue}
+                before={listPlace.before}
+                onPlayBefore={playEarlier}
                 now={mediaSrc || roomState?.movie ? { title: watchTitle, source: nowPlaying, thumb: roomState?.media?.thumb } : null}
                 leaving={leaving}
                 side={beside ? queueSwipe : null}
-                help={guideFits && (
-                  <button type="button" onClick={openGuide} title="Keep the keyboard off the video" aria-label="Keep the keyboard off the video" className="sang-icon-btn !h-10 !w-10">
-                    <Info className="h-5 w-5" />
-                  </button>
-                )}
                 canSave={canSaveToPlaylist}
                 onClose={hideQueue}
                 onPlay={(q, i) => {
@@ -4575,6 +4620,7 @@ export function WatchPage({
               movies={moviesData?.movies || []}
               libraries={moviesData?.libraries || []}
               playing={roomState?.movie}
+              queued={queuedKeys}
               query={libQuery}
               setQuery={setLibQuery}
               emptyText={emptyLibraryText}

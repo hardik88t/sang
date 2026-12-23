@@ -136,7 +136,7 @@ export class Room {
     if (key.startsWith('yt:')) { const id = key.slice(3); return youTubeMedia(id, this.known.yt[id]); }
     if (key.startsWith('link:')) {
       const l = this.known.links[key.slice(5)];
-      return l ? withCopy({ kind: l.kind, title: l.title, src: l.url, url: l.url }, this.copyOf(key)) : null;
+      return l ? withCopy({ kind: l.kind, title: l.title, src: l.url, url: l.url, ...(l.prepare ? { prepare: true, size: l.size, version: l.version, type: l.type } : {}) }, this.copyOf(key)) : null;
     }
     return null;
   }
@@ -271,6 +271,7 @@ export class Room {
       rate: saved.rate || 1,
       chat: saved.chat || [],
       queue: Array.isArray(saved.queue) ? saved.queue : [],
+      list: Array.isArray(saved.list) ? saved.list : null,
       maxPeople: saved.maxPeople || null,
       playing: savedPlaying,
       at: savedPlaying ? savedAt : Date.now(),
@@ -310,7 +311,7 @@ export class Room {
       await this.state.storage.put('room', {
         id: r.id, name: r.name, maxPeople: r.maxPeople || null, movie: r.movie, pos: position(r), rate: r.rate,
         playing: r.playing, at: Date.now(),
-        chat: r.chat.slice(-100), queue: (r.queue || []).slice(0, 50), known: this.known,
+        chat: r.chat.slice(-100), queue: (r.queue || []).slice(0, 50), list: r.list || null, known: this.known,
       });
     }, 1000);
   }

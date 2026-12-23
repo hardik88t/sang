@@ -32,3 +32,9 @@ export function shuffled<T>(list: readonly T[], random: () => number = Math.rand
   }
   return out;
 }
+
+/** One video opened from a playlist: the rest of the playlist is the queue, the ones after it first, then the earlier ones. */
+export function queueFrom<T extends { path: string }>(order: readonly T[], path: string): T[] {
+  const at = order.findIndex((x) => x.path === path);
+  return at < 0 ? [] : [...order.slice(at + 1), ...order.slice(0, at)];
+}

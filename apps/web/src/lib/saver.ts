@@ -51,8 +51,28 @@ export interface SaveStatus {
   /** Downloaded by hand: the cleanup leaves it. */
   kept?: boolean;
   aheadMin?: number;
+  /** Which stretches of the film are on this device, as [from, to] percent of its length. */
+  parts?: Array<[number, number]>;
   /** Why saving stopped, with state 'error': storage full, Drive refused (403), Drive limited (429) or another failure. */
   reason?: 'quota' | 'refused' | 'limited' | 'failed';
+}
+
+/** Runs of saved pieces as percent ranges of the film. */
+export function savedParts(have: ReadonlySet<number>, total: number): Array<[number, number]> {
+  if (!total) return [];
+  const list = [...have].filter((n) => n >= 0 && n < total).sort((a, b) => a - b);
+  const out: Array<[number, number]> = [];
+  let from = -1;
+  let prev = -2;
+  for (const n of list) {
+    if (n !== prev + 1) {
+      if (from >= 0) out.push([(from / total) * 100, ((prev + 1) / total) * 100]);
+      from = n;
+    }
+    prev = n;
+  }
+  if (from >= 0) out.push([(from / total) * 100, ((prev + 1) / total) * 100]);
+  return out;
 }
 
 export interface SavedFilmEntry {
@@ -449,7 +469,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
 
       const report = (state: SaveStatus['state'], reason?: SaveStatus['reason']) => {
         if (live() && activeKey === key) {
-          onChange({ state, pct: total ? Math.round((have.size / total) * 100) : 0, mode: modeNow(), aheadMin: aheadMin(), kept, ...(reason ? { reason } : {}) });
+          onChange({ state, pct: total ? Math.round((have.size / total) * 100) : 0, mode: modeNow(), aheadMin: aheadMin(), kept, parts: savedParts(have, total), ...(reason ? { reason } : {}) });
         }
       };
       reportRef = () => report(have.size >= total ? 'saved' : paused ? 'paused' : 'saving');

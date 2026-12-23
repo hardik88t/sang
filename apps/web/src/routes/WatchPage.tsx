@@ -246,6 +246,16 @@ function SettingRow({ icon: Icon, label, value, more, onClick, children }: { ico
 
 const COMPANION_SRC = 'companion';
 
+/** A thin line under the seek bar for the stretches of the film already on this device. */
+function SavedStrip({ parts, className }: { parts?: Array<[number, number]>; className: string }) {
+  if (!parts?.length) return null;
+  return (
+    <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 h-[2px] ${className}`}>
+      {parts.map(([a, b]) => <span key={a} className="absolute inset-y-0 rounded-full bg-emerald-400" style={{ left: `${a}%`, width: `${Math.max(0.4, b - a)}%` }} />)}
+    </div>
+  );
+}
+
 export function WatchPage({
   roomId,
   play: launchPlay,
@@ -4057,6 +4067,7 @@ export function WatchPage({
                     onBlur={commitSeekInput}
                     className="sang-seek"
                   />
+                  <SavedStrip parts={saveStatus?.parts} className="top-[calc(50%+3.5px)]" />
                 </div>
 
                 <div className="@container flex h-11 items-center gap-0.5">
@@ -4217,6 +4228,7 @@ export function WatchPage({
               onBlur={commitSeekInput}
               className={`sang-seek sang-seek-seam ${controlsShown || seeking ? '' : 'thumb-hidden'}`}
             />
+            <SavedStrip parts={saveStatus?.parts} className="top-[3px]" />
           </div>
         )}
 
@@ -4540,11 +4552,6 @@ export function WatchPage({
                 now={mediaSrc || roomState?.movie ? { title: watchTitle, source: nowPlaying, thumb: roomState?.media?.thumb } : null}
                 leaving={leaving}
                 side={beside ? queueSwipe : null}
-                help={guideFits && (
-                  <button type="button" onClick={openGuide} title="Keep the keyboard off the video" aria-label="Keep the keyboard off the video" className="sang-icon-btn !h-10 !w-10">
-                    <Info className="h-5 w-5" />
-                  </button>
-                )}
                 canSave={canSaveToPlaylist}
                 onClose={hideQueue}
                 onPlay={(q, i) => {

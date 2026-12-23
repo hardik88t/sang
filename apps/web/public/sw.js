@@ -6,7 +6,7 @@
 //   raises false "data source / codec not supported" errors from mixed SW/network responses.
 importScripts('/filmstore.js');
 const F = self.SangFilms;
-const CACHE = 'sang-spa-v17';
+const CACHE = 'sang-spa-v18';
 const films = new BroadcastChannel('sang-films');
 
 self.addEventListener('install', (e) => {
@@ -33,6 +33,8 @@ function filmKey(req, url) {
   if (req.destination !== 'video' && req.destination !== 'audio') return null;
   if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') return null;
   if (url.origin === location.origin && url.pathname.startsWith('/media/')) return url.pathname;
+  // Sang's own copy of a film. One that stopped partway has ?part, and isn't kept.
+  if (url.origin === location.origin && url.pathname.startsWith('/copies/') && !url.search) return url.pathname;
   if (url.origin === 'https://www.googleapis.com' && /^\/drive\/v3\/files\/[\w-]+$/.test(url.pathname) && url.searchParams.get('alt') === 'media') {
     return url.href;
   }
@@ -45,7 +47,8 @@ self.addEventListener('fetch', (e) => {
   const film = filmKey(e.request, url);
   if (film) return e.respondWith(serveFilm(e.request, film));
   if (url.origin !== location.origin) return;
-  if (/^\/(media|link|api|thumb)\//.test(url.pathname) || url.pathname === '/ws' || url.pathname === '/share') return;
+  if (url.pathname === '/save-film') return e.respondWith(saveFilm(e, url.searchParams));
+  if (/^\/(media|link|api|thumb|copies)\//.test(url.pathname) || url.pathname === '/ws' || url.pathname === '/share') return;
 
   // Network-first for SPA navigations & Vite assets; fall back to cached copy or /index.html offline.
   e.respondWith((async () => {
@@ -64,6 +67,44 @@ self.addEventListener('fetch', (e) => {
     }
   })());
 });
+
+// A saved film as a download, read from its pieces: nothing comes from the
+// internet (lib/copies.ts asks for it, in a hidden frame).
+async function saveFilm(e, asked) {
+  const id = asked.get('id');
+  const news = new BroadcastChannel('sang-save-film');
+  const tell = (state) => news.postMessage({ id, state });
+  const cache = await caches.open(F.cacheName(asked.get('key') || ''));
+  const meta = await F.readMeta(cache);
+  if (!meta || await F.count(cache) < F.chunks(meta)) {
+    tell('failed');
+    return new Response(null, { status: 204 });
+  }
+  let n = 0;
+  let over;
+  e.waitUntil(new Promise((r) => { over = r; }));
+  const body = new ReadableStream({
+    async pull(ctrl) {
+      if (n >= F.chunks(meta)) { ctrl.close(); tell('done'); return over(); }
+      const hit = await cache.match(F.chunkKey(n));
+      if (!hit) { tell('failed'); over(); throw new Error('A piece is missing'); }
+      n++;
+      ctrl.enqueue(new Uint8Array(await hit.arrayBuffer()));
+    },
+    cancel() { over(); },
+  });
+  tell('started');
+  const name = asked.get('name') || 'Film.mp4';
+  return new Response(body, {
+    headers: {
+      'Content-Type': meta.type || 'video/mp4',
+      'Content-Length': String(meta.size),
+      'Content-Disposition': `attachment; filename="${name.replace(/[^\x20-\x7e]|["%\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    },
+  });
+}
+// Being asked keeps this worker going while a film is on its way out.
+self.addEventListener('message', (e) => { if (e.data?.saving) e.waitUntil(sleep(9000)); });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 class Fatal extends Error {}

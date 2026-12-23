@@ -370,7 +370,7 @@ async function route(req, res) {
   }
 
   // SPA routes (apps/web/dist) or legacy pages (public/).
-  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/library' || url.pathname === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(url.pathname) || /^\/playlist\/[a-z0-9-]+\/?$/.test(url.pathname) || url.pathname === '/saved' || url.pathname === '/solo' || url.pathname === '/admin' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
+  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/library' || url.pathname === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(url.pathname) || /^\/playlist\/[a-z0-9-]+\/?$/.test(url.pathname) || url.pathname === '/saved' || url.pathname === '/solo' || url.pathname === '/admin' || url.pathname === '/admin/storage' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
     return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'), 'no-cache');
   }
   if (url.pathname === '/') return sendFile(req, res, path.join(PUBLIC_DIR, 'home.html'), 'no-cache');

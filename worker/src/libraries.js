@@ -28,6 +28,7 @@ import {
   listDriveFolder, listYouTubePlaylist, youTubeAt, lookUpDrive, lookUpYouTube, parseMediaLink, linkTitle, driveThumb, isSource,
   DRIVE_PLAYABLE, DriveError, YouTubeError,
 } from '../../sources.js';
+import { copiesOf } from './copies.js';
 import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, newShareKey, remember, SHARE_KEY } from './access.js';
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -226,14 +227,16 @@ const sharing = (user, x) => ({
 
 async function view(env, user) {
   const libs = await visibleLibraries(env, user);
-  const items = (list) => Promise.all(list.map(async (m) => ({ ...await itemView(env, m), ...(m.lists ? { lists: m.lists, added: m.created } : {}), ...sharing(user, m) })));
+  const copies = await copiesOf(env);
+  const one = async (m) => ({ ...await itemView(env, m), ...(copies.has(`${m.kind}:${m.ref}`) ? { copy: copies.get(`${m.kind}:${m.ref}`) } : {}) });
+  const items = (list) => Promise.all(list.map(async (m) => ({ ...await one(m), ...(m.lists ? { lists: m.lists, added: m.created } : {}), ...sharing(user, m) })));
   return {
     canManage: Boolean(user),
     onPC: false,
     driveKey: Boolean(env.SANG_DRIVE_KEY),
     folders: [],
     libraries: await Promise.all(libs.map(async (l) => {
-      const its = await Promise.all(l.items.map((m) => itemView(env, m)));
+      const its = await Promise.all(l.items.map(one));
       return { id: l.id, name: l.name, hidden: manages(user, l) ? l.hidden : [], mine: manages(user, l), ...sharing(user, l), items: its, sources: its };
     })),
     media: await items(await myMedia(env, user)),

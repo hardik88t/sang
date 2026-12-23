@@ -6,13 +6,16 @@
 // - Rooms, libraries and media are public, unlisted or private (./access.js);
 //   every route here answers only what the account asking may see.
 // - Films come from links (Drive, YouTube, direct) and from libraries of shared
-//   Drive folders (./libraries.js); nothing streams through here.
+//   Drive folders (./libraries.js), straight from there. Only a copy of one in
+//   Sang's own storage (./copies.js) streams through here.
 //
 // Bindings (see wrangler.example.jsonc): DB (D1), ROOMS (the Room class),
-// ASSETS (Sang's public/ folder). Settings: SANG_PUBLIC_URL, SANG_SWITCHES,
+// ASSETS (Sang's public/ folder), and for copies FILMS (an R2 bucket) and COPIER. Settings: SANG_PUBLIC_URL, SANG_SWITCHES,
 // SANG_SIGNUPS ("open" or "closed"). Secrets: SANG_DRIVE_KEY, SANG_YOUTUBE_KEY
 // (optional), SANG_SETUP_CODE.
-import { Room, siteSwitches } from './room.js';
+import { Room, checkLink, siteSwitches } from './room.js';
+import { Copier } from './copier.js';
+import { copiesApi, copiesOn, copyWork, serveCopy, setTrusted, storageApi, tidyCopies } from './copies.js';
 import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
 import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, remember } from './access.js';
 import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
@@ -21,7 +24,7 @@ import { SCHEMA, checkValue } from '../../switches.js';
 import { cleanMax, newMax } from '../../room.js';
 import { lookUpDrive, driveMedia } from '../../sources.js';
 
-export { Room };
+export { Room, Copier };
 
 const json = (status, body, headers = {}) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 const ROOM_ID = /^[a-z0-9-]{1,60}$/;
@@ -66,6 +69,7 @@ function sameOrigin(req, url, env) {
   if (site) return site === 'same-origin' || site === 'none';
   return true;
 }
+const plainHttp = (env) => { try { return new URL(env.SANG_PUBLIC_URL).protocol === 'http:'; } catch { return false; } };
 const isJson = (req) => (req.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() === 'application/json';
 
 // Turn a WebSocket away so the page can tell why (4401 not signed in, 4003
@@ -470,10 +474,12 @@ async function adminApi(env, req, user, segs) {
   if (user.role !== 'admin') return json(403, { error: 'Admin only' });
   const [section, target, sub] = segs;
 
+  if (section === 'storage') return storageApi(env, req, user, target, sub);
+
   if (section === 'overview' && !target && req.method === 'GET') {
     const cfg = await getSiteConfig(env);
     const { results: users } = await env.DB.prepare(
-      'SELECT u.id, u.username, u.role, u.created_at, (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS sessions FROM users u ORDER BY u.id',
+      'SELECT u.id, u.username, u.role, u.trusted, u.created_at, (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS sessions FROM users u ORDER BY u.id',
     ).bind(Date.now()).all();
     let invites = [];
     try {
@@ -483,7 +489,7 @@ async function adminApi(env, req, user, segs) {
     const liveRooms = await adminRooms(env, user);
     const { libraries, media } = await mediaCounts(env);
     return json(200, {
-      users, invites, rooms: liveRooms, libraries, media,
+      users: users.map((u) => ({ ...u, trusted: u.role === 'admin' || Boolean(u.trusted) })), invites, rooms: liveRooms, copies: copiesOn(env), libraries, media,
       signups: cfg.signups, switches: cfg.switches, limits: SWITCH_LIMITS,
       driveKey: Boolean(env.SANG_DRIVE_KEY),
     });
@@ -511,6 +517,11 @@ async function adminApi(env, req, user, segs) {
       const target = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(uid).first();
       await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid).run();
       if (target) await dropAccountEverywhere(env, target.username);
+      return json(200, { ok: true });
+    }
+    // Copies of films made for someone trusted stay a week, not a day.
+    if (sub === 'trust') {
+      await setTrusted(env, uid, (await readJson(req))?.trusted === true);
       return json(200, { ok: true });
     }
     if (sub === 'delete') {
@@ -593,6 +604,8 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname;
+    // The converter's own errand: no account, a word good for one job.
+    if (p.startsWith('/api/copy-work/')) return copyWork(env, req, p.split('/').slice(3));
     if (p.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       if (!sameOrigin(req, url, env)) return json(403, { error: 'Not from this site' });
       // (Logout reads no body; the old page sends it bare. The Origin check covers it.)
@@ -600,6 +613,7 @@ export default {
     }
     const user = await currentUser(env, req);
 
+    if (p.startsWith('/copies/')) return serveCopy(env, ctx, req, user, p.split('/').slice(2), url);
     if (p.startsWith('/api/auth/')) return auth(env, req, p.slice('/api/auth/'.length), ctx);
     if (p === '/api/me') {
       const cfg = await getSiteConfig(env);
@@ -611,8 +625,10 @@ export default {
         user: user ? { name: user.username, admin: user.role === 'admin' } : null,
         signups: cfg.signups === 'open',
         maxPeople: cfg.switches.maxPeople,
+        copies: copiesOn(env),
       });
     }
+    if (p.startsWith('/api/copies')) return copiesApi(env, req, user, p.split('/').slice(3).filter(Boolean), (link, look) => checkLink(link, plainHttp(env), look || undefined));
     if (p.startsWith('/api/admin/')) {
       return adminApi(env, req, user, p.slice('/api/admin/'.length).split('/').filter(Boolean));
     }
@@ -734,7 +750,7 @@ export default {
       if (user) return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/index.html');
     }
-    if (p === '/' || p === '/library' || p === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(p) || /^\/playlist\/[a-z0-9-]+\/?$/.test(p) || p === '/saved' || p === '/admin' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
+    if (p === '/' || p === '/library' || p === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(p) || /^\/playlist\/[a-z0-9-]+\/?$/.test(p) || p === '/saved' || p === '/admin' || p === '/admin/storage' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
       if (!user) {
         const next = p === '/' ? '' : `?next=${encodeURIComponent(p + url.search)}`;
         return Response.redirect(new URL(`/login${next}`, url), 303);
@@ -742,5 +758,10 @@ export default {
       return page(env, req, '/index.html');
     }
     return env.ASSETS.fetch(req);
+  },
+  // Every hour (wrangler's cron): copies past their time go, and once a night
+  // so does whatever nobody needs.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(tidyCopies(env, { all: new Date(event.scheduledTime).getUTCHours() === 21 }).catch((err) => console.error(err)));
   },
 };

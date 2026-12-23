@@ -750,7 +750,7 @@ export default {
       if (user) return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/index.html');
     }
-    if (p === '/' || p === '/library' || p === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(p) || /^\/playlist\/[a-z0-9-]+\/?$/.test(p) || p === '/saved' || p === '/admin' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
+    if (p === '/' || p === '/library' || p === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(p) || /^\/playlist\/[a-z0-9-]+\/?$/.test(p) || p === '/saved' || p === '/admin' || p === '/admin/storage' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
       if (!user) {
         const next = p === '/' ? '' : `?next=${encodeURIComponent(p + url.search)}`;
         return Response.redirect(new URL(`/login${next}`, url), 303);

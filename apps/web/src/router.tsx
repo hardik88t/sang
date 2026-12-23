@@ -21,6 +21,7 @@ import { RoomPage } from '@/routes/RoomPage';
 import { RoomsPage } from '@/routes/RoomsPage';
 import { SavedPage } from '@/routes/SavedPage';
 import { AdminPage } from '@/routes/AdminPage';
+import { StoragePage } from '@/routes/StoragePage';
 import { SettingsPage } from '@/routes/SettingsPage';
 import { SoloPlayerPage } from '@/routes/SoloPlayerPage';
 
@@ -165,6 +166,12 @@ const adminRoute = createRoute({
   component: AdminPage,
 });
 
+const storageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/admin/storage',
+  component: StoragePage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
@@ -223,6 +230,7 @@ const routeTree = rootRoute.addChildren([
   openLinkRoute,
   savedRoute,
   adminRoute,
+  storageRoute,
   settingsRoute,
   soloRoute,
 ]);

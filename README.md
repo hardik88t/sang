@@ -21,7 +21,7 @@ without your own movies.
   chat. A room can have a password, typed once per device. See below.
 - **Waits for loading.** If one side is still buffering, the other waits, and the
   banner says who it's waiting for. "Play anyway" skips the wait.
-- **Emoji reactions** float up over the video on everyone's screen, half see-through so the film shows through. The smiley in the controls (or `r`) opens a small reactions bar over the film that stays until closed; using it never brings the controls up. `Shift 1` to `Shift 8` send them too. Everyone sets up their own bar in Settings → Reactions, or in the player's app settings: drag to reorder, drag one in from the list or tap it to add it, drag one off to remove it. The first eight are the ones on the keyboard. Each person can turn others' reactions off. They rise with reduced motion on too.
+- **Emoji reactions** float up over the video on everyone's screen, half see-through so the film shows through. The smiley in the controls (or `r`) opens a small reactions bar over the film that stays until closed; using it never brings the controls up. `Shift 1` to `Shift 8` send them too. Everyone sets up their own bar in Settings → Reactions, or in the player's app settings: drag to reorder, drag one in from the list or tap it to add it, drag one off to remove it. The first eight are the ones on the keyboard. Each person can turn others' reactions off. They rise with reduced motion on too. **Special effects** play for everyone when people tap fast or together: hearts gather in a bubble that bursts when the tapping stops, 🔥 lights the bottom edge, 👏 runs along the call circles, 😂 from two people shakes the picture, crying or shocked ones dim it, and the same one from everybody at once makes one big burst. Each person can turn them off.
 - **Chat** over WebSockets, with history for whoever joins late. Its heading
   shows how many people are in the room.
 - **Fullscreen** keeps reactions, and new chat messages pop up for a few seconds while the chat is put away.
@@ -227,7 +227,12 @@ chip next to the title shows how far it has got (`↓ 37%`), then `✓ Saved`.
   the player and the background saver never download the same bytes twice.
 - Play, pause, seek, speed and hold-for-2× are unchanged: they act on the
   player, wherever its bytes come from.
-- Saved films stay on the device until the viewer deletes them. Only when a
+- On the hosted Sang and the new page, only a few minutes are kept ahead
+  instead when Data Saver is on, the connection is very slow or the film
+  doesn't fit. Films saved this way go after 7 days unwatched (a switch in
+  Settings and Downloads); one downloaded by hand, or marked **Keep on this
+  device**, stays until its owner deletes it (`apps/web/src/lib/tidy.ts`).
+- On the old page, saved films stay on the device until the viewer deletes them. Only when a
   new film needs the room do older ones go: partly saved films first, then
   the ones watched longest ago. A film that still doesn't fit isn't saved
   (it still plays).
@@ -706,6 +711,14 @@ A green ring shows who is talking. If you turn on *Lower the film while people
 talk*, the film drops to half its volume while someone else talks.
 Headphones keep the film's sound out of your mic.
 
+**Noise cancelling** (Settings → Sound in calls) has three choices. **Clear
+Voice** is Sang's own: [RNNoise](https://github.com/xiph/rnnoise) runs on the
+device, and the voice stays at an even level. **Standard** is the browser's.
+**Original Sound** changes nothing. On a phone, the browser's own mic effects
+switch the whole phone to its call sound, and the film with it. So with
+headphones, the film stays crisp on Clear Voice or Original Sound with *Wired
+headphones mode* or *Keep Bluetooth stereo* turned on.
+
 Sound and pictures go straight between your devices over WebRTC; the server only
 passes along the setup messages.
 
@@ -907,3 +920,6 @@ proxy's host limits and the Android share target.
 ## License
 
 MIT: see [LICENSE](LICENSE).
+
+Noise cancelling uses [RNNoise](https://github.com/xiph/rnnoise) (BSD-3-Clause), as built for the web by
+[Jitsi](https://github.com/jitsi/rnnoise-wasm) (Apache-2.0).

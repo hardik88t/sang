@@ -1,17 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_EMOJIS, EMOJI_CHOICES, EXTRA_EMOJIS } from '@sang/core';
-import { DEFAULT_PREFS, effectiveDataMode, myBar } from '../prefs';
+import { DEFAULT_PREFS, myBar } from '../prefs';
 
-describe('web prefs & data saver', () => {
-  it('defaults download mode to full download', () => {
-    expect(DEFAULT_PREFS.dataMode).toBe('full');
-    expect(effectiveDataMode(DEFAULT_PREFS)).toBe('full');
-  });
-
-  it('respects explicit dataMode overrides', () => {
-    expect(effectiveDataMode({ ...DEFAULT_PREFS, dataMode: 'full' })).toBe('full');
-    expect(effectiveDataMode({ ...DEFAULT_PREFS, dataMode: 'buffer' })).toBe('buffer');
-    expect(effectiveDataMode({ ...DEFAULT_PREFS, dataMode: 'stream' })).toBe('stream');
+describe('downloads prefs', () => {
+  it('has the 7-day cleanup on', () => {
+    expect(DEFAULT_PREFS.tidyDownloads).toBe(true);
   });
 });
 

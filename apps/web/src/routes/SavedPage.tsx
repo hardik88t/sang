@@ -2,15 +2,17 @@
 // each with its ⋮ menu; then the device's space and how films are saved.
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { CalendarClock, ChevronRight, CloudDownload, Download, Eraser, HardDrive, ListPlus, Play, Trash2, X } from 'lucide-react';
+import { Download, Eraser, HardDrive, ListPlus, Pin, Play, Trash2, X } from 'lucide-react';
 import { formatBytes, formatClock, type LibrarySource } from '@sang/core';
 import { Button } from '@/components/ui/button';
 import { PAGE, PageHead } from '@/components/PageHead';
 import { SettingsRow, SettingsSection } from '@/components/SettingRows';
 import { coverIcon } from '@/components/library/items';
-import { Sheet, Switch } from '@/components/ui/primitives';
-import { DATA_MODE_OPTIONS, effectiveDataMode, usePrefs } from '@/lib/prefs';
-import { cleanupOldDownloads, listSavedFilms, removeSavedFilm, type SavedFilmEntry } from '@/lib/saver';
+import { Sheet } from '@/components/ui/primitives';
+import { usePrefs } from '@/lib/prefs';
+import { tidyDownloads } from '@/lib/tidy';
+import { SAVING_NOTE, TidyRow } from '@/components/TidyRow';
+import { keepFilm, listSavedFilms, removeSavedFilm, type SavedFilmEntry } from '@/lib/saver';
 import { cancelDownload, enqueueDownload, useDownloads, type DownloadJob } from '@/lib/downloads';
 import { itemFromKey, useLibrary } from '@/lib/media';
 import { DownloadButton } from '@/components/DownloadButton';
@@ -29,7 +31,7 @@ function thumbFor(it: SavedFilmEntry): string | null {
 
 export function SavedPage() {
   const navigate = useNavigate();
-  const [prefs, setPref] = usePrefs();
+  const [prefs] = usePrefs();
   const [items, setItems] = useState<SavedFilmEntry[]>([]);
   const [quota, setQuota] = useState<{ usage: number; quota: number } | null>(null);
   const [menuFor, setMenuFor] = useState<SavedFilmEntry | null>(null);
@@ -53,6 +55,11 @@ export function SavedPage() {
     toast.success('Removed from this device');
     void load();
   };
+  const keep = async (entry: SavedFilmEntry) => {
+    await keepFilm(entry);
+    toast.success(`“${entry.title}” stays until you delete it`);
+    void load();
+  };
   const removeAll = async () => {
     setDeletingAll(false);
     for (const entry of items) await removeSavedFilm(entry);
@@ -63,19 +70,18 @@ export function SavedPage() {
   const handleCleanupOld = async () => {
     setCleaning(true);
     try {
-      const removed = await cleanupOldDownloads(7);
+      const removed = await tidyDownloads();
       if (removed > 0) {
         toast.success(`Removed ${removed} film${removed === 1 ? '' : 's'} not watched in 7 days`);
         await load();
       } else {
-        toast.info('Nothing older than 7 days');
+        toast.info('Nothing to delete right now');
       }
     } finally {
       setCleaning(false);
     }
   };
 
-  const mode = DATA_MODE_OPTIONS.find((o) => o.value === effectiveDataMode(prefs));
   const ready = items.filter((i) => i.pct >= 100);
   const partial = items.filter((i) => i.pct < 100);
   const usedPct = quota && quota.quota > 0 ? Math.min(100, (quota.usage / quota.quota) * 100) : 0;
@@ -93,6 +99,7 @@ export function SavedPage() {
       { label: 'Play', icon: Play, onClick: () => play(it) },
       ...(it.pct < 100 && job ? [{ label: 'Finish downloading', sub: `${it.pct}% is here`, icon: Download, onClick: () => enqueueDownload(job) }] : []),
       ...(item && lib.canManage ? [{ label: 'Save to playlist', icon: ListPlus, onClick: () => setSaving(item) }] : []),
+      ...(it.pct >= 100 && !it.kept ? [{ label: 'Keep on this device', sub: 'Stays until you delete it, watched or not', icon: Pin, onClick: () => void keep(it) }] : []),
       { label: 'Delete from downloads', sub: `Frees ${formatBytes(it.pct >= 100 ? it.size : (it.size * it.pct) / 100)} on this device`, icon: Trash2, danger: true, onClick: () => void remove(it) },
     ];
   };
@@ -168,7 +175,7 @@ export function SavedPage() {
       )}
 
       <div className="max-w-[768px]">
-        <SettingsSection title="On this device">
+        <SettingsSection title="On this device" note={SAVING_NOTE}>
           {quota && (
             <SettingsRow
               icon={HardDrive}
@@ -183,15 +190,10 @@ export function SavedPage() {
               )}
             />
           )}
-          <SettingsRow icon={CloudDownload} name={`While you watch: ${mode?.label}`} sub={mode?.desc(false)} onClick={() => void navigate({ to: '/settings' })}>
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </SettingsRow>
-          <SettingsRow icon={CalendarClock} name="Delete downloads not watched in 7 days" sub="Off unless you turn it on">
-            <Switch aria-label="Delete downloads not watched in 7 days, every time" checked={prefs.autoCleanDownloads} onCheckedChange={(on) => setPref('autoCleanDownloads', on)} />
-          </SettingsRow>
+          <TidyRow />
           {items.length > 0 && (
             <>
-              <SettingsRow icon={Eraser} name="Delete those now" sub={cleaning ? 'Looking…' : 'Only what you haven’t watched in 7 days'} onClick={() => { if (!cleaning) void handleCleanupOld(); }} />
+              {!prefs.tidyDownloads && <SettingsRow icon={Eraser} name="Delete those now" sub={cleaning ? 'Looking…' : 'Films not watched in 7 days, except your own downloads'} onClick={() => { if (!cleaning) void handleCleanupOld(); }} />}
               <SettingsRow icon={Trash2} name="Delete all downloads" danger onClick={() => setDeletingAll(true)} />
             </>
           )}

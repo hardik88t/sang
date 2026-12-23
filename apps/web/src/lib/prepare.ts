@@ -88,6 +88,8 @@ interface IndexEntry {
   size: number;
   at: number;
   title?: string;
+  /** Its owner asked to keep it: only they delete it. */
+  kept?: boolean;
   /** Which of the original's audio tracks it holds, in order. Older copies hold just the main one and don't say. */
   tracks?: number[];
 }
@@ -115,6 +117,12 @@ export interface PreparedFilmEntry {
   title: string;
   size: number;
   at: number;
+  kept: boolean;
+}
+
+export function keepPreparedFilm(key: string): void {
+  const idx = readIndex();
+  if (idx[key]) saveIndex({ ...idx, [key]: { ...idx[key], kept: true } });
 }
 
 export async function listPreparedFilms(): Promise<PreparedFilmEntry[]> {
@@ -132,6 +140,7 @@ export async function listPreparedFilms(): Promise<PreparedFilmEntry[]> {
           title: entry.title || key,
           size: file.size,
           at: entry.at || 0,
+          kept: Boolean(entry.kept),
         });
       }
     } catch { /* pruned or missing */ }
@@ -170,7 +179,7 @@ async function tidy(dir: FileSystemDirectoryHandle | null, keep: string): Promis
   if (!dir) return;
   const idx = readIndex();
   const old = Object.entries(idx)
-    .filter(([k]) => k !== keep)
+    .filter(([k, e]) => k !== keep && !e.kept)
     .sort((a, b) => b[1].at - a[1].at)
     .slice(KEEP - 1);
   for (const [k] of old) {

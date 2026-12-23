@@ -206,3 +206,32 @@ test('admin number switches: limits in overview, checked on the server, pushed t
   await call('/api/admin/settings', { switches: { callMax: 3 } });
   assert.equal(switchPushes.length, 0);
 });
+
+test('call relay: only signed-in people get servers, with the relay when it is set up', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  assert.equal((await call('/api/ice', undefined, '')).status, 401);
+  const plain = await (await call('/api/ice')).json();
+  assert.equal(plain.relay, false);
+  assert.ok(plain.iceServers.every((s) => !String(s.urls).includes('turn')));
+
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    asked.push({ url: String(url), auth: init?.headers?.Authorization });
+    return Response.json({ iceServers: [{ urls: ['stun:x'] }, { urls: ['turn:t'], username: 'u', credential: 'c' }] }, { status: 201 });
+  };
+  env.TURN_KEY_ID = 'key1';
+  env.TURN_KEY_API_TOKEN = 'tok';
+  try {
+    const on = await (await call('/api/ice')).json();
+    assert.equal(on.relay, true);
+    assert.equal(on.iceServers[1].username, 'u');
+    assert.ok(asked[0].url.includes('/turn/keys/key1/credentials/generate-ice-servers'));
+    assert.equal(asked[0].auth, 'Bearer tok');
+    globalThis.fetch = async () => new Response('no', { status: 500 });
+    assert.equal((await (await call('/api/ice')).json()).relay, false, 'a failing relay service leaves STUN');
+  } finally {
+    globalThis.fetch = realFetch;
+    delete env.TURN_KEY_ID;
+    delete env.TURN_KEY_API_TOKEN;
+  }
+});

@@ -2,12 +2,7 @@
 // Zero server media egress: only tiny SDP/ICE JSON passes over room WebSocket.
 // Best for 2-4 people; warns gracefully when more peers connect.
 import type { RoomUser } from '@sang/core';
-
-function iceServers(): RTCIceServer[] {
-  const h = location.hostname;
-  if (h === 'localhost' || h.startsWith('127.')) return [];
-  return [{ urls: 'stun:stun.cloudflare.com:3478' }];
-}
+import { iceServers, loadIce } from './ice';
 
 export interface P2pVideoStatus {
   role: 'idle' | 'host' | 'viewer';
@@ -27,6 +22,7 @@ export function createP2pVideo(opts: {
   send: (msg: Record<string, unknown>) => void;
   onChange: (st: P2pVideoStatus) => void;
 }) {
+  void loadIce();
   const peers = new Map<number, P2pPeer>();
   let role: 'idle' | 'host' | 'viewer' = 'idle';
   let hostId: number | null = null;

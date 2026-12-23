@@ -322,6 +322,23 @@ export class Copier {
     // A zip comes in short range requests, several at once (see pullRanged).
     if (job.kind === 'zip' && job.size > PART && !job.kept && job.parts.length) return this.pullRanged(job, upload);
 
+    // A zip starts in short requests too: one request says how big it is, and the first part is asked for
+    // like all the others, so a connection that crawls can't hold up the start.
+    if (job.kind === 'zip' && !job.kept && !job.parts.length && !this.held) {
+      const probe = await this.open(job, 0);
+      probe.body?.cancel().catch(() => {});
+      const size = sizeFrom(probe);
+      if (probe.status === 206 && size > PART) {
+        job.size = size;
+        const bytes = await this.fetchPart(job, 1);
+        if (!(await this.first(job, bytes, size, probe))) return undefined;
+        const { partNumber, etag } = await upload.uploadPart(1, bytes);
+        job.parts.push({ partNumber, etag });
+        await this.progress(job, got());
+        return this.pullRanged(job, upload);
+      }
+    }
+
     const offset = job.parts.length * PART;
     if (!job.size || offset < job.size) {
       const { held } = this;

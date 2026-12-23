@@ -309,3 +309,13 @@ test('a copy the old code began, one long stream, carries on from the parts it f
   assert.equal(log.filter((r) => r.at > 0 && r.at < 16 * MB).length, 0, 'it never asked again for what had gone in');
   assert.ok(streams.length >= 1);
 });
+
+test('a video in a zip that isn’t an MP4 is marked to be made playable on the device, so its sound isn’t lost', skip, async () => {
+  const lib = (await s.json(asha, 'GET', '/api/libraries')).body.libraries.find((l) => l.name === 'pack');
+  const [mkv, mp4] = await entries(asha, lib.id);
+  const media = async (f) => (await s.json(asha, 'POST', '/api/play', { link: f.link })).body.media;
+  const a = await media(mkv);
+  assert.deepEqual([a.prepare, a.type, a.size], [true, 'video/x-matroska', 3000]);
+  assert.match(a.version, /^zip:/);
+  assert.equal((await media(mp4)).prepare, undefined, 'an MP4 plays as it is');
+});

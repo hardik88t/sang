@@ -240,6 +240,8 @@ export interface RoomUser {
   /** `muted`, `camOff`: someone else turned their mic or camera off; only they can turn it back on. */
   call?: { cam: boolean; mic: boolean; muted?: boolean; camOff?: boolean } | null;
   progress?: number | null;
+  /** A second device of the same person that plays no film (it chats, reacts and calls). */
+  companion?: boolean;
 }
 
 export interface QueueItem {
@@ -300,6 +302,8 @@ export interface RoomState {
   pausedFor?: string | null;
   features?: { calls: boolean; voice: boolean; chat: boolean; uploads: boolean };
   callMax?: number;
+  /** How long the film is, told by a device that plays it; null until one has. */
+  length?: number | null;
   /** This Sang can keep copies of films. */
   copies?: boolean;
 }

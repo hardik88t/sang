@@ -238,7 +238,7 @@ for (const kind of ['film.mkv', 'end.mp4']) {
     const bytes = another(film[kind]);
     room(`k-${kind[0]}`);
     const a = s.enter(`k-${kind[0]}`, asha);
-    await a.say({ type: 'link', url: serve(`k-${kind}`, bytes, { cut: Math.floor(bytes.length * 0.9), later: 1500 }) });
+    await a.say({ type: 'link', url: serve(`k-${kind}`, bytes, { cut: Math.floor(bytes.length * 0.95), later: 1500 }) });
     await a.say({ type: 'save-copy', movie: a.state().movie });
     await s.until(() => a.state().media.copy?.state === 'part');
     const { movie, media } = a.state();

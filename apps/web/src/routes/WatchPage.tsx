@@ -1384,7 +1384,7 @@ export function WatchPage({
 
     const title = tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Film';
     // Drive MKV (or non-MP4 container marked prepare=true): check & remux on-device cleanly!
-    if (!isP2p && roomState?.media?.kind === 'drive' && roomState.media.prepare) {
+    if (!isP2p && roomState?.media?.prepare && (roomState.media.kind === 'drive' || (roomState.media.kind === 'direct' && !roomState.media.copy))) {
       const prepKey = roomState.media.version || roomState.movie || mediaSrc;
       void runDrivePrepare(mediaSrc, prepKey, title, roomState.media.size);
       return;

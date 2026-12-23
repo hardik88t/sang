@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDownloads, type DownloadJob } from '@/lib/downloads';
 import { isFolder, mediaAsMovie } from '@/lib/media';
 import type { SavedFilmEntry } from '@/lib/saver';
-import { filmThumb, folderFilms, itemLabel } from './items';
+import { failingNote, filmThumb, folderFilms, itemLabel } from './items';
 import type { RecentEntry } from './useMediaMenu';
 
 export function useFilms(saved: SavedFilmEntry[]) {
@@ -33,6 +33,7 @@ export function useFilms(saved: SavedFilmEntry[]) {
         thumbs: [...new Set(films.map(filmThumb).filter((x): x is string => Boolean(x)))],
         badge: s.missing ? 'Missing' : `${n} ${n === 1 ? 'video' : 'videos'}`,
         sub: s.type === 'drive' ? 'Google Drive folder' : s.type === 'ytPlaylist' ? 'YouTube playlist' : itemLabel(s),
+        failing: false,
         pct: 0,
         path: null,
         convert: null,
@@ -59,7 +60,8 @@ export function useFilms(saved: SavedFilmEntry[]) {
       films: film ? [film] : movie ? [movie] : [],
       thumbs: src ? [src] : [],
       badge: dur ? formatClock(dur) : undefined,
-      sub: onPC && !path && !s.missing ? working || 'Needs converting' : `${itemLabel(s)}${state}`,
+      sub: onPC && !path && !s.missing ? working || 'Needs converting' : `${s.failing ? failingNote(s) : itemLabel(s)}${state}`,
+      failing: Boolean(s.failing),
       convert: onPC && !path && !s.missing && !working ? movie!.path : null,
       pct: pos && dur ? pos / dur : 0,
       path,

@@ -97,7 +97,7 @@ export function LibraryPage() {
         name={l.name}
         sub={
           <>
-            {l.sub}
+            {l.failing ? <span className="text-[var(--warn)]">{l.sub}</span> : l.sub}
             {s.by ? ` · by ${s.by}` : ''}
             {lists.length > 0 && <span className="block truncate">In {lists.length === 1 ? lists[0] : `${lists.length} playlists`}</span>}
             {!lists.length && s.visibility && s.visibility !== 'private' && (

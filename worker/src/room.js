@@ -6,9 +6,9 @@
 // Uses Cloudflare's WebSocket Hibernation API (state.acceptWebSocket + alarm)
 // so idle or empty rooms hibernate at near-$0 DO duration cost.
 import { createRoomEngine, headcount, makeRoom, people, running, position, TIMING } from '../../room.js';
-import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
+import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, gone, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
-import { keepWatched } from './libraries.js';
+import { keepWatched, noteLink } from './libraries.js';
 
 const TICK_MS = 10_000;
 const IDLE_CLOSE_MS = 30 * 60_000;
@@ -46,13 +46,14 @@ export async function checkLink(url, allowHttp = false) {
   try {
     res = await fetch(u, { method: 'GET', headers: { Range: 'bytes=0-1023' }, redirect: 'follow', signal: AbortSignal.timeout(10_000) });
   } catch {
-    throw new DriveError('Couldn’t reach that link.');
+    throw gone(new DriveError('Couldn’t reach that link.'));
   }
   res.body?.cancel();
-  if (res.status === 403 || res.status === 401) throw new DriveError('That link refused (it may have expired, or need the site’s cookies).');
-  if (!res.ok) throw new DriveError(`That link answered ${res.status}.`);
+  if (res.status === 403 || res.status === 401) throw gone(new DriveError('That link refused (it may have expired, or need the site’s cookies).'));
+  if (res.status === 429) throw new DriveError('That link is asked for too often right now. Try again in a while.');
+  if (!res.ok) throw gone(new DriveError(`That link answered ${res.status}.`));
   const type = res.headers.get('Content-Type') || '';
-  if (/text\/html/.test(type)) throw new DriveError('That’s a web page, not a video. Copy the video’s own link.');
+  if (/text\/html/.test(type)) throw gone(new DriveError('That’s a web page, not a video. Copy the video’s own link.'));
   const isHls = hls || /mpegurl/i.test(type);
   if (!isHls && !/^video\//.test(type) && !/octet-stream/.test(type)) throw new DriveError(`That link isn’t a video (${type || 'unknown type'}).`);
   const name = decodeURIComponent(u.pathname.split('/').pop() || '').replace(/\.[a-z0-9]{2,4}$/i, '') || u.hostname;
@@ -486,6 +487,7 @@ export class Room {
     const task = (async () => {
       const row = await this.env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(me.account).first();
       if (row) await keepWatched(this.env, row.id, item);
+      await noteLink(this.env, item, true);
     })().catch((err) => console.error(err));     // the film plays either way
     this.state?.waitUntil?.(task);
   }
@@ -533,6 +535,7 @@ export class Room {
     } catch (err) {
       const known = err instanceof DriveError || err instanceof YouTubeError;
       if (!known) console.error(err);
+      if (err.gone) await noteLink(this.env, parseMediaLink(text), false);
       return status({ ok: false, text: known ? err.message : 'Something went wrong opening that link.' });
     }
   }

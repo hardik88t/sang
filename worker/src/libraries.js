@@ -101,7 +101,7 @@ export async function usableLibraries(env, user, ids) {
 
 const mediaRow = (m) => ({
   id: m.id, owner: m.owner_id, kind: m.kind, ref: m.ref, title: m.title, info: parse(m.info, {}), created: m.created_at,
-  visibility: m.visibility, key: m.share_key, by: m.owner_name,
+  visibility: m.visibility, key: m.share_key, by: m.owner_name, fails: m.fails,
 });
 const LOOSE = 'NOT EXISTS (SELECT 1 FROM library_items li WHERE li.media_id = m.id)';
 
@@ -199,7 +199,7 @@ const knownFolder = async (env, id) => {
 
 // How a page sees one item.
 async function itemView(env, m) {
-  const base = { key: m.id, mediaId: m.id, type: TYPE[m.kind] || 'link', kind: m.kind, id: m.ref, ref: m.ref, name: m.title };
+  const base = { key: m.id, mediaId: m.id, type: TYPE[m.kind] || 'link', kind: m.kind, id: m.ref, ref: m.ref, name: m.title, ...(m.fails >= FAILING ? { failing: true } : {}) };
   if (m.kind === 'drive_folder') {
     const f = await knownFolder(env, m.ref);
     return { ...base, name: f?.name || m.title, count: f ? f.count : null, at: f?.at || null, url: `https://drive.google.com/drive/folders/${m.ref}` };
@@ -288,6 +288,20 @@ async function saveMedia(env, m) {
 // a room (room.js) or a video they started (POST /api/progress). It's private,
 // and only theirs. A video they already have, alone or inside a playlist they
 // imported, isn't added again. Drive and YouTube aren't asked: it played.
+// A video opened, or didn't, when someone went to play it. Two tries in a row
+// that didn't, at least half a minute apart, and it gets a note in the Library of
+// everyone who has it; one that did takes it away. Nothing is ever deleted for it.
+const FAILING = 2;
+const APART_MS = 30_000;
+export async function noteLink(env, item, opened) {
+  if (!item?.ref || !env?.DB) return;
+  const now = Date.now();
+  await (opened
+    ? env.DB.prepare('UPDATE media SET fails = 0, failed_at = 0 WHERE kind = ? AND ref = ? AND fails > 0').bind(item.kind, item.ref)
+    : env.DB.prepare('UPDATE media SET fails = fails + 1, failed_at = ? WHERE kind = ? AND ref = ? AND failed_at < ?').bind(now, item.kind, item.ref, now - APART_MS)
+  ).run().catch((err) => console.error(err));
+}
+
 export async function keepWatched(env, userId, { kind, ref, title, info }) {
   if (!userId || !ref || !(kind === 'link' || (/^[\w-]+$/.test(ref) && (kind === 'youtube' ? ref.length === 11 : kind === 'drive_file' && ref.length >= 20)))) return;
   await env.DB.prepare(`INSERT INTO media (id, owner_id, kind, ref, title, info, created_at, visibility, share_key)

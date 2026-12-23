@@ -308,6 +308,11 @@ export const api = {
     return reqJson('/api/play', { method: 'POST', body: JSON.stringify(input) });
   },
 
+  /** A player gave up on a video: the server looks whether it still opens, for the note in the Library. */
+  async checkVideo(input: { movie?: string; link?: string }): Promise<void> {
+    await reqJson('/api/play', { method: 'POST', body: JSON.stringify({ ...input, check: true }) });
+  },
+
   async libraries(): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>('/api/libraries');
     return LibrariesResponseSchema.parse(raw);

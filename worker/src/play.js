@@ -3,11 +3,13 @@
 // and what's played goes in that account's own Library, as it does from a room.
 import { parseDrive, parseYouTube, parseMediaLink, linkOfKey, lookUpDrive, lookUpYouTube, driveMedia, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
 import { checkLink } from './room.js';
-import { keepWatched } from './libraries.js';
+import { keepWatched, noteLink } from './libraries.js';
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
 //   POST /api/play   { movie } or { link, title? }  ->  { movie, media, pos }
+//                    { …, check: true }: a player gave up on it, so does the link
+//                    still open? Nothing is kept or played.  ->  { ok: true }
 export async function playApi(env, req, user) {
   if (!user) return json(401, { error: 'Sign in first' });
   if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
@@ -17,11 +19,14 @@ export async function playApi(env, req, user) {
   if (!link) return json(404, { error: 'That film isn’t there any more' });
   try {
     const found = await open(env, link.slice(0, 2000), typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '');
+    if (body.check === true) return json(200, { ok: true });     // it opens, so the fault is elsewhere
     await keepWatched(env, user.id, found.keep).catch((err) => console.error(err));     // it plays either way
+    await noteLink(env, found.keep, true);
     return json(200, { movie: found.movie, media: found.media, pos: found.pos || 0 });
   } catch (err) {
     const known = err instanceof DriveError || err instanceof YouTubeError;
     if (!known) console.error(err);
+    if (err.gone) await noteLink(env, parseMediaLink(link), false);
     return json(known ? 400 : 502, { error: known ? err.message : 'Something went wrong opening that link.' });
   }
 }

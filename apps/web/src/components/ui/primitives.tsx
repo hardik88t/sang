@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useBackLayer } from '@/lib/backLayer';
 import { usePullDown } from '@/lib/usePullDown';
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -196,6 +197,7 @@ export function Sheet({
   tall?: boolean;
   children: React.ReactNode;
 }) {
+  useBackLayer(open, onClose);
   // From the bottom of a phone it can be pulled down to close. On a wide screen it's a window in the middle.
   const panel = React.useRef<HTMLDivElement>(null);
   usePullDown(panel, onClose, open && !window.matchMedia('(min-width: 768px)').matches, true);

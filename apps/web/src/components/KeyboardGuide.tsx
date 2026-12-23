@@ -1,5 +1,6 @@
 // How to put the phone's keyboard over the fullscreen chat instead of the
 // video. A page can't switch floating mode on itself, so this shows how.
+import { useBackLayer } from '@/lib/backLayer';
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
@@ -159,6 +160,7 @@ const PICTURES: { title: string; text: string; art: ReactNode }[] = [
 /** The pop-up. It has to be readable on a phone held sideways, where height is
  * short, so the four pictures sit in one row there. */
 export function KeyboardGuide({ onClose, onShowSpot }: { onClose: () => void; onShowSpot: () => void }) {
+  useBackLayer(true, onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);

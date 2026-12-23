@@ -2,6 +2,7 @@
 // and camera are each on or off by themselves meanwhile, both off included, and
 // the others are heard either way.
 import type { RoomUser } from '@sang/core';
+import { iceServers, loadIce } from './ice';
 import { clearVoiceNode, loadClearVoice, VOICE_RATE } from './clearVoice';
 import type { NoiseCancel } from './prefs';
 
@@ -20,12 +21,6 @@ const SPEAKING_HOLD_MS = 450;
 // this long at most; a pair still nowhere after STUCK_MS is tried again.
 const WAIT_FOR_OFFER_MS = 4_000;
 const STUCK_MS = 8_000;
-
-function iceServers(): RTCIceServer[] {
-  const h = location.hostname;
-  if (h === 'localhost' || h.startsWith('127.')) return [];
-  return [{ urls: 'stun:stun.cloudflare.com:3478' }];
-}
 
 // Any of the browser's three sound effects on a mic makes Android Chrome switch
 // the phone to its call sound, and the film goes flat with it. So with Sang's own
@@ -141,6 +136,7 @@ export function createUnifiedCall(opts: {
   /** They turned their own mic or camera on or off: how they'll join next time. */
   onLeft?: (left: { mic: boolean; cam: boolean }) => void;
 }) {
+  void loadIce();
   const peers = new Map<number, PeerEntry>();
   let myId: number | null = null;
   let users: RoomUser[] = [];

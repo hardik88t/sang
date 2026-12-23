@@ -21,7 +21,7 @@ without your own movies.
   chat. A room can have a password, typed once per device. See below.
 - **Waits for loading.** If one side is still buffering, the other waits, and the
   banner says who it's waiting for. "Play anyway" skips the wait.
-- **Emoji reactions** float up over the video on everyone's screen, half see-through so the film shows through. The smiley in the controls (or `r`) opens a small reactions bar over the film that stays until closed; using it never brings the controls up. `Shift 1` to `Shift 8` send them too. Everyone picks their own eight (the pencil on the bar, or Your settings → Your reactions). Each person can turn others' reactions off. With reduced motion on, they fade in and out where they are instead of rising.
+- **Emoji reactions** float up over the video on everyone's screen, half see-through so the film shows through. The smiley in the controls (or `r`) opens a small reactions bar over the film that stays until closed; using it never brings the controls up. `Shift 1` to `Shift 8` send them too. Everyone sets up their own bar in Settings → Reactions, or in the player's app settings: drag to reorder, drag one in from the list or tap it to add it, drag one off to remove it. The first eight are the ones on the keyboard. Each person can turn others' reactions off. They rise with reduced motion on too.
 - **Chat** over WebSockets, with history for whoever joins late. Its heading
   shows how many people are in the room.
 - **Fullscreen** keeps reactions, and new chat messages pop up for a few seconds while the chat is put away.
@@ -669,7 +669,7 @@ gear) are kept on each device:
 - **Chat pop-ups:** new messages show over the film while the chat is put away.
 - **Reactions:** show the emoji others send, or not.
 - **Cinema mode** on or off.
-- **Lower the film while people talk** (off unless you turn it on).
+- **Lower the film while people talk**, to half its volume (off unless you turn it on).
 
 Sang follows the device's *reduce motion* and *more contrast* settings.
 
@@ -703,7 +703,7 @@ Only you stop hearing it, nobody is told, and holding again brings it back. A ta
 is the film's sound, as always.
 
 A green ring shows who is talking. If you turn on *Lower the film while people
-talk*, the film dips to a quarter of its volume while someone else talks.
+talk*, the film drops to half its volume while someone else talks.
 Headphones keep the film's sound out of your mic.
 
 Sound and pictures go straight between your devices over WebRTC; the server only

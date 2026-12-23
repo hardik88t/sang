@@ -1093,6 +1093,10 @@ video.cc-huge::cue {
   transform: scale(1.03);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
 }
+/* Behind the bar in Settings: something like a film, so its opacity shows. */
+.sang-bar-stage {
+  background: linear-gradient(120deg, #27364a, #6b5a4e 48%, #2f4a45);
+}
 .sang-rail-handle {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -1127,13 +1131,7 @@ video.cc-huge::cue {
   .sang-watch-stage.is-vertical-fs :is(.sang-watch-player, .sang-watch-chat) {
     animation-duration: 1ms !important;
   }
-  /* No travel: reactions just fade in and out where they appear */
-  .sang-float,
-  .sang-float.anim-bounce,
-  .sang-float.anim-arc,
-  .sang-float.anim-wiggle {
-    animation: sang-fx-pulse 1.4s linear forwards;
-  }
+  /* Reactions still float up: "Floating reactions" in Settings turns them off. */
   .sang-fx {
     animation-duration: 0.6s;
   }

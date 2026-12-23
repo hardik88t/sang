@@ -11,7 +11,7 @@ import type { LibrariesResponse, LibrarySource } from '@sang/core';
 import { api } from '@/lib/api';
 import { itemsOf, refOf, sourceOf, useLibrary } from '@/lib/media';
 import { useRowDrag } from '@/lib/useRowDrag';
-import { shuffled } from '@/lib/playAll';
+import { queueFrom, shuffled } from '@/lib/playAll';
 import { RowHandle } from '@/components/RowHandle';
 import { AddToLibrary } from '@/components/library/AddToLibrary';
 import { CopyPlaylistSheet } from '@/components/library/CopyPlaylistSheet';
@@ -101,9 +101,10 @@ export function PlaylistPage({ id }: { id: string }) {
     if (first) launch(first.path, first.title, undefined, rest.map(({ path, title }) => ({ path, title })), list.name);
   };
 
-  // One video opened from here: the ones after it are the queue.
+  // One video opened from here: the whole playlist is the queue. The ones after it
+  // come first, then the earlier ones, so every video is there and the order carries on.
   const playFrom = (path: string, title: string, pos?: number) => {
-    const rest = order.slice(order.findIndex((x) => x.path === path) + 1);
+    const rest = queueFrom(order, path);
     launch(path, title, pos, rest.map((x) => ({ path: x.path, title: x.title })), list.name);
   };
 

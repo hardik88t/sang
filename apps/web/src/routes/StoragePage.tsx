@@ -7,7 +7,7 @@ import type { StorageView, StoredCopy } from '@sang/core';
 import { ArrowUpDown, Brush, CalendarDays, ChevronDown, Film, Infinity as Forever, Play, Pin, RefreshCw, Trash2, TriangleAlert, User, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError } from '@/lib/api';
-import { copyAge, copyStays, gb, sizeLine, isPinned, listCopies, peopleIn, SORTS, tidyLines, type CopySort } from '@/lib/storage';
+import { copyAge, copyStays, gb, sizeLine, spaceBy, isPinned, listCopies, peopleIn, SORTS, tidyLines, type CopySort } from '@/lib/storage';
 import { MenuButton, MenuSheet, type MenuView } from '@/components/library/MenuSheet';
 import { SettingsPageFrame, SettingsRow } from '@/components/SettingRows';
 import { Button } from '@/components/ui/button';
@@ -107,6 +107,11 @@ export function StoragePage() {
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--chip-hover)]" role="progressbar" aria-label="Storage used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((data.used / data.limit) * 100)}>
           <div className={`h-full rounded-full ${full ? 'bg-[var(--warn)]' : 'bg-foreground'}`} style={{ width: `${Math.min(100, (data.used / data.limit) * 100)}%` }} />
         </div>
+        {data.copies.length > 0 && (
+          <p className="mt-3 text-[13px] leading-[18px] text-muted-foreground">
+            {spaceBy(data.copies).map((p) => `${p.name} ${gb(p.bytes)} (${p.count})`).join(' · ')}
+          </p>
+        )}
         {full && (
           <p className="mt-3 flex gap-2 text-[13px] leading-[18px]">
             <TriangleAlert className="mt-px h-4 w-4 shrink-0 text-[var(--warn)]" />

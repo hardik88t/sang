@@ -64,3 +64,16 @@ export function tidyLines(view: TidyView): Array<{ what: string; line: string; s
 
 /** The film's real size, and what it holds in the bucket while that is more (an MP4 being made). */
 export const sizeLine = (c: StoredCopy) => (c.size > 0 && c.bytes > c.size * 1.05 ? `${gb(c.size)} · holds ${gb(c.bytes)} for now` : gb(c.size > 0 ? c.size : c.bytes));
+
+/** Where the space goes: each person's copies, biggest first. */
+export function spaceBy(copies: StoredCopy[]): Array<{ name: string; bytes: number; count: number }> {
+  const by = new Map<string, { name: string; bytes: number; count: number }>();
+  for (const c of copies) {
+    const name = c.by || NOBODY;
+    const row = by.get(name) ?? { name, bytes: 0, count: 0 };
+    row.bytes += c.bytes;
+    row.count += 1;
+    by.set(name, row);
+  }
+  return [...by.values()].sort((a, b) => b.bytes - a.bytes);
+}

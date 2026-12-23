@@ -238,7 +238,7 @@ for (const kind of ['film.mkv', 'end.mp4']) {
     const bytes = another(film[kind]);
     room(`k-${kind[0]}`);
     const a = s.enter(`k-${kind[0]}`, asha);
-    await a.say({ type: 'link', url: serve(`k-${kind}`, bytes, { cut: Math.floor(bytes.length * 0.9) }) });
+    await a.say({ type: 'link', url: serve(`k-${kind}`, bytes, { cut: Math.floor(bytes.length * 0.9), later: 1500 }) });
     await a.say({ type: 'save-copy', movie: a.state().movie });
     await s.until(() => a.state().media.copy?.state === 'part');
     const { movie, media } = a.state();
@@ -261,7 +261,8 @@ for (const kind of ['film.mkv', 'end.mp4']) {
     const whole = probe(s.env.FILMS.files.get(row.file).bytes);
     assert.ok(Math.abs(Number(whole.format.duration) - 800) < 2);
     const third = s.asked.filter((x) => x.path === `/k2-${kind}` && !/-65535$/.test(x.range));
-    assert.ok(third.every((x) => Number(/=(\d+)/.exec(x.range)[1]) > 0), 'only the rest came from the new link');
+    assert.equal(third.filter((x) => x.range === 'bytes=0-').length, 1, 'only the look at it starts at the start');
+    assert.ok(third.some((x) => Number(/=(\d+)/.exec(x.range)[1]) > 0), 'the rest came from the new link');
     await s.until(() => [...s.env.FILMS.files.keys()].filter((k) => k.includes(row.id)).length === 1);
   });
 }

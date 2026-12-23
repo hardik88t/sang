@@ -112,7 +112,7 @@ export async function sang() {
   });
   env.SANG_PUBLIC_URL = await listen(site);
 
-  // The site films come from: films[name] = { bytes, cut, refuse, ranges, type, opens }.
+  // The site films come from: films[name] = { bytes, cut (after `later` ms), refuse, ranges, type, opens }.
   const films = {};
   const asked = [];
   const source = http.createServer((req, res) => {
@@ -132,7 +132,7 @@ export async function sang() {
     res.writeHead(m ? 206 : 200, { 'Content-Type': f.type || 'video/mp4', 'Content-Length': to - from + 1, ...(m ? { 'Content-Range': `bytes ${from}-${to}/${f.bytes.length}` } : {}), ...(f.ranges === false ? {} : { 'Accept-Ranges': 'bytes' }) });
     // Cuts out at byte `cut`, and then the link is dead.
     if (f.cut && to >= f.cut && to - from > 100_000) {
-      const over = () => setTimeout(() => { if (!f.flaky) f.refuse = 403; else f.cut = 0; res.destroy(); }, 50);
+      const over = () => setTimeout(() => { if (!f.flaky) f.refuse = 403; else f.cut = 0; res.destroy(); }, f.later || 50);
       if (f.cut > from) res.write(f.bytes.subarray(from, f.cut), over);     // once it's read that far
       else over();
       return undefined;

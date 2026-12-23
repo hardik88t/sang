@@ -44,7 +44,7 @@ jobs:
       - run: pnpm test:unit
       - run: pnpm build
   # The container that makes MP4s, as Cloudflare runs it: the same image, one
-  # processor and 3 GB of memory (wrangler.example.jsonc).
+  # processor and 3 GB of memory (CONVERTER in worker/src/copier.js).
   converter:
     runs-on: ubuntu-latest
     steps:
@@ -66,6 +66,12 @@ jobs:
           SANG_TEST_CONVERTER_URL: http://127.0.0.1:8080
       - if: always()
         run: docker logs converter
+      - name: The Worker and its container would deploy
+        run: pnpm build && node worker/build.mjs && npx -y wrangler deploy --dry-run -c worker/wrangler.jsonc
+        env:
+          SANG_WORKER_DOMAIN: sang.example.com
+          SANG_D1_ID: 00000000-0000-0000-0000-000000000000
+          SANG_R2_BUCKET: sang-films
   secrets:
     runs-on: ubuntu-latest
     steps:

@@ -22,7 +22,7 @@ test('with a bucket: storage, the converter in the Copier, and the hourly timer'
   assert.equal(c.vars.SANG_COPIES_GB, '50');
   assert.equal(configFor(example, { ...base, bucket: 'my-films' }).vars.SANG_COPIES_GB, '100');
   assert.deepEqual(c.triggers.crons, ['0 * * * *']);
-  assert.ok(fs.existsSync(new URL(`../worker/${c.containers[0].image}`, import.meta.url)));
+  assert.ok(fs.existsSync(new URL(`../worker/${c.containers[0].images.converter.dockerfile}`, import.meta.url)));
   // Every class it names is one the Worker has, made in a migration.
   const worker = fs.readFileSync(new URL('../worker/src/index.js', import.meta.url), 'utf8');
   const made = c.migrations.flatMap((m) => m.new_sqlite_classes);

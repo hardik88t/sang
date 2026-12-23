@@ -31,6 +31,8 @@ export const WORTH_KEEPING = 10 * 60;   // seconds of film
 const HOLD_MS = 4 * 60_000;
 const SIP = 256 * 1024;                 // read this much,
 const SIP_MS = 15_000;                  // this often, while a link is only held
+// It's paid for by the second, and one processor is done in a quarter of the time of the small sizes.
+const CONVERTER = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 const PULL_SHARE = 80;                  // of the progress, when there's an MP4 to make too
 
 // It's over, and trying again won't help. The message is for people.
@@ -460,7 +462,7 @@ export class Copier {
       ask,
       up: async () => {
         if (!box.running) {
-          box.start({ enableInternet: true });
+          box.start({ image: box.images.converter, instance: CONVERTER, enableInternet: true });
           box.monitor().catch((err) => console.error('Converter:', err));
         }
         await box.setInactivityTimeout?.(10 * 60_000);

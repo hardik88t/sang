@@ -124,7 +124,9 @@ export function createRoomEngine(hooks) {
       waiting: waitingFor(room),
       // Who is still making their own MP4 of the film (a Drive MKV), and how far along.
       preparing: people(room).filter((c) => c.loading && c.prep !== null && c.prep !== undefined && !c.quiet).map((c) => ({ name: c.name, pct: c.prep })),
-      users: people(room).map((c) => ({ id: c.id, name: c.name, voice: c.voice, call: c.call })),
+      users: people(room).map((c) => ({ id: c.id, name: c.name, voice: c.voice, call: c.call, companion: Boolean(c.companion) })),
+      // How long the film is, as told by a device that plays it (a companion has no video to ask).
+      length: room.length && room.length.movie === room.movie ? room.length.secs : null,
       queue: room.queue || [],
       p2p: room.p2p || null,
       callMax: f.callMax,
@@ -168,7 +170,7 @@ export function createRoomEngine(hooks) {
 
   // A connection arrives: it gets the state, and joins once it says hello.
   function connect(room, conn, me) {
-    Object.assign(me, { name: me.name || '', loading: false, voice: false, call: null, seen: Date.now(), quiet: false });
+    Object.assign(me, { name: me.name || '', loading: false, voice: false, call: null, seen: Date.now(), quiet: false, companion: false });
     room.clients.set(conn, me);
     send(conn, stateMessage(room));
   }
@@ -315,6 +317,17 @@ export function createRoomEngine(hooks) {
     broadcastState(room);
   }
 
+  // A companion device takes part (chat, reactions, the call, the controls) but
+  // plays no film, so the room never waits for it. Counts as the same person.
+  function setCompanion(room, me, on, announce) {
+    if (Boolean(me.companion) === on) return;
+    if (on && room.p2p && room.p2p.hostId === me.id) return;   // it is sharing a file: that needs its video
+    me.companion = on;
+    if (on) { me.loading = false; me.skipped = false; me.prep = null; }
+    if (announce) hooks.presence?.(room);
+    broadcastState(room);
+  }
+
   // The messages every Sang understands. Returns false for one it doesn't
   // (the server handles those: links, the library, conversions).
   function handle(room, conn, me, msg) {
@@ -352,6 +365,7 @@ export function createRoomEngine(hooks) {
       room.dropped.delete(name);                // back in time: nothing to pause for
       const old = me.name;
       me.name = name;
+      if (msg.companion !== undefined) setCompanion(room, me, Boolean(msg.companion), false);
       if (clientId) me.clientId = clientId;
       if (!old) {
         send(conn, { type: 'welcome', id: me.id, chat: room.chat });
@@ -414,7 +428,19 @@ export function createRoomEngine(hooks) {
       case 'release':
         if (room.hold) update(room, () => { room.hold = null; room.playing = true; });
         return true;
+      case 'companion':
+        setCompanion(room, me, Boolean(msg.on), true);
+        return true;
+      case 'length': {
+        // A device that plays the film says how long it is; a companion can't know.
+        const secs = num(msg.secs);
+        if (me.companion || msg.movie !== room.movie || !(secs > 0) || !Number.isFinite(secs) || room.length?.movie === room.movie) return true;
+        room.length = { movie: room.movie, secs };
+        broadcastState(room);
+        return true;
+      }
       case 'loading': {
+        if (me.companion) return true;           // it plays nothing, so nobody waits for it
         const loading = Boolean(msg.loading);
         const prep = loading && Number.isFinite(msg.prep) ? Math.max(0, Math.min(100, Math.round(msg.prep))) : null;
         if (!loading && msg.movie === room.movie) me.skipped = false; // caught up: waited for again next time
@@ -573,6 +599,7 @@ export function createRoomEngine(hooks) {
       }
       // Direct peer-to-peer local video file streaming (0 server media egress)
       case 'p2p-start': {
+        if (me.companion) return true;
         const title = text(msg.title).trim().slice(0, 140) || 'Local video';
         const duration = Number.isFinite(msg.duration) && msg.duration > 0 ? Number(msg.duration) : null;
         for (const c of room.clients.values()) { c.loading = false; c.skipped = false; c.prep = null; }

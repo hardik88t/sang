@@ -41,6 +41,8 @@ class RoomSocketManager {
   private ws: WebSocket | SoloSocket | null = null;     // solo: a room inside this tab
   private roomId: string | null = null;
   private userName = '';
+  /** This device plays no film in the room: sent with hello, kept over reconnects. */
+  private companion = false;
   private connState: ConnState = 'idle';
   private myId: number | null = null;
   private roomState: RoomState | null = null;
@@ -143,6 +145,13 @@ class RoomSocketManager {
     return false;
   }
 
+  /** Play the film on this device or not. Said at once to a room we are in. */
+  setCompanion(on: boolean): void {
+    if (this.companion === on) return;
+    this.companion = on;
+    this.send({ type: 'companion', on });
+  }
+
   connect(roomId: string, userName: string): void {
     const cleanName = userName.trim();
     if (!roomId || !cleanName) return;
@@ -156,7 +165,7 @@ class RoomSocketManager {
     ) {
       if (this.userName !== cleanName) {
         this.userName = cleanName;
-        this.send({ type: 'hello', name: cleanName, clientId: getClientId() });
+        this.send({ type: 'hello', name: cleanName, clientId: getClientId(), companion: this.companion });
       }
       return;
     }
@@ -204,7 +213,7 @@ class RoomSocketManager {
       this.connState = 'open';
       this.heardAt = Date.now();
       this.pingAt = 0;
-      ws.send(JSON.stringify({ type: 'hello', name: this.userName, clientId: getClientId() }));
+      ws.send(JSON.stringify({ type: 'hello', name: this.userName, clientId: getClientId(), companion: this.companion }));
       window.clearInterval(this.pingTimer);
       this.pingTimer = window.setInterval(() => {
         if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
@@ -264,6 +273,7 @@ class RoomSocketManager {
           pausedFor: (msg.pausedFor as string | null) ?? null,
           features: msg.features as RoomState['features'],
           callMax: Number(msg.callMax ?? 4),
+          length: typeof msg.length === 'number' ? msg.length : null,
         };
         this.emitSnap();
       } else if (t === 'chat') {

@@ -113,8 +113,11 @@ function Row({ item, index, mine, leftOnly, dragging, shift, onHandle, onPlay, o
   );
 }
 
-export function QueuePanel({ items, now, leaving, side, me, canSave, onClose, onPlay, onRemove, onMove, onMore, onSave, onAdd }: {
+export function QueuePanel({ items, before = [], onPlayBefore, now, leaving, side, me, canSave, onClose, onPlay, onRemove, onMove, onMore, onSave, onAdd }: {
   items: QueueItem[];
+  /** The playlist's videos before the playing one, in order: tap one to play it. */
+  before?: Array<Pick<QueueItem, 'movie' | 'url' | 'title'>>;
+  onPlayBefore?: (index: number) => void;
   now: { title: string; source: LibrarySource | null; thumb?: string | null } | null;
   leaving?: boolean;
   /** Beside the video in fullscreen: a swipe to the side closes it, not a pull down or an X. */
@@ -187,6 +190,21 @@ export function QueuePanel({ items, now, leaving, side, me, canSave, onClose, on
       </div>
 
       <div ref={scroller} data-pull-list className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${side ? 'touch-pan-y' : ''}`} style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
+        {before.length > 0 && (
+          <ul className="m-0 p-0" aria-label="Earlier in the playlist">
+            {before.map((b, i) => (
+              <li key={`${i}-${b.movie || b.url}`} className="list-none">
+                <button type="button" onClick={() => onPlayBefore?.(i)} aria-label={`Play ${b.title}`} className="flex w-full cursor-pointer items-center gap-3 px-4 text-left opacity-70 hover:bg-[var(--hover)] hover:opacity-100" style={{ height: ROW }}>
+                  <CoverThumb srcs={thumbOf(queueSource(b))} name={b.title} icon={queueSource(b) ? coverIcon(queueSource(b)!.type) : 'film'} small className={PICTURE} />
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 break-words text-sm font-medium leading-[19px]">{b.title}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">Earlier</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {now && (
           <div className="flex items-center gap-3 bg-[var(--chip)] px-4" style={{ height: ROW }} aria-current="true">
             <CoverThumb

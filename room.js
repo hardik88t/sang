@@ -17,12 +17,23 @@ export const CHAT_KEEP = 200;
 // pause, and anyone can press play to carry on without them.
 export const TIMING = { deadMs: 15_000, quietMs: 7_000, dropPauseMs: 30_000 };
 
+/** The playlist a video was opened from, as the room keeps it: where each came from and its title. null if there is none. */
+function playlistOf(list) {
+  const out = (Array.isArray(list) ? list.slice(0, 50) : []).flatMap((x) => {
+    const movie = typeof x?.movie === 'string' ? x.movie.trim().slice(0, 500) : '';
+    const url = typeof x?.url === 'string' ? x.url.trim().slice(0, 2000) : '';
+    return movie || url ? [{ movie: movie || null, url: url || null, title: text(x.title).trim().slice(0, 140) || movie || url }] : [];
+  });
+  return out.length ? out : null;
+}
+
 export function makeRoom({ id, name, pass = null, version = 1, created = Date.now(), ...rest }) {
   return {
     id, name, pass, version, created, ...rest,
     movie: null, playing: false, pos: 0, at: Date.now(), hold: null, rate: 1,
     boost: null,                    // someone holding the video for 2×: { id, name, prev }
     queue: [],                      // what plays after this: [{ id, movie, url, title, kind, addedBy }]
+    list: null,                     // the playlist a video was opened from, in order, so the queue can show the earlier ones: [{ movie, url, title }]
     p2p: null,                      // direct P2P local file stream: { hostId, hostName, title, duration }
     clients: new Map(),             // connection -> { id, name, clientId, loading, voice, call, seen, quiet }
     dropped: new Map(),             // name -> when we last heard from someone whose connection broke
@@ -129,6 +140,7 @@ export function createRoomEngine(hooks) {
       // How long the film is, as told by a device that plays it (a companion has no video to ask).
       length: room.length && room.length.movie === room.movie ? room.length.secs : null,
       queue: room.queue || [],
+      list: room.list || null,
       p2p: room.p2p || null,
       callMax: f.callMax,
       copies: Boolean(hooks.copies?.()),        // can this Sang keep copies of films?
@@ -548,11 +560,17 @@ export function createRoomEngine(hooks) {
           if (!movie && !url) return [];
           return [{ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`, movie: movie || null, url: url || null, title: text(x.title).trim().slice(0, 140) || movie || url, kind: url ? 'link' : 'library', addedBy: me.name }];
         }).slice(0, msg.replace === true ? 50 : 50 - room.queue.length);
+        if (!items.length && msg.replace === true && playlistOf(msg.list)) {   // the last of a playlist: nothing after it
+          update(room, () => { room.queue = []; room.list = playlistOf(msg.list); });
+          return true;
+        }
         if (!items.length) {
           if (room.queue.length >= 50) send(conn, { type: 'error', text: 'The queue is full (50 videos at most).' });
           return true;
         }
-        update(room, () => { if (msg.replace === true) room.queue = items; else room.queue.unshift(...items); });
+        update(room, () => {
+          if (msg.replace === true) { room.queue = items; room.list = playlistOf(msg.list); } else room.queue.unshift(...items);
+        });
         system(room, `${me.name} added ${items.length} ${items.length === 1 ? 'video' : 'videos'} from ${text(msg.name).trim().slice(0, 40) || 'a playlist'} to the queue`);
         return true;
       }
@@ -594,8 +612,11 @@ export function createRoomEngine(hooks) {
         return true;
       }
       case 'queue-clear': {
-        if (!Array.isArray(room.queue) || room.queue.length === 0) return true;
-        update(room, () => { room.queue = []; });
+        if (!Array.isArray(room.queue) || room.queue.length === 0) {
+          if (room.list) update(room, () => { room.list = null; });
+          return true;
+        }
+        update(room, () => { room.queue = []; room.list = null; });
         system(room, `${me.name} cleared the queue`);
         return true;
       }

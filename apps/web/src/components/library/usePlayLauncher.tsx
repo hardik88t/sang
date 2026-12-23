@@ -22,6 +22,8 @@ interface Pick {
   /** What comes after it, and from which playlist or folder. */
   rest?: PlayAllItem[];
   from?: string;
+  /** The whole playlist, in order. */
+  all?: PlayAllItem[];
 }
 
 export function usePlayLauncher() {
@@ -39,20 +41,20 @@ export function usePlayLauncher() {
   const savedFor = (path: string) => saved.find((s) => s.movie === path || s.path === path) || saved.find((s) => s.path.includes(encodeURIComponent(path)));
   const at = (pos?: number) => (pos && pos > 30 ? { t: Math.floor(pos) } : {});
 
-  const playIn = (roomId: string, { path, pos, rest = [], from = '' }: Pick) => {
-    playAllAfter(path, from, rest);
+  const playIn = (roomId: string, { path, pos, rest = [], from = '', all }: Pick) => {
+    playAllAfter(path, from, rest, all);
     void navigate({ to: '/r/$roomId', params: { roomId }, search: { play: path, ...at(pos) } });
   };
-  const playSolo = ({ path, title, pos, rest = [], from = '' }: Pick) => {
-    playAllAfter(path, from, rest);
+  const playSolo = ({ path, title, pos, rest = [], from = '', all }: Pick) => {
+    playAllAfter(path, from, rest, all);
     const search = { play: path, ...(path.startsWith('url:') ? { title } : {}), ...at(pos) };
     // Already open on solo: play it even if it's the one it was opened with.
     if (activeWatch?.roomId === SOLO_ROOM) openWatch({ roomId: SOLO_ROOM, ...search, again: true });
     void navigate({ to: '/solo', search });
   };
 
-  const launch = (path: string, title: string, pos?: number, rest?: PlayAllItem[], from?: string) => {
-    const it: Pick = { path, title, pos, rest, from };
+  const launch = (path: string, title: string, pos?: number, rest?: PlayAllItem[], from?: string, all?: PlayAllItem[]) => {
+    const it: Pick = { path, title, pos, rest, from, all };
     if (!navigator.onLine) {
       const sv = savedFor(path);
       if (sv) void navigate({ to: '/solo', search: { src: sv.path, movie: path, title, ...at(pos) } });

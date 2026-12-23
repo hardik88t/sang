@@ -295,6 +295,8 @@ export interface RoomState {
   users: RoomUser[];
   waiting: string[];
   queue?: QueueItem[];
+  /** The playlist the playing video was opened from, in order. */
+  list?: Array<{ movie: string | null; url: string | null; title: string }> | null;
   p2p?: P2pShareState | null;
   holding?: string | null;
   boost?: { id?: number; name?: string } | null;

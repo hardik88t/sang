@@ -6,8 +6,8 @@
 //   never fetch the same bytes twice; a seek restarts the saver at the new spot.
 // - Any saved film (Cache Storage or an OPFS-prepared MP4) can be read back as a
 //   local Blob, to play or share peer-to-peer even when Drive is down.
-import { deviceSaveData, effectiveDataMode } from './prefs';
-import { deletePreparedFilm, getPreparedFilm, listPreparedFilms } from './prepare';
+import { deviceSaveData } from './prefs';
+import { deletePreparedFilm, getPreparedFilm, keepPreparedFilm, listPreparedFilms } from './prepare';
 
 export interface SangFilmMeta {
   size: number;
@@ -32,6 +32,8 @@ interface SangFilmsGlobal {
   putChunk: (cache: Cache, n: number, blob: Blob) => Promise<void>;
   list: () => Promise<Array<{ name: string; path: string; meta: SangFilmMeta | null }>>;
   count: (cache: Cache) => Promise<number>;
+  keep: (key: string) => Promise<void>;
+  isKept: (cache: Cache) => Promise<boolean>;
   tryLock: (name: string) => Promise<(() => void) | null>;
   lockName: (key: string, n: number) => string;
 }
@@ -45,7 +47,9 @@ declare global {
 export interface SaveStatus {
   state: 'off' | 'saving' | 'paused' | 'buffered' | 'saved' | 'error';
   pct: number;
-  mode: 'full' | 'buffer' | 'stream';
+  mode: 'full' | 'buffer';
+  /** Downloaded by hand: the cleanup leaves it. */
+  kept?: boolean;
   aheadMin?: number;
   /** Why saving stopped, with state 'error': storage full, Drive refused (403), Drive limited (429) or another failure. */
   reason?: 'quota' | 'refused' | 'limited' | 'failed';
@@ -59,6 +63,8 @@ export interface SavedFilmEntry {
   pct: number;
   used: number;
   source: 'cache' | 'opfs';
+  /** Downloaded by hand: the cleanup leaves it. */
+  kept?: boolean;
   movie?: string;
   duration?: number;
   type?: string;
@@ -184,6 +190,7 @@ export async function listSavedFilms(): Promise<SavedFilmEntry[]> {
         size: f.meta.size,
         pct: total ? Math.min(100, Math.round((count / total) * 100)) : 0,
         used: f.meta.used || 0,
+        kept: await F.isKept(cache),
         source: 'cache',
         movie: info?.movie,
         duration: info?.duration || f.meta.duration,
@@ -200,6 +207,7 @@ export async function listSavedFilms(): Promise<SavedFilmEntry[]> {
       size: pf.size,
       pct: 100,
       used: pf.at,
+      kept: pf.kept,
       source: 'opfs',
       movie: pf.key,
       type: 'video/mp4',
@@ -251,19 +259,56 @@ export async function removeSavedFilm(entry: SavedFilmEntry): Promise<void> {
   }
 }
 
-/** Delete downloaded films not played within the last `maxAgeDays` days. Returns deleted count. */
-export async function cleanupOldDownloads(maxAgeDays = 7): Promise<number> {
-  if (!window.caches) return 0;
-  const list = await listSavedFilms();
-  const cutoff = Date.now() - maxAgeDays * 86_400_000;
-  let removed = 0;
-  for (const it of list) {
-    if (it.used > 0 && it.used < cutoff) {
-      await removeSavedFilm(it);
-      removed++;
-    }
+const useLock = (key: string) => `sang:${key}:use`;
+
+/** Mark a film as playing or being saved here, in this tab, until the returned function is called. The cleanup leaves it. */
+export function holdFilm(key: string): () => void {
+  let free: () => void = () => {};
+  const done = new Promise<void>((r) => { free = r; });
+  void navigator.locks?.request(useLock(key), { mode: 'shared' }, () => done).catch(() => {});
+  return free;
+}
+
+/** A saved film played without a saver (the offline player): it counts as watched now, and stays while it's held. */
+export function watchFilm(src: string): () => void {
+  const key = filmKeyOf(src);
+  const F = window.SangFilms;
+  if (F && window.caches) {
+    void caches.has(F.cacheName(key)).then(async (here) => {
+      const cache = here && await caches.open(F.cacheName(key));
+      const meta = cache && await F.readMeta(cache);
+      if (cache && meta) await F.writeMeta(cache, { ...meta, used: Date.now() });
+    }).catch(() => {});
   }
-  return removed;
+  return holdFilm(key);
+}
+
+/** Never delete this film in the cleanup. */
+export async function keepFilm(entry: SavedFilmEntry): Promise<void> {
+  if (entry.source === 'opfs') keepPreparedFilm(entry.path);
+  else await window.SangFilms?.keep(entry.path);
+}
+
+/** Delete this film unless it's playing or being saved, in any tab, or `still` says no by then. */
+export async function removeUnusedFilm(entry: SavedFilmEntry, still: (now: SavedFilmEntry) => boolean): Promise<boolean> {
+  if (!navigator.locks) return false;
+  return navigator.locks.request(useLock(entry.path), { ifAvailable: true }, async (lock) => {
+    if (!lock) return false;
+    const now = (await listSavedFilms()).find((x) => x.name === entry.name);
+    if (!now || !still(now)) return false;
+    await removeSavedFilm(now);
+    return true;
+  });
+}
+
+// Room the browser needs beside the film itself.
+const SPARE = 100 * 1024 * 1024;
+
+/** Whether this device has space for that much more. Where the browser can't say, it does. */
+export async function hasRoomFor(bytes: number): Promise<boolean> {
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  if (!est || !est.quota || est.usage == null) return true;
+  return est.quota - est.usage >= bytes + SPARE;
 }
 
 export const DRIVE_AHEAD_CHUNKS = 200; // ~200 MB kept ready ahead of the playhead for Drive films
@@ -287,6 +332,8 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
   // Paused by hand: nothing more is fetched until resume(), or another film.
   let paused = false;
   let wake: (() => void) | null = null;
+  let release: (() => void) | null = null;
+  let kept = false;
 
   const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sang-films') : null;
   if (channel) {
@@ -326,6 +373,9 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     receivingRef = -1;
     restartAt = null;
     reportRef = null;
+    release?.();
+    release = null;
+    kept = false;
     onChange(null);
   }
 
@@ -341,16 +391,13 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     const isDrive = isDriveUrl(src);
     if (isDrive) rememberDriveSource(src);
     forceFull = Boolean(opts?.forceFull);
-    // Drive films always keep a big window saved ahead (even in Data Saver and
-    // Stream modes), fetched in one long request instead of many small ones.
-    const modeNow = (): 'full' | 'buffer' | 'stream' => {
-      if (forceFull) return 'full';
-      const m = effectiveDataMode();
-      if (isDrive) return m === 'full' ? 'full' : 'buffer';
-      return m;
-    };
+    // The whole film, unless Data Saver is on, the connection is very slow or
+    // it doesn't fit here: then a few minutes ahead (a Drive film's in one long
+    // request instead of many small ones). A download by hand is always whole.
+    let fits = true;
+    const modeNow = (): 'full' | 'buffer' => (forceFull || (fits && !deviceSaveData()) ? 'full' : 'buffer');
     const mode = modeNow();
-    if (!canSaveFilms() || !F || mode === 'stream') {
+    if (!canSaveFilms() || !F) {
       onChange({ state: 'off', pct: 0, mode });
       return;
     }
@@ -358,6 +405,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
     knownDuration = info?.duration || 0;
     const key = filmKeyOf(src);
     activeKey = key;
+    release = holdFilm(key);
 
     try {
       const cache = await caches.open(F.cacheName(key));
@@ -379,6 +427,8 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         ...(knownDuration ? { duration: knownDuration } : {}),
         ...(info ? { info } : {}),
       });
+      if (forceFull) await F.keep(key);
+      kept = await F.isKept(cache);
       const total = F.chunks(meta);
       const have = new Set<number>();
       for (const req of await cache.keys()) {
@@ -390,7 +440,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
       let measuredBps = 0;
       let slowDowns = 0;
 
-      const aheadFor = (m: 'full' | 'buffer' | 'stream') => {
+      const aheadFor = (m: 'full' | 'buffer') => {
         if (m === 'full') return total;
         if (isDrive) return DRIVE_AHEAD_CHUNKS;
         return computeSmartBufferChunks(meta!.size, F.CHUNK, knownDuration || meta!.duration, measuredBps).chunks;
@@ -399,7 +449,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
 
       const report = (state: SaveStatus['state'], reason?: SaveStatus['reason']) => {
         if (live() && activeKey === key) {
-          onChange({ state, pct: total ? Math.round((have.size / total) * 100) : 0, mode: modeNow(), aheadMin: aheadMin(), ...(reason ? { reason } : {}) });
+          onChange({ state, pct: total ? Math.round((have.size / total) * 100) : 0, mode: modeNow(), aheadMin: aheadMin(), kept, ...(reason ? { reason } : {}) });
         }
       };
       reportRef = () => report(have.size >= total ? 'saved' : paused ? 'paused' : 'saving');
@@ -429,8 +479,9 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
           wake = null;
           continue;
         }
+        fits = await hasRoomFor(meta.size - have.size * F.CHUNK);
+        if (!live()) return;
         const m = modeNow();
-        if (m === 'stream') { report('off'); return; }
         const from = restartAt ?? nextChunk;
         restartAt = null;
         const limit = Math.min(total, from + aheadFor(m));
@@ -502,7 +553,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
               n++;
               receivingRef = n;
               const lim = Math.min(total, nextChunk + aheadFor(modeNow()) + 1);
-              if (n >= total || n >= lim || have.has(n) || modeNow() === 'stream') { finished = true; break; }
+              if (n >= total || n >= lim || have.has(n)) { finished = true; break; }
               current = await F.tryLock(F.lockName(key, n));
               if (!current) { finished = true; break; }
             }
@@ -539,8 +590,12 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
       paused = false;
       wake?.();
     },
-    promoteFull() {
-      forceFull = true;
+    /** Leave the film playing out of the cleanup. */
+    async keep() {
+      if (!activeKey) return;
+      await window.SangFilms?.keep(activeKey);
+      kept = true;
+      reportRef?.();
     },
     setDuration(sec: number) {
       if (Number.isFinite(sec) && sec > 0) knownDuration = sec;

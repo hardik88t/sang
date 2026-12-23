@@ -232,7 +232,7 @@ describe('hold to talk', () => {
 describe('the headphones and Bluetooth settings during a call', () => {
   const asked: Array<Record<string, unknown>> = [];
   let mics: Track[];
-  let set = { headphones: false, own: false };
+  let set: { headphones: boolean; own: boolean; noise?: 'clear' | 'standard' | 'original' } = { headphones: false, own: false };
   const BT = [{ kind: 'audioinput', deviceId: 'default', label: 'Default' }, { kind: 'audioinput', deviceId: 'bt', label: 'Bluetooth headset' }, { kind: 'audioinput', deviceId: 'own', label: 'Speakerphone' }];
   const start = async (want = { mic: true, cam: false }) => {
     asked.length = 0; mics = []; set = { headphones: false, own: false };
@@ -240,7 +240,7 @@ describe('the headphones and Bluetooth settings during a call', () => {
       enumerateDevices: async () => BT,
       getUserMedia: async (c: { audio: Record<string, unknown> }) => { if (blocked.includes('audio')) throw new Error('no'); asked.push(c.audio); mics.push(new Track('audio')); return new Stream([mics.at(-1)!]); },
     } });
-    const call = createUnifiedCall({ send: (m) => sent.push(m), onChange: (s) => { st = s; }, getHeadphones: () => set.headphones, getAvoidBluetoothMic: () => set.own });
+    const call = createUnifiedCall({ send: (m) => sent.push(m), onChange: (s) => { st = s; }, getHeadphones: () => set.headphones, getAvoidBluetoothMic: () => set.own, getNoiseCancel: () => set.noise || 'standard' });
     call.setRoom(1, [user(2, 'Bob')]);
     await call.join(want);
     return call;
@@ -294,5 +294,28 @@ describe('the headphones and Bluetooth settings during a call', () => {
     await call.resetMic();
     expect([st.joined, st.mic]).toEqual([true, false]);
     expect(told().at(-1)).toEqual([false, false, false]);
+  });
+
+  it('asks the browser for its own effects only with Standard, and for none with headphones on the others', async () => {
+    const call = await start();
+    const last = () => { const a = asked.at(-1)!; return [a.echoCancellation, a.noiseSuppression, a.autoGainControl]; };
+    expect(last()).toEqual([true, true, true]);
+    set.noise = 'original';
+    await call.resetMic();
+    expect(last()).toEqual([true, false, false]);
+    for (const one of ['headphones', 'own'] as const) {
+      set = { headphones: false, own: false, noise: 'original', [one]: true };
+      await call.resetMic();
+      expect(last()).toEqual([false, false, false]);
+    }
+  });
+
+  it('without Sang’s own (it can’t load here), uses the browser’s and keeps the mic', async () => {
+    set.noise = 'clear';
+    const call = await start();
+    set.noise = 'clear';
+    await call.resetMic();
+    expect(asked.at(-1)).toMatchObject({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+    expect(st.mic).toBe(true);
   });
 });

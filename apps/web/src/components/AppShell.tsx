@@ -25,7 +25,7 @@ import { usePrefs } from '@/lib/prefs';
 import { usePlayLink } from '@/lib/playLink';
 import { useBackLayer } from '@/lib/backLayer';
 import { mayPullToReload } from '@/lib/reload';
-import { cleanupOldDownloads } from '@/lib/saver';
+import { tidyDownloads, tidySince } from '@/lib/tidy';
 import { isSolo } from '@/lib/soloRoom';
 import { VERSION } from '@/lib/version';
 import { WatchPage } from '@/routes/WatchPage';
@@ -97,12 +97,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [activeWatch, isAuthPage, leaveWatch]);
 
-  // Run optional 7-day download cleanup once per session ONLY if user explicitly enabled it
+  // Films not watched in 7 days go, once each time Sang opens (unless it's turned off).
   useEffect(() => {
-    if (prefs.autoCleanDownloads) {
-      void cleanupOldDownloads(7);
-    }
-  }, [prefs.autoCleanDownloads]);
+    tidySince();
+    if (prefs.tidyDownloads) void tidyDownloads().catch(() => {});
+  }, [prefs.tidyDownloads]);
 
   const { data: me } = useQuery({
     queryKey: ['me'],

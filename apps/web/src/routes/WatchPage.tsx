@@ -74,10 +74,9 @@ import {
 } from '@sang/core';
 import { api } from '@/lib/api';
 import {
-  DATA_MODE_OPTIONS,
-  deviceSaveData,
   emojiBarLook,
   myBar,
+  EFFECTS_NOTE,
   resetBar,
   usePrefs,
   type CaptionSize,
@@ -87,7 +86,10 @@ import {
 } from '@/lib/prefs';
 import { Ring, RingNumber } from '@/components/DownloadButton';
 import { createUnifiedCall, detectAudioHardware, lastCall, rememberCall, type CallStatus } from '@/lib/call';
-import { createFilmSaver, findSavedFilmForMedia, isDriveUrl, listSavedFilms, primeFilm, readSavedFilmBlob, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
+import { createEmojiFx } from '@/lib/emojiFx';
+import { createEmojiStage } from '@/lib/emojiStage';
+import { useUnlockHint } from '@/lib/useUnlockHint';
+import { createFilmSaver, findSavedFilmForMedia, holdFilm, isDriveUrl, listSavedFilms, primeFilm, readSavedFilmBlob, watchFilm, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
 import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError, preparedTracks } from '@/lib/prepare';
 import { followFilm, useFilmAudio } from '@/lib/useFilmAudio';
@@ -120,6 +122,7 @@ import {
   SmileFilled,
 } from '@/components/icons';
 import { InstallButton } from '@/components/InstallButton';
+import { NoiseCancelSetting } from '@/components/NoiseCancelSetting';
 import { ReactionsSetup } from '@/components/ReactionsSetup';
 import { KeyboardGuide, KeyboardSpot } from '@/components/KeyboardGuide';
 import { useShell } from '@/components/ShellContext';
@@ -299,6 +302,12 @@ export function WatchPage({
   const prepAbortRef = useRef<AbortController | null>(null);
   const localPauseRef = useRef(false);
   const prepBlobUrlRef = useRef<string | null>(null);
+  // A saved film playing from its own file: the 7-day cleanup leaves it meanwhile.
+  const heldFilmRef = useRef<(() => void) | null>(null);
+  const holdSaved = useCallback((hold: (() => void) | null) => {
+    heldFilmRef.current?.();
+    heldFilmRef.current = hold;
+  }, []);
   const prepTracksRef = useRef<number[] | null>(null);
   const autoRetrySrcRef = useRef<{ src: string; count: number }>({ src: '', count: 0 });
   // Touch & gesture refs (YT swipe up/down, pinch-zoom & pan, horizontal scrub, 2x hold, double-tap streak)
@@ -396,7 +405,7 @@ export function WatchPage({
   const [videoError, setVideoError] = useState('');
   const [holding2x, setHolding2x] = useState(false);
   const [screenLocked, setScreenLocked] = useState(false);
-  const [unlockHint, setUnlockHint] = useState(false);
+  const unlockHint = useUnlockHint();
   const [fillMode, setFillMode] = useState(false);
   const [videoScale, setVideoScale] = useState(1);
   const [videoPan, setVideoPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -616,8 +625,8 @@ export function WatchPage({
     roomSocket.send(msg);
   }, []);
 
-  // Both are about the mic, so an open one takes them on at once.
-  useEffect(() => { void callRef.current?.resetMic(); }, [prefs.headphones, prefs.avoidBluetoothMic]);
+  // These are about the mic, so an open one takes them on at once.
+  useEffect(() => { void callRef.current?.resetMic(); }, [prefs.headphones, prefs.avoidBluetoothMic, prefs.noiseCancel]);
 
   // Init Unified Call, Film Saver & Direct P2P Video once for the entire lifetime of this Watch session
   // (NEVER torn down on minimize/PiP — only when truly leaving the room!)
@@ -627,6 +636,7 @@ export function WatchPage({
       onChange: (st) => setCallState(st),
       getHeadphones: () => prefsRef.current.headphones,
       getAvoidBluetoothMic: () => prefsRef.current.avoidBluetoothMic,
+      getNoiseCancel: () => prefsRef.current.noiseCancel,
       onLeft: rememberCall,
     });
     callRef.current = c;
@@ -662,6 +672,7 @@ export function WatchPage({
         p2pBlobUrlRef.current = null;
       }
       prepAbortRef.current?.abort();
+      holdSaved(null);
       if (prepBlobUrlRef.current) {
         URL.revokeObjectURL(prepBlobUrlRef.current);
         prepBlobUrlRef.current = null;
@@ -673,8 +684,21 @@ export function WatchPage({
 
   // Spawn INDIVIDUAL playful floating emojis (NO x5 batching!) + cooldown-throttled edge-only FX
   const fxCooldownRef = useRef<Record<string, number>>({});
-  const pushReaction = useCallback((emoji: string, who: string) => {
+  // Special effects for reactions sent fast, or by everyone at once.
+  const emojiFxRef = useRef(createEmojiFx());
+  const emojiStageRef = useRef<ReturnType<typeof createEmojiStage> | null>(null);
+  const emojiLayer = useCallback((el: HTMLDivElement | null) => {
+    emojiStageRef.current?.stop();
+    emojiStageRef.current = el && createEmojiStage(el);
+  }, []);
+  const pushReaction = useCallback((emoji: string, who: string, from: number) => {
     if (!prefsRef.current.reactions) return;
+    if (prefsRef.current.emojiEffects && !minimizedRef.current && emojiStageRef.current) {
+      const people = (roomStateRef.current?.users || []).map((u) => u.id);
+      const effects = emojiFxRef.current(emoji, from, people, Date.now());
+      for (const fx of effects) emojiStageRef.current.play(fx);
+      if (effects.some((fx) => fx.kind === 'collect')) return; // in the bubble instead
+    }
     if (prefsRef.current.emojiEffects) {
       const fx = EMOJI_FX[emoji];
       const now = Date.now();
@@ -804,7 +828,7 @@ export function WatchPage({
           }
         }
       } else if (t === 'react') {
-        pushReaction(String(msg.emoji || ''), String(msg.from || ''));
+        pushReaction(String(msg.emoji || ''), String(msg.from || ''), Number(msg.fromId) || 0);
       } else if (t === 'library') {
         // Its playlists changed, or who may see them.
         void qc.invalidateQueries({ queryKey: ['movies', roomId] });
@@ -1175,6 +1199,7 @@ export function WatchPage({
           prepBlobUrlRef.current = url;
           prepTracksRef.current = preparedTracks(key);
           setPrepStatus(null);
+          holdSaved(holdFilm(key));
           videoRef.current.src = url;
           videoRef.current.load();
           return;
@@ -1217,6 +1242,7 @@ export function WatchPage({
         const url = URL.createObjectURL(file);
         prepBlobUrlRef.current = url;
         prepTracksRef.current = tracks;
+        holdSaved(holdFilm(key));
         setPrepStatus(null);
         if (lostSound) toast.warning('Prepared video without audio (audio track was unsupported on this device)');
         videoRef.current.src = url;
@@ -1248,6 +1274,7 @@ export function WatchPage({
     }
     if (loadedSrcRef.current === mediaSrc) return;
     loadedSrcRef.current = mediaSrc;
+    if (!isP2p) holdSaved(null);
     prepAbortRef.current?.abort();
     setPrepStatus(null);
     setVideoError('');
@@ -1315,7 +1342,6 @@ export function WatchPage({
     roomState?.media?.size,
     roomState?.media?.title,
     roomState?.movie,
-    prefs.dataMode,
     runDrivePrepare,
   ]);
 
@@ -1723,12 +1749,16 @@ export function WatchPage({
     if (unsavableRef.current === mediaSrc) return browserDownload(mediaSrc, title);
     window.clearTimeout(askedRef.current?.timer);
     askedRef.current = { src: mediaSrc, title, timer: window.setTimeout(() => downloadElsewhere(mediaSrc, title), 6000) };
-    saverRef.current?.promoteFull();
     void saverRef.current?.start(
       mediaSrc,
       { movie: roomStateRef.current?.movie || mediaSrc, title, duration },
       { forceFull: true, size: mNow?.size, etag: mNow?.version, type: mNow?.type },
     );
+  };
+  // Already saved while watching: a download by hand is one the cleanup leaves.
+  const keepDownload = () => {
+    if (saveStatus?.kept) return toast.info('Downloaded. It stays here until you delete it');
+    void saverRef.current?.keep().then(() => toast.success('It stays on this device until you delete it')).catch(() => toast.error('That didn’t work. Try again'));
   };
   // What became of it.
   useEffect(() => {
@@ -1791,6 +1821,7 @@ export function WatchPage({
       toast.error('That saved download isn’t complete yet (needs 100% downloaded to stream P2P).');
       return;
     }
+    holdSaved(entry.source === 'opfs' ? holdFilm(entry.path) : watchFilm(entry.path));
     startLocalP2pBlob(blob, entry.title);
   }, [startLocalP2pBlob]);
 
@@ -2372,8 +2403,7 @@ export function WatchPage({
     }
     if (screenLocked) {
       if (!(e.target as HTMLElement).closest('[data-unlock-btn], [data-chat-pop]')) {
-        setUnlockHint(true);
-        window.setTimeout(() => setUnlockHint(false), 2400);
+        unlockHint.show();
       }
       return;
     }
@@ -3394,6 +3424,9 @@ export function WatchPage({
             <div key={p.id} className={`sang-fx ${p.cls}`} aria-hidden="true" />
           ))}
 
+          {/* Special effects (lib/emojiStage.ts) draw in here */}
+          <div ref={emojiLayer} className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden="true" />
+
           {/* Individual Playful Floating Emoji Reactions (NO x5 batching!) */}
           <div className="pointer-events-none absolute inset-0 overflow-hidden z-10" aria-hidden="true">
             {floats.map((f) => (
@@ -3439,18 +3472,18 @@ export function WatchPage({
           )}
 
           {/* Screen Lock Unlock Button */}
-          {screenLocked && unlockHint && (
+          {screenLocked && unlockHint.shown && (
             <button
               type="button"
               data-unlock-btn
               onClick={(e) => {
                 e.stopPropagation();
                 setScreenLocked(false);
-                setUnlockHint(false);
+                unlockHint.hide();
                 wakeControls();
               }}
               // Clear of the progress bar that comes back: a second tap must not skip.
-              className={`absolute ${inAnyFullscreen ? 'bottom-28' : 'bottom-12'} left-1/2 z-30 -translate-x-1/2 sang-over sang-over-btn`}
+              className={`absolute ${inAnyFullscreen ? 'bottom-28' : 'bottom-12'} left-1/2 z-30 -translate-x-1/2 sang-over sang-over-btn sang-over-pill`}
             >
               <Unlock className="h-5 w-5" /> Tap to unlock
             </button>
@@ -3749,17 +3782,21 @@ export function WatchPage({
                   </button>
                 )}
                 {!isYouTube && saveStatus?.state === 'saved' && (
-                  <span title="Downloaded: plays offline" className="grid h-10 w-10 place-items-center rounded-full text-white/95">
+                  <button
+                    type="button"
+                    onClick={keepDownload}
+                    title={saveStatus.kept ? 'Downloaded: stays until you delete it' : 'On this device: plays offline. Tap to keep it until you delete it'}
+                    aria-label={saveStatus.kept ? 'Downloaded' : 'On this device. Keep it until you delete it'}
+                    className="grid h-10 w-10 place-items-center rounded-full text-white/95 hover:bg-white/15 cursor-pointer"
+                  >
                     <CircleCheck className="h-5 w-5" />
-                    <span className="sr-only">Downloaded</span>
-                  </span>
+                  </button>
                 )}
                 <button
                   type="button"
                   onClick={() => {
                     setScreenLocked(true);
-                    setUnlockHint(true);
-                    window.setTimeout(() => setUnlockHint(false), 1800);
+                    unlockHint.show();
                   }}
                   title="Lock the screen, so a stray touch does nothing"
                   aria-label="Lock the screen"
@@ -4985,10 +5022,10 @@ export function WatchPage({
               </div>
               <div className="flex items-center justify-between gap-4 px-5 py-3">
                 <div>
-                  <div className="text-[15px] font-medium">Reaction edge effects</div>
-                  <div className="text-xs text-muted-foreground">Subtle color glow around screen edges for ❤️ 💋 🔥 🎉</div>
+                  <div className="text-[15px] font-medium">Special effects</div>
+                  <div className="text-xs text-muted-foreground">{EFFECTS_NOTE}</div>
                 </div>
-                <Switch checked={prefs.emojiEffects} onCheckedChange={(v) => setPref('emojiEffects', v)} aria-label="Reaction edge effects" />
+                <Switch checked={prefs.emojiEffects} onCheckedChange={(v) => setPref('emojiEffects', v)} aria-label="Special effects" />
               </div>
               <div className="flex items-center justify-between gap-4 px-5 py-3">
                 <div>
@@ -5018,6 +5055,7 @@ export function WatchPage({
                 </div>
                 <Switch checked={prefs.avoidBluetoothMic} onCheckedChange={(v) => setPref('avoidBluetoothMic', v)} aria-label="Keep Bluetooth stereo" />
               </div>
+              <div className="px-5 py-3"><NoiseCancelSetting /></div>
             </div>
 
             <div className="flex items-center justify-between gap-2 px-5 pt-3 pb-1">
@@ -5025,17 +5063,6 @@ export function WatchPage({
               <button type="button" className="sang-chip-btn" onClick={resetBar}>Reset</button>
             </div>
             <div className="px-5 pt-1 pb-2"><ReactionsSetup /></div>
-
-            <div className="px-5 pt-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Data usage</div>
-            {DATA_MODE_OPTIONS.map((opt) => (
-              <button key={opt.value} type="button" onClick={() => setPref('dataMode', opt.value)} className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer">
-                <Check className={`h-5 w-5 text-[var(--coral)] shrink-0 ${prefs.dataMode === opt.value ? 'opacity-100' : 'opacity-0'}`} />
-                <div className="min-w-0">
-                  <div className="text-sm font-medium">{opt.label}</div>
-                  <div className="text-xs text-muted-foreground">{opt.desc(deviceSaveData())}</div>
-                </div>
-              </button>
-            ))}
           </div>
         )}
       </Sheet>

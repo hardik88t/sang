@@ -233,6 +233,17 @@ body {
   .sang-over-btn:hover {
     background: rgba(255, 255, 255, 0.15);
   }
+  /* Filled, so it's easy to spot over a light or a dark picture. */
+  .sang-over-pill,
+  .sang-over-pill:hover {
+    background: #ffffff;
+    color: #0f0f0f;
+    text-shadow: none;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 2px 14px rgba(0, 0, 0, 0.45);
+  }
+  .sang-over-pill svg {
+    filter: none;
+  }
   .sang-over-chip {
     flex: none;
     height: 32px;
@@ -1126,15 +1137,43 @@ video.cc-huge::cue {
   background: radial-gradient(circle at 50% 50%, transparent 66%, rgba(168, 85, 247, 0.16) 100%);
 }
 
+/* Special effects (lib/emojiStage.ts) */
+.sang-fx-emoji {
+  position: absolute;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+.sang-fx-bubble {
+  position: absolute;
+  bottom: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.08) 38%, rgba(244, 63, 94, 0.26) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 6px 30px rgba(244, 63, 94, 0.35);
+  transition: width 180ms ease-out, height 180ms ease-out;
+}
+.sang-fx-flame {
+  position: absolute;
+  bottom: -4px;
+  left: -2%;
+  width: 104%;
+  height: 42%;
+  filter: blur(3px);
+}
+.sang-fx-dim {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sang-watch-queue,
   .sang-watch-stage.is-vertical-fs :is(.sang-watch-player, .sang-watch-chat) {
     animation-duration: 1ms !important;
   }
-  /* Reactions still float up: "Floating reactions" in Settings turns them off. */
-  .sang-fx {
-    animation-duration: 0.6s;
-  }
+  /* Reactions and their effects still play: the switches in Settings turn them off. */
   .sang-emoji-rail,
   .sang-emoji-rail.is-leaving {
     animation: none;

@@ -15,6 +15,7 @@ self.SangFilms = (() => {
   const CHUNK = 1024 * 1024;
   const PREFIX = 'sang-film:';
   const META = '/__sang/meta';
+  const KEPT = '/__sang/kept';
   const chunkKey = (n) => `/__sang/c/${n}`;
 
   const cacheName = (path) => PREFIX + path;
@@ -48,7 +49,7 @@ self.SangFilms = (() => {
   async function adopt(cache, got) {
     const old = await readMeta(cache);
     if (old && old.etag === got.etag) return old;
-    if (old) for (const req of await cache.keys()) await cache.delete(req);
+    if (old) for (const req of await cache.keys()) if (new URL(req.url).pathname !== KEPT) await cache.delete(req);
     return writeMeta(cache, { ...got, used: Date.now() });
   }
 
@@ -57,6 +58,11 @@ self.SangFilms = (() => {
   async function prime(key, got) {
     return adopt(await caches.open(cacheName(key)), got);
   }
+
+  // A film downloaded by hand: only its owner deletes it, never the cleanup.
+  // Beside the meta, so nothing that rewrites the meta can lose it.
+  const keep = async (key) => (await caches.open(cacheName(key))).put(KEPT, new Response('1'));
+  const isKept = async (cache) => Boolean(await cache.match(KEPT));
 
   const putChunk = (cache, n, bytes) => cache.put(chunkKey(n), new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
 
@@ -115,5 +121,5 @@ self.SangFilms = (() => {
     };
   }
 
-  return { CHUNK, META, watchdog, chunkKey, cacheName, lockName, chunks, chunkLen, readMeta, writeMeta, fromResponse, adopt, prime, putChunk, withLock, tryLock, count, setInfo, list };
+  return { CHUNK, META, watchdog, chunkKey, cacheName, lockName, chunks, chunkLen, readMeta, writeMeta, fromResponse, adopt, prime, putChunk, withLock, tryLock, count, setInfo, keep, isKept, list };
 })();

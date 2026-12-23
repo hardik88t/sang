@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import type { StorageView, StoredCopy } from '@sang/core';
-import { ArrowUpDown, Brush, CalendarDays, ChevronDown, Film, Infinity as Forever, Play, Pin, Trash2, TriangleAlert, User, UserCheck } from 'lucide-react';
+import { ArrowUpDown, Brush, CalendarDays, ChevronDown, Film, Infinity as Forever, Play, Pin, RefreshCw, Trash2, TriangleAlert, User, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError } from '@/lib/api';
-import { copyAge, copyStays, gb, isPinned, listCopies, peopleIn, SORTS, tidyLines, type CopySort } from '@/lib/storage';
+import { copyAge, copyStays, gb, sizeLine, isPinned, listCopies, peopleIn, SORTS, tidyLines, type CopySort } from '@/lib/storage';
 import { MenuButton, MenuSheet, type MenuView } from '@/components/library/MenuSheet';
 import { SettingsPageFrame, SettingsRow } from '@/components/SettingRows';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,7 @@ import { Sheet } from '@/components/ui/primitives';
 
 const KEY = ['admin-storage'];
 const said = (e: unknown, otherwise: string) => toast.error(e instanceof ApiError ? e.message : otherwise);
-const nameOf = (c: StoredCopy) => c.title || 'Private film';
+const nameOf = (c: StoredCopy) => c.title;
 
 export function StoragePage() {
   const qc = useQueryClient();
@@ -27,7 +27,7 @@ export function StoragePage() {
   const [sure, setSure] = useState<{ title: string; text: string; button: string; go: () => void } | null>(null);
   const [cleaning, setCleaning] = useState(false);
 
-  const { data, error, isLoading } = useQuery({
+  const { data, error, isLoading, isFetching, refetch } = useQuery({
     queryKey: KEY,
     queryFn: () => api.adminStorage(),
     retry: (n, e) => !(e instanceof ApiError) && n < 2,
@@ -51,7 +51,12 @@ export function StoragePage() {
     onError: (e) => said(e, 'That didn’t work. Try again.'),
   });
 
-  const back = <Link to="/admin" className="sang-chip-btn">Admin</Link>;
+  const back = (
+    <span className="flex gap-2">
+      <button type="button" className="sang-chip-btn" disabled={isFetching} onClick={() => void refetch()}><RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} /> Refresh</button>
+      <Link to="/admin" className="sang-chip-btn">Admin</Link>
+    </span>
+  );
   if (isLoading) return <SettingsPageFrame title="Storage" sub="Loading…" action={back}>{null}</SettingsPageFrame>;
   if (error || !data) return <SettingsPageFrame title="Storage" sub={error instanceof ApiError ? error.message : 'Couldn’t load this. Check your connection.'} action={back}>{null}</SettingsPageFrame>;
 
@@ -62,7 +67,7 @@ export function StoragePage() {
 
   const copyMenu = (c: StoredCopy) => setMenu({
     title: nameOf(c),
-    subtitle: `${gb(c.bytes)} · ${copyStays(c)}`,
+    subtitle: `${sizeLine(c)} · ${copyStays(c)}`,
     actions: [
       ...(c.src ? [{ label: 'Play', icon: Play, onClick: () => void navigate({ to: '/solo', search: { src: c.src!, title: nameOf(c) } }) }] : []),
       ...(c.state === 'ready' || c.state === 'part' ? [
@@ -70,7 +75,7 @@ export function StoragePage() {
         { label: 'Keep 30 days from now', icon: Pin, sub: 'Never cleared to make room', onClick: () => act.mutate({ id: c.id, what: 'keep', keep: 'month', done: 'Kept for 30 days' }) },
         ...(c.keep !== 'forever' ? [{ label: 'Keep forever', icon: Forever, sub: 'Until you delete it', onClick: () => act.mutate({ id: c.id, what: 'keep', keep: 'forever', done: 'Kept forever' }) }] : []),
       ] : []),
-      ...(c.title ? [{
+      ...(!c.private ? [{
         label: 'Only in my Library',
         icon: UserCheck,
         sub: 'Out of everyone else’s Library and playlists',
@@ -132,8 +137,10 @@ export function StoragePage() {
             name={<span className="line-clamp-2 break-words">{nameOf(c)}</span>}
             sub={(
               <>
-                <span className="block tabular-nums">{gb(c.bytes)} · {copyAge(c)} · {copyStays(c)}</span>
+                <span className="block tabular-nums">{sizeLine(c)} · {copyAge(c)} · {copyStays(c)}</span>
                 <span className="block">{c.by || 'An account that’s gone'}{c.trusted ? ' (trusted)' : ''}{c.people > 1 ? ` · in ${c.people} Libraries` : ''}{c.playing ? ' · Playing lately' : ''}</span>
+                {(c.zip || c.kind === 'zip') && <span className="block">{c.kind === 'zip' ? 'A whole zip' : `From the zip ${c.zip}`}</span>}
+                {c.private && <span className="block">Private to {c.by || 'its owner'}</span>}
                 {c.error && <span className="block">{c.error}</span>}
               </>
             )}

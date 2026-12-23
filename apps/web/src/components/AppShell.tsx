@@ -6,6 +6,7 @@ import {
   Cloud,
   Download,
   History,
+  HardDrive,
   Home,
   Library,
   ListVideo,
@@ -348,6 +349,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           className="flex items-center gap-3 px-3.5 py-2 text-sm hover:bg-[var(--hover)]"
                         >
                           <Shield className="h-4 w-4" /> Admin console
+                        </Link>
+                      )}
+                      {me.user.admin && (
+                        <Link
+                          to="/admin/storage"
+                          onClick={() => setAccountOpen(false)}
+                          className="flex items-center gap-3 px-3.5 py-2 text-sm hover:bg-[var(--hover)]"
+                        >
+                          <HardDrive className="h-4 w-4" /> Storage
                         </Link>
                       )}
                       <Link

@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { StoredCopy } from '@sang/core';
-import { copyAge, copyStays, listCopies, peopleIn, tidyLines } from './storage';
+import { copyAge, copyStays, listCopies, peopleIn, sizeLine, tidyLines } from './storage';
 
 const H = 3_600_000;
 const now = 1_000 * H;
-const copy = (x: Partial<StoredCopy>): StoredCopy => ({ id: 'a', title: 'Film', by: 'asha', trusted: false, state: 'ready', pct: 100, bytes: 1e9, created: now - 5 * H, expires: now + 19 * H, keep: 'auto', people: 1, playing: false, ...x });
+const copy = (x: Partial<StoredCopy>): StoredCopy => ({ id: 'a', title: 'Film', private: false, kind: 'link', zip: null, size: 1e9, by: 'asha', trusted: false, state: 'ready', pct: 100, bytes: 1e9, created: now - 5 * H, expires: now + 19 * H, keep: 'auto', people: 1, playing: false, ...x });
 
 describe('the storage page', () => {
+  it('says the real size, and what a conversion holds meanwhile', () => {
+    expect(sizeLine(copy({ size: 1.21e9, bytes: 2.4e9, state: 'converting' }))).toBe('1.2 GB · holds 2.4 GB for now');
+    expect(sizeLine(copy({ size: 1e9, bytes: 1e9 }))).toBe('1 GB');
+  });
+
   const list = [copy({ id: 'a', bytes: 3e9, created: 1 }), copy({ id: 'b', by: 'ravi', bytes: 1e9, created: 3, keep: 'month' }), copy({ id: 'c', by: null, bytes: 2e9, created: 2, keep: 'week' })];
   const ids = (o: Partial<Parameters<typeof listCopies>[1]>) => listCopies(list, { sort: 'new', by: null, pinned: false, ...o }).map((c) => c.id).join('');
 

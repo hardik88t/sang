@@ -133,12 +133,12 @@ export function resetBar(): void {
   setPref('extraEmojis', null);
 }
 
-/** How the bar looks, docked or floating: even "Subtle" stays readable over a bright film. */
+/** How the bar looks, docked or floating: "Subtle" is nearly clear until touched. */
 export const emojiBarLook = (p: Prefs) => ({
   back: p.emojiBarOpacity === 'solid'
     ? 'bg-[#181818]/95'
     : p.emojiBarOpacity === 'subtle'
-      ? 'bg-black/55 opacity-90 hover:opacity-100 focus-within:opacity-100'
+      ? 'bg-black/10 opacity-40 hover:opacity-100 focus-within:opacity-100'
       : 'bg-black/72',
   size: p.emojiBarSize === 'sm' ? 'h-8 w-8 text-lg' : p.emojiBarSize === 'lg' ? 'h-11 w-11 text-2xl' : 'h-9 w-9 text-xl',
 });

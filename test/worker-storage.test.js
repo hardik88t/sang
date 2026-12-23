@@ -1,6 +1,5 @@
 // Sang's storage for film copies: what's cleared to make room and what never
-// is, the clean up, and the admin's page (which says nothing about someone
-// else's private film).
+// is, the clean up, and the admin's page .
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { sang, skip } from './copies-kit.js';
@@ -133,22 +132,23 @@ test('only the admin opens the storage page or changes a copy', skip, async () =
   assert.deepEqual(left(), [id]);
 });
 
-test('someone’s private film has no name and no address there, and can’t be taken', skip, async () => {
+test('someone’s private film is named for the admin, but has no address and can’t be taken', skip, async () => {
   const id = await copy({ by: asha, title: 'Only mine' });
   await copy({ by: admin, title: 'The admin’s' });
   const { copies } = await storage();
   const theirs = copies.find((c) => c.id === id);
-  assert.deepEqual([theirs.title, theirs.src, theirs.by], [null, undefined, 'asha']);
-  assert.equal(copies.find((c) => c.id !== id).title, 'The admin’s');
-  assert.equal(JSON.stringify(copies).includes('Only mine'), false);
+  assert.deepEqual([theirs.title, theirs.private, theirs.src, theirs.by], ['Only mine', true, undefined, 'asha']);
+  assert.equal(copies.find((c) => c.id !== id).private, false);
   assert.equal((await s.json(admin, 'POST', `/api/admin/storage/${id}/mine`, {})).status, 400);
-  // Private films in a clean up are only counted.
-  s.db.prepare('UPDATE copies SET expires_at = 1 WHERE id = ?').run(id);
-  const { items } = (await s.json(admin, 'GET', '/api/admin/storage/tidy')).body;
-  assert.deepEqual(items.map((i) => i.title), [null]);
-  // Once it's public, it shows.
-  s.db.exec(`UPDATE copies SET expires_at = ${now() + DAY}; UPDATE media SET visibility = 'public'`);
-  assert.equal((await storage()).copies.find((c) => c.id === id).title, 'Only mine');
+  assert.equal((await s.json(asha, 'GET', '/api/admin/storage')).status, 403);
+});
+
+test('an episode says which zip it came from and its real size', skip, async () => {
+  const id = await copy({ gb: 2.4 });
+  s.db.exec(`INSERT INTO zips (id, url, name, files, listed_at) VALUES ('abcdef0123456789', 'https://z.test/s.zip', 'Season one', '[]', 1)`);
+  s.db.prepare("UPDATE copies SET ref = 'https://zip.sang.invalid/abcdef0123456789/0/e1.mp4', state = 'converting', size = ? WHERE id = ?").run(1.21 * GB, id);
+  const c = (await storage()).copies.find((x) => x.id === id);
+  assert.deepEqual([c.zip, c.size, c.bytes], ['Season one', 1.21 * GB, 2.4 * GB]);
 });
 
 test('the admin keeps a copy a week, 30 days or for good', skip, async () => {

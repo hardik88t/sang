@@ -75,6 +75,17 @@ export function savedParts(have: ReadonlySet<number>, total: number): Array<[num
   return out;
 }
 
+const SAVED_COLOR = 'rgba(52, 211, 153, 0.85)';
+/** The seek bar's track painted with those stretches: the `--saved` layer in index.css. */
+export function savedLayer(parts?: Array<[number, number]>): string | undefined {
+  if (!parts?.length) return undefined;
+  const stops = parts.map(([a, b]) => {
+    const end = Math.max(b, a + 0.4);
+    return `transparent ${a}%, ${SAVED_COLOR} ${a}%, ${SAVED_COLOR} ${end}%, transparent ${end}%`;
+  });
+  return `linear-gradient(to right, ${stops.join(', ')})`;
+}
+
 export interface SavedFilmEntry {
   name: string;
   path: string;

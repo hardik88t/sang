@@ -491,7 +491,7 @@ export function CallBubblesLayer({
                   if (item.isMe) onOwnMic();
                   else onMute(item.uid);
                 }}
-                className="absolute -bottom-2 -left-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none disabled:cursor-default"
+                className="absolute -bottom-2 -left-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none disabled:cursor-default disabled:bg-neutral-600 disabled:text-white/55"
               >
                 {item.micOn ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
               </button>
@@ -508,7 +508,7 @@ export function CallBubblesLayer({
                   if (item.isMe) onOwnCam();
                   else onCamOff(item.uid);
                 }}
-                className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none disabled:cursor-default"
+                className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-[var(--coral)] text-white shadow-lg ring-2 ring-black/60 cursor-pointer touch-none disabled:cursor-default disabled:bg-neutral-600 disabled:text-white/55"
               >
                 {item.camOn ? <Video className="h-3.5 w-3.5" /> : <VideoOff className="h-3.5 w-3.5" />}
               </button>

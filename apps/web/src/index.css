@@ -932,14 +932,11 @@ video.cc-huge::cue {
 .sang-seek::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(
-    to right,
-    var(--bar) 0%,
-    var(--bar) var(--pct, 0%),
-    rgba(255, 255, 255, 0.45) var(--pct, 0%),
-    rgba(255, 255, 255, 0.45) var(--buf, 0%),
-    rgba(255, 255, 255, 0.22) var(--buf, 0%)
-  );
+  /* From the top: what is played, the parts saved on this device (--saved), then what the player has buffered and the rest. */
+  background:
+    linear-gradient(to right, var(--bar) var(--pct, 0%), transparent var(--pct, 0%)),
+    var(--saved, linear-gradient(transparent, transparent)),
+    linear-gradient(to right, rgba(255, 255, 255, 0.45) var(--buf, 0%), rgba(255, 255, 255, 0.22) var(--buf, 0%));
 }
 .sang-seek::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -955,7 +952,7 @@ video.cc-huge::cue {
 .sang-seek::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--saved, linear-gradient(transparent, transparent)), rgba(255, 255, 255, 0.25);
 }
 .sang-seek::-moz-range-progress {
   height: 4px;

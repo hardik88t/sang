@@ -13,6 +13,9 @@ const VIDEO: MediaTrackConstraints = {
   facingMode: 'user',
 };
 const VIDEO_BITRATE = 220_000;
+// Pictures a second in the call, both ways, for a device too busy to show the film:
+// one step each time it's still too busy, until the call ends. Same size and shape.
+const EASED_FPS = [6, 3];
 const SPEAKING_LEVEL = 0.02;
 const SPEAKING_HOLD_MS = 450;
 // Someone joining makes both sides of a new pair start at once. If both offer, one
@@ -110,6 +113,8 @@ interface PeerEntry {
   videoSender: RTCRtpSender | null;
   meter: Meter | null;
   timer: number;
+  /** Pictures a second they asked us for, being busy. */
+  wantsFps: number | null;
 }
 
 // How they last left their mic and camera on this device: that's how they join.
@@ -157,6 +162,7 @@ export function createUnifiedCall(opts: {
   let filterNodes: { src: MediaStreamAudioSourceNode; hp: BiquadFilterNode; voice: { node: AudioWorkletNode; stop: () => void } | null } | null = null;
   let meterTimer: number | null = null;
   let error = '';
+  let eased = 0;                   // how many steps of EASED_FPS
 
   const changed = () => opts.onChange(api.status());
   // `unmute`, `uncam`: they turned their own mic or camera on, which also ends it
@@ -165,6 +171,23 @@ export function createUnifiedCall(opts: {
   // Turned off by someone else isn't how they left it.
   const left = () => opts.onLeft?.({ mic: mic || hushed, cam: cam || camHushed });
   const signal = (to: number, data: unknown) => opts.send({ type: 'call-rtc', to, data });
+
+  const ownFps = () => (eased ? EASED_FPS[eased - 1] : null);
+  function limitVideo(p: PeerEntry) {
+    if (!p.videoSender) return;
+    const params = p.videoSender.getParameters();
+    params.encodings = params.encodings?.length ? params.encodings : [{}];
+    const enc = params.encodings[0];
+    if (!enc) return;
+    enc.maxBitrate = VIDEO_BITRATE;
+    if (p.wantsFps) enc.maxFramerate = p.wantsFps;
+    p.videoSender.setParameters(params).catch(() => {});
+  }
+  // The camera itself slows down too: its own circle and the sending both cost.
+  function slowCamera() {
+    const fps = ownFps();
+    if (fps) videoTrack?.applyConstraints?.({ ...VIDEO, frameRate: { ideal: fps, max: fps } }).catch(() => {});
+  }
 
   function rebuildLocalStream(): MediaStream {
     const out = new MediaStream();
@@ -301,6 +324,7 @@ export function createUnifiedCall(opts: {
         return false;
       }
       videoTrack = vt;
+      slowCamera();
       const st = rebuildLocalStream();
       for (const p of peers.values()) {
         if (p.videoSender) {
@@ -308,10 +332,7 @@ export function createUnifiedCall(opts: {
         } else {
           const sender = p.pc.addTrack(vt, st);
           p.videoSender = sender;
-          const params = sender.getParameters();
-          params.encodings = params.encodings?.length ? params.encodings : [{}];
-          if (params.encodings[0]) params.encodings[0].maxBitrate = VIDEO_BITRATE;
-          sender.setParameters(params).catch(() => {});
+          limitVideo(p);
         }
       }
       error = '';
@@ -389,6 +410,7 @@ export function createUnifiedCall(opts: {
       videoSender: null,
       meter: null,
       timer: 0,
+      wantsFps: null,
     };
     peers.set(id, p);
     pc.onicecandidate = ({ candidate }) => {
@@ -438,14 +460,12 @@ export function createUnifiedCall(opts: {
       if (t.kind === 'audio') p.audioSender = sender;
       if (t.kind === 'video') {
         p.videoSender = sender;
-        const params = sender.getParameters();
-        params.encodings = params.encodings?.length ? params.encodings : [{}];
-        if (params.encodings[0]) params.encodings[0].maxBitrate = VIDEO_BITRATE;
-        sender.setParameters(params).catch(() => {});
+        limitVideo(p);
       }
     }
     // Nothing of ours to send yet: still offer, to hear them.
     if (!p.polite && !p.audioSender && !p.videoSender) pc.addTransceiver('audio', { direction: 'recvonly' });
+    if (eased) signal(id, { fps: ownFps() });
     return p;
   }
 
@@ -506,7 +526,7 @@ export function createUnifiedCall(opts: {
       reconcile();
     },
 
-    async signal(from: number, data: { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }) {
+    async signal(from: number, data: { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit; fps?: unknown }) {
       if (!joined) return;
       const p = peers.get(from) || addPeer(from);
       const { pc } = p;
@@ -523,6 +543,9 @@ export function createUnifiedCall(opts: {
           }
         } else if (data.candidate) {
           await pc.addIceCandidate(data.candidate).catch(() => {});
+        } else if (typeof data.fps === 'number' && data.fps >= 1) {
+          p.wantsFps = Math.min(15, data.fps);
+          limitVideo(p);
         }
       } catch { /* ignore */ }
     },
@@ -625,6 +648,15 @@ export function createUnifiedCall(opts: {
       changed();
     },
 
+    /** This device can't keep up with the film: fewer pictures a second in the call, both ways. */
+    easeVideo() {
+      const pictures = Boolean(videoTrack) || users.some((u) => u.call?.cam && peers.has(u.id));
+      if (!joined || !pictures || eased >= EASED_FPS.length) return;
+      eased++;
+      slowCamera();
+      for (const id of peers.keys()) signal(id, { fps: ownFps() });
+    },
+
     leave(quiet = false) {
       gen++;
       const wasJoined = joined;
@@ -635,6 +667,7 @@ export function createUnifiedCall(opts: {
       hushed = false;
       camHushed = false;
       talking = false;
+      eased = 0;
       for (const pid of [...peers.keys()]) dropPeer(pid);
       stopStreams();
       if (ctx) {

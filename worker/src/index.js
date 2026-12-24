@@ -715,14 +715,18 @@ export default {
       }
       const found = await libraryMovies(env, ctx, user, { room, library: url.searchParams.get('library') });
       let recent = [];
+      // How far they got in every video they have watched: { key: [seconds, length] }.
+      const progress = {};
       try {
         const r = await env.DB.prepare(
-          'SELECT media_key AS movie, title, position AS pos, duration, updated_at AS at FROM watch_progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 20',
+          'SELECT media_key AS movie, title, position AS pos, duration, updated_at AS at FROM watch_progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1000',
         ).bind(user.id).all();
-        recent = r.results || [];
+        const rows = r.results || [];
+        recent = rows.slice(0, 20);
+        for (const row of rows) if (row.duration > 0) progress[row.movie] = [row.pos, row.duration];
       } catch { /* before migration 0004 */ }
       return json(200, {
-        hosted: true, dir: '', folders: [], recent, ...found,
+        hosted: true, dir: '', folders: [], recent, progress, ...found,
         ...(room ? { roomLibraries: await roomLibraryIds(env, room, user), canManage: user.id === room.owner_id } : { canManage: true }),
       });
     }

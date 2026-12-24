@@ -178,6 +178,8 @@ test('ephemeral watches, pin toggle, zero-DO home rooms & cross-device watch_pro
   assert.equal(mov.recent.length, 1);
   assert.equal(mov.recent[0].movie, 'drive:abc123456789012345678');
   assert.equal(mov.recent[0].pos, 420);
+  // Every video's place comes with it, so covers can show what was watched.
+  assert.deepEqual(mov.progress['drive:abc123456789012345678'], [420, 900]);
 });
 
 test('admin number switches: limits in overview, checked on the server, pushed to rooms people are in', { skip: !sqlite && 'needs node:sqlite' }, async () => {

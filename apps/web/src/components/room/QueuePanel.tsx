@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState, type PointerEvent as Pointer } from 'react';
 import { Bookmark, EllipsisVertical, ListVideo, Play, Plus, Trash2, X } from 'lucide-react';
 import type { LibrarySource, QueueItem } from '@sang/core';
-import { queueSource, movedTo } from '@/lib/queue';
+import { keyOfLink, queueSource, movedTo } from '@/lib/queue';
+import { useWatched } from '@/lib/watched';
 import type { SideSwipe } from '@/lib/sideSwipe';
 import { useRowDrag, type RowHandle as Handle } from '@/lib/useRowDrag';
 import { usePullDown } from '@/lib/usePullDown';
@@ -29,6 +30,7 @@ function Row({ item, index, mine, leftOnly, dragging, shift, onHandle, onPlay, o
   onPlay: () => void;
   onRemove: () => void;
 }) {
+  const watched = useWatched();
   const swipe = useRef<{ id: number; x0: number; y0: number; t0: number; on: boolean } | null>(null);
   const swiped = useRef(false);
   const [dx, setDx] = useState(0);
@@ -92,7 +94,7 @@ function Row({ item, index, mine, leftOnly, dragging, shift, onHandle, onPlay, o
         className={`group absolute inset-0 flex touch-pan-y select-none items-center pl-4 pr-1 ${dragging ? 'rounded-xl bg-[var(--raised)] shadow-[var(--shadow)]' : 'bg-[var(--bg)] hover:bg-[var(--hover)]'}`}
       >
         <button type="button" onClick={onPlay} aria-label={`Play ${item.title} now`} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left">
-          <CoverThumb srcs={thumbOf(src)} name={item.title} icon={src ? coverIcon(src.type) : 'film'} small className={PICTURE} />
+          <CoverThumb srcs={thumbOf(src)} name={item.title} icon={src ? coverIcon(src.type) : 'film'} pct={watched(item.movie || (item.url ? keyOfLink(item.url) : null))} small className={PICTURE} />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 break-words text-sm font-medium leading-[19px]">{item.title}</span>
             {item.addedBy && <span className="mt-0.5 block truncate text-xs text-muted-foreground">Added by {mine ? 'you' : item.addedBy}</span>}
@@ -136,6 +138,7 @@ export function QueuePanel({ items, before = [], onPlayBefore, now, leaving, sid
   onSave: () => void;
   onAdd: () => void;
 }) {
+  const watched = useWatched();
   const box = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // The new order shows at once; the room's own answer takes over when it comes.
@@ -195,7 +198,7 @@ export function QueuePanel({ items, before = [], onPlayBefore, now, leaving, sid
             {before.map((b, i) => (
               <li key={`${i}-${b.movie || b.url}`} className="list-none">
                 <button type="button" onClick={() => onPlayBefore?.(i)} aria-label={`Play ${b.title}`} className="flex w-full cursor-pointer items-center gap-3 px-4 text-left opacity-70 hover:bg-[var(--hover)] hover:opacity-100" style={{ height: ROW }}>
-                  <CoverThumb srcs={thumbOf(queueSource(b))} name={b.title} icon={queueSource(b) ? coverIcon(queueSource(b)!.type) : 'film'} small className={PICTURE} />
+                  <CoverThumb srcs={thumbOf(queueSource(b))} name={b.title} icon={queueSource(b) ? coverIcon(queueSource(b)!.type) : 'film'} pct={watched(b.movie || (b.url ? keyOfLink(b.url) : null))} small className={PICTURE} />
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 break-words text-sm font-medium leading-[19px]">{b.title}</span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">Earlier</span>

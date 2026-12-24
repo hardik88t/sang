@@ -1,5 +1,6 @@
 // A card's picture (or the name's first letter), with its badge and progress.
 import { useState, type ReactNode } from 'react';
+import { WatchMark } from '@/components/WatchMark';
 import { Users } from 'lucide-react';
 import { nameHue } from '@sang/core';
 
@@ -47,11 +48,7 @@ export function Thumb({
           {badge}
         </span>
       )}
-      {pct && pct > 0 ? (
-        <div className="absolute inset-x-0 bottom-0 h-1 bg-white/35">
-          <div className="h-full bg-[var(--bar)]" style={{ width: `${Math.min(100, Math.max(3, pct * 100))}%` }} />
-        </div>
-      ) : null}
+      <WatchMark pct={pct} />
       {overlay}
     </div>
   );

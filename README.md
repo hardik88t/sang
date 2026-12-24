@@ -899,6 +899,8 @@ pnpm worker:deploy                           # builds, migrates D1, deploys
 npx wrangler secret put SANG_SETUP_CODE -c worker/wrangler.jsonc
 npx wrangler secret put SANG_DRIVE_KEY -c worker/wrangler.jsonc   # optional, for Drive links
 npx wrangler secret put SANG_YOUTUBE_KEY -c worker/wrangler.jsonc # optional, a separate key for YouTube playlists
+npx wrangler secret put TURN_KEY_ID -c worker/wrangler.jsonc        # optional: a relay for calls on a VPN (Cloudflare Realtime TURN key)
+npx wrangler secret put TURN_KEY_API_TOKEN -c worker/wrangler.jsonc # optional, with TURN_KEY_ID
 ```
 
 `pnpm worker:build` writes `worker/wrangler.jsonc` from

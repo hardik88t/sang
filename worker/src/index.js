@@ -27,6 +27,24 @@ import { lookUpDrive, driveMedia } from '../../sources.js';
 
 export { Room, Copier };
 
+// Relay (TURN) for calls that can't connect directly, e.g. on a VPN. Only for
+// signed-in people; without TURN_KEY_ID and TURN_KEY_API_TOKEN, STUN only.
+async function iceApi(env, user) {
+  if (!user) return json(401, { error: 'Sign in first' });
+  const stun = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return json(200, { iceServers: stun, relay: false });
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: 86400 }),
+    });
+    const body = r.ok ? await r.json() : null;
+    if (Array.isArray(body?.iceServers) && body.iceServers.length) return json(200, { iceServers: body.iceServers, relay: true });
+  } catch {}
+  return json(200, { iceServers: stun, relay: false });
+}
+
 const json = (status, body, headers = {}) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 const ROOM_ID = /^[a-z0-9-]{1,60}$/;
 const INVITE_CODE = /^[a-f0-9]{16,32}$/;
@@ -617,6 +635,7 @@ export default {
     if (p.startsWith('/api/zip/')) return serveZip(env, req, user, p.split('/').slice(3));
     if (p.startsWith('/copies/')) return serveCopy(env, ctx, req, user, p.split('/').slice(2), url);
     if (p.startsWith('/api/auth/')) return auth(env, req, p.slice('/api/auth/'.length), ctx);
+    if (p === '/api/ice') return iceApi(env, user);
     if (p === '/api/me') {
       const cfg = await getSiteConfig(env);
       const hasUsers = await hasAnyUser(env);

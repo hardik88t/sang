@@ -94,7 +94,7 @@ import { createUnifiedCall, detectAudioHardware, lastCall, rememberCall, type Ca
 import { createEmojiFx } from '@/lib/emojiFx';
 import { createEmojiStage } from '@/lib/emojiStage';
 import { useUnlockHint } from '@/lib/useUnlockHint';
-import { createFilmSaver, findSavedFilmForMedia, holdFilm, isDriveUrl, listSavedFilms, primeFilm, readSavedFilmBlob, watchFilm, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
+import { createFilmSaver, findSavedFilmForMedia, savedLayer, holdFilm, isDriveUrl, listSavedFilms, primeFilm, readSavedFilmBlob, watchFilm, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
 import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError, preparedTracks } from '@/lib/prepare';
 import { followFilm, useFilmAudio } from '@/lib/useFilmAudio';
@@ -245,16 +245,6 @@ function SettingRow({ icon: Icon, label, value, more, onClick, children }: { ico
 }
 
 const COMPANION_SRC = 'companion';
-
-/** A thin line under the seek bar for the stretches of the film already on this device. */
-function SavedStrip({ parts, className }: { parts?: Array<[number, number]>; className: string }) {
-  if (!parts?.length) return null;
-  return (
-    <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 h-[2px] ${className}`}>
-      {parts.map(([a, b]) => <span key={a} className="absolute inset-y-0 rounded-full bg-emerald-400" style={{ left: `${a}%`, width: `${Math.max(0.4, b - a)}%` }} />)}
-    </div>
-  );
-}
 
 export function WatchPage({
   roomId,
@@ -4077,6 +4067,7 @@ export function WatchPage({
                     style={{
                       ['--pct' as string]: `${progressPct}%`,
                       ['--buf' as string]: `${bufferedPct}%`,
+                      ['--saved' as string]: savedLayer(saveStatus?.parts),
                     }}
                     onChange={(e) => {
                       seekingRef.current = true;
@@ -4092,7 +4083,6 @@ export function WatchPage({
                     onBlur={commitSeekInput}
                     className="sang-seek"
                   />
-                  <SavedStrip parts={saveStatus?.parts} className="top-[calc(50%+3.5px)]" />
                 </div>
 
                 <div className="@container flex h-11 items-center gap-0.5">
@@ -4237,6 +4227,7 @@ export function WatchPage({
               style={{
                 ['--pct' as string]: `${progressPct}%`,
                 ['--buf' as string]: `${bufferedPct}%`,
+                ['--saved' as string]: savedLayer(saveStatus?.parts),
               }}
               onPointerDown={() => wakeControls()}
               onChange={(e) => {
@@ -4253,7 +4244,6 @@ export function WatchPage({
               onBlur={commitSeekInput}
               className={`sang-seek sang-seek-seam ${controlsShown || seeking ? '' : 'thumb-hidden'}`}
             />
-            <SavedStrip parts={saveStatus?.parts} className="top-[3px]" />
           </div>
         )}
 

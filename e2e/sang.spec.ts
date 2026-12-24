@@ -75,6 +75,12 @@ test.afterAll(() => {
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
+test('a guest with no saved name gets the name form, not an error', async ({ page }) => {
+  await page.goto(`${baseUrl}/r/movie-night`);
+  await expect(page.getByText('What should we call you?')).toBeVisible();
+  await expect(page.getByText('Something went wrong')).toHaveCount(0);
+});
+
 test('Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji FX & zero horizontal overflow', async ({ browser, page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

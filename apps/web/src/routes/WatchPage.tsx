@@ -2834,6 +2834,8 @@ export function WatchPage({
     void navigate({ to: '/login' });
   };
 
+  useEffect(() => { if (!callState.joined) setDeaf(false); }, [callState.joined]);
+
   if (needsName) {
     return (
       <div className="grid min-h-dvh place-items-center bg-background px-4">
@@ -2880,7 +2882,6 @@ export function WatchPage({
     if (callState.joined) callRef.current?.leave();
     else void callRef.current?.join(lastCall());
   };
-  useEffect(() => { if (!callState.joined) setDeaf(false); }, [callState.joined]);
   // The whole video being saved, by hand or by the data mode; not a bit kept ready ahead.
   const downloading = saveStatus?.state === 'paused' || (saveStatus?.state === 'saving' && saveStatus.mode === 'full');
   const downloadLabel = saveStatus?.state === 'paused' ? `Download paused at ${Math.round(saveStatus.pct)}%. Tap to carry on` : `Downloading ${Math.round(saveStatus?.pct || 0)}%. Tap to pause`;

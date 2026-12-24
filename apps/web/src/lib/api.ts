@@ -285,7 +285,7 @@ export const api = {
       if (err instanceof ApiError) throw err;
       const cached = readCache<MoviesResponse>(CACHE_MOVIES_KEY);
       if (cached) return cached;
-      return { libraries: [], movies: [], recent: [] };
+      return { libraries: [], movies: [], recent: [], progress: {} };
     }
   },
 

@@ -152,6 +152,8 @@ export const MoviesResponseSchema = z.object({
   libraries: z.array(LibrarySummarySchema).default([]),
   movies: z.array(MovieItemSchema).default([]),
   recent: z.array(z.any()).default([]),
+  /** How far you got in each video you watched: key to [seconds, length]. */
+  progress: z.record(z.string(), z.tuple([z.number(), z.number()])).default({}),
   roomLibraries: z.array(z.string()).nullable().optional(),
   canManage: z.boolean().optional(),
 });

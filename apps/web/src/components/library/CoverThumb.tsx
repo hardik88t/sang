@@ -1,6 +1,7 @@
 // A 16:9 cover in Home's card style (.sang-thumb): one picture, or for a
 // folder a grid of its first pictures, or a quiet graphic when there are none.
 import { useState, type ReactNode } from 'react';
+import { WatchMark } from '@/components/WatchMark';
 import { FolderOpen, Link2, Youtube, Cloud, Film, Users } from 'lucide-react';
 import { nameHue } from '@sang/core';
 import { cn } from '@/lib/utils';
@@ -84,11 +85,7 @@ export function CoverThumb({
           {badge}
         </span>
       )}
-      {pct && pct > 0 ? (
-        <div className="absolute inset-x-0 bottom-0 h-1 bg-white/35">
-          <div className="h-full bg-[var(--bar)]" style={{ width: `${Math.min(100, Math.max(3, pct * 100))}%` }} />
-        </div>
-      ) : null}
+      <WatchMark pct={pct} small={small} />
       {overlay}
     </div>
   );

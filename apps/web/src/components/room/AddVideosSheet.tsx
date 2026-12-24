@@ -1,6 +1,7 @@
 // What this room can play, by playlist: play a video now, put it at the end of
 // the queue, or play a whole playlist or folder, which becomes the queue. On a
 // phone it's a panel under the video, like the queue; on a computer, a window.
+import { useWatched } from '@/lib/watched';
 import { useRef, type ReactNode } from 'react';
 import { HardDriveUpload, Link2, ListPlus, ListVideo, Play, RefreshCw, Search, X } from 'lucide-react';
 import { formatClock, tidyTitle, type LibrarySummary, type MovieItem } from '@sang/core';
@@ -47,6 +48,7 @@ export function AddVideosSheet({ panel, leaving, side, noX, onClose, movies, lib
   onFile: () => void;
   onRefresh: () => void;
 }) {
+  const watched = useWatched();
   const q = query.trim().toLowerCase();
   const groups = pickerGroups(movies, libraries)
     .map((g) => ({ ...g, films: q ? g.films.filter((m) => `${m.name} ${m.path} ${g.name}`.toLowerCase().includes(q)) : g.films }))
@@ -105,6 +107,7 @@ export function AddVideosSheet({ panel, leaving, side, noX, onClose, movies, lib
                       name={title}
                       icon={src ? coverIcon(src.type) : 'film'}
                       small
+                      pct={watched(m.path)}
                       className="!w-[104px] shrink-0 !rounded-lg"
                       overlay={isNow ? <span className="absolute inset-0 grid place-items-center bg-black/55 text-[var(--coral)]"><Play className="h-5 w-5" fill="currentColor" /></span> : undefined}
                     />

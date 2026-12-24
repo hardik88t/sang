@@ -326,6 +326,7 @@ async function route(req, res) {
       canManage: canManage(req),
       movies: await libraryMovies(only),
       recent: shownRecent(),
+      progress: Object.fromEntries(shownRecent().filter((r) => r.duration > 0).map((r) => [r.movie, [r.pos, r.duration]])),
     });
   }
   if (url.pathname === '/api/libraries') return sendJson(res, 200, librariesView(req));
@@ -981,6 +982,7 @@ function remember(room) {
   if (room.forgot === room.movie) return;                      // taken off the list while it plays here
   room.forgot = null;
   const entry = { movie: room.movie, pos: Math.floor(position(room)), at: Date.now() };
+  if (room.length && room.length.movie === room.movie && room.length.secs > 0) entry.duration = Math.floor(room.length.secs);
   recent = [entry, ...recent.filter((r) => r.movie !== room.movie)].slice(0, 12);
   saveRecent();
 }

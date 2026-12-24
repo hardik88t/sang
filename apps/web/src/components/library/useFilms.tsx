@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { copySaid, isMaking } from '@/lib/copies';
 import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDownloads, type DownloadJob } from '@/lib/downloads';
 import { isFolder, mediaAsMovie } from '@/lib/media';
+import { fractionOf } from '@/lib/watched';
 import type { SavedFilmEntry } from '@/lib/saver';
 import { failingNote, filmThumb, folderFilms, itemLabel } from './items';
 import type { RecentEntry } from './useMediaMenu';
@@ -19,6 +20,7 @@ export function useFilms(saved: SavedFilmEntry[]) {
   const recent = (data?.recent || []) as RecentEntry[];
   const byPath = useMemo(() => new Map(movies.map((m) => [m.path, m])), [movies]);
   const savedPct = (movie: string) => saved.find((x) => x.movie === movie || x.path === movie)?.pct ?? 0;
+  const progress = data?.progress;
   const posOf = (path: string) => recent.find((r) => r.movie === path)?.pos;
 
   // How an item shows in a row or a card.
@@ -64,7 +66,7 @@ export function useFilms(saved: SavedFilmEntry[]) {
       sub: onPC && !path && !s.missing ? working || 'Needs converting' : `${s.failing ? failingNote(s) : itemLabel(s)}${isMaking(s.copy) ? ` · ${copySaid(s.copy)}` : ''}${state}`,
       failing: Boolean(s.failing),
       convert: onPC && !path && !s.missing && !working ? movie!.path : null,
-      pct: pos && dur ? pos / dur : 0,
+      pct: fractionOf(progress, movie?.path) || (pos && dur ? pos / dur : 0),
       path,
       pos,
       job,
@@ -99,5 +101,5 @@ export function useFilms(saved: SavedFilmEntry[]) {
     );
   };
 
-  return { movies, recent, byPath, posOf, savedPct, look, downloadAllButton };
+  return { movies, recent, progress, byPath, posOf, savedPct, look, downloadAllButton };
 }

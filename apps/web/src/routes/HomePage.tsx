@@ -38,6 +38,7 @@ import { DownloadButton } from '@/components/DownloadButton';
 import { useShell } from '@/components/ShellContext';
 import { usePlayLauncher } from '@/components/library/usePlayLauncher';
 import { Avatar } from '@/components/Avatar';
+import { fractionOf } from '@/lib/watched';
 import { RoomCard } from '@/components/RoomCard';
 import { CardSkeletonGrid, Thumb } from '@/components/Thumb';
 import { Button } from '@/components/ui/button';
@@ -211,7 +212,7 @@ export function HomePage() {
   const progressOf = (it: ParsedFilm) => {
     const r = posOf(it.movie.path) || posOf(it.playPath);
     const d = it.movie.duration;
-    return r && d ? r.pos / d : 0;
+    return fractionOf(moviesData?.progress, it.playPath || it.movie.path) || (r && d ? r.pos / d : 0);
   };
 
   const q = searchQuery.trim().toLowerCase();
@@ -682,7 +683,7 @@ export function HomePage() {
                       src={cd.next.movie.thumb || `/thumb/${encodeURIComponent(cd.next.movie.path)}`}
                       name={cd.name}
                       badge={`${cd.eps.length} videos`}
-                      pct={progressOf(cd.next)}
+                      pct={Math.min(progressOf(cd.next), 0.89)}
                     />
                     <div className="flex gap-3 min-w-0 px-3 sm:px-0">
                       <span

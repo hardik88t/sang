@@ -27,6 +27,22 @@ function playlistOf(list) {
   return out.length ? out : null;
 }
 
+/**
+ * A film from the queue is about to play: remember where we have been, so watched
+ * videos stay in the list as "Earlier". `title` is the title of the film now playing.
+ */
+export function keepTrail(room, next, title) {
+  const keyOf = (x) => x.movie || x.url || '';
+  const trail = Array.isArray(room.list) ? [...room.list] : [];
+  const add = (x) => { if (keyOf(x) && !trail.some((t) => keyOf(t) === keyOf(x))) trail.push(x); };
+  if (room.movie) {
+    const link = room.movie.startsWith('url:') ? room.movie.slice(4) : null;
+    add({ movie: link ? null : room.movie, url: link, title: text(title).trim().slice(0, 140) || room.movie });
+  }
+  add({ movie: next.movie || null, url: next.url || null, title: text(next.title).trim().slice(0, 140) || next.movie || next.url });
+  room.list = playlistOf(trail.slice(-50));
+}
+
 export function makeRoom({ id, name, pass = null, version = 1, created = Date.now(), ...rest }) {
   return {
     id, name, pass, version, created, ...rest,

@@ -37,6 +37,7 @@ import { NEW_ROOM_MAX, RoomSizePicker } from './RoomSize';
 import { AddToLibrary } from './library/AddToLibrary';
 import { RoomLibrariesPicker } from './library/RoomLibraries';
 import { VisibilityPicker } from './Visibility';
+import { rememberPage } from '@/lib/lastPage';
 import { useShell } from './ShellContext';
 import { Button } from './ui/button';
 import { Input, Sheet } from './ui/primitives';
@@ -76,6 +77,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isAuthPage = pathname === '/login' || pathname.startsWith('/invite/');
   const isWatchPage = pathname.startsWith('/r/') || pathname === '/solo';
+  const href = useRouterState({ select: (s) => s.location.href });
+  useEffect(() => {
+    if (!isWatchPage && !isAuthPage) rememberPage(href);
+  }, [href, isWatchPage, isAuthPage]);
   const isMinimizedWatch = Boolean(activeWatch && pathname !== (isSolo(activeWatch.roomId) ? '/solo' : `/r/${activeWatch.roomId}`));
 
   // Pulling down to reload: only where that loses nothing (lib/reload.ts).

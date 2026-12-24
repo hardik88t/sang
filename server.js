@@ -21,7 +21,7 @@ import { parseDrive, parseDriveFolder, createDrive, DriveError } from './drive.j
 import { DRIVE_PLAYABLE, driveThumb, parseMediaLink, linkTitle, linkOfKey } from './sources.js';
 import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
 import { createSettings, LIBRARY_ID, MAX_ITEMS, sourceKey, cleanSource, isFolderSource, followed } from './settings.js';
-import { createRoomEngine, makeRoom, people, headcount, cleanMax, newMax, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
+import { createRoomEngine, keepTrail, makeRoom, people, headcount, cleanMax, newMax, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -1538,6 +1538,7 @@ async function handle(room, ws, me, msg) {
       if (msg.id !== undefined && room.queue[0].id !== msg.id) return;
       if (advancing.has(room)) return;          // a link from the queue is still being checked
       const next = room.queue.shift();          // taken now, before anything waits
+      keepTrail(room, next, mediaFor(room.movie)?.title);
       broadcastState(room);
       if (next.movie && engine.handle(room, ws, me, { type: 'select', movie: next.movie, play: true })) return;
       if (next.url) {

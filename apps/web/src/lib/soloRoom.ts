@@ -5,7 +5,7 @@
 // Going on in a real room takes along the film, the second it's at, whether it
 // was playing, and the queue (carryTo / takeCarried).
 import type { FilmCopy, QueueItem, RoomMedia } from '@sang/core';
-import { createRoomEngine, makeRoom, position } from '../../../../room.js';
+import { createRoomEngine, keepTrail, makeRoom, position } from '../../../../room.js';
 import { api, ApiError } from './api';
 import { opensHere } from './opensHere';
 import { listSavedFilms } from './saver';
@@ -136,6 +136,7 @@ export class SoloSocket {
       const next = this.room.queue[0] as QueueItem | undefined;
       if (!next || (msg.after !== undefined && msg.after !== this.room.movie) || (msg.id !== undefined && msg.id !== next.id)) return;
       this.room.queue.shift();
+      keepTrail(this.room, next, this.room.movie ? this.media.get(this.room.movie)?.title : '');
       this.engine.broadcastState(this.room);
       void this.open(next.url ? { link: next.url, title: next.title } : { movie: next.movie || '' }, 0, true);
       return;

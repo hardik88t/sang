@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Hls from 'hls.js';
 import {
@@ -103,6 +103,7 @@ import { followFilm, useFilmAudio } from '@/lib/useFilmAudio';
 import { itemFromKey, useLibrary } from '@/lib/media';
 import { queueMessage, takePlayAll } from '@/lib/playAll';
 import { keyOfLink, nextInFolder } from '@/lib/queue';
+import { pageBeforeWatch } from '@/lib/lastPage';
 import { roomSocket } from '@/lib/roomSocket';
 import { copySaid, saveCopyAsFile } from '@/lib/copies';
 import { opensHere } from '@/lib/opensHere';
@@ -258,6 +259,7 @@ export function WatchPage({
   minimized = false,
 }: WatchPageProps) {
   const navigate = useNavigate();
+  const router = useRouter();
   const qc = useQueryClient();
   const [prefs, setPref] = usePrefs();
   const { setMini, leaveWatch } = useShell();
@@ -1806,11 +1808,11 @@ export function WatchPage({
     }
     if (!mediaSrc && !callState.joined) {
       leaveWatch();
-      void navigate({ to: '/' });
+      router.history.push(pageBeforeWatch());
       return;
     }
-    void navigate({ to: '/' });
-  }, [mediaSrc, callState.joined, exitAnyFullscreen, leaveWatch, navigate]);
+    router.history.push(pageBeforeWatch());
+  }, [mediaSrc, callState.joined, exitAnyFullscreen, leaveWatch, navigate, router]);
 
   const handleLeaveRoom = useCallback(() => {
     setMenuOpen(false);

@@ -5,7 +5,7 @@
 //
 // Uses Cloudflare's WebSocket Hibernation API (state.acceptWebSocket + alarm)
 // so idle or empty rooms hibernate at near-$0 DO duration cost.
-import { createRoomEngine, headcount, makeRoom, people, running, position, TIMING } from '../../room.js';
+import { createRoomEngine, headcount, keepTrail, makeRoom, people, running, position, TIMING } from '../../room.js';
 import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, gone, parseZipEntry, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { keepWatched, noteLink } from './libraries.js';
@@ -450,6 +450,7 @@ export class Room {
       const next = Array.isArray(room.queue) ? room.queue.shift() : null;
       if (!next) return;
       const from = room.movie;
+      keepTrail(room, next, this.media(from)?.title);
       this.advancingFrom = from;      // marked before any await
       this.save();
       this.engine.broadcastState(room);

@@ -112,6 +112,20 @@ test('a playlist opened at episode 3 is kept whole, so the earlier ones can be s
   c.close();
 });
 
+test('a film that is watched stays in the list when the queue moves on', async () => {
+  const c = await join('Dev');
+  c.send({ type: 'queue-clear' });
+  c.send({ type: 'select', movie: 'One.mp4', play: true });
+  await c.until((m) => m.type === 'state' && m.movie === 'One.mp4');
+  c.send({ type: 'queue-list', name: 'Two', items: [{ movie: 'Two.mp4', title: 'second' }] });
+  const q = await c.until((m) => m.type === 'state' && m.queue?.length === 1);
+  c.send({ type: 'queue-play-next', after: 'One.mp4', id: q.queue[0].id });
+  const st = await c.until((m) => m.type === 'state' && m.movie === 'Two.mp4' && m.queue?.length === 0);
+  assert.deepEqual(st.list.map((x) => x.movie), ['One.mp4', 'Two.mp4']);
+  c.send({ type: 'queue-clear' });
+  c.close();
+});
+
 test('a film taken off Continue watching stays off while a room goes on playing it, until it’s watched again', async () => {
   assert.equal((await post('/api/progress/forget', {})).status, 400);
   await post('/api/progress', { movie: 'Two.mp4', pos: 40 });

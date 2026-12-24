@@ -139,7 +139,7 @@ export const emojiBarLook = (p: Prefs) => ({
     ? 'bg-[#181818]/95'
     : p.emojiBarOpacity === 'subtle'
       ? 'bg-black/10 opacity-40'
-      : 'bg-black/72',
+      : 'bg-black/40',
   size: p.emojiBarSize === 'sm' ? 'h-8 w-8 text-lg' : p.emojiBarSize === 'lg' ? 'h-11 w-11 text-2xl' : 'h-9 w-9 text-xl',
 });
 

@@ -319,3 +319,21 @@ describe('the headphones and Bluetooth settings during a call', () => {
     expect(st.mic).toBe(true);
   });
 });
+
+describe('a device too busy for the film', () => {
+  const asked = () => sent.filter((m) => m.type === 'call-rtc' && (m.data as { fps?: number }).fps).map((m) => (m.data as { fps: number }).fps);
+
+  it('asks for fewer pictures a second, two steps at most, and tells newcomers', async () => {
+    const ann = { ...user(1, 'Ann'), call: { cam: true, mic: true } };
+    const call = await inCall(2, [ann]);
+    call.easeVideo(); call.easeVideo(); call.easeVideo();
+    expect(asked()).toEqual([6, 3]);
+    call.setRoom(2, [ann, user(3, 'Cat')]);
+    expect(asked()).toEqual([6, 3, 3]);
+  });
+
+  it('does nothing in a call without pictures', async () => {
+    (await inCall(2, [user(1, 'Ann')])).easeVideo();
+    expect(asked()).toEqual([]);
+  });
+});

@@ -91,6 +91,8 @@ import {
 } from '@/lib/prefs';
 import { Ring, RingNumber } from '@/components/DownloadButton';
 import { createUnifiedCall, detectAudioHardware, lastCall, rememberCall, type CallStatus } from '@/lib/call';
+import { CATCH_UP_S, createStallReporter, jumpPast } from '@/lib/filmStall';
+import { createStrainWatch } from '@/lib/filmStrain';
 import { createEmojiFx } from '@/lib/emojiFx';
 import { createEmojiStage } from '@/lib/emojiStage';
 import { useUnlockHint } from '@/lib/useUnlockHint';
@@ -326,7 +328,6 @@ export function WatchPage({
     localPauseRef.current = on;
     setLocalPausedState(on);
   }, []);
-  const stalledRef = useRef(false);
   const prepBlobUrlRef = useRef<string | null>(null);
   // A saved film playing from its own file: the 7-day cleanup leaves it meanwhile.
   const heldFilmRef = useRef<(() => void) | null>(null);
@@ -651,6 +652,11 @@ export function WatchPage({
   const send = useCallback((msg: Record<string, unknown>) => {
     roomSocket.send(msg);
   }, []);
+  const [stall] = useState(() =>
+    createStallReporter((loading) => send({ type: 'loading', loading, movie: roomStateRef.current?.movie })),
+  );
+  useEffect(() => () => stall.reset(), [stall]);
+  const [strain] = useState(createStrainWatch);
 
   // These are about the mic, so an open one takes them on at once.
   useEffect(() => { void callRef.current?.resetMic(); }, [prefs.headphones, prefs.avoidBluetoothMic, prefs.noiseCancel]);
@@ -1496,10 +1502,12 @@ export function WatchPage({
     const hasDur = Number.isFinite(dur) && dur > 0;
     const atEnd = hasDur && target >= dur - 0.5;
     if (vid.readyState >= 1 && !userSeeking && !vid.seeking) {
-      // Up to 2 s off while playing (after a short stall, say): speed up or slow
-      // down a little until caught up. Further off (or paused): jump.
+      // Up to 2 s off while playing (after a short stall, say), or while the room
+      // waits for someone: speed up or slow down a little until caught up. Further
+      // off (or paused): jump.
       const drift = vid.currentTime - (hasDur ? Math.min(dur, target) : target);
-      if (Math.abs(drift) > (st.running ? 2 : 0.15)) {
+      if (Math.abs(drift) > jumpPast(st)) {
+        if (Math.abs(drift) <= CATCH_UP_S) stall.smallJump();
         vid.currentTime = hasDur ? Math.min(dur, target) : target;
         vid.playbackRate = rate;
       } else if (st.running && Math.abs(drift) > 0.25) {
@@ -1527,7 +1535,7 @@ export function WatchPage({
 
     // Keep alternate language audio track tightly synced with <video> (H5 fix)
     if (altAudioRef.current) followFilm(altAudioRef.current, vid);
-  }, [roomClockPos, audioOffsetSec]);
+  }, [roomClockPos, audioOffsetSec, stall]);
 
   useEffect(() => {
     // A new room state is the room speaking: it outranks a pause made on this device.
@@ -1545,13 +1553,12 @@ export function WatchPage({
       // Live streams (no finite duration) can't be held to the room clock every second.
       const v = videoRef.current;
       // This film isn't ready to play but never said so (a stall with no `waiting`): tell the room, so it waits.
-      if (v && v.currentSrc && !v.error && !seekingRef.current) {
-        const stalled = v.readyState < 3 && !v.ended;
-        if (stalled !== stalledRef.current) {
-          stalledRef.current = stalled;
-          send({ type: 'loading', loading: stalled, movie: roomStateRef.current?.movie });
-        }
-      }
+      if (v && v.currentSrc && !v.error && !seekingRef.current && v.readyState < 3 && !v.ended) stall.notReady(v);
+      // Too busy to show the film: the call's pictures come slower, so the film doesn't.
+      if (v && !v.paused && document.visibilityState === 'visible') {
+        const q = v.getVideoPlaybackQuality?.();
+        if (q && strain.sample(q.droppedVideoFrames, q.totalVideoFrames)) callRef.current?.easeVideo();
+      } else strain.reset();
       if (v && v.currentSrc && !Number.isFinite(v.duration)) return;
       syncPlayer();
     }, 1000);
@@ -1566,7 +1573,7 @@ export function WatchPage({
       clearInterval(iv);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [syncPlayer, send]);
+  }, [syncPlayer, stall, strain]);
 
   // The <video> paused or played on its own (system picture-in-picture, Android's
   // media notification, a headset button): bring it back in line with the room.
@@ -3315,26 +3322,25 @@ export function WatchPage({
                 saverRef.current?.setProgress(v.currentTime / v.duration, roomStateRef.current.media.size);
               }
             }}
-            onWaiting={() => {
-              if (!isYouTubeRef.current && !videoError && !isP2p) {
-                send({ type: 'loading', loading: true, movie: roomStateRef.current?.movie });
-              }
+            onEmptied={() => stall.reset()}
+            onWaiting={(e) => {
+              if (!isYouTubeRef.current && !videoError && !isP2p) stall.notReady(e.currentTarget);
             }}
             onPlaying={() => {
               if (isYouTubeRef.current || isP2p) return;
-              stalledRef.current = false;
-              send({ type: 'loading', loading: false, movie: roomStateRef.current?.movie });
+              stall.ready();
             }}
             onCanPlay={() => {
               if (isYouTubeRef.current) return;
               setVideoError('');
-              if (!isP2p) send({ type: 'loading', loading: false, movie: roomStateRef.current?.movie });
+              if (!isP2p) stall.ready();
             }}
             onError={(e) => {
               if (isYouTubeRef.current) return;
               const vid = e.currentTarget;
               const code = vid.error?.code;
               const srcNow = vid.currentSrc || mediaSrc || '';
+              stall.reset();
               send({ type: 'loading', loading: false, movie: roomStateRef.current?.movie });
               setNeedsTap(false);
 

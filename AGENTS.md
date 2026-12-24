@@ -53,6 +53,10 @@ is **public and open source**: read "Privacy" before every commit.
   pages, never *Up Next*. Watching solo runs `room.js` in the browser
   (`apps/web/src/lib/soloRoom.ts`), and asks `POST /api/play` what to load, which
   opens only what a room would.
+- **The room waits for a stall, not a hiccup.** A player tells the room it's loading
+  only through `apps/web/src/lib/filmStall.ts` once it has played: with film loaded it
+  gets a second to recover, and Sang's own small jumps don't count
+  (`e2e/hiccup.spec.ts`).
 - **Only for you:** muting someone in a call, the ear button and the audio track
   stay on that device and are never sent to the room.
 - **Room size** is counted in `room.js` at hello: the smaller of the room's own

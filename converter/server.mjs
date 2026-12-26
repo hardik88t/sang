@@ -9,7 +9,8 @@
 // part goes last, because ffmpeg comes back to it at the end.
 //
 //   GET  /health
-//   POST /jobs    { in, out, part }   `part`: the film stops partway, so make what's there
+//   POST /jobs    { in, out, part, stream }   `part`: the film stops partway, so make what's there
+//                 `stream`: `in` is an HLS playlist (.m3u8), read from its own site piece by piece
 //   GET  /status  { state: idle | running | done | failed, pct, … }
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -38,15 +39,64 @@ function run(cmd, args) {
   });
 }
 
-const probe = async (file) => JSON.parse(await run('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]));
+const probe = async (file, args = []) => JSON.parse(await run('ffprobe', ['-v', 'error', ...args, '-show_streams', '-show_format', '-show_programs', '-of', 'json', file]));
 
 class Hopeless extends Error {}
 
-async function job({ in: source, out, part }) {
+// ---------- A stream in pieces (HLS) ----------
+
+// Only the web, never a file here. Sites name their pieces anything (.jpg, .html),
+// and ffmpeg versions differ in what they call allowing that.
+let streamArgs = null;
+async function argsForStream() {
+  if (!streamArgs) {
+    const knows = await run('ffmpeg', ['-hide_banner', '-h', 'demuxer=hls']);
+    streamArgs = ['-protocol_whitelist', 'http,https,tls,tcp,crypto,data', '-allowed_extensions', 'ALL'];
+    for (const [name, value] of [['allowed_segment_extensions', 'ALL'], ['extension_picky', '0'], ['seg_max_retry', '5']]) {
+      if (knows.includes(`-${name} `)) streamArgs.push(`-${name}`, value);
+    }
+  }
+  return streamArgs;
+}
+
+async function playlist(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`The stream answered ${res.status}`);
+  if (!text.trimStart().startsWith('#EXTM3U')) throw new Hopeless('The link doesn’t send a video');
+  return { text, url: res.url || url };
+}
+
+// A stream that never ends, or that's locked to its own player, can't be saved.
+async function checkStream(url) {
+  const top = await playlist(url);
+  const lines = top.text.split(/\r?\n/);
+  const at = lines.findIndex((l) => l.startsWith('#EXT-X-STREAM-INF'));
+  const first = at < 0 ? null : lines.slice(at + 1).find((l) => l.trim() && !l.startsWith('#'));
+  const inner = first ? await playlist(new URL(first.trim(), top.url).href) : top;
+  const keys = `${top.text}\n${inner.text}`.match(/^#EXT-X-(SESSION-)?KEY:.*$/gm) || [];
+  if (keys.some((k) => /METHOD=SAMPLE-AES/.test(k) || /KEYFORMAT="(?!identity")/.test(k))) throw new Hopeless('That stream is locked by its site, so it can’t be saved');
+  if (!/^#EXT-X-ENDLIST/m.test(inner.text)) throw new Hopeless('That’s a live stream, which can’t be saved');
+}
+
+// The best picture browsers play, with the sound that goes with it: a stream
+// lists every size it comes in, each with its own.
+function bestOf(about) {
+  const good = about.streams.filter((s) => s.codec_type === 'video' && !s.disposition?.attached_pic && PLAY_VIDEO.has(s.codec_name));
+  const rate = (s) => Number(s.tags?.variant_bitrate || s.bit_rate) || 0;
+  const video = good.sort((a, b) => (b.height || 0) - (a.height || 0) || rate(b) - rate(a))[0];
+  const its = video && about.programs?.find((p) => p.streams.some((s) => s.index === video.index));
+  return its ? about.streams.filter((s) => s === video || (s.codec_type !== 'video' && its.streams.some((x) => x.index === s.index))) : about.streams;
+}
+
+async function job({ in: source, out, part, stream }) {
   const dir = await fs.mkdtemp(path.join(process.env.WORK_DIR || os.tmpdir(), 'film-'));
   const file = path.join(dir, 'film.mp4');
   try {
-    const about = await probe(source);
+    if (stream) await checkStream(source);
+    const reading = stream ? await argsForStream() : part ? [] : ['-reconnect', '1', '-reconnect_on_network_error', '1', '-reconnect_delay_max', '20'];
+    const about = await probe(source, stream ? reading : []);
+    if (stream) about.streams = bestOf(about);
     const video = about.streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
     const audio = about.streams.filter((s) => s.codec_type === 'audio' && s.codec_name && s.codec_name !== 'unknown');
     if (!video) throw new Hopeless('There’s no picture in that file');
@@ -54,13 +104,13 @@ async function job({ in: source, out, part }) {
     const length = Number(about.format.duration) || 0;
     const format = about.format.format_name || '';
     // An MP4 or WebM whose sound plays already needs nothing.
-    if (!part && /mp4|webm/.test(format) && audio.every((a) => PLAY_AUDIO.has(a.codec_name) || (format.includes('webm') && a.codec_name === 'vorbis'))
+    if (!part && !stream && /mp4|webm/.test(format) && audio.every((a) => PLAY_AUDIO.has(a.codec_name) || (format.includes('webm') && a.codec_name === 'vorbis'))
       && (format.includes('mp4') || ['vp9', 'av1'].includes(video.codec_name))) {
       return { state: 'done', fine: true, duration: length };
     }
     const args = [
-      '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-fflags', '+genpts',
-      ...(part ? [] : ['-reconnect', '1', '-reconnect_on_network_error', '1', '-reconnect_delay_max', '20']),
+      '-nostdin', '-hide_banner', '-loglevel', stream ? 'warning' : 'error', '-y', '-fflags', '+genpts',
+      ...reading,
       '-i', source, '-map', `0:${video.index}`, ...audio.flatMap((a) => ['-map', `0:${a.index}`]),
       '-c', 'copy', ...(video.codec_name === 'hevc' ? ['-tag:v', 'hvc1'] : []),
       ...audio.flatMap((a, i) => (PLAY_AUDIO.has(a.codec_name) ? [] : [
@@ -71,7 +121,12 @@ async function job({ in: source, out, part }) {
     ];
     const ff = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let err = '';
-    ff.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
+    // ffmpeg leaves out a piece it can't get and carries on. A film with holes isn't saved.
+    let hole = false;
+    ff.stderr.on('data', (d) => {
+      err = (err + d).slice(-2000);
+      if (stream && !hole && /failed too many times, skipping|Failed to open segment/i.test(err)) { hole = true; ff.kill('SIGKILL'); }
+    });
     ff.stdout.on('data', (d) => {
       const at = /out_time_us=(\d+)/.exec(String(d));
       if (at && length) now.pct = Math.min(99, Math.floor(Number(at[1]) / 1e4 / length));
@@ -106,6 +161,8 @@ async function job({ in: source, out, part }) {
         const ended = over !== null;
         handle ??= await fs.open(file, 'r').catch(() => null);
         const size = handle ? (await handle.stat()).size : 0;
+        now.size = size;
+        if (hole) throw new Error('The stream stopped sending some of its pieces');
         const behind = size - (n - 1) * PART;
         if (!ended && behind > FULL && !paused) { ff.kill('SIGSTOP'); paused = true; }
         if (paused && behind < FULL / 2) { ff.kill('SIGCONT'); paused = false; }

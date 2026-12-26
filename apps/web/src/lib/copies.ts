@@ -8,8 +8,8 @@ const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'n
 
 /** How a film's copy is doing, in a few words. */
 export function copySaid(copy?: FilmCopy): string {
-  if (!copy) return 'Save a copy';
-  if (copy.state === 'copying') return `Copying · ${copy.pct}%`;
+  if (!copy) return 'Tap to save';
+  if (copy.state === 'copying') return `Saving · ${copy.pct}%`;
   if (copy.state === 'converting') return `Converting · ${copy.pct}%`;
   if (copy.state === 'part') return `Up to ${formatClock(copy.until || 0)}`;
   if (copy.state === 'failed') return 'Try again';

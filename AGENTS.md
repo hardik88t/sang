@@ -68,7 +68,8 @@ is **public and open source**: read "Privacy" before every commit.
   list one only if a reload there loses nothing.
 - **Storage is the last resort (hosted Sang).** A film is copied to R2 only when
   a player can't play its link, or when someone asks; a Drive video plays from
-  Google and is copied only when someone asks. Opening, listing or queueing never copies, nothing is copied
+  Google and is copied only when someone asks, and so does a stream in pieces
+  (.m3u8), which the converter reads from its site. YouTube is never copied. Opening, listing or queueing never copies, nothing is copied
   twice, and no banner or question suggests it (`test/worker-copies.test.js`).
 - **Private, unlisted, public (hosted Sang).** `worker/src/access.js` says who
   may open or list a room, playlist or media item. Every new route or query

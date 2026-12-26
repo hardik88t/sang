@@ -12,6 +12,9 @@
 //            through a container with ffmpeg (../converter): the picture as it is,
 //            every audio track, in one MP4. The MKV goes once that's made.
 //
+// A stream in pieces (HLS, .m3u8) has no file to pull: the container reads the
+// pieces from their site and makes the MP4 straight away.
+//
 // If the link stops working partway, what came is made into an MP4 of its own.
 // Under ten minutes of film, everything is cleared. Otherwise it stays, people
 // can watch that much, and a new link to the same file carries on from there.
@@ -567,8 +570,13 @@ export class Copier {
       if ((size || 0) > zipLimit(env)) throw new Over(`That zip is bigger than ${zipLimit(env) / 1e9} GB`);
       job.format = 'zip';
     } else job.format = sniff(bytes);
-    if (!zip && (job.format === 'page' || job.format === 'hls' || !job.format)) {
-      throw new Over(job.format === 'hls' ? 'That’s a stream in pieces, which can’t be copied' : 'The link doesn’t send a video');
+    if (!zip && (job.format === 'page' || !job.format)) throw new Over('The link doesn’t send a video');
+    if (job.format === 'hls') {
+      if (job.kind !== 'link' || !this.converter()) throw new Over('That’s a stream in pieces, which can’t be saved here');
+      await this.drop(job.upload);
+      Object.assign(job, { stage: 'convert', upload: null, parts: [], size: 0, raw: null, tries: 0 });
+      await this.nextTurn(job);
+      return false;
     }
     job.size = size || 0;
     job.print = await printOf(job.size, bytes);
@@ -641,6 +649,7 @@ export class Copier {
   /** Runs one job in the converter to its end: its result, or undefined when the turn ran out. */
   async run(job, { part = false } = {}) {
     const { env } = this;
+    const stream = job.format === 'hls';
     const box = this.converter();
     await box.up();
     if (!job.outUpload) {
@@ -649,10 +658,10 @@ export class Copier {
       const up = await env.FILMS.createMultipartUpload(key, { httpMetadata: { contentType: 'video/mp4' } });
       job.outUpload = { key, id: up.uploadId };
       const word = hex(24);
-      await this.row({ job: JSON.stringify({ word, in: job.raw.key, have: job.raw.size, size: job.size, out: key, upload: up.uploadId, ...(part && job.tail ? { tail: job.tail } : {}) }) });
+      await this.row({ job: JSON.stringify({ word, ...(stream ? {} : { in: job.raw.key, have: job.raw.size, size: job.size }), out: key, upload: up.uploadId, ...(part && job.tail ? { tail: job.tail } : {}) }) });
       await this.save(job);
       const work = `${String(env.SANG_PUBLIC_URL || '').replace(/\/$/, '')}/api/copy-work/${job.id}/${word}`;
-      const sent = await box.ask('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ in: `${work}/in`, out: `${work}/out`, part }) });
+      const sent = await box.ask('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ in: stream ? job.ref : `${work}/in`, out: `${work}/out`, part, stream }) });
       if (!sent.ok) { await this.drop(job.outUpload); job.outUpload = null; throw new Error(`The converter answered ${sent.status}`); }
     }
     for (;;) {
@@ -674,7 +683,8 @@ export class Copier {
         if (now.final) throw Object.assign(new Over(now.error), { hopeless: true });
         throw new Error(now.error || 'The converter stopped');
       }
-      if (!part) await this.progress(job, job.size, PULL_SHARE + Math.floor((now.pct || 0) * (100 - PULL_SHARE) / 100));
+      if (stream) await this.progress(job, now.size || 0, now.pct || 0);
+      else if (!part) await this.progress(job, job.size, PULL_SHARE + Math.floor((now.pct || 0) * (100 - PULL_SHARE) / 100));
       if (Date.now() > this.until) { await this.nextTurn(job); return undefined; }
       await wait(TELL_MS);
     }
@@ -686,7 +696,8 @@ export class Copier {
     if (!made) return undefined;
     job.converted = true;
     if (made.fine) return this.ready(job, { file: job.raw.key, size: job.raw.size, type: TYPE_OF[job.format], duration: made.duration });
-    job.junk = [...(job.junk || []), job.raw.key];
+    if (job.raw) job.junk = [...(job.junk || []), job.raw.key];
+    else job.size = made.size;
     return this.ready(job, { file: made.key, size: made.size, type: 'video/mp4', duration: made.duration });
   }
 
@@ -695,7 +706,7 @@ export class Copier {
   async unmade(job, said, hopeless = false) {
     if (job.over) return this.clear(job, job.over);
     job.converted = true;
-    if (hopeless) return this.clear(job, said);
+    if (hopeless || !job.raw) return this.clear(job, said);
     return this.ready(job, { file: job.raw.key, size: job.raw.size, type: TYPE_OF[job.format] || 'video/x-matroska' });
   }
 

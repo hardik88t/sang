@@ -944,10 +944,13 @@ play it from there. It's the last resort: a film plays straight from its link fo
 as long as that works, and opening, browsing or queueing one never copies it.
 
 - **When:** someone's player can't play the link (the site blocks it, it opens
-  only once, or it's an MKV the browser can't read), or someone picks **Save a
-  copy in Sang** in its ⋮ menu. A Drive video is never copied by itself: it plays
+  only once, or it's an MKV the browser can't read), or someone picks **Save in
+  Sang**: under **Save** beside the title while it plays, or in its ⋮ menu. A Drive video is never copied by itself: it plays
   from Google for everyone, and a device that can't read it converts it itself.
   The whole room moves to the copy when it's ready.
+- **Streams in pieces (.m3u8):** saved only when someone picks it, as one MP4 of
+  the best picture on offer. A live stream, or one locked by its site, can't be.
+- **YouTube:** never saved.
 - **MKV:** becomes one MP4 with every audio track. The picture is never encoded
   again; only sound browsers can't play (Dolby, DTS) is. A picture they can't
   play stays unplayable.

@@ -21,6 +21,7 @@ import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, remember } fro
 import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
 import { playApi } from './play.js';
 import { serveZip } from './zips.js';
+import { castApi } from './cast.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { cleanMax, newMax } from '../../room.js';
 import { lookUpDrive, driveMedia } from '../../sources.js';
@@ -535,6 +536,7 @@ async function adminApi(env, req, user, segs) {
     if (sub === 'revoke') {
       const target = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(uid).first();
       await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid).run();
+      await env.DB.prepare('DELETE FROM cast_links WHERE user_id = ?').bind(uid).run();     // and what their TVs play
       if (target) await dropAccountEverywhere(env, target.username);
       return json(200, { ok: true });
     }
@@ -632,6 +634,7 @@ export default {
     }
     const user = await currentUser(env, req);
 
+    if (p === '/api/cast' || p.startsWith('/api/cast/')) return castApi(env, ctx, req, user, p.split('/').slice(3));
     if (p.startsWith('/api/zip/')) return serveZip(env, req, user, p.split('/').slice(3));
     if (p.startsWith('/copies/')) return serveCopy(env, ctx, req, user, p.split('/').slice(2), url);
     if (p.startsWith('/api/auth/')) return auth(env, req, p.slice('/api/auth/'.length), ctx);

@@ -74,6 +74,11 @@ is **public and open source**: read "Privacy" before every commit.
   PC's Sang has no accounts, so the levels don't exist there. A room also opens
   for the people its owner added (`room_people`): read rooms with `findRoom(env,
   id, user)`, which says so in `added`.
+- **On a TV (hosted Sang)** the TV fetches the film itself, by a link from
+  `worker/src/cast.js` that asks again on every request whether its owner may play
+  that film (`test/worker-cast.test.js`). The device that sent it stays the one in
+  the room, not a companion: `apps/web/src/lib/castFollow.ts` holds the TV to the
+  room's second. `e2e/cast.spec.ts` has a stand-in TV.
 - **Setup goes in `.env.schema`** (with a description, type and default),
   never as a bare `process.env.X` nobody can discover. Day-to-day switches go
   in `settings.js`'s `SCHEMA`, and show up in `bin/sang`, the plugin and the

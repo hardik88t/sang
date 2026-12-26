@@ -1,6 +1,6 @@
 // Reactions: big ones, the marks they leave on the film's timeline, reactions on
-// chat messages and who is typing.
-import { test } from 'node:test';
+// chat messages, who is typing, and the 3-2-1 start.
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomEngine, makeRoom, addMark, MARKS_KEEP } from '../room.js';
 
@@ -92,4 +92,34 @@ test('typing is told to the others only, and to nobody when chat is off', () => 
   g.say({ type: 'chat-react', id, emoji: '❤️' });
   assert.equal(g.all('typing').length, 0);
   assert.equal(e.all('chat-react').length, 0);
+});
+
+test('3-2-1 starts the film for everyone, unless someone moves it first', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { room, enter } = engineRoom();
+    const [a, b] = [enter('Asha'), enter('Ben')];
+    a.say({ type: 'countdown' });
+    assert.equal(b.all('countdown').length, 0, 'nothing to start');
+    a.say({ type: 'select', movie: 'one.mp4' });
+    a.say({ type: 'countdown' });
+    b.say({ type: 'countdown' });
+    assert.deepEqual(b.all('countdown'), [{ type: 'countdown', secs: 3, by: 'Asha' }]);
+    mock.timers.tick(2999);
+    assert.equal(room.playing, false);
+    mock.timers.tick(1);
+    assert.equal(room.playing, true);
+
+    b.say({ type: 'pause' });
+    a.say({ type: 'countdown' });
+    b.say({ type: 'pause' });
+    assert.equal(a.all('countdown').at(-1).secs, 0);
+    mock.timers.tick(5000);
+    assert.equal(room.playing, false, 'stopped');
+
+    a.say({ type: 'countdown' });
+    a.say({ type: 'select', movie: 'two.mp4' });
+    mock.timers.tick(5000);
+    assert.equal(room.playing, false, 'another film');
+  } finally { mock.timers.reset(); }
 });

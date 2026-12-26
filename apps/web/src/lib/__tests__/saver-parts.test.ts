@@ -10,6 +10,6 @@ describe('saved parts of a film', () => {
 
   it('paints each stretch into the seek bar track, and nothing when there are none', () => {
     expect(savedLayer([])).toBeUndefined();
-    expect(savedLayer([[0, 30], [70, 90]])).toContain('rgba(52, 211, 153, 0.28) 70%, rgba(52, 211, 153, 0.28) 90%');
+    expect(savedLayer([[0, 30], [70, 90]])).toContain('rgba(52, 211, 153, 0.85) 70%, rgba(52, 211, 153, 0.85) 90%');
   });
 });

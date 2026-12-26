@@ -136,38 +136,69 @@ export function useLibrary() {
 
   const inPlaylist = useCallback((l: LibrarySummary, s: LibrarySource) => itemsOf(l).find((x) => refOf(x) === refOf(s)), []);
 
-  /** Add a pasted link to the Library. A Drive folder or a YouTube playlist becomes a playlist: its id. */
-  const add = useCallback(async (link: string, title?: string): Promise<string | null> => {
+  const renameOnPC = useCallback(async (s: LibrarySource, name: string) => {
+    for (const l of playlists) {
+      const it = l.mine && inPlaylist(l, s);
+      if (it) await api.updateLibrary(l.id, { rename: { media: it.key || '', title: name } });
+    }
+    writeLocal(readLocal().map((x) => (refOf(x) === refOf(s) ? { ...x, name } : x)));
+    refresh();
+  }, [playlists, inPlaylist, refresh]);
+
+  /** Add a pasted link to the Library. A Drive folder or a YouTube playlist becomes a playlist: `made` is its id. A video that's there already takes the name given (`renamed`). */
+  const add = useCallback(async (link: string, title?: string): Promise<{ made?: string; renamed?: boolean }> => {
     const named = { link, ...(title ? { title } : {}) };
     const kind = linkKind(link);
     if (hosted || kind === 'drive_folder' || kind === 'youtube_playlist' || kind === 'zip') {
       const next = hosted ? await api.addMedia(named) : await api.createLibrary({ ...(title ? { name: title } : {}), add: { link } });
       refresh(next);
-      return next.made || null;
+      return { made: next.made, renamed: next.renamed };
     }
     const { item } = await api.resolveMedia(named);
-    if (readLocal().some((x) => refOf(x) === refOf(item))) throw new Error('You already have that');
+    if (videos.some((x) => refOf(x) === refOf(item))) {
+      if (!title) throw new Error('You already have that');
+      await renameOnPC(item, title);
+      return { renamed: true };
+    }
     keepLocal([item]);
-    return null;
-  }, [hosted, refresh, keepLocal]);
+    return {};
+  }, [hosted, refresh, keepLocal, videos, renameOnPC]);
+
+  /** A video's own name, everywhere it's listed. Empty: the name it came with. */
+  const rename = useCallback(async (s: LibrarySource, title: string) => {
+    if (hosted) {
+      if (s.mediaId) refresh(await api.renameMedia(s.mediaId, title));
+      return;
+    }
+    await renameOnPC(s, title || (await api.resolveMedia({ link: s.url || s.id || '' })).item.name || 'Video');
+  }, [hosted, refresh, renameOnPC]);
 
   /** Out of the Library, every playlist of yours and Continue watching. */
-  const remove = useCallback(async (s: LibrarySource) => {
-    const key = playKey(s);
+  const remove = useCallback(async (items: LibrarySource | LibrarySource[]) => {
+    const list = Array.isArray(items) ? items : [items];
+    const keys = list.flatMap((s) => playKey(s) || []);
     if (hosted) {
-      if (!s.mediaId) return;
-      refresh(await api.removeMedia(s.mediaId));
+      const ids = list.flatMap((s) => s.mediaId || []);
+      if (!ids.length) return;
+      refresh(ids.length === 1 ? await api.removeMedia(ids[0]!) : await api.removeMediaList(ids));
     } else {
+      const refs = new Set(list.map(refOf));
       for (const l of playlists) {
-        const it = l.mine && inPlaylist(l, s);
-        if (it) await api.updateLibrary(l.id, { remove: it.key || '' });
+        const there = l.mine && !sourceOf(l) ? itemsOf(l).filter((x) => refs.has(refOf(x))) : [];
+        if (there.length) await api.updateLibrary(l.id, { remove: there.map((x) => x.key || '') });
       }
-      writeLocal(readLocal().filter((x) => refOf(x) !== refOf(s)));
-      if (key) await api.forgetProgress(key);
+      writeLocal(readLocal().filter((x) => !refs.has(refOf(x))));
+      for (const key of keys) await api.forgetProgress(key);
       refresh();
     }
-    if (key) api.notWatching(key);
-  }, [hosted, playlists, inPlaylist, refresh]);
+    for (const key of keys) api.notWatching(key);
+  }, [hosted, playlists, refresh]);
+
+  /** Marked as watched, or as not, for whoever is asking. */
+  const markWatched = useCallback(async (items: LibrarySource[], watched: boolean) => {
+    await api.markWatched(items.flatMap((s) => { const movie = playKey(s); return movie ? [{ movie, title: s.name || '' }] : []; }), watched);
+    await qc.invalidateQueries({ queryKey: ['movies'] });
+  }, [qc]);
 
   /** Videos into a playlist of yours, after what's there; those it has already are skipped. */
   const saveTo = useCallback(async (l: LibrarySummary, items: LibrarySource | LibrarySource[]) => {
@@ -187,12 +218,16 @@ export function useLibrary() {
 
   // A video that's there through its folder (in a playlist from before
   // playlists were flat) is hidden; its folder goes on being followed.
-  const takeOut = useCallback(async (l: LibrarySummary, s: LibrarySource) => {
-    const it = inPlaylist(l, s);
-    const key = playKey(s);
-    if (!it) return key ? refresh(await api.updateLibrary(l.id, { hide: [key] })) : undefined;
-    keepLocal([it]);
-    refresh(await api.updateLibrary(l.id, { remove: (hosted && it.mediaId) || it.key || '' }));
+  const takeOut = useCallback(async (l: LibrarySummary, items: LibrarySource | LibrarySource[]) => {
+    const list = Array.isArray(items) ? items : [items];
+    const there = list.flatMap((s) => inPlaylist(l, s) || []);
+    const hide = list.flatMap((s) => (inPlaylist(l, s) ? [] : playKey(s) || []));
+    if (!there.length && !hide.length) return;
+    keepLocal(there);
+    refresh(await api.updateLibrary(l.id, {
+      ...(there.length ? { remove: there.map((it) => (hosted && it.mediaId) || it.key || '') } : {}),
+      ...(hide.length ? { hide } : {}),
+    }));
   }, [hosted, inPlaylist, keepLocal, refresh]);
 
   /** A new playlist holding these videos, in this order: its id. */
@@ -225,7 +260,7 @@ export function useLibrary() {
 
   return {
     hosted, copies: Boolean(me?.copies), data, isLoading, canManage: Boolean(data?.canManage), playlists, own, videos, shared, movies,
-    add, remove, saveTo, copyTo, takeOut, create, createFrom, deletePlaylist, inPlaylist, refresh,
+    add, rename, remove, markWatched, saveTo, copyTo, takeOut, create, createFrom, deletePlaylist, inPlaylist, refresh,
   };
 }
 

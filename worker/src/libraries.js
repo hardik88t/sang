@@ -252,6 +252,23 @@ async function view(env, user) {
   };
 }
 
+// A name someone typed for a video.
+const cleanName = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 120) : '');
+
+// What a video goes by when nobody named it: its name on Drive or YouTube, or the link's own.
+async function ownName(env, { kind, ref }) {
+  if (kind === 'youtube') return lookUpYouTube(ref);
+  if (kind !== 'drive_file') return linkTitle(ref);
+  if (!env.SANG_DRIVE_KEY) throw new DriveError('Drive links need the site’s Drive API key (SANG_DRIVE_KEY).');
+  return (await lookUpDrive(ref, env.SANG_DRIVE_KEY, referer(env), env.SANG_DRIVE_API || undefined)).name.replace(/\.[a-z0-9]{2,4}$/i, '');
+}
+
+// The name this person has for a video in their Library, or null.
+export async function nameOf(env, userId, { kind, ref }) {
+  const row = await env.DB.prepare('SELECT title FROM media WHERE owner_id = ? AND kind = ? AND ref = ? ORDER BY created_at LIMIT 1').bind(userId, kind, ref).first();
+  return row?.title || null;
+}
+
 // A pasted link (or an old { drive } source) as a new media item, checked
 // against Drive or YouTube so a wrong link is said at once.
 async function newMedia(env, user, input) {
@@ -262,7 +279,7 @@ async function newMedia(env, user, input) {
   const bare = String(text).trim();
   const found = parseMediaLink(bare) || (/^[\w-]{20,}$/.test(bare) ? { kind: 'drive_folder', ref: bare } : null);
   if (!found) throw new MediaError('Paste a Google Drive, YouTube, zip or video link');
-  const custom = typeof input?.title === 'string' ? input.title.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+  const custom = cleanName(input?.title);
   let title = custom;
   let info = {};
   if (found.kind === 'drive_folder') {
@@ -280,11 +297,11 @@ async function newMedia(env, user, input) {
     title = custom || f.name.replace(/\.[a-z0-9]{2,4}$/i, '');
     info = { size: f.size, version: f.version, file: f.name };
   } else if (found.kind === 'youtube') {
-    title = custom || await lookUpYouTube(found.ref);
+    title = custom || await ownName(env, found);
   } else {
-    title = custom || linkTitle(found.ref);
+    title = custom || await ownName(env, found);
   }
-  return { id: newMediaId(), owner: user.id, kind: found.kind, ref: found.ref, title: title || 'Video', info, visibility: 'private', key: newShareKey() };
+  return { id: newMediaId(), owner: user.id, kind: found.kind, ref: found.ref, title: title || 'Video', named: Boolean(custom), info, visibility: 'private', key: newShareKey() };
 }
 
 // Into their Library, once: the id of the item they have now, which is the one
@@ -293,7 +310,9 @@ async function saveMedia(env, m) {
   await env.DB.prepare(`INSERT INTO media (id, owner_id, kind, ref, title, info, created_at, visibility, share_key)
     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE NOT EXISTS (SELECT 1 FROM media WHERE owner_id = ?2 AND kind = ?3 AND ref = ?4)`)
     .bind(m.id, m.owner, m.kind, m.ref, m.title, JSON.stringify(m.info || {}), Date.now(), m.visibility || 'private', m.key || newShareKey()).run();
-  const row = await env.DB.prepare('SELECT id FROM media WHERE owner_id = ? AND kind = ? AND ref = ? ORDER BY created_at LIMIT 1').bind(m.owner, m.kind, m.ref).first();
+  const row = await env.DB.prepare('SELECT id, title FROM media WHERE owner_id = ? AND kind = ? AND ref = ? ORDER BY created_at LIMIT 1').bind(m.owner, m.kind, m.ref).first();
+  // It got there a moment before (playing puts it there too): the name typed now is the one.
+  if (row && m.named && row.title !== m.title) await env.DB.prepare('UPDATE media SET title = ? WHERE id = ?').bind(m.title, row.id).run();
   return row?.id || m.id;
 }
 
@@ -533,8 +552,9 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
     if (!done.added && done.left) return tooMany();
     if (!done.added && list.length) return json(400, { error: list.length > 1 ? 'Those are all in this playlist already' : 'That’s already in this playlist' });
   }
-  if (typeof body.remove === 'string' && lib.items.some((m) => m.id === body.remove)) {
-    await env.DB.prepare('DELETE FROM library_items WHERE library_id = ? AND media_id = ?').bind(id, body.remove).run();
+  const out = [].concat(body.remove ?? []).filter((x) => lib.items.some((m) => m.id === x));
+  if (out.length) {
+    await env.DB.prepare('DELETE FROM library_items WHERE library_id = ? AND media_id IN (SELECT value FROM json_each(?))').bind(id, JSON.stringify(out)).run();
     await dropSources(env, lib.items);
   }
   if (body.move && typeof body.move.media === 'string' && Number.isInteger(body.move.to)) {
@@ -552,10 +572,25 @@ export async function librariesApi(env, req, user, id, action, nudge = async () 
   return json(200, { ...await view(env, user), ...done });
 }
 
+// Videos of one person's out of their Library, their playlists and their history.
+async function removeItems(env, owner, items) {
+  if (!items.length) return;
+  const ids = JSON.stringify(items.map((m) => m.id));
+  const keys = JSON.stringify(items.map((m) => `${{ youtube: 'yt', drive_file: 'drive' }[m.kind] || 'url'}:${m.ref}`));
+  const these = '(SELECT value FROM json_each(?))';
+  await env.DB.prepare(`DELETE FROM library_items WHERE media_id IN ${these}`).bind(ids).run();
+  await env.DB.prepare(`DELETE FROM media WHERE id IN ${these}`).bind(ids).run();
+  await env.DB.prepare(`DELETE FROM opened WHERE kind = 'media' AND item_id IN ${these}`).bind(ids).run();
+  await env.DB.prepare(`DELETE FROM watch_progress WHERE user_id = ? AND media_key IN ${these}`).bind(owner, keys).run();
+}
+
 //   POST /api/media              { link, title?, visibility? }   one of your own; a folder or a
 //                                YouTube playlist becomes a playlist (`made`: its id)
+//                                (one you have already takes the name, if one came along: `renamed`)
 //   POST /api/media/<id>         { visibility }   who sees your own item (in no playlist)
+//                                { title }        your own item's name, everywhere it's listed; empty: its first one back
 //   POST /api/media/<id>/delete  your own item: out of your Library, its playlists and Continue watching
+//   POST /api/media/delete       { ids }   the same for many, only ever your own
 //   POST /api/media/<id>/forget  someone else's unlisted one, off your list
 export async function mediaApi(env, req, user, id, action) {
   if (!user) return json(401, { error: 'Sign in first' });
@@ -575,9 +610,21 @@ export async function mediaApi(env, req, user, id, action) {
         return json(201, { ...await view(env, user), ...done });
       } catch (err) { return failed(err); }
     }
-    if (mine.some((x) => x.kind === m.kind && x.ref === m.ref)) return json(400, { error: 'You already have that' });
+    const had = mine.find((x) => x.kind === m.kind && x.ref === m.ref);
+    if (had && cleanName(body?.title)) {
+      await env.DB.prepare('UPDATE media SET title = ? WHERE id = ?').bind(m.title, had.id).run();
+      return json(200, { ...await view(env, user), renamed: true });
+    }
+    if (had) return json(400, { error: 'You already have that' });
     await saveMedia(env, { ...m, visibility: body.visibility || 'private' });
     return json(201, await view(env, user));
+  }
+  if (id === 'delete' && !action) {
+    const ids = asList(body?.ids).filter((x) => typeof x === 'string').slice(0, MAX_MINE);
+    if (!ids.length) return json(400, { error: 'Which videos?' });
+    const { results } = await env.DB.prepare('SELECT id, kind, ref, owner_id FROM media WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?))').bind(user.id, JSON.stringify(ids)).all();
+    await removeItems(env, user.id, results.filter((m) => !isSource(m.kind)));
+    return json(200, await view(env, user));
   }
   if (!MEDIA_ID.test(id) || (action && action !== 'delete' && action !== 'forget')) return json(404, { error: 'Not found' });
   const m = await env.DB.prepare(`SELECT m.* FROM media m WHERE m.id = ?2 AND ${listedFor('m', 'media')}`).bind(user.id, id).first();
@@ -589,11 +636,16 @@ export async function mediaApi(env, req, user, id, action) {
   if (action === 'delete') {
     if (m.owner_id !== user.id && user.role !== 'admin') return json(403, { error: 'Only whoever added it can remove it' });
     if (isSource(m.kind)) return json(400, { error: 'That’s a playlist: delete the playlist instead' });
-    await env.DB.prepare('DELETE FROM library_items WHERE media_id = ?').bind(id).run();
-    await env.DB.prepare('DELETE FROM media WHERE id = ?').bind(id).run();
-    await forget(env, 'media', id);
-    const watched = { youtube: 'yt', drive_file: 'drive' }[m.kind];
-    if (watched) await env.DB.prepare('DELETE FROM watch_progress WHERE user_id = ? AND media_key = ?').bind(m.owner_id, `${watched}:${m.ref}`).run();
+    await removeItems(env, m.owner_id, [m]);
+    return json(200, await view(env, user));
+  }
+  if (body?.title !== undefined) {
+    if (m.owner_id !== user.id) return json(403, { error: 'Only whoever added it can rename it' });
+    if (isSource(m.kind)) return json(400, { error: 'That’s a playlist: rename the playlist instead' });
+    try {
+      const title = cleanName(body.title) || cleanName(await ownName(env, m)) || 'Video';
+      await env.DB.prepare('UPDATE media SET title = ? WHERE id = ?').bind(title, id).run();
+    } catch (err) { return failed(err); }
     return json(200, await view(env, user));
   }
   if (m.owner_id !== user.id) return json(403, { error: 'Only whoever added it chooses who sees it' });

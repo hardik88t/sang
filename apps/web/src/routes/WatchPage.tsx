@@ -118,6 +118,7 @@ import { subtitleFileToVttUrl } from '@/lib/subtitles';
 import { YouTubeController, type YtCaptionTrack } from '@/lib/youtube';
 import { LEVEL_LABEL, LEVEL_TEXT, roomLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import { RoomLibrariesPicker } from '@/components/library/RoomLibraries';
+import { linkKind } from '@/components/library/linkKind';
 import { SaveToPlaylistSheet } from '@/components/library/SaveToPlaylistSheet';
 import { ChatReacts } from '@/components/room/ChatReacts';
 import { HoldEmoji } from '@/components/room/HoldEmoji';
@@ -482,7 +483,8 @@ export function WatchPage({
   // Sang, and on the PC's (which has no accounts) in this device's own list.
   const keepPastedRef = useRef<(link: string, title?: string) => void>(() => {});
   keepPastedRef.current = (link, title) => {
-    if (!hostedSang && canSaveToPlaylist) void addToLibrary(link, title).catch(() => { /* there already, or not a video link: the room says so */ });
+    // The hosted Sang keeps what's played by itself; only a name typed here has to be told.
+    if (canSaveToPlaylist && (!hostedSang || (title && ['youtube', 'drive_file', 'link'].includes(linkKind(link) || '')))) void addToLibrary(link, title).catch(() => { /* there already, or not a video link: the room says so */ });
   };
   const [roomLibsOpen, setRoomLibsOpen] = useState(false); // which playlists it shares
   const [savingLibs, setSavingLibs] = useState(false);
@@ -4869,8 +4871,8 @@ export function WatchPage({
             </Button>
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">Title (optional)</label>
-            <Input maxLength={120} placeholder="Film title" value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
+            <label className="text-xs font-medium text-muted-foreground">Name (optional)</label>
+            <Input maxLength={120} placeholder="Empty: the name it comes with" aria-label="Name" value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
           </div>
           <details className="text-xs text-muted-foreground">
             <summary className="cursor-pointer py-1 font-medium">Headers (only if the link needs them)</summary>
@@ -5145,7 +5147,7 @@ export function WatchPage({
         onSaveFile={canSaveInSang && copy?.state === 'ready' && copy.src ? saveAsFile : undefined}
         onPlaylist={nowPlaying && canSaveToPlaylist ? () => setSavingItem(nowPlaying) : undefined}
       />
-      <SaveToPlaylistSheet item={savingItem} onClose={() => setSavingItem(null)} />
+      <SaveToPlaylistSheet items={savingItem && [savingItem]} onClose={() => setSavingItem(null)} />
       <Sheet open={roomLibsOpen} onClose={() => setRoomLibsOpen(false)} title="Playlists shared here" subtitle="People in this room can pick from these, your private ones included. Nobody sees them anywhere else because of it.">
         <div className="px-5 pb-4">
           <RoomLibrariesPicker

@@ -145,6 +145,65 @@ test('hosted media: a playlist mixes videos, and every one is in its owner’s L
   assert.ok(data.media.every((m) => !m.lists.length && m.visibility === 'private'));
 });
 
+test('hosted media: your own video’s name, and many deleted or marked at once', { skip: !sqlite && 'needs node:sqlite (Node 22+)' }, async () => {
+  const add = async (body, as) => (await call('/api/media', body, as)).json();
+  await add({ link: 'https://cdn.example/names/one.mp4' }, otherCookie);
+  await add({ link: 'https://cdn.example/names/two.mp4' }, otherCookie);
+  const mine = async (as = otherCookie) => (await get('/api/libraries', as)).media;
+  const one = (await mine()).find((m) => m.ref.endsWith('/one.mp4')), two = (await mine()).find((m) => m.ref.endsWith('/two.mp4'));
+  const first = one.name;
+  const nameNow = async () => (await mine()).find((m) => m.mediaId === one.mediaId)?.name;
+
+  assert.equal((await call(`/api/media/${one.mediaId}`, { title: '  Our   trip ' }, otherCookie)).status, 200);
+  assert.equal(await nameNow(), 'Our trip');
+  // Nobody else renames it: not who can't see it, nor, once it's public, anyone but its owner (the admin included).
+  assert.equal((await call(`/api/media/${one.mediaId}`, { title: 'Mine now' })).status, 404);
+  await call(`/api/media/${one.mediaId}`, { visibility: 'public' }, otherCookie);
+  assert.equal((await call(`/api/media/${one.mediaId}`, { title: 'Mine now' })).status, 403);
+  assert.equal(await nameNow(), 'Our trip');
+  // Added again: refused without a name, renamed with one.
+  assert.equal((await call('/api/media', { link: one.ref }, otherCookie)).status, 400);
+  assert.equal((await add({ link: one.ref, title: 'Beach' }, otherCookie)).renamed, true);
+  assert.equal(await nameNow(), 'Beach');
+  // Empty: its first name back.
+  await call(`/api/media/${one.mediaId}`, { title: ' ' }, otherCookie);
+  assert.equal(await nameNow(), first);
+  // A Drive video too, asked of Drive.
+  const film = (await add({ link: `https://drive.google.com/file/d/${FILM}/view`, title: 'Moon' }, otherCookie)).media.find((m) => m.ref === FILM);
+  assert.equal(film.name, 'Moon');
+  await call(`/api/media/${film.mediaId}`, { title: '' }, otherCookie);
+  assert.equal((await mine()).find((m) => m.ref === FILM).name, 'Moon Walk (2001)');
+
+  // Watched marks: one's own, never in the history, and a played one keeps its place there.
+  const key = `url:${one.ref}`, played = `drive:${FILM}`;
+  await call('/api/progress', { movie: played, title: 'Moon', pos: 60, duration: 600 }, otherCookie);
+  const mark = (watched, as = otherCookie) => call('/api/progress/watched', { videos: [{ movie: key, title: 'One' }, { movie: played }], watched }, as);
+  assert.equal((await call('/api/progress/watched', { videos: [], watched: true }, otherCookie)).status, 400);
+  assert.equal((await mark(true, '')).status, 401);
+  assert.equal((await mark(true)).status, 200);
+  let seen = await get('/api/movies', otherCookie);
+  assert.deepEqual([seen.progress[key], seen.progress[played]], [[1, 1], [600, 600]]);
+  assert.deepEqual(seen.recent.map((r) => r.movie), [played]);
+  assert.equal((await get('/api/movies')).progress[key], undefined, 'not for anyone else');
+  await mark(false);
+  seen = await get('/api/movies', otherCookie);
+  assert.deepEqual([seen.progress[key], seen.progress[played]], [undefined, [0, 600]]);
+  // Playing it writes over a mark.
+  await mark(true);
+  await call('/api/progress', { movie: key, title: 'One', pos: 30, duration: 300 }, otherCookie);
+  assert.deepEqual((await get('/api/movies', otherCookie)).progress[key], [30, 300]);
+
+  // Many out at once, playlists and history too; never anyone else's, the admin's own call included.
+  const list = await (await call('/api/libraries', { name: 'Trip', videos: [{ media: one.mediaId }, { media: two.mediaId }, { media: film.mediaId }] }, otherCookie)).json();
+  await call(`/api/libraries/${list.made}`, { remove: [one.mediaId, two.mediaId] }, otherCookie);
+  assert.deepEqual((await get('/api/libraries', otherCookie)).libraries.find((l) => l.id === list.made).items.map((m) => m.mediaId), [film.mediaId]);
+  await call('/api/media/delete', { ids: [one.mediaId, two.mediaId] });
+  assert.equal((await mine()).filter((m) => [one.mediaId, two.mediaId].includes(m.mediaId)).length, 2);
+  assert.equal((await call('/api/media/delete', { ids: [one.mediaId, two.mediaId, film.mediaId] }, otherCookie)).status, 200);
+  assert.equal((await mine()).filter((m) => [one, two, film].some((x) => x.mediaId === m.mediaId)).length, 0);
+  assert.equal((await get('/api/movies', otherCookie)).progress[key], undefined);
+});
+
 test('migration 0005 turns each library’s Drive folders into media items', { skip: !sqlite && 'needs node:sqlite (Node 22+)' }, () => {
   const db = new sqlite.DatabaseSync(':memory:');
   const files = fs.readdirSync(path.join(root, 'worker', 'migrations')).sort();

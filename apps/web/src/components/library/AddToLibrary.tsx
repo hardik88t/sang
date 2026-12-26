@@ -12,9 +12,9 @@ export function AddToLibrary({ open, onClose, initialTarget = MINE }: { open: bo
   const add = async ({ link, title, target, newName }: AddLinkInput) => {
     const named = { link, ...(title ? { title } : {}) };
     if (target === MINE) {
-      const made = await lib.add(link, title);
+      const { made, renamed } = await lib.add(link, title);
       if (made) void navigate({ to: '/playlist/$id', params: { id: made } });
-      else toast.success('Added to your Library');
+      else toast.success(renamed ? 'You had it already. It has the new name now' : 'Added to your Library');
     } else if (target === NEW) {
       lib.refresh(await api.createLibrary({ name: newName || 'New playlist', add: named }));
       toast.success('Playlist made');

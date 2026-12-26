@@ -82,6 +82,19 @@ test('on the PC: a place in a film is kept, a link that will expire isn’t', as
   assert.deepEqual(recent.map((r) => [r.movie, r.pos]), [['Local One.mp4', 40]]);
 });
 
+test('on the PC: videos marked as watched, until they’re played again', async () => {
+  const post = (p, body) => fetch(`${base}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const progress = async () => (await (await fetch(`${base}/api/movies`)).json()).progress;
+  const videos = [{ movie: 'Local One.mp4' }, { movie: `yt:${YT}` }];
+  assert.equal((await post('/api/progress/watched', { videos })).status, 400);
+  await post('/api/progress/watched', { videos, watched: true });
+  assert.deepEqual(await progress(), { 'Local One.mp4': [1, 1], [`yt:${YT}`]: [1, 1] });
+  await post('/api/progress', { movie: 'Local One.mp4', pos: 40, duration: 100 });
+  assert.deepEqual((await progress())['Local One.mp4'], [40, 100]);
+  await post('/api/progress/watched', { videos, watched: false });
+  assert.deepEqual(await progress(), { 'Local One.mp4': [0, 100] });
+});
+
 test('on the PC: a room taken over from solo starts at that second, paused if it was', async () => {
   const room = await (await fetch(`${base}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Porch' }) })).json();
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?room=${room.id}`);

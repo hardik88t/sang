@@ -1,33 +1,42 @@
-// "Save to playlist": tick which of your own playlists a video is in, or make a
-// new one with it. Each tick is saved at once. (Imported playlists aren't
+// "Save to playlist": tick which of your own playlists a video (or many) is in, or
+// make a new one with it. Each tick is saved at once. (Imported playlists aren't
 // listed: those follow their source.)
 import { useEffect, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import type { LibrarySource, LibrarySummary, Visibility } from '@sang/core';
-import { itemsOf, useLibrary } from '@/lib/media';
+import { itemsOf, refOf, useLibrary } from '@/lib/media';
 import { VisibilityIcon } from '@/components/Visibility';
 import { Sheet } from '@/components/ui/primitives';
 import { NewPlaylistForm } from './NewPlaylistSheet';
 
 const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'That didn’t work');
 
-export function SaveToPlaylistSheet({ item, onClose }: { item: LibrarySource | null; onClose: () => void }) {
+export function SaveToPlaylistSheet({ items, onClose, onMade }: { items: LibrarySource[] | null; onClose: () => void; onMade?: () => void }) {
   const lib = useLibrary();
   const [busy, setBusy] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
-  useEffect(() => setMaking(false), [item]);
+  const what = items?.map(refOf).join('\n');
+  useEffect(() => setMaking(false), [what]);
 
-  const own = item && lib.videos.find((v) => v.mediaId && v.mediaId === item.mediaId);
-  const shares = own?.visibility && own.visibility !== 'private';
+  const n = items?.length || 0;
+  const those = n === 1 ? '' : `${n} videos `;
+  const shares = items?.some((s) => {
+    const own = lib.videos.find((v) => v.mediaId && v.mediaId === s.mediaId);
+    return own?.visibility && own.visibility !== 'private';
+  });
 
   const toggle = async (l: LibrarySummary, on: boolean) => {
-    if (!item) return;
+    if (!items) return;
     setBusy(l.id);
     try {
-      if (on) await lib.takeOut(l, item);
-      else await lib.saveTo(l, item);
-      toast.success(on ? `Removed from ${l.name}` : `Saved to ${l.name}`);
+      if (on) {
+        await lib.takeOut(l, items);
+        toast.success(`Removed ${those}from ${l.name}`);
+      } else {
+        const { left } = await lib.saveTo(l, items.filter((s) => !lib.inPlaylist(l, s)));
+        toast.success(`Saved ${those}to ${l.name}`, left ? { description: `It’s full now: ${left} didn’t fit.` } : undefined);
+      }
     } catch (e) {
       toast.error(errText(e));
     } finally {
@@ -36,23 +45,24 @@ export function SaveToPlaylistSheet({ item, onClose }: { item: LibrarySource | n
   };
 
   const make = async (name: string, visibility?: Visibility) => {
-    if (!item) return;
-    await lib.create(name, [item], visibility);
-    toast.success(`Saved to ${name}`);
+    if (!items) return;
+    await lib.create(name, items, visibility);
+    toast.success(`Saved ${those}to ${name}`);
     onClose();
+    onMade?.();
   };
 
   return (
-    <Sheet open={Boolean(item)} onClose={onClose} title={making ? 'New playlist' : 'Save to playlist'} subtitle={item?.name || undefined}>
-      {item && making && <NewPlaylistForm hosted={lib.hosted} onCancel={() => setMaking(false)} onCreate={make} />}
-      {item && !making && (
+    <Sheet open={Boolean(items)} onClose={onClose} title={making ? 'New playlist' : 'Save to playlist'} subtitle={n === 1 ? items![0]!.name || undefined : `${n} videos`}>
+      {items && making && <NewPlaylistForm hosted={lib.hosted} onCancel={() => setMaking(false)} onCreate={make} />}
+      {items && !making && (
         <div className="pb-3">
           {shares && (
-            <p className="px-5 pb-2 text-xs text-muted-foreground">In a playlist, whoever sees the playlist sees it. A link you shared for this video alone stops working.</p>
+            <p className="px-5 pb-2 text-xs text-muted-foreground">In a playlist, whoever sees the playlist sees it. A link you shared for one video alone stops working.</p>
           )}
           {lib.own.map((l) => {
-            const on = Boolean(lib.inPlaylist(l, item));
-            const n = itemsOf(l).length;
+            const on = items.every((s) => lib.inPlaylist(l, s));
+            const has = itemsOf(l).length;
             return (
               <button
                 key={l.id}
@@ -68,7 +78,7 @@ export function SaveToPlaylistSheet({ item, onClose }: { item: LibrarySource | n
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium">{l.name}</span>
-                  <small className="block text-xs text-muted-foreground">{n} {n === 1 ? 'video' : 'videos'}</small>
+                  <small className="block text-xs text-muted-foreground">{has} {has === 1 ? 'video' : 'videos'}</small>
                 </span>
                 {l.visibility && <VisibilityIcon level={l.visibility} className="h-4 w-4 shrink-0 text-muted-foreground" />}
               </button>

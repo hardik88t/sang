@@ -12,9 +12,10 @@ const ONE_VIDEO = ['youtube', 'drive_file', 'link'];
 
 export function PlusSheet({ open, onClose, onNewRoom, onAdd }: { open: boolean; onClose: () => void; onNewRoom: () => void; onAdd: () => void }) {
   const [text, setText] = useState('');
+  const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const playLink = usePlayLink();
-  useEffect(() => { if (open) setText(''); }, [open]);
+  useEffect(() => { if (open) { setText(''); setName(''); } }, [open]);
 
   const link = linkIn(text);
   const kind = link ? linkKind(link) : null;
@@ -29,7 +30,7 @@ export function PlusSheet({ open, onClose, onNewRoom, onAdd }: { open: boolean; 
           e.preventDefault();
           if (!link || !one || busy) return;
           setBusy(true);
-          await playLink(link);
+          await playLink(link, name.trim());
           setBusy(false);
           onClose();
         }}
@@ -57,6 +58,7 @@ export function PlusSheet({ open, onClose, onNewRoom, onAdd }: { open: boolean; 
             </Button>
           )}
         </div>
+        {one && <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Name (optional)" aria-label="Name" autoComplete="off" />}
         <p className="min-h-4 text-xs text-muted-foreground">
           {!text ? 'YouTube, Google Drive or any video link' : !link ? 'That isn’t a link' : one ? LINK_KIND_LABEL[kind!] : 'That’s more than one video: add it to your Library'}
         </p>

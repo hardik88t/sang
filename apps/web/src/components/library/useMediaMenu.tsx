@@ -1,7 +1,7 @@
 // What a video's ⋮ menu offers, the same wherever it's listed, and the sheets
 // those actions open.
 import { useState } from 'react';
-import { Archive, Download, ExternalLink, FileDown, History, ListMinus, ListPlus, Play, Trash2, Wand2, X } from 'lucide-react';
+import { Archive, CircleCheckBig, Download, ExternalLink, Eye, EyeOff, FileDown, History, ListMinus, ListPlus, Pencil, Play, Trash2, Wand2, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { formatBytes, type LibrarySource, type LibrarySummary, type MoviesResponse } from '@sang/core';
@@ -12,6 +12,7 @@ import { isFolder, itemsOf, playKey, refOf, sourceOf, type LibraryActions } from
 import { LEVEL_LABEL, shareLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import type { MenuAction, MenuView } from './MenuSheet';
 import { MenuSheet } from './MenuSheet';
+import { RenameSheet } from './RenameSheet';
 import { SaveToPlaylistSheet } from './SaveToPlaylistSheet';
 
 export interface RecentEntry {
@@ -33,6 +34,10 @@ export interface MenuFor {
   convert?: string | null;
   job?: DownloadJob | null;
   savedPct?: number;
+  /** Watched already? Left out where it can't be marked. */
+  watched?: boolean;
+  /** Start picking many, with this one. */
+  select?: () => void;
 }
 
 const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'That didn’t work');
@@ -46,6 +51,7 @@ export function useMediaMenu(lib: LibraryActions) {
   const downloads = useDownloads();
   const [open, setOpen] = useState<MenuFor | null>(null);
   const [saving, setSaving] = useState<LibrarySource | null>(null);
+  const [renaming, setRenaming] = useState<LibrarySource | null>(null);
   const [levelFor, setLevelFor] = useState<string | null>(null);
 
   const attempt = async (go: () => Promise<unknown>, done?: string) => {
@@ -115,6 +121,12 @@ export function useMediaMenu(lib: LibraryActions) {
     if (lib.canManage && !folder) {
       actions.push({ label: 'Save to playlist', icon: ListPlus, onClick: () => setSaving(own || item) });
     }
+    if (own && !folder && own.type !== 'film') actions.push({ label: 'Rename', icon: Pencil, onClick: () => setRenaming(own) });
+    if (m.watched !== undefined && playKey(item)) {
+      const { watched } = m;
+      actions.push({ label: watched ? 'Mark as not watched' : 'Mark as watched', icon: watched ? EyeOff : Eye, onClick: () => void attempt(() => lib.markWatched([item], !watched), watched ? 'Marked as not watched' : 'Marked as watched') });
+    }
+    if (m.select) actions.push({ label: 'Select', sub: 'Pick more videos, or hold one', icon: CircleCheckBig, onClick: m.select });
     if (job && downloadsSupported()) {
       if (busy) actions.push({ label: `Stop downloading (${dl?.pct || 0}%)`, icon: X, onClick: () => cancelDownload(job.movie) });
       else if ((m.savedPct || 0) < 100) actions.push({ label: dl?.state === 'paused' ? `Carry on downloading (${dl.pct}%)` : 'Download', icon: Download, onClick: () => enqueueDownload(job) });
@@ -152,7 +164,8 @@ export function useMediaMenu(lib: LibraryActions) {
   const sheets = (
     <>
       <MenuSheet menu={open && menuFor(open)} onClose={() => setOpen(null)} />
-      <SaveToPlaylistSheet item={saving} onClose={() => setSaving(null)} />
+      <SaveToPlaylistSheet items={saving && [saving]} onClose={() => setSaving(null)} />
+      <RenameSheet item={renaming} onClose={() => setRenaming(null)} onRename={lib.rename} />
       <VisibilitySheet
         open={Boolean(level?.visibility)}
         onClose={() => setLevelFor(null)}

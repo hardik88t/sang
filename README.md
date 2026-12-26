@@ -414,6 +414,10 @@ The **Library** has every video you have, set out the way YouTube does it:
   YouTube or Drive video you've watched, once each, in a playlist or not.
   Newest first, or by name; **Not in a playlist** narrows it to the rest.
 
+Give a video a name when you add or play its link, or later with ⋮, **Rename**.
+Empty, it keeps the name it came with. **Hold a video** to pick it, tap the
+others, then mark them all as watched, save them to a playlist or delete them.
+
 A playlist is one of two kinds:
 
 - **Your own** holds videos from anywhere (Drive, YouTube, links and, on the

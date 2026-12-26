@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { copySaid, isMaking } from '@/lib/copies';
 import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDownloads, type DownloadJob } from '@/lib/downloads';
 import { isFolder, mediaAsMovie } from '@/lib/media';
-import { fractionOf } from '@/lib/watched';
+import { fractionOf, resumeAt } from '@/lib/watched';
 import type { SavedFilmEntry } from '@/lib/saver';
 import { failingNote, filmThumb, folderFilms, itemLabel } from './items';
 import type { RecentEntry } from './useMediaMenu';
@@ -50,13 +50,13 @@ export function useFilms(saved: SavedFilmEntry[]) {
     const onPC = s.type === 'film';
     const path = s.missing ? null : onPC && film?.playable === false ? film.convertedTo || null : movie?.path || null;
     const job = movie ? downloadJobFor(onPC ? film || movie : { ...movie, ...(film?.size ? { size: film.size } : {}) }, name) : null;
-    const pos = movie ? posOf(movie.path) : undefined;
     const got = job ? savedPct(job.movie) : 0;
     const dl = job ? downloads.items.get(job.movie) : undefined;
     const state = dl?.state === 'downloading' ? ` · Downloading ${dl.pct}%` : dl?.state === 'queued' ? ' · Waiting to download' : dl?.state === 'paused' ? ` · Download paused at ${dl.pct}%` : got >= 100 ? ' · Downloaded' : '';
+    const dur = film?.duration || recent.find((r) => r.movie === movie?.path)?.duration || 0;
+    const pos = movie ? resumeAt(posOf(movie.path), dur) : undefined;
     const src = s.thumb || movie?.thumb || null;
     const working = film?.job?.state === 'running' ? `Converting ${Math.floor(film.job.pct || 0)}%` : film?.job?.state === 'queued' ? 'Waiting to convert' : '';
-    const dur = film?.duration || recent.find((r) => r.movie === movie?.path)?.duration || 0;
     return {
       name: tidyTitle(name) || name,
       folder: false as const,

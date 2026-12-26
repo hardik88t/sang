@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { formatClock, tidyTitle, type LibrarySource, type LibrarySummary, type MovieItem } from '@sang/core';
 import { api } from '@/lib/api';
 import { downloadJobFor } from '@/lib/downloads';
+import { isWatched, resumeAt } from '@/lib/watched';
 import { itemFromKey, itemsOf, sourceOf, useLibrary } from '@/lib/media';
 import { AddToLibrary } from '@/components/library/AddToLibrary';
 import { CoverThumb } from '@/components/library/CoverThumb';
@@ -17,7 +18,8 @@ import { MediaRow } from '@/components/library/MediaRow';
 import { MenuButton } from '@/components/library/MenuSheet';
 import { NewPlaylistSheet } from '@/components/library/NewPlaylistSheet';
 import { useFilms } from '@/components/library/useFilms';
-import { useMediaMenu, type RecentEntry } from '@/components/library/useMediaMenu';
+import { useSelect } from '@/components/library/useSelect';
+import { ownItem, useMediaMenu, type RecentEntry } from '@/components/library/useMediaMenu';
 import { usePlayLauncher } from '@/components/library/usePlayLauncher';
 import { LEVEL_LABEL, VisibilityIcon } from '@/components/Visibility';
 import { Button } from '@/components/ui/button';
@@ -55,13 +57,16 @@ export function LibraryPage() {
   const anyIn = all.some((v) => v.lists?.length) && all.some((v) => !v.lists?.length);
   const only = loose && anyIn;
   const videos = useMemo(() => sortItems(only ? all.filter((v) => !v.lists?.length) : all, sort), [all, only, sort]);
+  const watchedNow = (s: LibrarySource) => isWatched(films.look(s).pct);
+  const select = useSelect({ lib, videos, isWatched: watchedNow });
   const playlists = useMemo(() => sortItems(lib.playlists, sort), [lib.playlists, sort]);
   const sortable = all.length > 5 || lib.playlists.length > 5;
 
   // Continue watching, newest first: each entry as an item, with the film it names.
   const history = films.recent.flatMap((r) => {
     const film = films.byPath.get(r.movie) || films.movies.find((m) => m.convertedTo === r.movie);
-    const title = r.title || film?.name;
+    const known = itemFromKey(r.movie);
+    const title = (known && ownItem(lib, known)?.name) || r.title || film?.name;     // as they call it now
     if (!film && (!title || !['youtube', 'driveFile', 'link'].includes(itemFromKey(r.movie)?.type || ''))) return [];
     return [{ r, film, title: tidyTitle(title || '') || title || 'Video' }];
   });
@@ -77,7 +82,7 @@ export function LibraryPage() {
     }
   };
 
-  const openMenu = (item: LibrarySource) => {
+  const openMenu = (item: LibrarySource, pick = false) => {
     const l = films.look(item);
     menu.openMenu({
       item,
@@ -85,10 +90,12 @@ export function LibraryPage() {
       savedPct: l.savedPct,
       play: l.path ? () => launch(l.path!, l.name, l.pos) : undefined,
       convert: l.convert,
+      ...(l.folder ? {} : { watched: isWatched(l.pct) }),
+      ...(pick ? { select: () => select.start(item) } : {}),
     });
   };
 
-  const row = (s: LibrarySource, i: number) => {
+  const row = (s: LibrarySource, i: number, pick = false) => {
     const l = films.look(s);
     const lists = (s.lists || []).map((id) => lib.playlists.find((p) => p.id === id)?.name).filter(Boolean);
     return (
@@ -110,7 +117,8 @@ export function LibraryPage() {
         badge={l.badge}
         pct={l.pct}
         onOpen={l.path ? () => launch(l.path!, l.name, l.pos) : undefined}
-        onMore={() => openMenu(s)}
+        onMore={() => openMenu(s, pick)}
+        {...(pick ? select.row(s) : {})}
       />
     );
   };
@@ -120,7 +128,7 @@ export function LibraryPage() {
     const src = film ? filmThumb(film) : item?.thumb || null;
     const dur = film?.duration || r.duration || 0;
     const job = film ? downloadJobFor(film, title) : item?.type === 'driveFile' ? { movie: r.movie, title } : null;
-    const play = () => launch(film?.playable === false && film.convertedTo ? film.convertedTo : r.movie, title, r.pos);
+    const play = () => launch(film?.playable === false && film.convertedTo ? film.convertedTo : r.movie, title, resumeAt(r.pos, dur));
     return (
       <div key={r.movie} className="group w-full min-w-0">
         <button type="button" onClick={play} aria-label={`Play ${title}`} className="block w-full cursor-pointer">
@@ -134,7 +142,7 @@ export function LibraryPage() {
           <MenuButton
             name={title}
             className="-mr-1.5 -mt-1 !h-8 !w-8"
-            onClick={() => menu.openMenu({ item: item || { key: r.movie, id: r.movie, type: 'film', name: title }, recent: { ...r, title }, play, job, savedPct: job ? films.savedPct(job.movie) : 0 })}
+            onClick={() => menu.openMenu({ item: item || { key: r.movie, id: r.movie, type: 'film', name: title }, recent: { ...r, title }, play, job, savedPct: job ? films.savedPct(job.movie) : 0, watched: isWatched(dur ? r.pos / dur : 0) })}
           />
         </div>
       </div>
@@ -183,7 +191,7 @@ export function LibraryPage() {
             key={v}
             type="button"
             aria-pressed={view === v}
-            onClick={() => setView(v)}
+            onClick={() => { select.clear(); setView(v); }}
             className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
               view === v ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)] text-foreground hover:bg-[var(--chip-hover)]'
             }`}
@@ -270,7 +278,7 @@ export function LibraryPage() {
             </div>
           ) : (
             <>
-              <div className="grid gap-x-4 xl:grid-cols-2">{shownVideos.map(row)}</div>
+              <div className="grid gap-x-4 xl:grid-cols-2">{shownVideos.map((s, i) => row(s, i, true))}</div>
               {videos.length > videosShown && <ShowMore left={videos.length - videosShown} onClick={() => (view === 'all' ? setSome : setShown)((n) => n + STEP)} />}
             </>
           )}
@@ -279,7 +287,7 @@ export function LibraryPage() {
 
       {show('shared') && lib.shared.length > 0 && (
         <Section title="Shared with you" count={lib.shared.length} id="shared-media">
-          <div className="grid gap-x-4 xl:grid-cols-2">{lib.shared.map(row)}</div>
+          <div className="grid gap-x-4 xl:grid-cols-2">{lib.shared.map((s, i) => row(s, i))}</div>
         </Section>
       )}
 
@@ -296,6 +304,7 @@ export function LibraryPage() {
           void navigate({ to: '/playlist/$id', params: { id } });
         }}
       />
+      {select.ui}
       {menu.sheets}
       {playSheet}
     </div>

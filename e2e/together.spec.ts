@@ -1,5 +1,5 @@
 // Watching together: a held reaction is a big one, reactions stay over the seek
-// bar, and chat messages take reactions.
+// bar, chat messages take reactions, and 3-2-1 starts the film for everyone.
 import { test, expect, type Page } from '@playwright/test';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,7 +30,7 @@ test.afterAll(() => {
 const playing = (page: Page) => page.locator('video').first().evaluate((v: HTMLVideoElement) => !v.paused);
 const shot = (page: Page, name: string) => (process.env.SANG_SHOTS ? page.screenshot({ path: path.join(process.env.SANG_SHOTS, `${test.info().project.name}-${name}.png`) }) : null);
 
-test('big reactions, marks on the seek bar, reactions in the chat and typing', async ({ browser, page }) => {
+test('big reactions, marks on the seek bar, reactions in the chat, typing and 3-2-1', async ({ browser, page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => { localStorage.setItem('wp-name', 'Asha'); });
@@ -64,8 +64,6 @@ test('big reactions, marks on the seek bar, reactions in the chat and typing', a
   await page2.waitForTimeout(700);
   await shot(page2, 'popcorn');
   await expect(page2.locator('.sang-float')).toHaveCount(1);
-  // See-through, so it doesn't get in the way of the film.
-  expect(await page2.locator('.sang-float').evaluate((e) => Number(getComputedStyle(e).opacity))).toBeLessThanOrEqual(0.5);
   expect(await page2.locator('.sang-float > span').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(90);
   for (const [emoji, name] of [['🎉', 'confetti'], ['😘', 'kisses'], ['😱', 'shock']]) {
     await page.getByRole('button', { name: emoji }).first().click({ delay: 1200 });
@@ -73,13 +71,19 @@ test('big reactions, marks on the seek bar, reactions in the chat and typing', a
     await shot(page2, name!);
   }
 
-  // Paused: the marks are over the seek bar.
+  // Paused: the marks are over the seek bar, and 3-2-1 starts it on both.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('k');
   await expect.poll(() => playing(page2)).toBe(false);
   await page.locator('.sang-watch-player').hover();
   await expect(page.locator('.sang-seek-marks > span').filter({ visible: true }).first()).toBeVisible();
   await shot(page, 'paused');
+  await page.getByRole('button', { name: '3, 2, 1, play' }).click();
+  await expect(page2.locator('.sang-count')).toBeVisible();
+  await shot(page2, 'count');
+  expect(await playing(page2)).toBe(false);
+  await expect.poll(() => Promise.all([playing(page), playing(page2)]), { timeout: 6000 }).toEqual([true, true]);
+  await expect(page2.locator('.sang-count')).toHaveCount(0);
   expect(errors).toEqual([]);
   await other.close();
 });

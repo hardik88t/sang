@@ -539,6 +539,33 @@ video.cc-huge::cue {
   to { transform: translateY(100%); }
 }
 
+/* Soft white light in the dark theme: around the video, or in the blank bars beside it
+   (lib/bars.ts). It's brightest at the picture's edge. */
+.sang-bar-light {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+  --light: rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.08);
+}
+.sang-bar-light[data-fades="left"] {
+  background: linear-gradient(to left, var(--light));
+}
+.sang-bar-light[data-fades="right"] {
+  background: linear-gradient(to right, var(--light));
+}
+.sang-bar-light[data-fades="top"] {
+  background: linear-gradient(to top, var(--light));
+}
+.sang-bar-light[data-fades="bottom"] {
+  background: linear-gradient(to bottom, var(--light));
+}
+.dark .sang-bar-light {
+  display: block;
+}
+.dark .sang-watch-player.is-lit {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 0 36px 4px rgba(255, 255, 255, 0.2);
+}
+
 /* YouTube IFrame host sits underneath Sang's controls and takes zero direct taps */
 .sang-yt-host {
   position: absolute;

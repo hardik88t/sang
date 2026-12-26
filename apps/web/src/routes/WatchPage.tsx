@@ -115,6 +115,7 @@ import { opensHere } from '@/lib/opensHere';
 import { isSolo, takeCarried } from '@/lib/soloRoom';
 import { WatchTogetherSheet } from '@/components/WatchTogetherSheet';
 import { subtitleFileToVttUrl } from '@/lib/subtitles';
+import { useBars } from '@/lib/bars';
 import { YouTubeController, type YtCaptionTrack } from '@/lib/youtube';
 import { LEVEL_LABEL, LEVEL_TEXT, roomLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import { RoomLibrariesPicker } from '@/components/library/RoomLibraries';
@@ -1179,6 +1180,11 @@ export function WatchPage({
     return ytIdFromUrl(mediaSrc);
   }, [playHere, roomState?.media, roomState?.movie, mediaSrc]);
   const isYouTube = Boolean(ytId);
+
+  // In the dark theme, soft light in the blank bars beside the video, or around it when it has none.
+  const bars = useBars(videoRef);
+  const lit = Boolean(mediaSrc) && !minimized && !onTv && !companion;
+  const barLight = lit && !isYouTube && !fillMode && videoScale <= 1.01 && (bars.side > 0 || bars.top > 0);
   useEffect(() => { isYouTubeRef.current = isYouTube; }, [isYouTube]);
 
   // Tell the room how long the film is, for devices that don't play it.
@@ -3327,7 +3333,7 @@ export function WatchPage({
           className={
             minimized
               ? 'pointer-events-auto fixed z-50 aspect-video overflow-hidden rounded-2xl bg-black text-white ring-1 ring-white/15 shadow-[var(--shadow)] select-none touch-none cursor-grab active:cursor-grabbing flex items-center justify-center'
-              : 'sang-watch-player relative flex items-center justify-center overflow-hidden bg-black text-white select-none touch-none transition-transform duration-150'
+              : `sang-watch-player relative flex items-center justify-center overflow-hidden bg-black text-white select-none touch-none transition-transform duration-150 ${lit && !barLight ? 'is-lit' : ''}`
           }
           onPointerDown={onPlayerPointerDown}
           onPointerMove={onPlayerPointerMove}
@@ -3361,6 +3367,17 @@ export function WatchPage({
           }}
         >
           <audio ref={altAudioRef} preload="auto" hidden />
+          {barLight && (bars.side > 0 ? (
+            <>
+              <div className="sang-bar-light left-0 inset-y-0" data-fades="left" style={{ width: Math.ceil(bars.side) }} aria-hidden />
+              <div className="sang-bar-light right-0 inset-y-0" data-fades="right" style={{ width: Math.ceil(bars.side) }} aria-hidden />
+            </>
+          ) : (
+            <>
+              <div className="sang-bar-light top-0 inset-x-0" data-fades="top" style={{ height: Math.ceil(bars.top) }} aria-hidden />
+              <div className="sang-bar-light bottom-0 inset-x-0" data-fades="bottom" style={{ height: Math.ceil(bars.top) }} aria-hidden />
+            </>
+          ))}
           <input
             ref={subFileInputRef}
             type="file"

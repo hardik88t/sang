@@ -184,6 +184,7 @@ export const LibrariesResponseSchema = z
     made: z.string().optional(),
     added: z.number().optional(),
     left: z.number().optional(),
+    renamed: z.boolean().optional(),   // it was there already, and took the new name
   })
   // The PC server doesn't say whose a library is: there, whoever may manage libraries owns them all.
   .transform((d) => ({ ...d, libraries: d.libraries.map((l) => ({ ...l, mine: l.mine ?? d.canManage })) }));

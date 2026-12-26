@@ -203,7 +203,7 @@ export function SavedPage() {
       </div>
 
       <MenuSheet menu={menuFor && { title: menuFor.title, actions: actions(menuFor) }} onClose={() => setMenuFor(null)} />
-      <SaveToPlaylistSheet item={saving} onClose={() => setSaving(null)} />
+      <SaveToPlaylistSheet items={saving && [saving]} onClose={() => setSaving(null)} />
       <Sheet open={deletingAll} onClose={() => setDeletingAll(false)} title="Delete all downloads?">
         <div className="space-y-4 px-5 pb-4">
           <p className="text-sm text-muted-foreground">They come off this device only. Your Library and playlists stay as they are.</p>

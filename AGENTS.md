@@ -41,6 +41,11 @@ is **public and open source**: read "Privacy" before every commit.
   Leaving a playlist never deletes the item. Anyone but internet visitors may
   manage playlists; a room plays only from its own (`canSelect`). Tests point
   `SANG_DRIVE_API` and `SANG_YOUTUBE_API` at a stand-in, never the real ones.
+- **A video's name** is its owner's: only they rename it, an empty name brings back the
+  one it came with, and the solo player shows it (`nameOf`). **Watched marks** made by
+  hand are each person's own and never enter the history (`updated_at` 0 in
+  `watch_progress`; `watched.json` on the PC). Picking many videos is
+  `components/library/useSelect.tsx` (`e2e/select.spec.ts`).
 - **Zip links (hosted Sang)** are listed from their end with Range requests
   (`worker/src/zips.js`); adding one copies the whole zip into R2 (a copy of
   kind `zip`, at most `SANG_ZIP_GB`), then the copier unpacks it: each video gets

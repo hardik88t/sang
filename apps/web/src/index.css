@@ -108,7 +108,7 @@ html,
 body {
   overscroll-behavior-y: contain;
 }
-html[data-pull-reload]:not(:has([aria-modal="true"], input:is([type="text"], [type="search"], [type="url"], [type="password"], :not([type])):not(:placeholder-shown, [readonly]), textarea:not(:placeholder-shown))) {
+html[data-pull-reload]:not(:has([aria-modal="true"], [data-selecting], input:is([type="text"], [type="search"], [type="url"], [type="password"], :not([type])):not(:placeholder-shown, [readonly]), textarea:not(:placeholder-shown))) {
   &,
   body {
     overscroll-behavior-y: auto;

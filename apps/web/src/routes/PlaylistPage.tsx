@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import type { LibrariesResponse, LibrarySource } from '@sang/core';
 import { api } from '@/lib/api';
 import { itemsOf, refOf, sourceOf, useLibrary } from '@/lib/media';
+import { isWatched } from '@/lib/watched';
 import { useRowDrag } from '@/lib/useRowDrag';
 import { queueFrom, shuffled } from '@/lib/playAll';
 import { RowHandle } from '@/components/RowHandle';
@@ -20,6 +21,7 @@ import { MediaRow } from '@/components/library/MediaRow';
 import { MenuButton, MenuSheet, type MenuAction } from '@/components/library/MenuSheet';
 import { VideoPicker } from '@/components/library/NewPlaylistSheet';
 import { useFilms } from '@/components/library/useFilms';
+import { useSelect } from '@/components/library/useSelect';
 import { useMediaMenu } from '@/components/library/useMediaMenu';
 import { usePlayLauncher } from '@/components/library/usePlayLauncher';
 import { LEVEL_LABEL, shareLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
@@ -60,6 +62,7 @@ export function PlaylistPage({ id }: { id: string }) {
   const list = lib.playlists.find((l) => l.id === id);
   const items = list ? itemsOf(list) : [];
   const rows = playlistRows(items, films.movies, id);
+  const select = useSelect({ lib, videos: rows.map((r) => r.item), playlist: list, isWatched: (s) => isWatched(films.look(s, id).pct) });
   const drag = useRowDrag({
     count: Math.min(shown, rows.length),
     row: () => rowsRef.current?.firstElementChild?.getBoundingClientRect().height || 74,
@@ -227,7 +230,8 @@ export function PlaylistPage({ id }: { id: string }) {
                       badge={l.badge}
                       pct={l.pct}
                       onOpen={play}
-                      onMore={() => menu.openMenu({ item: s, playlist: list, job: l.job, savedPct: l.savedPct, play, convert: l.convert })}
+                      onMore={() => menu.openMenu({ item: s, playlist: list, job: l.job, savedPct: l.savedPct, play, convert: l.convert, watched: isWatched(l.pct), select: () => select.start(s) })}
+                      {...select.row(s)}
                       handle={mine && items.length > 1 && !r.fromSource ? <RowHandle name={r.title} index={i} on={drag.handle} /> : null}
                     />
                   </div>
@@ -293,6 +297,7 @@ export function PlaylistPage({ id }: { id: string }) {
         {...(list.share ? { link: shareLink(list.share) } : {})}
         onChange={async (visibility) => lib.refresh(await api.updateLibrary(id, { visibility }))}
       />
+      {select.ui}
       {menu.sheets}
       {playSheet}
     </div>

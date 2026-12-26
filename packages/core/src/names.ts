@@ -11,7 +11,7 @@ const ALT_EP_RE = /^(.*?)[ ._-]+(\d{1,2})x(\d{1,3})\b/i;
 export function tidyTitle(raw: string): string {
   return String(raw || '')
     .replace(/\.[a-z0-9]{2,4}$/i, '')
-    .replace(/[._]+/g, ' ')
+    .replace(/[._]+(?!\s)/g, ' ')          // a dot before a space was typed: “Mr. Nobody”
     .replace(/\s*\b(2160p|1080p|720p|480p|x264|x265|hevc|h\.?264|h\.?265|web-?dl|webrip|bluray|brrip|aac|ac3|dts|10bit|hdr)\b.*/i, '')
     .replace(/\s+/g, ' ')
     .trim() || raw;

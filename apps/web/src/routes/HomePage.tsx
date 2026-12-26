@@ -38,7 +38,7 @@ import { DownloadButton } from '@/components/DownloadButton';
 import { useShell } from '@/components/ShellContext';
 import { usePlayLauncher } from '@/components/library/usePlayLauncher';
 import { Avatar } from '@/components/Avatar';
-import { fractionOf } from '@/lib/watched';
+import { fractionOf, resumeAt } from '@/lib/watched';
 import { RoomCard } from '@/components/RoomCard';
 import { CardSkeletonGrid, Thumb } from '@/components/Thumb';
 import { Button } from '@/components/ui/button';
@@ -72,6 +72,7 @@ interface RecentEntry {
   movie: string;
   pos: number;
   title?: string;
+  duration?: number | null;
 }
 
 export function HomePage() {
@@ -330,6 +331,8 @@ export function HomePage() {
   }, [allMovies, copies, libraries, recent, statusFilter, q]);
 
   const continueList = useMemo(() => {
+    // Watched to its end or marked so, or marked as not watched: nothing to carry on.
+    const over = (r: RecentEntry) => r.pos < 1 || (r.pos > 0 && resumeAt(r.pos, r.duration) === undefined);
     const byPath = new Map<string, ParsedFilm>();
     for (const it of parsedItems) {
       byPath.set(it.movie.path, it);
@@ -341,7 +344,7 @@ export function HomePage() {
       const it = byPath.get(r.movie);
       if (it) {
         const d = it.movie.duration;
-        if (d && r.pos > d - 120) continue;
+        if ((d && r.pos > d - 120) || over(r)) continue;
         const title = it.show ? `${it.show} · ${epLabel(it.season, it.episode)}` : it.title;
         if (q && !title.toLowerCase().includes(q)) continue;
         out.push({
@@ -357,7 +360,7 @@ export function HomePage() {
           libs: it.libs,
           job: downloadJobFor(it.movie, title),
         });
-      } else if (/^(yt|drive):/.test(r.movie) && r.title) {
+      } else if (/^(yt|drive):/.test(r.movie) && r.title && !over(r)) {
         if (q && !r.title.toLowerCase().includes(q)) continue;
         const yt = r.movie.startsWith('yt:') ? r.movie.slice(3) : null;
         out.push({

@@ -3,7 +3,7 @@
 // and what's played goes in that account's own Library, as it does from a room.
 import { parseDrive, parseYouTube, parseMediaLink, linkOfKey, lookUpDrive, lookUpYouTube, driveMedia, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
 import { checkLink, unseenLink } from './room.js';
-import { keepWatched, noteLink } from './libraries.js';
+import { keepWatched, nameOf, noteLink } from './libraries.js';
 import { copiesOn, copyFor, holdLink, playable, withCopy } from './copies.js';
 import { entryLink, ZipError } from './zips.js';
 
@@ -26,6 +26,9 @@ export async function playApi(env, req, user) {
     if (body.check === true) return json(200, { ok: true });     // it opens, so the fault is elsewhere
     await keepWatched(env, user.id, found.keep).catch((err) => console.error(err));     // it plays either way
     if (!found.unopened) await noteLink(env, found.keep, true);
+    // By the name they gave it, when it's in their Library.
+    const called = await nameOf(env, user.id, found.keep).catch(() => null);
+    if (called) found.media = { ...found.media, title: called };
     return json(200, {
       movie: found.movie, media: withCopy(found.media, found.copy), pos: found.pos || 0, copies: copiesOn(env),
       ...(found.hold ? { hold: found.hold } : {}),      // sent back when the player can't play it (/api/copies)

@@ -11,6 +11,10 @@ export function fractionOf(progress: Record<string, readonly [number, number]> |
   return p && p[1] > 0 ? Math.min(1, Math.max(0, p[0] / p[1])) : 0;
 }
 
+/** Where to carry on in a video: from the start when it was watched to its end. */
+export const resumeAt = (pos: number | undefined, duration: number | null | undefined): number | undefined =>
+  (pos && duration && pos >= duration - 5 ? undefined : pos);
+
 /** `(key) => how much of that video you watched`, from the same list Home and the Library use. */
 export function useWatched(): (key: string | null | undefined) => number {
   const { data } = useQuery({ queryKey: ['movies'], queryFn: () => api.movies(), staleTime: 20_000 });

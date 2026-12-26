@@ -339,7 +339,9 @@ export const api = {
     name?: string;
     add?: PlaylistEntry;
     videos?: PlaylistEntry[];
-    remove?: string;
+    remove?: string | string[];
+    /** The PC's Sang only: the hosted one renames the video itself (renameMedia). */
+    rename?: { media: string; title: string };
     move?: { media: string; to: number };
     hide?: string[];
     show?: string[];
@@ -358,6 +360,25 @@ export const api = {
   async removeMedia(id: string): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>(`/api/media/${encodeURIComponent(id)}/delete`, { method: 'POST', body: '{}' });
     return LibrariesResponseSchema.parse(raw);
+  },
+
+  /** Many of your own at once. */
+  async removeMediaList(ids: string[]): Promise<LibrariesResponse> {
+    const raw = await reqJson<unknown>('/api/media/delete', { method: 'POST', body: JSON.stringify({ ids }) });
+    return LibrariesResponseSchema.parse(raw);
+  },
+
+  /** Your own video's name, everywhere it's listed. Empty: its first one back. */
+  async renameMedia(id: string, title: string): Promise<LibrariesResponse> {
+    const raw = await reqJson<unknown>(`/api/media/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ title }) });
+    return LibrariesResponseSchema.parse(raw);
+  },
+
+  /** Mark videos as watched, or as not. */
+  async markWatched(videos: Array<{ movie: string; title?: string }>, watched: boolean): Promise<void> {
+    for (let i = 0; i < videos.length; i += 200) {
+      await reqJson('/api/progress/watched', { method: 'POST', body: JSON.stringify({ videos: videos.slice(i, i + 200), watched }) });
+    }
   },
 
   /** A removed video that still plays here (in the mini player) doesn't come back by itself. */

@@ -48,6 +48,7 @@ async function iceApi(env, user) {
 
 const json = (status, body, headers = {}) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 const ROOM_ID = /^[a-z0-9-]{1,60}$/;
+const MAX_KEY = 2100;     // a video's key: a link's is the whole link
 const INVITE_CODE = /^[a-f0-9]{16,32}$/;
 const INVITE_TTL_MS = 24 * 60 * 60_000;
 
@@ -672,7 +673,7 @@ export default {
       if (!user) return json(401, { error: 'Sign in first' });
       if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
       const body = await readJson(req);
-      const mediaKey = String(body?.movie ?? '').trim().slice(0, 500);
+      const mediaKey = String(body?.movie ?? '').trim().slice(0, MAX_KEY);
       const title = String(body?.title ?? '').trim().slice(0, 140) || mediaKey;
       const pos = Math.max(0, Math.floor(Number(body?.pos) || 0));
       const dur = Number.isFinite(body?.duration) && Number(body.duration) > 0 ? Math.floor(Number(body.duration)) : null;
@@ -693,9 +694,32 @@ export default {
     if (p === '/api/progress/forget') {
       if (!user) return json(401, { error: 'Sign in first' });
       if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
-      const mediaKey = String((await readJson(req))?.movie ?? '').trim().slice(0, 500);
+      const mediaKey = String((await readJson(req))?.movie ?? '').trim().slice(0, MAX_KEY);
       if (!mediaKey) return json(400, { error: 'Which video?' });
       await env.DB.prepare('DELETE FROM watch_progress WHERE user_id = ? AND media_key = ?').bind(user.id, mediaKey).run();
+      return json(200, { ok: true });
+    }
+    // Mark many videos as watched, or as not: { videos: [{ movie, title? }], watched }.
+    // Your own marks only. One never played gets a mark that isn't in the history
+    // (updated_at 0); playing it later writes over that.
+    if (p === '/api/progress/watched') {
+      if (!user) return json(401, { error: 'Sign in first' });
+      if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
+      const body = await readJson(req);
+      const list = (Array.isArray(body?.videos) ? body.videos : []).slice(0, 2000)
+        .map((v) => ({ key: String(v?.movie ?? '').trim().slice(0, MAX_KEY), title: String(v?.title ?? '').trim().slice(0, 140) }))
+        .filter((v) => /^(yt|drive|url):./.test(v.key));
+      if (!list.length || typeof body.watched !== 'boolean') return json(400, { error: 'Which videos?' });
+      const rows = JSON.stringify(list);
+      if (body.watched) {
+        await env.DB.prepare(`INSERT INTO watch_progress (user_id, media_key, title, position, duration, updated_at)
+          SELECT ?1, json_extract(j.value, '$.key'), json_extract(j.value, '$.title'), 1, 1, 0 FROM json_each(?2) j WHERE true
+          ON CONFLICT(user_id, media_key) DO UPDATE SET position = COALESCE(watch_progress.duration, 1), duration = COALESCE(watch_progress.duration, 1)`).bind(user.id, rows).run();
+      } else {
+        const these = "media_key IN (SELECT json_extract(value, '$.key') FROM json_each(?2))";
+        await env.DB.prepare(`DELETE FROM watch_progress WHERE user_id = ?1 AND updated_at = 0 AND ${these}`).bind(user.id, rows).run();
+        await env.DB.prepare(`UPDATE watch_progress SET position = 0 WHERE user_id = ?1 AND ${these}`).bind(user.id, rows).run();
+      }
       return json(200, { ok: true });
     }
     // What a room would load for one Drive film (src, size, version), so a
@@ -729,10 +753,10 @@ export default {
       const progress = {};
       try {
         const r = await env.DB.prepare(
-          'SELECT media_key AS movie, title, position AS pos, duration, updated_at AS at FROM watch_progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1000',
+          'SELECT media_key AS movie, title, position AS pos, duration, updated_at AS at FROM watch_progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 5000',
         ).bind(user.id).all();
         const rows = r.results || [];
-        recent = rows.slice(0, 20);
+        recent = rows.filter((r) => r.at > 0).slice(0, 20);     // at 0: only marked as watched
         for (const row of rows) if (row.duration > 0) progress[row.movie] = [row.pos, row.duration];
       } catch { /* before migration 0004 */ }
       return json(200, {

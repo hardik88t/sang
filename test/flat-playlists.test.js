@@ -88,3 +88,13 @@ test('a playlist from before that mixes a folder and videos still works', async 
   const res = await post('/api/libraries', { name: 'Flat', add: { playlist: 'mixed' } });
   assert.deepEqual(res.libraries.find((l) => l.id === 'flat').items.map((i) => i.name), ['One', 'Show 1', 'Show 2', 'A'], 'its hidden film stays out');
 });
+
+test('one’s own playlist: a video renamed, and many taken out at once', async () => {
+  const link = (n) => `https://cdn.example/${n}.mp4`;
+  const { made } = await post('/api/libraries', { name: 'Names', videos: ['a', 'b', 'c'].map((n) => ({ link: link(n), title: n })) });
+  const items = async (body) => (await post(`/api/libraries/${made}`, body)).libraries.find((l) => l.id === made).items;
+  const [a, b] = await items({ name: 'Names' });
+  assert.deepEqual((await items({ rename: { media: a.key, title: ' The  first ' } })).map((x) => x.name), ['The first', 'b', 'c']);
+  assert.match((await post(`/api/libraries/${made}`, { rename: { media: a.key, title: ' ' } })).error, /name/);
+  assert.deepEqual((await items({ remove: [a.key, b.key] })).map((x) => x.name), ['c']);
+});

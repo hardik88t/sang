@@ -253,6 +253,8 @@ async function route(req, res) {
     if (body && typeof body.movie === 'string' && !/^(p2p|link):/.test(body.movie)) {
       // `at` puts a removed entry back where it was (Undo); never in the future.
       const entry = { movie: body.movie, pos: Math.max(0, Math.floor(num(body.pos) || 0)), at: Math.min(Date.now(), num(body.at) || Date.now()) };
+      if (num(body.duration) > 0) entry.duration = Math.floor(num(body.duration));
+      unmark([entry.movie]);
       for (const room of rooms.values()) if (room.forgot === entry.movie) room.forgot = null;
       recent = [entry, ...recent.filter((r) => r.movie !== entry.movie)].sort((a, b) => b.at - a.at).slice(0, 12);
       saveRecent();
@@ -264,6 +266,21 @@ async function route(req, res) {
     const body = await readJson(req);
     if (!body || typeof body.movie !== 'string' || !body.movie) return sendJson(res, 400, { error: 'Which video?' });
     forgetRecent(body.movie);
+    return sendJson(res, 200, { ok: true });
+  }
+  // Mark many videos as watched, or as not: { videos: [{ movie }], watched }.
+  if (url.pathname === '/api/progress/watched' && req.method === 'POST') {
+    const body = await readJson(req, 1_048_576);
+    const keys = (Array.isArray(body?.videos) ? body.videos : []).map((v) => text(v?.movie)).filter((k) => k && k.length <= 2100 && !/^(p2p|link):/.test(k)).slice(0, 2000);
+    if (!keys.length || typeof body.watched !== 'boolean') return sendJson(res, 400, { error: 'Which videos?' });
+    unmark(keys);
+    if (body.watched) {
+      marked = [...keys, ...marked].slice(0, 5000);
+      saveMarked();
+    } else {
+      recent = recent.map((r) => (keys.includes(r.movie) ? { ...r, pos: 0 } : r));
+      saveRecent();
+    }
     return sendJson(res, 200, { ok: true });
   }
   if (url.pathname.startsWith('/api/rooms')) return roomsApi(req, res, url);
@@ -326,7 +343,10 @@ async function route(req, res) {
       canManage: canManage(req),
       movies: await libraryMovies(only),
       recent: shownRecent(),
-      progress: Object.fromEntries(shownRecent().filter((r) => r.duration > 0).map((r) => [r.movie, [r.pos, r.duration]])),
+      progress: Object.fromEntries([
+        ...shownRecent().filter((r) => r.duration > 0).map((r) => [r.movie, [r.pos, r.duration]]),
+        ...marked.map((key) => [key, [1, 1]]),
+      ]),
     });
   }
   if (url.pathname === '/api/libraries') return sendJson(res, 200, librariesView(req));
@@ -777,7 +797,7 @@ function withVideos(have, more) {
 }
 
 //   POST /api/libraries                 { name?, sources?, add?, videos? }  make one
-//   POST /api/libraries/<id>            { name?, sources?, add?, videos?, remove?, move?, hide?, show? }
+//   POST /api/libraries/<id>            { name?, sources?, add?, videos?, remove?, move?, rename?, hide?, show? }
 //   POST /api/libraries/<id>/refresh    list its source again
 //   POST /api/libraries/<id>/delete     (the films stay where they are)
 // `add` is one entry, `sources` and `videos` lists of them (see readSource). An
@@ -853,7 +873,13 @@ async function librariesApi(req, res, url) {
     next.sources = sources;
     counts = { added, left };
   }
-  if (typeof body.remove === 'string') next.sources = next.sources.filter((x) => sourceKey(x) !== body.remove);
+  if (body.remove !== undefined) next.sources = next.sources.filter((x) => ![].concat(body.remove).includes(sourceKey(x)));
+  // One video's own name: { media: its key, title }. A film on the PC goes by its file's.
+  if (body.rename) {
+    const title = text(body.rename.title).replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!title) return sendJson(res, 400, { error: 'Give the video a name' });
+    next.sources = next.sources.map((x) => (sourceKey(x) === body.rename.media && !isFolderSource(x) && !x.film ? { ...x, title } : x));
+  }
   if (body.move && typeof body.move.media === 'string' && Number.isInteger(body.move.to)) {
     const moving = next.sources.find((x) => sourceKey(x) === body.move.media);
     if (moving) {
@@ -974,6 +1000,21 @@ function saveRecent() {
     fs.writeFile(RECENT_FILE, JSON.stringify(recent), () => {});
   }, 2000);
 }
+// Videos marked as watched by hand, until they're played again.
+const MARKED_FILE = path.join(STATE_DIR, 'watched.json');
+let marked = [];
+try { marked = JSON.parse(fs.readFileSync(MARKED_FILE, 'utf8')).filter((k) => typeof k === 'string'); } catch { marked = []; }
+function saveMarked() {
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  fs.writeFileSync(MARKED_FILE + '.tmp', JSON.stringify(marked), { mode: 0o600 });
+  fs.renameSync(MARKED_FILE + '.tmp', MARKED_FILE);
+}
+function unmark(keys) {
+  if (!keys.some((k) => marked.includes(k))) return;
+  const gone = new Set(keys);
+  marked = marked.filter((k) => !gone.has(k));
+  saveMarked();
+}
 const shownRecent = () => recent
   .filter((r) => remoteTitle(r.movie) || fs.existsSync(resolveKey(r.movie) || ''))
   .map((r) => (remoteTitle(r.movie) ? { ...r, title: remoteTitle(r.movie) } : r));
@@ -983,12 +1024,14 @@ function remember(room) {
   room.forgot = null;
   const entry = { movie: room.movie, pos: Math.floor(position(room)), at: Date.now() };
   if (room.length && room.length.movie === room.movie && room.length.secs > 0) entry.duration = Math.floor(room.length.secs);
+  unmark([room.movie]);
   recent = [entry, ...recent.filter((r) => r.movie !== room.movie)].slice(0, 12);
   saveRecent();
 }
 
 // Off the list, and a room still playing it doesn't put it straight back.
 function forgetRecent(movie) {
+  unmark([movie]);
   recent = recent.filter((r) => r.movie !== movie);
   for (const room of rooms.values()) if (room.movie === movie) room.forgot = movie;
   saveRecent();

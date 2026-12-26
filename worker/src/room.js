@@ -270,6 +270,7 @@ export class Room {
       pos: saved.pos || 0,
       rate: saved.rate || 1,
       chat: saved.chat || [],
+      marks: saved.marks || null,
       queue: Array.isArray(saved.queue) ? saved.queue : [],
       list: Array.isArray(saved.list) ? saved.list : null,
       maxPeople: saved.maxPeople || null,
@@ -311,7 +312,7 @@ export class Room {
       await this.state.storage.put('room', {
         id: r.id, name: r.name, maxPeople: r.maxPeople || null, movie: r.movie, pos: position(r), rate: r.rate,
         playing: r.playing, at: Date.now(),
-        chat: r.chat.slice(-100), queue: (r.queue || []).slice(0, 50), list: r.list || null, known: this.known,
+        chat: r.chat.slice(-100), marks: r.marks || null, queue: (r.queue || []).slice(0, 50), list: r.list || null, known: this.known,
       });
     }, 1000);
   }

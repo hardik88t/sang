@@ -95,6 +95,7 @@ import { CATCH_UP_S, createStallReporter, jumpPast } from '@/lib/filmStall';
 import { createStrainWatch } from '@/lib/filmStrain';
 import { createEmojiFx } from '@/lib/emojiFx';
 import { createEmojiStage } from '@/lib/emojiStage';
+import { seekMarks, withReaction, type FilmMarks } from '@/lib/marks';
 import { useUnlockHint } from '@/lib/useUnlockHint';
 import { createFilmSaver, findSavedFilmForMedia, savedLayer, holdFilm, isDriveUrl, listSavedFilms, primeFilm, readSavedFilmBlob, watchFilm, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
@@ -114,6 +115,8 @@ import { YouTubeController, type YtCaptionTrack } from '@/lib/youtube';
 import { LEVEL_LABEL, LEVEL_TEXT, roomLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import { RoomLibrariesPicker } from '@/components/library/RoomLibraries';
 import { SaveToPlaylistSheet } from '@/components/library/SaveToPlaylistSheet';
+import { ChatReacts } from '@/components/room/ChatReacts';
+import { HoldEmoji } from '@/components/room/HoldEmoji';
 import { AddVideosSheet } from '@/components/room/AddVideosSheet';
 import { NextInQueue, QueuePanel } from '@/components/room/QueuePanel';
 import { openLayer, useBackLayer } from '@/lib/backLayer';
@@ -150,6 +153,10 @@ const CC_LABELS: Record<CaptionSize, string> = {
 const ANIM_CLASSES = ['', 'anim-bounce', 'anim-arc', 'anim-wiggle'] as const;
 // Touch: hold the emoji bar's handle this long before it drags, so a quick tap never moves it.
 const RAIL_HOLD_MS = 280;
+// After the film dropped frames, this device shows reactions the light way for this long.
+const LIGHT_MS = 60_000;
+// Typing is told to the others at most this often, and shown a little longer.
+const TYPING_MS = 3000;
 
 // Keeps children mounted for a short exit animation after `show` turns false.
 function Presence({ show, ms = 160, children }: { show: boolean; ms?: number; children: (leaving: boolean) => React.ReactNode }) {
@@ -515,6 +522,16 @@ export function WatchPage({
   // Individual floating reactions (NO x5 batching!) & edge FX
   const [floats, setFloats] = useState<FloatingReaction[]>([]);
   const [fxPulses, setFxPulses] = useState<FxPulse[]>([]);
+  const lightUntilRef = useRef(0);
+  // Where in this film people reacted (lib/marks.ts).
+  const [marks, setMarks] = useState<FilmMarks | null>(null);
+  // 3-2-1 before the film starts: the number showing, or 0.
+  const [count, setCount] = useState(0);
+  const countTimerRef = useRef(0);
+  // Who is writing in the chat now, by id.
+  const [typing, setTyping] = useState<Record<number, string>>({});
+  const typingTimersRef = useRef<Record<number, number>>({});
+  const typedAtRef = useRef(0);
   const nextIdRef = useRef(1);
 
   // Unified Call state (independent Voice & Video toggles; both off = call off)
@@ -704,6 +721,8 @@ export function WatchPage({
       }
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
       if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+      clearInterval(countTimerRef.current);
+      Object.values(typingTimersRef.current).forEach((t) => clearTimeout(t));
     };
   }, [send]);
 
@@ -716,15 +735,16 @@ export function WatchPage({
     emojiStageRef.current?.stop();
     emojiStageRef.current = el && createEmojiStage(el);
   }, []);
-  const pushReaction = useCallback((emoji: string, who: string, from: number) => {
+  const pushReaction = useCallback((emoji: string, who: string, from: number, size: number) => {
     if (!prefsRef.current.reactions) return;
-    if (prefsRef.current.emojiEffects && !minimizedRef.current && emojiStageRef.current) {
+    const light = Date.now() < lightUntilRef.current;
+    if (!light && prefsRef.current.emojiEffects && !minimizedRef.current && emojiStageRef.current) {
       const people = (roomStateRef.current?.users || []).map((u) => u.id);
-      const effects = emojiFxRef.current(emoji, from, people, Date.now());
+      const effects = emojiFxRef.current(emoji, from, people, Date.now(), size);
       for (const fx of effects) emojiStageRef.current.play(fx);
-      if (effects.some((fx) => fx.kind === 'collect')) return; // in the bubble instead
+      if (size === 1 && effects.some((fx) => fx.kind === 'collect')) return; // in the bubble instead
     }
-    if (prefsRef.current.emojiEffects) {
+    if (!light && prefsRef.current.emojiEffects) {
       const fx = EMOJI_FX[emoji];
       const now = Date.now();
       if (fx && now - (fxCooldownRef.current[fx] || 0) > 1200) {
@@ -741,13 +761,14 @@ export function WatchPage({
       id,
       emoji,
       who,
-      leftPct: 10 + Math.random() * 80,
+      // Big ones keep to the sides, off the middle of the film.
+      leftPct: size === 1 ? 10 + Math.random() * 80 : Math.random() < 0.5 ? 3 + Math.random() * 12 : 64 + Math.random() * 8,
       swayPx: (Math.random() > 0.5 ? 1 : -1) * (12 + Math.random() * 22),
       tiltDeg: (Math.random() > 0.5 ? 1 : -1) * (6 + Math.random() * 12),
       animCls,
-      sizeScale: 0.9 + Math.random() * 0.32,
+      sizeScale: size === 3 ? 3.4 : size === 2 ? 2 : 0.9 + Math.random() * 0.32,
     };
-    setFloats((prev) => [...prev.slice(-23), item]);
+    setFloats((prev) => [...prev.slice(light ? -5 : -23), item]);
     window.setTimeout(() => setFloats((cur) => cur.filter((x) => x.id !== id)), 3000);
   }, []);
 
@@ -840,10 +861,17 @@ export function WatchPage({
 
     const unsub = roomSocket.onEvent((msg) => {
       const t = msg.type;
+      const typed = (id: number) => {
+        window.clearTimeout(typingTimersRef.current[id]);
+        delete typingTimersRef.current[id];
+        setTyping((cur) => (id in cur ? Object.fromEntries(Object.entries(cur).filter(([k]) => Number(k) !== id)) : cur));
+      };
       if (t === 'welcome') {
+        setMarks((msg.marks as FilmMarks | null) ?? null);
         flushPendingLaunch();
       } else if (t === 'chat') {
         const cm = msg as unknown as ChatMessage;
+        if (cm.fromId) typed(cm.fromId);
         if (!solo && (!chatOpenRef.current || queueOpenRef.current) && cm.fromId !== myIdRef.current) {
           setUnread((u) => u + 1);
           if (prefsRef.current.toasts && !cm.system && cm.from && !minimizedRef.current) {
@@ -853,7 +881,22 @@ export function WatchPage({
           }
         }
       } else if (t === 'react') {
-        pushReaction(String(msg.emoji || ''), String(msg.from || ''), Number(msg.fromId) || 0);
+        const emoji = String(msg.emoji || '');
+        pushReaction(emoji, String(msg.from || ''), Number(msg.fromId) || 0, Number(msg.size) || 1);
+        setMarks((cur) => withReaction(cur, msg.movie, msg.at, emoji));
+      } else if (t === 'typing') {
+        const id = Number(msg.fromId);
+        setTyping((cur) => ({ ...cur, [id]: String(msg.from || '') }));
+        window.clearTimeout(typingTimersRef.current[id]);
+        typingTimersRef.current[id] = window.setTimeout(() => typed(id), TYPING_MS + 1500);
+      } else if (t === 'countdown') {
+        window.clearInterval(countTimerRef.current);
+        let left = Number(msg.secs) || 0;
+        setCount(left);
+        if (left > 0) countTimerRef.current = window.setInterval(() => {
+          setCount(--left);
+          if (left <= 0) window.clearInterval(countTimerRef.current);
+        }, 1000);
       } else if (t === 'library') {
         // Its playlists changed, or who may see them.
         void qc.invalidateQueries({ queryKey: ['movies', roomId] });
@@ -1549,7 +1592,10 @@ export function WatchPage({
       // Too busy to show the film: the call's pictures come slower, so the film doesn't.
       if (v && !v.paused && document.visibilityState === 'visible') {
         const q = v.getVideoPlaybackQuality?.();
-        if (q && strain.sample(q.droppedVideoFrames, q.totalVideoFrames)) callRef.current?.easeVideo();
+        if (q && strain.sample(q.droppedVideoFrames, q.totalVideoFrames)) {
+          callRef.current?.easeVideo();
+          lightUntilRef.current = Date.now() + LIGHT_MS;
+        }
       } else strain.reset();
       if (v && v.currentSrc && !Number.isFinite(v.duration)) return;
       syncPlayer();
@@ -1993,12 +2039,17 @@ export function WatchPage({
     if (!t) return;
     send({ type: 'chat', text: t });
     setChatText('');
+    typedAtRef.current = 0;
     if (chatInputRef.current) chatInputRef.current.style.height = '36px';
   };
 
-  const sendReact = useCallback((emoji: string) => {
-    if (!solo) send({ type: 'react', emoji });
+  const sendReact = useCallback((emoji: string, size: 1 | 2 | 3 = 1) => {
+    if (!solo) send({ type: 'react', emoji, size });
   }, [send, solo]);
+  const customizeReactions = () => {
+    setVideoSettingsPage('app');
+    setVideoSettingsOpen(true);
+  };
 
   // The system picture-in-picture window (floats over other apps). Separate
   // from the in-app mini player, which swipe-down, Back and ⌄ open.
@@ -2874,6 +2925,16 @@ export function WatchPage({
   const emptyLibraryText = roomMeta?.mine === false && !(moviesData?.movies || []).length
     ? 'Nothing to pick from here. Whoever made the room can share a playlist with it.'
     : 'No videos here yet.';
+  const myChatName = (roomState?.users || []).find((u) => u.id === myId)?.name || myName || '';
+  const chatChoices = [...new Set(['❤️', '😂', '👍', ...reactions])].slice(0, 6);
+  const typers = [...new Set(Object.entries(typing).filter(([id]) => (roomState?.users || []).some((u) => u.id === Number(id))).map(([, name]) => name))].filter((n) => n !== myChatName);
+  // The reactions this film got, over the seek bar.
+  const onSeekBar = prefs.reactions && !solo && marks && marks.movie === roomState?.movie ? seekMarks(marks.list, duration) : [];
+  const seekMarksRow = onSeekBar.length > 0 && (
+    <div className="sang-seek-marks" aria-hidden="true">
+      {onSeekBar.map((m) => <span key={m.pct} style={{ left: `${m.pct}%` }}>{m.emoji}</span>)}
+    </div>
+  );
   const isMe = (u: { id: number; name: string }) => u.id === myId || (Boolean(me?.user) && u.name === me?.user?.name);
   const peopleNames = peopleShown.map((u) => (isMe(u) ? 'You' : u.name)).join(', ');
   const activeCallPeers = (roomState?.users || []).filter((u) => u.call).length;
@@ -2965,7 +3026,7 @@ export function WatchPage({
   );
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const isAtEnd = duration > 0 && currentTime >= duration - 0.2;
-  const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap && controlsShown);
+  const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap && controlsShown && !count);
   const inAnyFullscreen = isFullscreen || verticalFs || isLandscapePhone;
   const isVerticalSmall = !inAnyFullscreen && !isDesktop;
 
@@ -3638,6 +3699,8 @@ export function WatchPage({
                 className={`sang-float ${f.animCls} flex flex-col items-center`}
                 style={{
                   left: `${f.leftPct}%`,
+                  // A big one stays in the picture, however small the player.
+                  ...(f.sizeScale >= 2 ? { ['--rise' as string]: '70px', bottom: '6%' } : {}),
                   ['--sway' as string]: `${f.swayPx}px`,
                   ['--tilt' as string]: `${f.tiltDeg}deg`,
                 }}
@@ -3757,6 +3820,23 @@ export function WatchPage({
             )
           )}
 
+          {/* 3, 2, 1: the room counts (room.js), then the film plays for everyone */}
+          {count > 0 && (
+            <div className="pointer-events-none absolute inset-0 z-25 grid place-items-center bg-black/35" role="status">
+              <span key={count} className="sang-count text-[96px] font-bold leading-none tabular-nums text-white drop-shadow-[0_2px_16px_rgba(0,0,0,.6)]">{count}</span>
+            </div>
+          )}
+          {count === 0 && peopleCount > 1 && showCenterPlay && !isAtEnd && !screenLocked && !videoError && !prepStatus && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); send({ type: 'countdown', pos: roomClockPos() }); }}
+              title="Count down for everyone, then play"
+              className="absolute left-1/2 top-[calc(50%+42px)] z-21 -translate-x-1/2 sang-over sang-over-chip cursor-pointer"
+            >
+              3, 2, 1, play
+            </button>
+          )}
+
           {/* The folder's next episode, when one ends and nothing is queued */}
           {endedPrompt && upNext && (
             <div className="sang-over absolute bottom-16 right-4 z-25 flex items-center gap-3 text-right">
@@ -3869,21 +3949,14 @@ export function WatchPage({
                 }`}
               >
                 {reactions.map((em) => (
-                  <button
+                  <HoldEmoji
                     key={em}
-                    type="button"
+                    emoji={em}
                     data-emoji-item
-                    onClick={() => sendReact(em)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setVideoSettingsPage('app');
-                      setVideoSettingsOpen(true);
-                    }}
-                    title="Tap to react · Slide for more · Right-click to customize"
+                    onSend={sendReact}
+                    onCustomize={customizeReactions}
                     className={`grid shrink-0 place-items-center rounded-full hover:bg-white/15 active:scale-90 transition-transform cursor-pointer ${railBtnSizeCls}`}
-                  >
-                    {em}
-                  </button>
+                  />
                 ))}
               </div>
             </div>
@@ -4028,7 +4101,7 @@ export function WatchPage({
               </div>
 
               {/* MID: Clean Touch Play/Pause (double-tap left/right skips ±5s — no cluttering -5/+5 buttons!) */}
-              {!needsTap && (
+              {!needsTap && !count && (
                 <div className="hidden [@media(pointer:coarse)]:flex items-center justify-center">
                   <button
                     type="button"
@@ -4066,6 +4139,7 @@ export function WatchPage({
                       <span className="px-1.5 text-[11px] font-mono text-white">{formatClock(seekTip.sec)}</span>
                     </div>
                   )}
+                  {seekMarksRow}
                   <input
                     type="range"
                     aria-label="Seek"
@@ -4226,6 +4300,7 @@ export function WatchPage({
         {/* Portrait Anchored Progress / Seek Bar — sits cleanly BELOW the video edge and NEVER jumps upward! */}
         {!minimized && mediaSrc && !screenLocked && !videoError && (
           <div className="sang-portrait-seek" onClick={(e) => e.stopPropagation()}>
+            {(controlsShown || seeking) && seekMarksRow}
             <input
               type="range"
               aria-label="Seek"
@@ -4442,10 +4517,10 @@ export function WatchPage({
                     const sharedUrl = extractVideoUrl(m.text);
                     const tokens = m.text.split(/(\b\d{1,2}:\d{2}(?::\d{2})?\b)/g);
                     return (
-                      <li key={idx} className="flex items-start gap-3 px-4 py-1 text-[13px] leading-5 hover:bg-[var(--hover)]">
+                      <li key={idx} className="group/msg relative flex items-start gap-3 px-4 py-1 text-[13px] leading-5 hover:bg-[var(--hover)]">
                         <Avatar name={m.from || '?'} size="xs" className="mt-0.5 h-6 w-6" />
                         <div className="min-w-0 flex-1 break-words space-y-1">
-                          <div>
+                          <div className="pr-7">
                             <b className={`mr-2 font-medium ${m.fromId === myId ? 'text-[var(--link)]' : 'text-muted-foreground'}`}>
                               {m.from}
                             </b>
@@ -4495,6 +4570,7 @@ export function WatchPage({
                               </div>
                             </div>
                           )}
+                          {m.id && <ChatReacts reacts={m.reacts} mine={myChatName} choices={chatChoices} onReact={(emoji) => send({ type: 'chat-react', id: m.id, emoji })} />}
                         </div>
                       </li>
                     );
@@ -4502,25 +4578,26 @@ export function WatchPage({
                 )}
               </ol>
 
+              {typers.length > 0 && (
+                <div className="relative h-0 shrink-0" role="status">
+                  <span className="absolute inset-x-0 bottom-0 truncate bg-background px-4 py-1 text-xs text-muted-foreground">
+                    {typers.length > 2 ? 'Several people are' : `${typers.join(' and ')} ${typers.length > 1 ? 'are' : 'is'}`} typing…
+                  </span>
+                </div>
+              )}
+
               {/* Horizontally scrolling Emoji Bar (NO "React on video" header, NO "More emojis" button!) */}
               {chatEmojiShown && (
                 <div data-emoji-row className="border-t border-border px-2 py-1.5 shrink-0">
                   <div className="flex items-center gap-1 overflow-x-auto no-scrollbar touch-pan-x">
                     {reactions.map((em) => (
-                      <button
+                      <HoldEmoji
                         key={em}
-                        type="button"
-                        onClick={() => sendReact(em)}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          setVideoSettingsPage('app');
-                          setVideoSettingsOpen(true);
-                        }}
-                        title="Send floating video reaction · Right-click to customize"
+                        emoji={em}
+                        onSend={sendReact}
+                        onCustomize={customizeReactions}
                         className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[21px] hover:bg-[var(--hover)] active:scale-110 transition-transform cursor-pointer"
-                      >
-                        {em}
-                      </button>
+                      />
                     ))}
                   </div>
                 </div>
@@ -4548,6 +4625,10 @@ export function WatchPage({
                   value={chatText}
                   onChange={(e) => {
                     setChatText(e.target.value);
+                    if (e.target.value.trim() && Date.now() - typedAtRef.current > TYPING_MS) {
+                      typedAtRef.current = Date.now();
+                      send({ type: 'typing' });
+                    }
                     e.target.style.height = '36px';
                     e.target.style.height = `${Math.min(104, e.target.scrollHeight)}px`;
                   }}

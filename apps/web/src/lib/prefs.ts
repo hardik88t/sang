@@ -34,7 +34,7 @@ export interface Prefs {
   extraEmojis: string[] | null;
 }
 
-export const EFFECTS_NOTE = 'A glow at the edges, and more when people tap fast or together: try ❤️ 😂 🔥 👏 😭';
+export const EFFECTS_NOTE = 'A glow at the edges, and more when people tap fast or together: try ❤️ 😂 🔥 👏 😭 🍿 🎉 😘 👻, or hold one down';
 
 const KEY = 'wp-prefs';
 

@@ -7,20 +7,28 @@ export type EmojiEffect =
   | { kind: 'shake' }
   | { kind: 'flame' }
   | { kind: 'applause' }
-  | { kind: 'dim'; sad: boolean };
+  | { kind: 'dim'; sad: boolean }
+  | { kind: 'popcorn' }
+  | { kind: 'confetti' }
+  | { kind: 'kisses' }
+  | { kind: 'ghost'; emoji: string };
 
 /** The hearts burst this long after the last one. */
 export const HEARTS_QUIET = 700;
 const FAST_TAPS = 5;
 const FAST_MS = 1600;
+const FEW_TAPS = 3;
 const LAUGHS = 6;
 const TOGETHER_MS = 1500;
 // The least time between two of the same.
-const REST = { shake: 2500, applause: 1100, dim: 2500, together: 3000 };
+const REST = { shake: 2500, applause: 1100, dim: 2500, together: 3000, popcorn: 1800, confetti: 1800, kisses: 1800, ghost: 4500 };
 
 const HEARTS = new Set(['❤️', '❤', '🧡', '💛', '💚', '💙', '🩵', '💜', '🖤', '🤍', '🤎', '🩷', '💖', '💗', '💓', '💕', '💞', '💘', '💝', '🫶', '❤️‍🔥']);
 const LAUGHING = new Set(['😂', '🤣', '😆', '😹']);
 const CRYING = new Set(['😭', '😢', '🥺', '😿']);
+const PARTY = new Set(['🎉', '🥳', '🎊', '🏆']);
+const KISSES = new Set(['😘', '💋', '😗', '😚', '😙']);
+const SPOOKY = new Set(['👻', '💀', '☠️', '🎃']);
 const SHOCKED = new Set(['😱', '😨', '😳', '😮', '😲', '😧', '🤯', '🙀']);
 
 export function createEmojiFx() {
@@ -29,9 +37,10 @@ export function createEmojiFx() {
   let heartAt = -Infinity;
   let collecting = false;
 
-  /** A reaction arrived. `people`: everyone in the room now. */
-  return function push(emoji: string, from: number, people: number[], at: number): EmojiEffect[] {
-    taps = [...taps.filter((t) => at - t.at <= FAST_MS), { emoji, from, at }];
+  /** A reaction arrived. `people`: everyone in the room now. `size`: a big one (held down) counts as several taps. */
+  return function push(emoji: string, from: number, people: number[], at: number, size = 1): EmojiEffect[] {
+    const count = size === 3 ? FAST_TAPS : size === 2 ? 2 : 1;
+    taps = [...taps.filter((t) => at - t.at <= FAST_MS), ...Array.from({ length: count }, () => ({ emoji, from, at }))];
     const out: EmojiEffect[] = [];
     const rested = (kind: keyof typeof REST) => {
       if (at - (last[kind] ?? -Infinity) < REST[kind]) return false;
@@ -43,6 +52,9 @@ export function createEmojiFx() {
 
     const same = new Set(taps.filter((t) => t.emoji === emoji && at - t.at <= TOGETHER_MS).map((t) => t.from));
     if (people.length > 1 && people.every((id) => same.has(id)) && rested('together')) out.push({ kind: 'together', emoji });
+
+    // These wait while the big burst of `together` is on.
+    const few = (kind: 'popcorn' | 'confetti' | 'kisses' | 'ghost', n: number) => n >= FEW_TAPS && at - (last.together ?? -Infinity) > TOGETHER_MS && rested(kind);
 
     if (HEARTS.has(emoji)) {
       if (at - heartAt > HEARTS_QUIET) collecting = false;
@@ -64,6 +76,14 @@ export function createEmojiFx() {
     } else if (CRYING.has(emoji) || SHOCKED.has(emoji)) {
       const sad = CRYING.has(emoji);
       if (of(sad ? CRYING : SHOCKED).length > 1 && rested('dim')) out.push({ kind: 'dim', sad });
+    } else if (emoji === '🍿') {
+      if (few('popcorn', taps.filter((t) => t.emoji === emoji).length)) out.push({ kind: 'popcorn' });
+    } else if (PARTY.has(emoji)) {
+      if (few('confetti', of(PARTY).length)) out.push({ kind: 'confetti' });
+    } else if (KISSES.has(emoji)) {
+      if (few('kisses', of(KISSES).length)) out.push({ kind: 'kisses' });
+    } else if (SPOOKY.has(emoji)) {
+      if (few('ghost', of(SPOOKY).length)) out.push({ kind: 'ghost', emoji });
     }
     return out;
   };

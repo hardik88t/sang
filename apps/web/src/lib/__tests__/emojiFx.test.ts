@@ -41,12 +41,27 @@ describe('special effects', () => {
     expect(run([1, 2, 3], [['🍿', 1, 0], ['🍿', 2, 500], ['🍿', 3, 1200], ['🍿', 1, 1300]])).toEqual(['', '', 'together', '']);
     expect(run([1, 2, 3], [['🍿', 1, 0], ['🍿', 2, 900], ['🍿', 3, 1700]]).join('')).toBe('');
     expect(run([1, 2], [['🍿', 1, 0], ['🎉', 2, 100]]).join('')).toBe('');
-    expect(run([1], fast('🍿', 9)).join('')).toBe('');
+    expect(run([1], fast('⭐', 9)).join('')).toBe('');
   });
 
   it('dims for a second crying or shocked one, once in a while', () => {
     expect(run([1, 2, 3], fast('😭', 5))).toEqual(['', 'dim', '', '', '']);
     expect(run([1, 2, 3], [['😱', 1, 0], ['😮', 2, 400]])).toEqual(['', 'dim']);
     expect(run([1, 2, 3], [['😱', 1, 0], ['😭', 2, 400]]).join('')).toBe('');
+  });
+
+  it('pops, throws confetti, kisses and haunts from the third fast one', () => {
+    for (const [e, kind] of [['🍿', 'popcorn'], ['🎉', 'confetti'], ['😘', 'kisses'], ['👻', 'ghost']] as const) {
+      expect(run([1, 2], fast(e, 5))).toEqual(['', '', kind, '', '']);
+    }
+  });
+
+  it('a huge one, held down, sets off its effect by itself; a big one does not', () => {
+    const one = (emoji: string, size: number) => createEmojiFx()(emoji, 1, [1, 2], 0, size).map((e) => e.kind);
+    expect(one('🍿', 2)).toEqual([]);
+    expect(one('🍿', 3)).toEqual(['popcorn']);
+    expect(one('🔥', 3)).toEqual(['flame']);
+    expect(one('❤️', 3)).toEqual(['collect']);
+    expect(one('😂', 3)).toEqual([]);
   });
 });

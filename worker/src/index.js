@@ -22,7 +22,7 @@ import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, me
 import { playApi } from './play.js';
 import { serveZip } from './zips.js';
 import { SCHEMA, checkValue } from '../../switches.js';
-import { cleanMax, newMax } from '../../room.js';
+import { BAD_RULES, cleanMax, cleanRules, newMax, readRules, siteRules } from '../../room.js';
 import { lookUpDrive, driveMedia } from '../../sources.js';
 
 export { Room, Copier };
@@ -151,7 +151,7 @@ function newRoomId(name) {
 const NO_ROOM = 'There’s no room by that name, or it’s private';
 // A room as this account finds it: whether its owner added them, or they're blocked.
 const findRoom = async (env, id, user) => (ROOM_ID.test(id)
-  ? env.DB.prepare(`SELECT r.id, r.name, r.owner_id, r.libraries, r.pinned, r.visibility, r.max_people, r.active_people, r.active_names, (SELECT u.username FROM users u WHERE u.id = r.owner_id) AS owner_name, ${isAdded('r')} AS added, ${isBlocked('r')} AS blocked FROM rooms r WHERE r.id = ?2`).bind(user?.id ?? 0, id).first()
+  ? env.DB.prepare(`SELECT r.id, r.name, r.owner_id, r.libraries, r.pinned, r.visibility, r.max_people, r.rules, r.active_people, r.active_names, (SELECT u.username FROM users u WHERE u.id = r.owner_id) AS owner_name, ${isAdded('r')} AS added, ${isBlocked('r')} AS blocked FROM rooms r WHERE r.id = ?2`).bind(user?.id ?? 0, id).first()
   : null);
 // The people its owner added, and sending out everyone else once it's private.
 const addedTo = async (env, room) => (await env.DB.prepare('SELECT u.username FROM room_people rp JOIN users u ON u.id = rp.user_id WHERE rp.room_id = ? ORDER BY rp.added_at, u.username').bind(room.id).all()).results.map((u) => u.username);
@@ -358,11 +358,13 @@ async function rooms(env, req, user, id, action, ctx) {
       pinned: room.pinned !== 0, libraries: await roomLibraryIds(env, room, user),
       maxPeople: room.max_people ?? null, people: names.length, names,
       canEdit: user.id === room.owner_id || user.role === 'admin',
+      ...(user.id === room.owner_id || user.role === 'admin' ? { rules: readRules(room.rules), site: siteRules((await getSiteConfig(env)).switches) } : {}),
       ...(user.id === room.owner_id ? { added: await addedTo(env, room) } : {}),
       ...(user.id === room.owner_id || user.role === 'admin' ? { blocked: await blockedFrom(env, room) } : {}),
     });
   }
-  // Its name and how many people it holds (null: only the site's limit).
+  // Its name, how many people it holds (null: only the site's limit) and its own
+  // rules, within the admin's switches (only those given change).
   if (action === 'edit') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
     if (user.id !== room.owner_id && user.role !== 'admin') return json(403, { error: 'Only whoever made the room can change it' });
@@ -371,12 +373,17 @@ async function rooms(env, req, user, id, action, ctx) {
     if (!name) return json(400, { error: 'Give the room a name' });
     const maxPeople = body?.maxPeople === undefined ? room.max_people ?? null : cleanMax(body.maxPeople, await siteMax(env));
     if (maxPeople === undefined) return json(400, { error: BAD_MAX });
+    const changes = body?.rules === undefined ? null : cleanRules(body.rules, (await getSiteConfig(env)).switches);
+    if (changes === undefined) return json(400, { error: BAD_RULES });
     await env.DB.prepare('UPDATE rooms SET name = ?, max_people = ? WHERE id = ?').bind(name, maxPeople, room.id).run();
+    // Merged in the database, so two changes at once both count.
+    const kept = changes && await env.DB.prepare("UPDATE rooms SET rules = json_patch(COALESCE(rules, '{}'), ?) WHERE id = ? RETURNING rules").bind(JSON.stringify(changes), room.id).first();
+    const rules = kept ? readRules(kept.rules) : undefined;
     // The people in it see it at once. `over`: more are in it than the new limit; they stay.
-    const live = await roomStub(env, room.id, room.name)('/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, maxPeople }) })
+    const live = await roomStub(env, room.id, room.name)('/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, maxPeople, rules }) })
       .then((r) => r.json()).catch(() => ({}));
     const people = Number(live.people) || 0;
-    return json(200, { ok: true, id: room.id, name, maxPeople, people, over: Boolean(maxPeople && people > maxPeople) });
+    return json(200, { ok: true, id: room.id, name, maxPeople, rules: rules ?? readRules(room.rules), people, over: Boolean(maxPeople && people > maxPeople) });
   }
   if (action === 'visibility') {
     if (req.method !== 'POST') return json(405, { error: 'Not allowed' });
@@ -760,6 +767,7 @@ export default {
         'X-Sang-User': user.username,
         'X-Sang-Switches': cfg.rawSwitches,
         'X-Sang-Room-Max': room.max_people || 0,
+        'X-Sang-Room-Rules': JSON.stringify(readRules(room.rules)),
       })('/ws', { headers: req.headers });
     }
 

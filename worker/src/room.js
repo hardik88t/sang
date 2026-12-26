@@ -5,7 +5,7 @@
 //
 // Uses Cloudflare's WebSocket Hibernation API (state.acceptWebSocket + alarm)
 // so idle or empty rooms hibernate at near-$0 DO duration cost.
-import { createRoomEngine, headcount, keepTrail, makeRoom, people, running, position, TIMING } from '../../room.js';
+import { createRoomEngine, headcount, keepTrail, makeRoom, people, running, position, readRules, TIMING } from '../../room.js';
 import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, gone, parseZipEntry, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { keepWatched, noteLink } from './libraries.js';
@@ -273,6 +273,7 @@ export class Room {
       queue: Array.isArray(saved.queue) ? saved.queue : [],
       list: Array.isArray(saved.list) ? saved.list : null,
       maxPeople: saved.maxPeople || null,
+      rules: readRules(saved.rules),
       playing: savedPlaying,
       at: savedPlaying ? savedAt : Date.now(),
     });
@@ -309,7 +310,7 @@ export class Room {
       if (!r) return;
       this.pruneKnown();
       await this.state.storage.put('room', {
-        id: r.id, name: r.name, maxPeople: r.maxPeople || null, movie: r.movie, pos: position(r), rate: r.rate,
+        id: r.id, name: r.name, maxPeople: r.maxPeople || null, rules: readRules(r.rules), movie: r.movie, pos: position(r), rate: r.rate,
         playing: r.playing, at: Date.now(),
         chat: r.chat.slice(-100), queue: (r.queue || []).slice(0, 50), list: r.list || null, known: this.known,
       });
@@ -517,15 +518,17 @@ export class Room {
     const changed = sw ? await this.setSwitches(sw) : false;
 
     if (url.pathname === '/switches') return Response.json({ ok: true, changed });
-    // A new name or limit, from its maker's page. `people`: who's in it now.
+    // A new name, limit or rules, from its maker's page. `people`: who's in it now.
     if (url.pathname === '/edit') {
       const body = await req.json().catch(() => ({}));
       this.engine.edit(room, body);
       return Response.json({ ok: true, people: headcount(room) });
     }
-    // The limit as D1 has it (0: none), on every join.
+    // The limit (0: none) and the rules as D1 has them, on every join.
     const max = req.headers.get('X-Sang-Room-Max');
     if (max !== null) room.maxPeople = Number(max) || null;
+    const rules = req.headers.get('X-Sang-Room-Rules');
+    if (rules !== null) this.engine.edit(room, { rules: readRules(rules) });
 
     if (url.pathname === '/info') {
       const media = this.media(room.movie);

@@ -61,6 +61,9 @@ is **public and open source**: read "Privacy" before every commit.
   stay on that device and are never sent to the room.
 - **Room size** is counted in `room.js` at hello: the smaller of the room's own
   limit and the site's `maxPeople`, by person, with a dropped person's place held.
+- **A room's rules** (`rules`: calls, chat, how many on a call) only narrow the
+  site's switches: read what a room may do from `features(settings, room.rules)` in
+  `room.js`, never from the switches alone (`test/room-rules.test.js`).
 - **Pull to reload** is off unless a page is listed in `apps/web/src/lib/reload.ts`:
   list one only if a reload there loses nothing.
 - **Storage is the last resort (hosted Sang).** A film is copied to R2 only when

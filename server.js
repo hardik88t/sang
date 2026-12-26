@@ -21,7 +21,7 @@ import { parseDrive, parseDriveFolder, createDrive, DriveError } from './drive.j
 import { DRIVE_PLAYABLE, driveThumb, parseMediaLink, linkTitle, linkOfKey } from './sources.js';
 import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
 import { createSettings, LIBRARY_ID, MAX_ITEMS, sourceKey, cleanSource, isFolderSource, followed } from './settings.js';
-import { createRoomEngine, keepTrail, makeRoom, people, headcount, cleanMax, newMax, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
+import { createRoomEngine, keepTrail, makeRoom, people, headcount, cleanMax, newMax, cleanRules, readRules, siteRules, BAD_RULES, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -926,7 +926,7 @@ let nextId = 1;
 const newVersion = () => crypto.randomInt(1e9, 2 ** 47);
 
 function saveRooms() {
-  const list = [...rooms.values()].map(({ id, name, pass, version, created, libraries: libs, maxPeople }) => ({ id, name, pass, version, created, libraries: libs ?? null, maxPeople: maxPeople ?? null }));
+  const list = [...rooms.values()].map(({ id, name, pass, version, created, libraries: libs, maxPeople, rules }) => ({ id, name, pass, version, created, libraries: libs ?? null, maxPeople: maxPeople ?? null, rules: readRules(rules) }));
   fs.mkdirSync(STATE_DIR, { recursive: true });
   const tmp = ROOMS_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(list, null, 1), { mode: 0o600 });
@@ -936,7 +936,7 @@ function saveRooms() {
 try {
   for (const r of JSON.parse(fs.readFileSync(ROOMS_FILE, 'utf8'))) {
     if (r && /^[a-z0-9-]{1,40}$/.test(r.id) && typeof r.name === 'string') {
-      rooms.set(r.id, makeRoom({ ...r, libraries: Array.isArray(r.libraries) ? r.libraries.filter((l) => LIBRARY_ID.test(l)) : null, maxPeople: Number.isInteger(r.maxPeople) && r.maxPeople >= 2 ? r.maxPeople : null }));
+      rooms.set(r.id, makeRoom({ ...r, libraries: Array.isArray(r.libraries) ? r.libraries.filter((l) => LIBRARY_ID.test(l)) : null, maxPeople: Number.isInteger(r.maxPeople) && r.maxPeople >= 2 ? r.maxPeople : null, rules: readRules(r.rules) }));
     }
   }
 } catch { /* first run */ }
@@ -1159,7 +1159,7 @@ function kick(room, code, reason, keep = null) {
 //   POST /api/rooms/<id>/join        {password}  sign this device in
 //   POST /api/rooms/<id>/password    {password}  set, change ('' removes); needs access
 //   POST /api/rooms/<id>/leave       sign this device out
-//   POST /api/rooms/<id>/edit        {name?, maxPeople?}  needs access
+//   POST /api/rooms/<id>/edit        {name?, maxPeople?, rules?}  needs access
 //   POST /api/rooms/<id>/delete      needs access
 const BAD_MAX = 'A room’s limit is a whole number of people, 2 or more';
 async function roomsApi(req, res, url) {
@@ -1214,7 +1214,7 @@ async function roomsApi(req, res, url) {
   if (!action) {
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'Not allowed' });
     const open = hasAccess(req, room);
-    return sendJson(res, 200, { ...roomInfo(room), access: open, ...(open ? { libraries: room.libraries ?? null, maxPeople: room.maxPeople ?? null, people: headcount(room), names: insideNames(room), canEdit: true } : {}) });
+    return sendJson(res, 200, { ...roomInfo(room), access: open, ...(open ? { libraries: room.libraries ?? null, maxPeople: room.maxPeople ?? null, people: headcount(room), names: insideNames(room), canEdit: true, rules: readRules(room.rules), site: siteRules(settings.get()) } : {}) });
   }
   if (action === 'upload') {
     if (req.method !== 'PUT') return sendJson(res, 405, { error: 'Not allowed' });
@@ -1298,17 +1298,19 @@ async function roomsApi(req, res, url) {
     return sendJson(res, 200, { ok: true, libraries: room.libraries });
   }
 
-  // Its name and how many people it holds (null: only this Sang's limit). Its
-  // address stays the same.
+  // Its name, how many people it holds (null: only this Sang's limit) and its own
+  // rules (only those given change). Its address stays the same.
   if (action === 'edit') {
     const name = body.name === undefined ? room.name : text(body.name).replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return sendJson(res, 400, { error: 'Give the room a name' });
     const maxPeople = body.maxPeople === undefined ? room.maxPeople ?? null : cleanMax(body.maxPeople, settings.get().maxPeople);
     if (maxPeople === undefined) return sendJson(res, 400, { error: BAD_MAX });
-    engine.edit(room, { name, maxPeople });
+    const rules = body.rules === undefined ? {} : cleanRules(body.rules, settings.get());
+    if (rules === undefined) return sendJson(res, 400, { error: BAD_RULES });
+    engine.edit(room, { name, maxPeople, rules: { ...room.rules, ...rules } });
     saveRooms();
     const n = headcount(room);
-    return sendJson(res, 200, { ok: true, id: room.id, name, maxPeople, people: n, over: Boolean(maxPeople && n > maxPeople) });
+    return sendJson(res, 200, { ok: true, id: room.id, name, maxPeople, rules: readRules(room.rules), people: n, over: Boolean(maxPeople && n > maxPeople) });
   }
 
   if (action === 'delete') {

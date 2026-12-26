@@ -800,6 +800,28 @@ page's note) all go away with their × or a swipe sideways or up. A dismissed
 banner stays away until something new happens; the soft ones (offline,
 rejoin) also fade with the controls.
 
+## Play on a TV
+
+On the hosted Sang, in Chrome on a computer or an Android phone, the cast button
+at the top of the video (or **Play on a TV** in its settings) sends the film to a
+Chromecast or a TV with Google Cast in it, on the same Wi-Fi. Your device stays
+the remote, with the chat and the call, and is still the one in the room: the TV
+starts, pauses and jumps with everyone, and the room waits while it loads. The
+TV's own remote pauses the room too. **Play here** brings the film back.
+
+| Film | On a TV |
+| --- | --- |
+| Google Drive (MP4) | Yes. It passes through Sang and nothing of it is kept |
+| A copy in Sang, or a film from a zip | Yes |
+| An `https` link to an MP4, WebM or HLS stream | Yes, if its site lets the TV in |
+| An MKV with no copy | Tried as it is: some TVs play it. If not, it plays on your device |
+| YouTube, a film shared from a device, the PC's Sang | No |
+
+Captions and the choice of audio track stay on your device. Keep Sang open on it:
+if the phone sleeps, the TV plays on but no longer hears the room. The TV can't
+sign in, so Sang gives it a link to that one film, good for a day and only while
+you may play the film yourself. Google's cast script comes from `gstatic.com`.
+
 ## Mini player
 
 Swipe down on the video, press `i`, or click Home or the Sang logo: the film

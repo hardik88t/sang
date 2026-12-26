@@ -320,6 +320,11 @@ export const api = {
     await reqJson('/api/play', { method: 'POST', body: JSON.stringify({ ...input, check: true }) });
   },
 
+  /** An address a TV can play a film of Sang's by, from what a player here loads. */
+  async castLink(src: string): Promise<{ url: string; type: string }> {
+    return reqJson('/api/cast', { method: 'POST', body: JSON.stringify({ src }) });
+  },
+
   async libraries(): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>('/api/libraries');
     return LibrariesResponseSchema.parse(raw);

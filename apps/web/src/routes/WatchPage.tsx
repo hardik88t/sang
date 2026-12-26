@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowUp,
   Bluetooth,
+  Cast,
   Check,
   CircleCheck,
   ChevronDown,
@@ -105,6 +106,8 @@ import { queueMessage, takePlayAll } from '@/lib/playAll';
 import { keyOfLink, nextInFolder } from '@/lib/queue';
 import { pageBeforeWatch } from '@/lib/lastPage';
 import { roomSocket } from '@/lib/roomSocket';
+import { pickTv, setTvSound, tvSound } from '@/lib/cast';
+import { useCast } from '@/lib/useCast';
 import { copySaid, saveCopyAsFile } from '@/lib/copies';
 import { SaveButton, SaveVideoSheet } from '@/components/SaveVideoSheet';
 import { opensHere } from '@/lib/opensHere';
@@ -969,7 +972,7 @@ export function WatchPage({
   }, [roomClockPos, audioOffsetSec]);
 
   const getActiveDuration = useCallback(() => {
-    if (companionRef.current) return roomStateRef.current?.length || roomStateRef.current?.p2p?.duration || 0;
+    if (companionRef.current) return tvLengthRef.current || roomStateRef.current?.length || roomStateRef.current?.p2p?.duration || 0;
     if (p2pViewerRef.current) return roomStateRef.current?.p2p?.duration || 0;
     if (isYouTubeRef.current) return ytRef.current?.duration || 0;
     const d = videoRef.current?.duration;
@@ -1030,20 +1033,40 @@ export function WatchPage({
   const readPick = () => (solo ? null : (sessionStorage.getItem(companionKey) as 'here' | 'companion' | null));
   const [companionPick, setCompanionPick] = useState(readPick);
   useEffect(() => { setCompanionPick(readPick()); }, [companionKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const playHere = companionPick !== 'companion';
+  const companion = companionPick === 'companion';
+  // On a TV: this device loads no film, but it's the one in the room for the TV.
+  const tv = useCast({
+    enabled: hostedSang && !companion && Boolean(me?.user),
+    state: roomState,
+    title: tidyTitle(roomState?.media?.title || roomState?.movie || '') || 'Film',
+    clock: roomClockPos,
+    onLoading: (loading, movie) => send({ type: 'loading', loading, movie }),
+    onPress: (what, pos) => send({ type: what, pos }),
+    onEnded: () => filmEndedRef.current(),
+    onLength: (secs) => { tvLengthRef.current = secs; reportLength(secs); },
+    onFailed: (why) => toast.error(why),
+  });
+  const onTv = tv.on;
+  const tvLengthRef = useRef(0);
+  const filmEndedRef = useRef<() => void>(() => {});
+  useEffect(() => { tvLengthRef.current = 0; if (onTv) { setVideoError(''); setNeedsTap(false); } }, [onTv, roomState?.movie]);
+  useEffect(() => {
+    if (tv.tv && tv.why && roomState?.movie) toast.info(tv.why);
+  }, [tv.tv, tv.why, roomState?.movie]);
+  const playHere = !companion && !onTv;
   const companionRef = useRef(false);
   companionRef.current = !playHere;
   const pickCompanion = (pick: 'here' | 'companion') => {
     sessionStorage.setItem(companionKey, pick);
     setCompanionPick(pick);
   };
-  useEffect(() => { roomSocket.setCompanion(!playHere); }, [playHere, roomId]);
+  useEffect(() => { roomSocket.setCompanion(companion); }, [companion, roomId]);
   // No video here to read the time from: the bar follows the room's clock.
   useEffect(() => {
     if (playHere) return;
     const tick = () => {
       if (!seekingRef.current) setCurrentTime(roomClockPos());
-      setDuration(roomStateRef.current?.length || roomStateRef.current?.p2p?.duration || 0);
+      setDuration(tvLengthRef.current || roomStateRef.current?.length || roomStateRef.current?.p2p?.duration || 0);
     };
     tick();
     const t = window.setInterval(tick, 500);
@@ -1640,6 +1663,29 @@ export function WatchPage({
     }
   }, [isYouTube, ytReadyTick, osPip, muted, volume, prefs.duck, callState.othersTalking, deaf, filmAudio.separate]);
 
+  // The sound buttons are the TV's while it plays there, starting from how loud it is.
+  const soundBeforeTvRef = useRef<{ volume: number; muted: boolean } | null>(null);
+  useEffect(() => {
+    if (onTv && !soundBeforeTvRef.current) {
+      soundBeforeTvRef.current = { volume, muted };
+      const s = tvSound();
+      setVolume(s.volume);
+      setMuted(s.muted);
+    } else if (onTv) setTvSound(volume, muted);
+    else if (soundBeforeTvRef.current) {
+      setVolume(soundBeforeTvRef.current.volume);
+      setMuted(soundBeforeTvRef.current.muted);
+      soundBeforeTvRef.current = null;
+    }
+  }, [onTv, volume, muted]);
+
+  const pressTv = () => {
+    if (tv.tv) tv.stop();
+    else if (tv.why && roomState?.movie) toast.info(tv.why);
+    else if (!tv.found) toast.info('No TV found. It needs Google Cast (a Chromecast, or a TV with it built in) and the same Wi-Fi as this device.', { duration: 8_000 });
+    else void pickTv();
+  };
+
   // Smooth ~2.2s controls auto-hide (matching YouTube APK; never flips off in <1s!)
   const scheduleHide = useCallback(() => {
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
@@ -1822,6 +1868,23 @@ export function WatchPage({
     setSeeking(false);
     seekTo(Number(e.currentTarget.value));
     wakeControls();
+  };
+
+  // The film is over, here or on the TV.
+  filmEndedRef.current = () => {
+    // That's as far as the copy goes, not the end of the film.
+    if ((roomStateRef.current?.media?.copy?.until ?? null) !== null) {
+      send({ type: 'pause', pos: (onTv ? tvLengthRef.current : videoRef.current?.duration) || duration });
+      toast.info('That’s as far as the copy goes. Paste a new link to the same film to carry on.', { duration: 10_000 });
+      return;
+    }
+    if (syncedQueue.length > 0 && !isP2p) {
+      // id: the server ignores it if someone else already moved the queue on.
+      send({ type: 'queue-play-next', after: roomStateRef.current?.movie, id: syncedQueue[0]!.id });
+      return;
+    }
+    send({ type: 'pause', pos: (onTv ? tvLengthRef.current : videoRef.current?.duration) || duration });
+    if (upNext) setEndedPrompt(true);
   };
 
   // Smooth Minimize to Floating PiP (NEVER unmounts <video>, YT.Player, or WebRTC call!)
@@ -3276,7 +3339,21 @@ export function WatchPage({
             }}
           />
 
-          {!playHere && roomState?.movie && (
+          {onTv && (
+            <>
+            <div className="pointer-events-none absolute inset-0 bg-neutral-900" aria-hidden />
+            <div data-tv-note className="pointer-events-none absolute inset-x-0 bottom-14 z-21 md:bottom-20 flex items-center justify-center gap-2 px-4 text-center text-[13px] text-white/80">
+              <Cast className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="truncate">{minimized ? `On ${tv.tv}` : `Playing on ${tv.tv}`}</span>
+              {!minimized && (
+                <button type="button" onClick={tv.stop} className="pointer-events-auto shrink-0 cursor-pointer rounded-full bg-white/15 px-3 py-1 text-xs text-white hover:bg-white/25">
+                  Play here
+                </button>
+              )}
+            </div>
+            </>
+          )}
+          {companion && roomState?.movie && (
             <>
             <div data-companion-note className="pointer-events-none absolute inset-0 bg-neutral-900" aria-hidden />
             <div data-companion-note className="pointer-events-none absolute inset-x-0 bottom-14 z-10 flex items-center justify-center gap-2 px-4 text-center text-[13px] text-white/80">
@@ -3423,22 +3500,7 @@ export function WatchPage({
             }}
             onPlay={onNativePlayPause}
             onPause={onNativePlayPause}
-            onEnded={() => {
-              if (isYouTubeRef.current) return;
-              // That's as far as the copy goes, not the end of the film.
-              if ((roomStateRef.current?.media?.copy?.until ?? null) !== null) {
-                send({ type: 'pause', pos: videoRef.current?.duration ?? duration });
-                toast.info('That’s as far as the copy goes. Paste a new link to the same film to carry on.', { duration: 10_000 });
-                return;
-              }
-              if (syncedQueue.length > 0 && !isP2p) {
-                // id: the server ignores it if someone else already moved the queue on.
-                send({ type: 'queue-play-next', after: roomStateRef.current?.movie, id: syncedQueue[0]!.id });
-                return;
-              }
-              send({ type: 'pause', pos: videoRef.current?.duration ?? duration });
-              if (upNext) setEndedPrompt(true);
-            }}
+            onEnded={() => { if (!isYouTubeRef.current) filmEndedRef.current(); }}
             className={`h-full w-full transition-transform duration-75 ${isYouTube || !mediaSrc ? 'hidden' : ''} ${
               minimized ? 'object-contain pointer-events-none' : fillMode ? 'object-cover' : 'object-contain'
             } ${prefs.ccSize !== 'normal' ? `cc-${prefs.ccSize}` : ''}`}
@@ -3736,7 +3798,7 @@ export function WatchPage({
           )}
 
           {/* This device is paused while the room plays: say so, and offer the way back */}
-          {localPaused && roomState?.running && !needsTap && !videoError && !screenLocked && (
+          {localPaused && playHere && roomState?.running && !needsTap && !videoError && !screenLocked && (
             <div className="sang-over absolute left-3 top-[6.5rem] z-21 flex max-w-[calc(100%-24px)] items-center gap-2.5">
               <span className="min-w-0 truncate">Paused on this device. The room is playing</span>
               <button type="button" onClick={(e) => { e.stopPropagation(); setLocalPause(false); syncPlayer(); }} className="sang-over-chip">Catch up</button>
@@ -4027,6 +4089,17 @@ export function WatchPage({
                     className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     <CircleCheck className="h-5 w-5" />
+                  </button>
+                )}
+                {tv.ready && (tv.found || tv.tv) && (
+                  <button
+                    type="button"
+                    onClick={pressTv}
+                    title={tv.tv ? `Stop playing on ${tv.tv}` : 'Play on a TV'}
+                    aria-label={tv.tv ? `Stop playing on ${tv.tv}` : 'Play on a TV'}
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/95 hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <Cast className="h-5 w-5" fill={tv.tv ? 'currentColor' : 'none'} />
                   </button>
                 )}
                 <button
@@ -4938,16 +5011,16 @@ export function WatchPage({
             <button
               type="button"
               role="switch"
-              aria-checked={!playHere}
-              onClick={() => pickCompanion(playHere ? 'companion' : 'here')}
+              aria-checked={companion}
+              onClick={() => pickCompanion(companion ? 'here' : 'companion')}
               className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer"
             >
               <Smartphone className="h-5 w-5 shrink-0" />
               <span className="min-w-0 flex-1">
                 <b className="block text-[15px] font-medium">Companion device</b>
-                <small className="block text-xs text-muted-foreground">{playHere ? 'Play the film here' : 'The film plays on your other device'}</small>
+                <small className="block text-xs text-muted-foreground">{companion ? 'The film plays on your other device' : 'Play the film here'}</small>
               </span>
-              <span className={`rounded-full px-2.5 py-1 text-xs ${playHere ? 'bg-[var(--chip)]' : 'bg-[var(--chip-on)] text-[var(--chip-on-text)]'}`}>{playHere ? 'Off' : 'On'}</span>
+              <span className={`rounded-full px-2.5 py-1 text-xs ${companion ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)]'}`}>{companion ? 'On' : 'Off'}</span>
             </button>
           )}
 
@@ -5094,6 +5167,9 @@ export function WatchPage({
                 setVideoSettingsOpen(false);
               }}
             />
+            {tv.ready && (
+              <SettingRow icon={Cast} label="Play on a TV" value={tv.tv || (tv.found ? 'Off' : 'No TV found')} onClick={() => { setVideoSettingsOpen(false); pressTv(); }} />
+            )}
             {canSaveInSang && (
               <SettingRow
                 icon={Archive}

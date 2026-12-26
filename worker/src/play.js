@@ -74,7 +74,7 @@ async function open(env, userId, text, title, { hold: wanted, seen }) {
   const copy = await copyOf(env, 'link', found.ref);
   let hold = null;
   const look = wanted && copiesOn(env) ? async () => { hold = await holdLink(env, found.ref); return hold; } : undefined;
-  const l = playable(copy) ? { kind: 'direct', title: copy.title, url: found.ref } : seen ? unseenLink(found.ref, http) : await checkLink(found.ref, http, look);
+  const l = playable(copy) ? { kind: unseenLink(found.ref, http).kind, title: copy.title, url: found.ref } : seen ? unseenLink(found.ref, http) : await checkLink(found.ref, http, look);
   const name = title || l.title;
   return {
     copy,

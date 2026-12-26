@@ -61,7 +61,7 @@ jobs:
       - run: docker build -t sang-converter converter
       - run: docker run -d --name converter --network host --cpus 1 --memory 3g sang-converter
       - run: docker exec converter sh -c 'dd if=/dev/zero of=/tmp/x bs=1M count=8 2>/dev/null && fallocate --punch-hole -o 1048576 -l 4194304 /tmp/x && test "$(du -m /tmp/x | cut -f1)" -le 5 && rm /tmp/x'
-      - run: node --test --test-reporter=spec --test-name-pattern="an MKV becomes one MP4|stopped after ten minutes" test/worker-copies.test.js
+      - run: node --test --test-reporter=spec --test-name-pattern="an MKV becomes one MP4|stopped after ten minutes|a stream in pieces" test/worker-copies.test.js
         env:
           SANG_TEST_CONVERTER_URL: http://127.0.0.1:8080
       - if: always()

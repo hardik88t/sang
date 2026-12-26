@@ -75,7 +75,7 @@ export function savedParts(have: ReadonlySet<number>, total: number): Array<[num
   return out;
 }
 
-const SAVED_COLOR = 'rgba(52, 211, 153, 0.85)';
+const SAVED_COLOR = 'rgba(52, 211, 153, 0.28)';
 /** The seek bar's track painted with those stretches: the `--saved` layer in index.css. */
 export function savedLayer(parts?: Array<[number, number]>): string | undefined {
   if (!parts?.length) return undefined;

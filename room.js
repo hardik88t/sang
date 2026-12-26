@@ -55,7 +55,6 @@ export function makeRoom({ id, name, pass = null, version = 1, created = Date.no
     dropped: new Map(),             // name -> when we last heard from someone whose connection broke
     chat: [],                       // recent chat, replayed to newcomers
     marks: null,                    // where in the film people reacted: { movie, list: [[second, emoji, how many]] }
-    counting: null,                 // the timer of a 3-2-1 start
   };
 }
 
@@ -157,8 +156,12 @@ export function addMark(room, emoji, sec) {
   list.push([at, emoji, 1]);
 }
 
-// "3, 2, 1" before a film starts for everyone.
-export const COUNT_SECS = 3;
+// 83 -> "1:23", 3683 -> "1:01:23".
+function clockText(secs) {
+  const [h, m, s] = [Math.floor(secs / 3600), Math.floor(secs / 60) % 60, Math.floor(secs) % 60];
+  const two = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 
@@ -244,17 +247,8 @@ export function createRoomEngine(hooks) {
   }
   const system = (room, text) => postChat(room, { system: true, text, ts: Date.now() });
 
-  // Anything that moves the film ends a count that is still going.
-  function stopCount(room) {
-    if (!room.counting) return;
-    clearTimeout(room.counting);
-    room.counting = null;
-    broadcast(room, { type: 'countdown', secs: 0 });
-  }
-
   // Start something new for everyone (a pick, a link, a file from a phone).
   function start(room, movie, { playing = false, pos = 0 } = {}) {
-    stopCount(room);
     for (const c of room.clients.values()) { c.loading = false; c.skipped = false; c.prep = null; }
     update(room, () => Object.assign(room, { movie, playing, pos, hold: null, p2p: null }));
     hooks.remember?.(room);
@@ -493,7 +487,6 @@ export function createRoomEngine(hooks) {
     if (!me.name) return true;                // say hello first
 
     const f = feat(room);
-    if (['play', 'pause', 'seek', 'hold', 'boost', 'p2p-start'].includes(msg.type)) stopCount(room);
     switch (msg.type) {
       case 'select': {
         const movie = typeof msg.movie === 'string' ? msg.movie : '';
@@ -511,20 +504,6 @@ export function createRoomEngine(hooks) {
           room.hold = null;
         });
         return true;
-      // 3, 2, 1, then the film plays for everyone. The room counts, so it starts
-      // even if whoever asked drops out.
-      case 'countdown': {
-        if (!room.movie || room.playing || room.counting) return true;
-        const { movie } = room;
-        if (toSeconds(msg.pos) !== null) update(room, () => { room.pos = msg.pos; });
-        room.counting = setTimeout(() => {
-          room.counting = null;
-          if (room.movie !== movie || room.playing || !people(room).length) return;
-          update(room, () => { room.playing = true; room.hold = null; });
-        }, COUNT_SECS * 1000);
-        broadcast(room, { type: 'countdown', secs: COUNT_SECS, by: me.name });
-        return true;
-      }
       case 'pause':
         update(room, () => {
           if (toSeconds(msg.pos) !== null) room.pos = msg.pos;
@@ -683,7 +662,13 @@ export function createRoomEngine(hooks) {
       case 'chat': {
         if (!f.chat) { send(conn, { type: 'error', text: `Chat is off ${offIn('chat')}.` }); return true; }
         const said = text(msg.text).trim().slice(0, 1000);
-        if (said) postChat(room, { from: me.name, fromId: me.id, text: said, ts: Date.now() });
+        if (!said) return true;
+        // "." is this moment of the film, and words may follow it: ". look at that".
+        const dot = room.movie && /^\.(?:\s+([^]*))?$/.exec(said);
+        postChat(room, {
+          from: me.name, fromId: me.id, ts: Date.now(),
+          ...(dot ? { text: [clockText(position(room)), dot[1]].filter(Boolean).join(' '), movie: room.movie } : { text: said }),
+        });
         return true;
       }
       // The room's queue, the same for everyone in it. This is the rest of a

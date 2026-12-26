@@ -292,6 +292,7 @@ class RoomSocketManager {
           fromId: msg.fromId as number | undefined,
           text: String(msg.text || ''),
           ts: Number(msg.ts || Date.now()),
+          movie: msg.movie as string | undefined,
         };
         this.messages = [...this.messages.slice(-199), entry];
         this.emitSnap();

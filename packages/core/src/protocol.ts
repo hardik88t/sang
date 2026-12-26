@@ -332,6 +332,8 @@ export interface ChatMessage {
   fromId?: number;
   text: string;
   ts?: number;
+  /** Sent with ".": the film its time belongs to. */
+  movie?: string;
   reacts?: ChatReact[];
 }
 

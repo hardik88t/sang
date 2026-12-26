@@ -1,6 +1,6 @@
 // Reactions: big ones, the marks they leave on the film's timeline, reactions on
-// chat messages, who is typing, and the 3-2-1 start.
-import { test, mock } from 'node:test';
+// chat messages and who is typing.
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomEngine, makeRoom, addMark, MARKS_KEEP } from '../room.js';
 
@@ -94,32 +94,16 @@ test('typing is told to the others only, and to nobody when chat is off', () => 
   assert.equal(e.all('chat-react').length, 0);
 });
 
-test('3-2-1 starts the film for everyone, unless someone moves it first', () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    const { room, enter } = engineRoom();
-    const [a, b] = [enter('Asha'), enter('Ben')];
-    a.say({ type: 'countdown' });
-    assert.equal(b.all('countdown').length, 0, 'nothing to start');
-    a.say({ type: 'select', movie: 'one.mp4' });
-    a.say({ type: 'countdown' });
-    b.say({ type: 'countdown' });
-    assert.deepEqual(b.all('countdown'), [{ type: 'countdown', secs: 3, by: 'Asha' }]);
-    mock.timers.tick(2999);
-    assert.equal(room.playing, false);
-    mock.timers.tick(1);
-    assert.equal(room.playing, true);
-
-    b.say({ type: 'pause' });
-    a.say({ type: 'countdown' });
-    b.say({ type: 'pause' });
-    assert.equal(a.all('countdown').at(-1).secs, 0);
-    mock.timers.tick(5000);
-    assert.equal(room.playing, false, 'stopped');
-
-    a.say({ type: 'countdown' });
-    a.say({ type: 'select', movie: 'two.mp4' });
-    mock.timers.tick(5000);
-    assert.equal(room.playing, false, 'another film');
-  } finally { mock.timers.reset(); }
+test('"." in the chat becomes this moment of the film, with any words after it', () => {
+  const { enter } = engineRoom();
+  const [a, b] = [enter('Asha'), enter('Ben')];
+  const say = (text) => { a.say({ type: 'chat', text }); const m = b.all('chat').at(-1); return [m.text, m.movie]; };
+  assert.deepEqual(say('.'), ['.', undefined], 'no film, just a dot');
+  a.say({ type: 'select', movie: 'one.mp4' });
+  a.say({ type: 'seek', pos: 83.9 });
+  assert.deepEqual(say('.'), ['1:23', 'one.mp4']);
+  assert.deepEqual(say(' .  look at that '), ['1:23 look at that', 'one.mp4']);
+  a.say({ type: 'seek', pos: 3683 });
+  assert.deepEqual(say('.'), ['1:01:23', 'one.mp4']);
+  for (const plain of ['...', '.hello', 'wait.']) assert.deepEqual(say(plain), [plain, undefined]);
 });

@@ -1008,6 +1008,7 @@ video.cc-huge::cue {
 /* --------------------------------------------------------------- Floating emoji reactions & edge FX
    Rise, side-to-side drift and fade run as separate layers (translate, transform,
    opacity/scale), each with one smooth curve, so nothing jerks between keyframes.
+   A little see-through (--seen), so the film shows.
    Emojis never grow past their own size and never bounce. */
 @keyframes sang-rise {
   from { translate: 0 0; }
@@ -1016,8 +1017,8 @@ video.cc-huge::cue {
 
 @keyframes sang-fade {
   0% { opacity: 0; scale: 0.7; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
-  12% { opacity: 1; scale: 1; animation-timing-function: linear; }
-  68% { opacity: 1; scale: 1; animation-timing-function: ease-in; }
+  12% { opacity: var(--seen, 0.8); scale: 1; animation-timing-function: linear; }
+  68% { opacity: var(--seen, 0.8); scale: 1; animation-timing-function: ease-in; }
   100% { opacity: 0; scale: 0.88; }
 }
 
@@ -1052,7 +1053,7 @@ video.cc-huge::cue {
 
 @keyframes sang-fx-pulse {
   0% { opacity: 0; }
-  22% { opacity: 1; }
+  22% { opacity: 0.55; }
   100% { opacity: 0; }
 }
 
@@ -1179,16 +1180,6 @@ video.cc-huge::cue {
   translate: -50% 0;
   font-size: 12px;
   line-height: 1;
-}
-/* 3, 2, 1 */
-@keyframes sang-count {
-  0% { opacity: 0; scale: 1.5; }
-  20% { opacity: 1; scale: 1; }
-  80% { opacity: 1; scale: 1; }
-  100% { opacity: 0; scale: 0.8; }
-}
-.sang-count {
-  animation: sang-count 1s ease-out both;
 }
 .sang-fx-bubble {
   position: absolute;

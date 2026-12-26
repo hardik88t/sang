@@ -82,6 +82,16 @@ test('typing is told to the others only, and to nobody when chat is off', () => 
   const [c, d] = [off.enter('Asha'), off.enter('Ben')];
   c.say({ type: 'typing' });
   assert.equal(d.all('typing').length, 0);
+  // The same when only this room has its chat off.
+  const own = engineRoom();
+  const [e, g] = [own.enter('Asha'), own.enter('Ben')];
+  e.say({ type: 'chat', text: 'hello' });
+  const { id } = g.all('chat').at(-1);
+  own.room.rules = { chat: false };
+  e.say({ type: 'typing' });
+  g.say({ type: 'chat-react', id, emoji: '❤️' });
+  assert.equal(g.all('typing').length, 0);
+  assert.equal(e.all('chat-react').length, 0);
 });
 
 test('3-2-1 starts the film for everyone, unless someone moves it first', () => {

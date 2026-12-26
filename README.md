@@ -117,6 +117,11 @@ sang settings                          # show them
 sang settings videoCalls=false maxPeople=4
 ```
 
+Each room also has rules of its own, on its page (its ⋮ on Home) under *What
+this room can do*: calls, chat, how many people it holds and how many are on a
+call. They only narrow the switches above. On the hosted Sang whoever made the
+room and the admin change them; on the PC, anyone who may open the room.
+
 ### The `sang` command and the Omarchy plugin
 
 [`bin/sang`](bin/sang) runs Sang as a systemd user service and looks after

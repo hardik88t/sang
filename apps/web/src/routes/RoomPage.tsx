@@ -1,5 +1,5 @@
-// One room's own page: its name and size, who can open it, what it shares, who
-// is inside. The room itself is /r/<id>.
+// One room's own page: its name, who can open it, what it shares, what it can
+// do, who is inside. The room itself is /r/<id>.
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
 import { RoomPeopleSheet } from '@/components/RoomPeople';
-import { RoomSizePicker } from '@/components/RoomSize';
+import { RoomRules } from '@/components/RoomRules';
 import { LEVEL_LABEL, LEVEL_TEXT, roomLink, VisibilityIcon, VisibilitySheet } from '@/components/Visibility';
 import { RoomLibrariesPicker } from '@/components/library/RoomLibraries';
 import { Button } from '@/components/ui/button';
@@ -43,7 +43,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
     refetchInterval: 10_000,
     retry: (n, e) => !(e instanceof ApiError) && n < 2,
   });
-  const [edit, setEdit] = useState<{ name: string; maxPeople: number | null } | null>(null);
+  const [edit, setEdit] = useState<{ name: string } | null>(null);
   const [levelOpen, setLevelOpen] = useState(false);
   const [libsOpen, setLibsOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
@@ -92,11 +92,10 @@ export function RoomPage({ roomId }: { roomId: string }) {
   const save = async () => {
     if (!edit?.name.trim()) return;
     await attempt(async () => {
-      const res = await api.updateRoom(roomId, { name: edit.name.trim(), maxPeople: edit.maxPeople });
+      await api.updateRoom(roomId, { name: edit.name.trim() });
       setEdit(null);
       await reload();
-      if (res.over) toast.info(`${res.people} people are in it now. Nobody is sent out, but no one else can come in until there’s space.`);
-      else toast.success('Saved');
+      toast.success('Saved');
     });
   };
   const share = async () => {
@@ -137,9 +136,9 @@ export function RoomPage({ roomId }: { roomId: string }) {
         <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border">
           <Row
             icon={room.canEdit ? <Pencil className="h-5 w-5" /> : <Users className="h-5 w-5" />}
-            title={room.maxPeople ? `${room.maxPeople} people at most` : `Up to ${me?.maxPeople || 8} people`}
-            sub={room.canEdit ? 'Change its name or how many people it holds' : 'Chosen by whoever made it'}
-            onClick={room.canEdit ? () => setEdit({ name: room.name, maxPeople: room.maxPeople ?? null }) : undefined}
+            title={room.canEdit ? 'Rename this room' : room.maxPeople ? `${room.maxPeople} people at most` : `Up to ${me?.maxPeople || 8} people`}
+            sub={room.canEdit ? 'Its link stays the same' : 'Chosen by whoever made it'}
+            onClick={room.canEdit ? () => setEdit({ name: room.name }) : undefined}
           />
           {room.visibility && (
             <Row
@@ -185,6 +184,8 @@ export function RoomPage({ roomId }: { roomId: string }) {
         </div>
       )}
 
+      {room.canEdit && room.site && <RoomRules room={room} site={room.site} />}
+
       {names.length > 0 && (
         <section className="mt-6">
           <h2 className="mb-1 px-1 text-base font-bold">Inside now</h2>
@@ -208,14 +209,13 @@ export function RoomPage({ roomId }: { roomId: string }) {
         </section>
       )}
 
-      <Sheet open={Boolean(edit)} onClose={() => setEdit(null)} title="Edit room">
+      <Sheet open={Boolean(edit)} onClose={() => setEdit(null)} title="Rename this room">
         {edit && (
           <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-4 px-5 pb-4">
             <div className="space-y-1.5">
               <label htmlFor="room-name" className="text-sm font-medium">Room name</label>
-              <Input id="room-name" value={edit.name} maxLength={40} required onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+              <Input id="room-name" value={edit.name} maxLength={40} required onChange={(e) => setEdit({ name: e.target.value })} />
             </div>
-            <RoomSizePicker value={edit.maxPeople} most={me?.maxPeople || 8} onChange={(maxPeople) => setEdit({ ...edit, maxPeople })} />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setEdit(null)}>Cancel</Button>
               <Button type="submit" disabled={busy || !edit.name.trim()}>Save</Button>

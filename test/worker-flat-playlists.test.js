@@ -281,7 +281,7 @@ test('migration 0009: folders outside a playlist become playlists for the same p
     INSERT INTO rooms (id, name, owner_id, created_at, last_used_at, libraries) VALUES ('club-abcdefgh', 'Club', 3, 0, 0, '["show","mixed"]')`);
   const rows = (sql) => old.prepare(sql).all().map((r) => ({ ...r }));
   const kept = () => JSON.stringify([rows("SELECT * FROM libraries WHERE id IN ('show', 'mixed')"), rows("SELECT * FROM library_items WHERE library_id IN ('show', 'mixed')"),
-    rows("SELECT * FROM media WHERE id <> 'loose' ORDER BY id").map(({ fails, failed_at, ...m }) => m), rows("SELECT * FROM opened WHERE item_id <> 'loose' AND kind <> 'library'"), ...['rooms', 'drive_folders', 'users'].map((t) => rows(`SELECT * FROM ${t}`).map(({ trusted, ...r }) => r))]);
+    rows("SELECT * FROM media WHERE id <> 'loose' ORDER BY id").map(({ fails, failed_at, ...m }) => m), rows("SELECT * FROM opened WHERE item_id <> 'loose' AND kind <> 'library'"), ...['rooms', 'drive_folders', 'users'].map((t) => rows(`SELECT * FROM ${t}`).map(({ trusted, rules, ...r }) => r))]);
   const before = kept();
   migrate(old, (f) => f >= '0009');
   assert.equal(kept(), before);

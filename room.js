@@ -76,6 +76,38 @@ export function cleanMax(v, siteMax) {
 // site that allows no more than that needs no limit on the room itself.
 export const NEW_ROOM_MAX = 4;
 export const newMax = (v, siteMax) => (v === undefined ? (siteMax > NEW_ROOM_MAX ? NEW_ROOM_MAX : null) : cleanMax(v, siteMax));
+// A room's own rules. They only narrow the site's switches: `false` turns calls or
+// chat off here, `callMax` lowers how many a call holds, and what isn't there
+// follows the site.
+/** Rules as they were kept (an object, or its JSON), with anything odd left out. */
+export function readRules(v) {
+  let r = v;
+  if (typeof v === 'string') { try { r = JSON.parse(v); } catch { r = null; } }
+  const out = {};
+  if (r?.videoCalls === false) out.videoCalls = false;
+  if (r?.chat === false) out.chat = false;
+  if (Number.isInteger(r?.callMax) && r.callMax >= 2) out.callMax = r.callMax;
+  return out;
+}
+/** Changes someone asked for, each a rule or null (follow the site again). undefined when they aren't that. */
+export function cleanRules(v, site) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const out = {};
+  for (const [key, value] of Object.entries(v)) {
+    if (key === 'videoCalls' || key === 'chat') {
+      if (typeof value !== 'boolean') return undefined;
+      out[key] = value ? null : false;
+    } else if (key === 'callMax') {
+      const n = cleanMax(value, site.callMax);
+      if (n === undefined) return undefined;
+      out[key] = n === null || n >= site.callMax ? null : n;
+    } else return undefined;
+  }
+  return out;
+}
+export const BAD_RULES = 'A room’s rules are calls and chat on or off, and how many a call holds (2 or more)';
+/** What the site lets any room do, for the page where a room's rules are set. */
+export const siteRules = (s) => ({ videoCalls: s.videoCalls !== false, chat: s.chat !== false, callMax: s.callMax, maxPeople: s.maxPeople });
 export const waitingFor = (room) => (room.movie ? people(room).filter((c) => c.loading && !c.quiet && !c.skipped).map((c) => c.name) : []);
 export const running = (room) => Boolean(room.movie && room.playing && !room.hold && waitingFor(room).length === 0);
 export const position = (room, now = Date.now()) => room.pos + (running(room) ? ((now - room.at) / 1000) * room.rate : 0);
@@ -94,14 +126,16 @@ export const FLOOD = { rate: 20, burst: 200, strikes: 200 };
 // for them to come back.
 export const LEAVE_CODES = new Set([1000, 1001, 4000]);
 
-// What the people in a room may use, from the owner's settings.
-export function features(s) {
+// What the people in a room may use: the site's settings, and the room's own
+// rules within them.
+export function features(s, rules = {}) {
+  const calls = rules.videoCalls !== false;
   return {
-    chat: s.chat !== false,
-    voice: s.voiceChat !== false,
-    calls: s.videoCalls !== false,
+    chat: s.chat !== false && rules.chat !== false,
+    voice: s.voiceChat !== false && calls,
+    calls: s.videoCalls !== false && calls,
     uploads: s.uploads !== false,
-    callMax: s.callMax || 4,
+    callMax: Math.min(s.callMax || 4, rules.callMax || Infinity),
     maxPeople: s.maxPeople || 8,
   };
 }
@@ -127,7 +161,9 @@ export function oneEmoji(text) {
 
 export function createRoomEngine(hooks) {
   const { send } = hooks;
-  const feat = () => features(hooks.settings());
+  const feat = (room) => features(hooks.settings(), room?.rules);
+  // Who turned it off: the whole Sang, or this room.
+  const offIn = (key) => (hooks.settings()[key] === false ? 'in this Sang' : 'in this room');
 
   // sendMany(conns, msg), when given, sends one message to many connections
   // (the Node server turns it into text once instead of once per person).
@@ -137,7 +173,7 @@ export function createRoomEngine(hooks) {
   };
 
   function stateMessage(room) {
-    const f = feat();
+    const f = feat(room);
     return {
       type: 'state',
       room: { id: room.id, name: room.name, locked: Boolean(room.pass), maxPeople: room.maxPeople ?? null },
@@ -271,7 +307,7 @@ export function createRoomEngine(hooks) {
 
   // Switches turned off while people use them: end what's going.
   function applySettings(room) {
-    const f = feat();
+    const f = feat(room);
     for (const c of room.clients.values()) {
       if (!f.calls && c.call) c.call = null;
       if (!f.voice && c.voice) c.voice = false;
@@ -333,9 +369,24 @@ export function createRoomEngine(hooks) {
     return here.size + away.length < max;
   }
 
-  // A new name or limit, for everyone in it at once. Nobody is sent out: a
+  // New rules (all of the room's, as readRules gives them), at once. Turning calls
+  // off ends the one going on; a lower number on a call sends nobody out of it.
+  function setRules(room, rules) {
+    const before = feat(room);
+    if (JSON.stringify(readRules(room.rules)) === JSON.stringify(rules)) return;
+    room.rules = rules;
+    const now = feat(room);
+    applySettings(room);
+    if (now.calls !== before.calls) system(room, now.calls ? 'Calls are on in this room again' : 'Calls are off in this room now');
+    if (now.chat !== before.chat) system(room, now.chat ? 'Chat is on in this room again' : 'Chat is off in this room now');
+    if (now.calls && now.callMax !== before.callMax) system(room, `A call here now holds ${now.callMax} people at most`);
+    hooks.changed?.(room);
+  }
+
+  // A new name, limit or rules, for everyone in it at once. Nobody is sent out: a
   // lower limit only stops others coming in.
-  function edit(room, { name, maxPeople }) {
+  function edit(room, { name, maxPeople, rules }) {
+    if (rules !== undefined) setRules(room, readRules(rules));
     const renamed = name !== undefined && name !== room.name;
     const resized = maxPeople !== undefined && maxPeople !== (room.maxPeople ?? null);
     if (renamed) room.name = name;
@@ -385,7 +436,7 @@ export function createRoomEngine(hooks) {
           }
         }
       }
-      const f = feat();
+      const f = feat(room);
       const max = roomMax(room, f);
       if (!me.name && !replaced && !fits(room, { ...me, name }, max)) {
         send(conn, { type: 'error', text: max === 2 ? 'This room is for two people, and it’s full.' : `This room is full (${max} people at most).` });
@@ -409,7 +460,7 @@ export function createRoomEngine(hooks) {
     }
     if (!me.name) return true;                // say hello first
 
-    const f = feat();
+    const f = feat(room);
     switch (msg.type) {
       case 'select': {
         const movie = typeof msg.movie === 'string' ? msg.movie : '';
@@ -487,7 +538,7 @@ export function createRoomEngine(hooks) {
       // messages between two people in the room.
       case 'voice': {
         const on = Boolean(msg.on) && f.voice;
-        if (msg.on && !f.voice) send(conn, { type: 'error', text: 'Voice chat is off in this Sang.' });
+        if (msg.on && !f.voice) send(conn, { type: 'error', text: `Voice chat is off ${offIn('voiceChat')}.` });
         if (me.voice !== on) { me.voice = on; broadcastState(room); }
         return true;
       }
@@ -507,7 +558,7 @@ export function createRoomEngine(hooks) {
           broadcastState(room);
           return true;
         }
-        if (!f.calls) { send(conn, { type: 'error', text: 'Video calls are off in this Sang.' }); return true; }
+        if (!f.calls) { send(conn, { type: 'error', text: `Video calls are off ${offIn('videoCalls')}.` }); return true; }
         const media = { cam: msg.cam !== false, mic: msg.mic !== false };
         // Muted by someone: only their own press of the mic (`unmute`) ends it,
         // not a camera switched on or a message sent before they heard of it.
@@ -559,7 +610,7 @@ export function createRoomEngine(hooks) {
         return true;
       }
       case 'chat': {
-        if (!f.chat) { send(conn, { type: 'error', text: 'Chat is off in this Sang.' }); return true; }
+        if (!f.chat) { send(conn, { type: 'error', text: `Chat is off ${offIn('chat')}.` }); return true; }
         const said = text(msg.text).trim().slice(0, 1000);
         if (said) postChat(room, { from: me.name, fromId: me.id, text: said, ts: Date.now() });
         return true;

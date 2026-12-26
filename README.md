@@ -676,7 +676,8 @@ search opens over the bar.
 A room looks like a video page: the film on top, its title, room and the
 people watching below it, and the live chat beside it on a wide screen (under
 it on a phone held upright). **Cinema** (`t`) makes the film the full width
-and dims the rest while it plays.
+and dims the rest while it plays. In the dark theme there's soft white light
+in the blank bars beside a film, or around the player when it has none.
 
 The controls show when you move the mouse or tap the film and fade after
 three seconds; they stay while you're using one of them or a menu is open.

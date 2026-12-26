@@ -22,6 +22,15 @@ export type MeResponse = z.infer<typeof MeSchema>;
 export const VisibilitySchema = z.enum(['public', 'unlisted', 'private']);
 export type Visibility = z.infer<typeof VisibilitySchema>;
 
+// A room's own rules: `false` turns something off here, and what's missing follows
+// the site. `site` is what any room here may do.
+export const RoomRulesSchema = z.object({
+  videoCalls: z.boolean().optional(),
+  chat: z.boolean().optional(),
+  callMax: z.number().optional(),
+});
+export type RoomRules = z.infer<typeof RoomRulesSchema>;
+
 export const RoomSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -38,7 +47,9 @@ export const RoomSummarySchema = z.object({
   created: z.number().optional(),
   libraries: z.array(z.string()).nullable().optional(),
   maxPeople: z.number().nullable().optional(),   // its own limit; null: only the site's
-  canEdit: z.boolean().optional(),               // may change its name and limit (one room's own answer)
+  canEdit: z.boolean().optional(),               // may change its name, limit and rules (one room's own answer)
+  rules: RoomRulesSchema.optional(),             // only for those who may change them
+  site: z.object({ videoCalls: z.boolean(), chat: z.boolean(), callMax: z.number(), maxPeople: z.number() }).optional(),
   // Hosted: its level, whether it's yours, whether you've been in it, and whose it is.
   visibility: VisibilitySchema.optional(),
   mine: z.boolean().optional(),

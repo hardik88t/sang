@@ -11,6 +11,7 @@ import {
   type MeResponse,
   type MoviesResponse,
   type RoomMedia,
+  type RoomRules,
   type RoomSummary,
   type StorageView,
   type TidyView,
@@ -169,8 +170,8 @@ export const api = {
     });
   },
 
-  /** A room's name and limit. `over`: more people are in it than the new limit (they stay). */
-  async updateRoom(id: string, input: { name?: string; maxPeople?: number | null }): Promise<{ ok: boolean; name: string; maxPeople: number | null; people: number; over: boolean }> {
+  /** A room's name, limit and rules (only those given change). `over`: more people are in it than the new limit (they stay). */
+  async updateRoom(id: string, input: { name?: string; maxPeople?: number | null; rules?: { videoCalls?: boolean; chat?: boolean; callMax?: number | null } }): Promise<{ ok: boolean; name: string; maxPeople: number | null; rules: RoomRules; people: number; over: boolean }> {
     return reqJson(`/api/rooms/${encodeURIComponent(id)}/edit`, { method: 'POST', body: JSON.stringify(input) });
   },
 

@@ -939,6 +939,12 @@ export function WatchPage({
     }
   }, [roomState?.users, roomState?.p2p, myId]);
 
+  // Calls turned off here, by the admin or in the room's own rules: this device's
+  // camera and mic go off too, also while they were still being asked for.
+  const callsOff = roomState?.features?.calls === false;
+  const chatOff = roomState?.features?.chat === false;
+  useEffect(() => { if (callsOff && (callState.joined || callState.joining)) callRef.current?.leave(true); }, [callsOff, callState.joined, callState.joining]);
+
   // Where the room's film is right now by the room clock (the position every player syncs to).
   const roomClockPos = useCallback(() => {
     const st = roomStateRef.current;
@@ -2923,7 +2929,7 @@ export function WatchPage({
       )}
     </button>
   );
-  const callButton = !solo && (
+  const callButton = !solo && !callsOff && (
     <button
       type="button"
       onClick={pressCall}
@@ -3450,7 +3456,7 @@ export function WatchPage({
                 </button>
               )}
 
-              {!solo && (
+              {!solo && !callsOff && (
                 <button
                   type="button"
                   data-pip-btn
@@ -4541,6 +4547,9 @@ export function WatchPage({
                 >
                   {chatEmojiShown ? <SmileFilled className="h-5 w-5" /> : <SmilePlus className="h-5 w-5" />}
                 </button>
+                {chatOff ? (
+                  <p className="m-0 flex min-h-[36px] flex-1 items-center text-[13px] text-muted-foreground">Chat is off in this room</p>
+                ) : (<>
                 <textarea
                   ref={chatInputRef}
                   rows={1}
@@ -4574,6 +4583,7 @@ export function WatchPage({
                 >
                   <ArrowUp className="h-5 w-5" />
                 </button>
+                </>)}
               </form>
               </>)}
         </aside>
@@ -4774,7 +4784,7 @@ export function WatchPage({
             <Users className="h-5 w-5 shrink-0" />
             <span>
               <b className="block text-[15px] font-medium">Room details{roomState?.room?.maxPeople ? `: ${roomState.room.maxPeople} people at most` : ''}</b>
-              <small className="block text-xs text-muted-foreground">Its name, how many people it holds, who’s inside</small>
+              <small className="block text-xs text-muted-foreground">Its name, what it can do, who’s inside</small>
             </span>
           </Link>
 

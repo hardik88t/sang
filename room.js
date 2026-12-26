@@ -156,6 +156,13 @@ export function addMark(room, emoji, sec) {
   list.push([at, emoji, 1]);
 }
 
+// 83 -> "1:23", 3683 -> "1:01:23".
+function clockText(secs) {
+  const [h, m, s] = [Math.floor(secs / 3600), Math.floor(secs / 60) % 60, Math.floor(secs) % 60];
+  const two = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 
 // hooks:
@@ -655,7 +662,13 @@ export function createRoomEngine(hooks) {
       case 'chat': {
         if (!f.chat) { send(conn, { type: 'error', text: `Chat is off ${offIn('chat')}.` }); return true; }
         const said = text(msg.text).trim().slice(0, 1000);
-        if (said) postChat(room, { from: me.name, fromId: me.id, text: said, ts: Date.now() });
+        if (!said) return true;
+        // "." is this moment of the film, and words may follow it: ". look at that".
+        const dot = room.movie && /^\.(?:\s+([^]*))?$/.exec(said);
+        postChat(room, {
+          from: me.name, fromId: me.id, ts: Date.now(),
+          ...(dot ? { text: [clockText(position(room)), dot[1]].filter(Boolean).join(' '), movie: room.movie } : { text: said }),
+        });
         return true;
       }
       // The room's queue, the same for everyone in it. This is the rest of a

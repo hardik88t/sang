@@ -3765,7 +3765,7 @@ export function WatchPage({
           ))}
 
           {/* Special effects (lib/emojiStage.ts) draw in here */}
-          <div ref={emojiLayer} className="opacity-40 pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden="true" />
+          <div ref={emojiLayer} className="opacity-65 pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden="true" />
 
           {/* Individual Playful Floating Emoji Reactions (NO x5 batching!) */}
           <div className="pointer-events-none absolute inset-0 overflow-hidden z-10" aria-hidden="true">
@@ -3776,7 +3776,7 @@ export function WatchPage({
                 style={{
                   left: `${f.leftPct}%`,
                   // A big one stays in the picture, however small the player.
-                  ...(f.sizeScale >= 2 ? { ['--seen' as string]: 0.4, ['--rise' as string]: '70px', bottom: '6%' } : {}),
+                  ...(f.sizeScale >= 2 ? { ['--seen' as string]: 0.7, ['--rise' as string]: '70px', bottom: '6%' } : {}),
                   ['--sway' as string]: `${f.swayPx}px`,
                   ['--tilt' as string]: `${f.tiltDeg}deg`,
                 }}
@@ -4601,7 +4601,8 @@ export function WatchPage({
                               {tokens.map((tok, ti) => {
                                 if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(tok)) {
                                   const sec = parseTimestampToSec(tok);
-                                  if (sec !== null) {
+                                  // A time from a film that isn't on any more goes nowhere.
+                                  if (sec !== null && (!m.movie || m.movie === roomState?.movie)) {
                                     return (
                                       <button
                                         key={ti}
@@ -4651,7 +4652,13 @@ export function WatchPage({
                 )}
               </ol>
 
-              {typers.length > 0 && (
+              {/^\.(\s|$)/.test(chatText) && mediaSrc ? (
+                <div className="relative h-0 shrink-0">
+                  <span className="absolute inset-x-0 bottom-0 truncate bg-background px-4 py-1 text-xs text-muted-foreground">
+                    “.” sends this moment, <b className="font-mono font-medium text-[var(--link)]">{formatClock(currentTime)}</b>, for everyone to tap
+                  </span>
+                </div>
+              ) : typers.length > 0 && (
                 <div className="relative h-0 shrink-0" role="status">
                   <span className="absolute inset-x-0 bottom-0 truncate bg-background px-4 py-1 text-xs text-muted-foreground">
                     {typers.length > 2 ? 'Several people are' : `${typers.join(' and ')} ${typers.length > 1 ? 'are' : 'is'}`} typing…
@@ -5547,6 +5554,7 @@ export function WatchPage({
             ['Shift C', 'Show or hide chat'],
             ['r', 'Reactions bar'],
             ['Shift 1–8', 'Send reaction 1–8'],
+            ['.', 'In the chat: send this moment as a time to tap'],
             ['/', 'Add videos'],
             ['?', 'This list'],
           ].map(([k, desc]) => (

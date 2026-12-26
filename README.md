@@ -25,7 +25,9 @@ without your own movies.
 - **Reactions on the timeline.** Small emojis over the seek bar show where in the film people in this room reacted.
 - **Chat** over WebSockets, with history for whoever joins late. Its heading
   shows how many people are in the room. The smiley on a message adds your reaction
-  to it (the same one again takes it back), and it says who is typing.
+  to it (the same one again takes it back), and it says who is typing. Send just `.`
+  for this moment of the film, as a time anyone can tap to go there; words may
+  follow it (`. look at that`).
 - **Fullscreen** keeps reactions, and new chat messages pop up for a few seconds while the chat is put away.
 - **Picture in picture.** Its play/pause buttons, media keys and headsets stay in sync too.
 - **Subtitles:** put `Movie.vtt` next to `Movie.mp4` and Captions appears in the settings sheet (`c` turns them on and off).

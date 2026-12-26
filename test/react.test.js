@@ -93,3 +93,17 @@ test('typing is told to the others only, and to nobody when chat is off', () => 
   assert.equal(g.all('typing').length, 0);
   assert.equal(e.all('chat-react').length, 0);
 });
+
+test('"." in the chat becomes this moment of the film, with any words after it', () => {
+  const { enter } = engineRoom();
+  const [a, b] = [enter('Asha'), enter('Ben')];
+  const say = (text) => { a.say({ type: 'chat', text }); const m = b.all('chat').at(-1); return [m.text, m.movie]; };
+  assert.deepEqual(say('.'), ['.', undefined], 'no film, just a dot');
+  a.say({ type: 'select', movie: 'one.mp4' });
+  a.say({ type: 'seek', pos: 83.9 });
+  assert.deepEqual(say('.'), ['1:23', 'one.mp4']);
+  assert.deepEqual(say(' .  look at that '), ['1:23 look at that', 'one.mp4']);
+  a.say({ type: 'seek', pos: 3683 });
+  assert.deepEqual(say('.'), ['1:01:23', 'one.mp4']);
+  for (const plain of ['...', '.hello', 'wait.']) assert.deepEqual(say(plain), [plain, undefined]);
+});

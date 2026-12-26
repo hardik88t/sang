@@ -57,6 +57,18 @@ test('big reactions, marks on the seek bar, reactions in the chat and typing', a
   await page.getByRole('button', { name: '😂 from Ravi' }).click();
   await expect(page2.getByRole('button', { name: '😂 from Ravi, Asha' })).toContainText('2');
 
+  // "." is this moment, to tap.
+  await page.getByPlaceholder('Chat…').fill('. look');
+  await expect(page.getByText('sends this moment')).toBeVisible();
+  await shot(page, 'dot');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const time = page2.locator('ol').getByRole('button', { name: /^0:\d\d$/ });
+  await expect(time).toBeVisible();
+  await shot(page2, 'time');
+  const at = Number((await time.textContent())!.slice(2));
+  await time.click();
+  await expect.poll(() => page.locator('video').first().evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(at + 2);
+
   // Held down: a huge one for the other person, with its effect.
   await page.getByRole('button', { name: 'Reactions', exact: true }).click();
   await page.getByRole('button', { name: '🍿' }).first().click({ delay: 1200 });
@@ -65,7 +77,7 @@ test('big reactions, marks on the seek bar, reactions in the chat and typing', a
   await shot(page2, 'popcorn');
   await expect(page2.locator('.sang-float')).toHaveCount(1);
   // See-through, so it doesn't get in the way of the film.
-  expect(await page2.locator('.sang-float').evaluate((e) => Number(getComputedStyle(e).opacity))).toBeLessThanOrEqual(0.5);
+  expect(await page2.locator('.sang-float').evaluate((e) => Number(getComputedStyle(e).opacity))).toBeLessThanOrEqual(0.7);
   expect(await page2.locator('.sang-float > span').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(90);
   for (const [emoji, name] of [['🎉', 'confetti'], ['😘', 'kisses'], ['😱', 'shock']]) {
     await page.getByRole('button', { name: emoji }).first().click({ delay: 1200 });

@@ -531,9 +531,6 @@ export function WatchPage({
   const lightUntilRef = useRef(0);
   // Where in this film people reacted (lib/marks.ts).
   const [marks, setMarks] = useState<FilmMarks | null>(null);
-  // 3-2-1 before the film starts: the number showing, or 0.
-  const [count, setCount] = useState(0);
-  const countTimerRef = useRef(0);
   // Who is writing in the chat now, by id.
   const [typing, setTyping] = useState<Record<number, string>>({});
   const typingTimersRef = useRef<Record<number, number>>({});
@@ -727,7 +724,6 @@ export function WatchPage({
       }
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
       if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
-      clearInterval(countTimerRef.current);
       Object.values(typingTimersRef.current).forEach((t) => clearTimeout(t));
     };
   }, [send]);
@@ -895,14 +891,6 @@ export function WatchPage({
         setTyping((cur) => ({ ...cur, [id]: String(msg.from || '') }));
         window.clearTimeout(typingTimersRef.current[id]);
         typingTimersRef.current[id] = window.setTimeout(() => typed(id), TYPING_MS + 1500);
-      } else if (t === 'countdown') {
-        window.clearInterval(countTimerRef.current);
-        let left = Number(msg.secs) || 0;
-        setCount(left);
-        if (left > 0) countTimerRef.current = window.setInterval(() => {
-          setCount(--left);
-          if (left <= 0) window.clearInterval(countTimerRef.current);
-        }, 1000);
       } else if (t === 'library') {
         // Its playlists changed, or who may see them.
         void qc.invalidateQueries({ queryKey: ['movies', roomId] });
@@ -3115,7 +3103,7 @@ export function WatchPage({
   );
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const isAtEnd = duration > 0 && currentTime >= duration - 0.2;
-  const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap && controlsShown && !count);
+  const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap && controlsShown);
   const inAnyFullscreen = isFullscreen || verticalFs || isLandscapePhone;
   const isVerticalSmall = !inAnyFullscreen && !isDesktop;
 
@@ -3777,7 +3765,7 @@ export function WatchPage({
           ))}
 
           {/* Special effects (lib/emojiStage.ts) draw in here */}
-          <div ref={emojiLayer} className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden="true" />
+          <div ref={emojiLayer} className="opacity-40 pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden="true" />
 
           {/* Individual Playful Floating Emoji Reactions (NO x5 batching!) */}
           <div className="pointer-events-none absolute inset-0 overflow-hidden z-10" aria-hidden="true">
@@ -3788,7 +3776,7 @@ export function WatchPage({
                 style={{
                   left: `${f.leftPct}%`,
                   // A big one stays in the picture, however small the player.
-                  ...(f.sizeScale >= 2 ? { ['--rise' as string]: '70px', bottom: '6%' } : {}),
+                  ...(f.sizeScale >= 2 ? { ['--seen' as string]: 0.4, ['--rise' as string]: '70px', bottom: '6%' } : {}),
                   ['--sway' as string]: `${f.swayPx}px`,
                   ['--tilt' as string]: `${f.tiltDeg}deg`,
                 }}
@@ -3906,23 +3894,6 @@ export function WatchPage({
                 {isAtEnd ? <RotateCcw className="h-8 w-8" /> : <Play className="h-8 w-8 ml-1" />}
               </button>
             )
-          )}
-
-          {/* 3, 2, 1: the room counts (room.js), then the film plays for everyone */}
-          {count > 0 && (
-            <div className="pointer-events-none absolute inset-0 z-25 grid place-items-center bg-black/35" role="status">
-              <span key={count} className="sang-count text-[96px] font-bold leading-none tabular-nums text-white drop-shadow-[0_2px_16px_rgba(0,0,0,.6)]">{count}</span>
-            </div>
-          )}
-          {count === 0 && peopleCount > 1 && showCenterPlay && !isAtEnd && !screenLocked && !videoError && !prepStatus && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); send({ type: 'countdown', pos: roomClockPos() }); }}
-              title="Count down for everyone, then play"
-              className="absolute left-1/2 top-[calc(50%+42px)] z-21 -translate-x-1/2 sang-over sang-over-chip cursor-pointer"
-            >
-              3, 2, 1, play
-            </button>
           )}
 
           {/* The folder's next episode, when one ends and nothing is queued */}
@@ -4200,7 +4171,7 @@ export function WatchPage({
               </div>
 
               {/* MID: Clean Touch Play/Pause (double-tap left/right skips ±5s — no cluttering -5/+5 buttons!) */}
-              {!needsTap && !count && (
+              {!needsTap && (
                 <div className="hidden [@media(pointer:coarse)]:flex items-center justify-center">
                   <button
                     type="button"

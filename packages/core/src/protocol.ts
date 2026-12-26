@@ -323,6 +323,8 @@ export interface RoomState {
   copies?: boolean;
 }
 
+export interface ChatReact { emoji: string; names: string[] }
+
 export interface ChatMessage {
   id?: string;
   system?: boolean;
@@ -330,6 +332,7 @@ export interface ChatMessage {
   fromId?: number;
   text: string;
   ts?: number;
+  reacts?: ChatReact[];
 }
 
 /** The admin's storage page: what's kept, and for whom. */

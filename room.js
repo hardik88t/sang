@@ -54,6 +54,8 @@ export function makeRoom({ id, name, pass = null, version = 1, created = Date.no
     clients: new Map(),             // connection -> { id, name, clientId, loading, voice, call, seen, quiet }
     dropped: new Map(),             // name -> when we last heard from someone whose connection broke
     chat: [],                       // recent chat, replayed to newcomers
+    marks: null,                    // where in the film people reacted: { movie, list: [[second, emoji, how many]] }
+    counting: null,                 // the timer of a 3-2-1 start
   };
 }
 
@@ -140,6 +142,26 @@ export function features(s, rules = {}) {
   };
 }
 
+// Reactions are kept on the film's timeline: the same emoji within MARK_SECS is
+// one mark, and past MARKS_KEEP the smallest one goes.
+export const MARK_SECS = 5;
+export const MARKS_KEEP = 300;
+export function addMark(room, emoji, sec) {
+  if (!room.movie) return;
+  if (room.marks?.movie !== room.movie) room.marks = { movie: room.movie, list: [] };
+  const at = Math.floor(sec / MARK_SECS) * MARK_SECS;
+  const { list } = room.marks;
+  const same = list.find((m) => m[0] === at && m[1] === emoji);
+  if (same) { same[2]++; return; }
+  if (list.length >= MARKS_KEEP) list.splice(list.reduce((low, m, i) => (m[2] < list[low][2] ? i : low), 0), 1);
+  list.push([at, emoji, 1]);
+}
+
+// "3, 2, 1" before a film starts for everyone.
+export const COUNT_SECS = 3;
+
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+
 // hooks:
 //   send(conn, msg)        deliver one message to one connection
 //   close(conn, code, why) close a connection
@@ -213,7 +235,8 @@ export function createRoomEngine(hooks) {
     broadcastState(room);
   }
 
-  function postChat(room, entry) {
+  function postChat(room, said) {
+    const entry = said.system ? said : { id: newId(), ...said };   // people react to a message by its id
     room.chat.push(entry);
     if (room.chat.length > CHAT_KEEP) room.chat.shift();
     hooks.changed?.(room);
@@ -221,8 +244,17 @@ export function createRoomEngine(hooks) {
   }
   const system = (room, text) => postChat(room, { system: true, text, ts: Date.now() });
 
+  // Anything that moves the film ends a count that is still going.
+  function stopCount(room) {
+    if (!room.counting) return;
+    clearTimeout(room.counting);
+    room.counting = null;
+    broadcast(room, { type: 'countdown', secs: 0 });
+  }
+
   // Start something new for everyone (a pick, a link, a file from a phone).
   function start(room, movie, { playing = false, pos = 0 } = {}) {
+    stopCount(room);
     for (const c of room.clients.values()) { c.loading = false; c.skipped = false; c.prep = null; }
     update(room, () => Object.assign(room, { movie, playing, pos, hold: null, p2p: null }));
     hooks.remember?.(room);
@@ -449,7 +481,7 @@ export function createRoomEngine(hooks) {
       if (msg.companion !== undefined) setCompanion(room, me, Boolean(msg.companion), false);
       if (clientId) me.clientId = clientId;
       if (!old) {
-        send(conn, { type: 'welcome', id: me.id, chat: room.chat });
+        send(conn, { type: 'welcome', id: me.id, chat: room.chat, marks: room.marks });
         if (!replaced) system(room, `${name} joined`);
       } else if (old !== name) {
         system(room, `${old} is now ${name}`);
@@ -461,6 +493,7 @@ export function createRoomEngine(hooks) {
     if (!me.name) return true;                // say hello first
 
     const f = feat(room);
+    if (['play', 'pause', 'seek', 'hold', 'boost', 'p2p-start'].includes(msg.type)) stopCount(room);
     switch (msg.type) {
       case 'select': {
         const movie = typeof msg.movie === 'string' ? msg.movie : '';
@@ -478,6 +511,20 @@ export function createRoomEngine(hooks) {
           room.hold = null;
         });
         return true;
+      // 3, 2, 1, then the film plays for everyone. The room counts, so it starts
+      // even if whoever asked drops out.
+      case 'countdown': {
+        if (!room.movie || room.playing || room.counting) return true;
+        const { movie } = room;
+        if (toSeconds(msg.pos) !== null) update(room, () => { room.pos = msg.pos; });
+        room.counting = setTimeout(() => {
+          room.counting = null;
+          if (room.movie !== movie || room.playing || !people(room).length) return;
+          update(room, () => { room.playing = true; room.hold = null; });
+        }, COUNT_SECS * 1000);
+        broadcast(room, { type: 'countdown', secs: COUNT_SECS, by: me.name });
+        return true;
+      }
       case 'pause':
         update(room, () => {
           if (toSeconds(msg.pos) !== null) room.pos = msg.pos;
@@ -606,9 +653,33 @@ export function createRoomEngine(hooks) {
       case 'react': {
         // Each person picks their own reactions, so any one emoji will do (never words).
         const emoji = oneEmoji(msg.emoji);
-        if (emoji) broadcast(room, { type: 'react', emoji, from: me.name, fromId: me.id });
+        if (!emoji) return true;
+        // Held down before it was sent: 2 is big, 3 is huge.
+        const size = msg.size === 2 || msg.size === 3 ? msg.size : 1;
+        const at = room.movie ? Math.floor(position(room)) : null;
+        if (at !== null) { addMark(room, emoji, at); hooks.changed?.(room); }
+        broadcast(room, { type: 'react', emoji, size, from: me.name, fromId: me.id, movie: room.movie, at });
         return true;
       }
+      // One reaction each on a chat message; the same one again takes it back.
+      case 'chat-react': {
+        const emoji = oneEmoji(msg.emoji);
+        const entry = f.chat && emoji && typeof msg.id === 'string' && room.chat.find((c) => c.id === msg.id && !c.system);
+        if (!entry) return true;
+        const had = (entry.reacts || []).find((x) => x.names.includes(me.name));
+        const rest = (entry.reacts || []).map((x) => ({ ...x, names: x.names.filter((n) => n !== me.name) }));
+        if (had?.emoji !== emoji) {
+          const same = rest.find((x) => x.emoji === emoji);
+          if (same) same.names.push(me.name); else rest.push({ emoji, names: [me.name] });
+        }
+        entry.reacts = rest.filter((x) => x.names.length).slice(-20).map((x) => ({ ...x, names: x.names.slice(-20) }));
+        hooks.changed?.(room);
+        broadcast(room, { type: 'chat-react', id: entry.id, reacts: entry.reacts });
+        return true;
+      }
+      case 'typing':
+        if (f.chat) for (const [c, who] of room.clients) if (who !== me && who.name) send(c, { type: 'typing', from: me.name, fromId: me.id });
+        return true;
       case 'chat': {
         if (!f.chat) { send(conn, { type: 'error', text: `Chat is off ${offIn('chat')}.` }); return true; }
         const said = text(msg.text).trim().slice(0, 1000);

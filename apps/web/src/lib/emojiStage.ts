@@ -159,6 +159,72 @@ export function createEmojiStage(layer: HTMLElement) {
     void el.animate([{ opacity: 0 }, { opacity: 0.6, offset: sad ? 0.3 : 0.08 }, { opacity: 0.6, offset: 0.6 }, { opacity: 0 }], { duration: sad ? 1900 : 1300, easing: 'ease-in-out' }).finished.finally(() => el.remove());
   }
 
+  // Bits thrown up from the bottom edge, or falling from the top. Only transform and
+  // opacity move, so the film underneath isn't drawn again.
+  const drop = (el: HTMLElement, x: number, y: number, frames: Keyframe[], opts: KeyframeAnimationOptions) => {
+    layer.appendChild(el);
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    void el.animate(frames, { fill: 'both', ...opts }).finished.finally(() => el.remove());
+  };
+
+  function popcorn() {
+    const { clientWidth: w, clientHeight: h } = layer;
+    for (let i = 0; i < 22; i++) {
+      const up = rand(0.25, 0.6) * h;
+      const side = rand(-0.12, 0.12) * w;
+      const turn = rand(-300, 300);
+      drop(make('sang-fx-kernel'), rand(0.04, 0.96) * w, h + 12, [
+        { transform: 'translate(0, 0) scale(0.4)', easing: 'cubic-bezier(0.15, 0.7, 0.4, 1)' },
+        { transform: `translate(${side * 0.6}px, ${-up}px) scale(1.1) rotate(${turn * 0.6}deg)`, offset: 0.45, easing: 'cubic-bezier(0.6, 0, 0.9, 0.5)' },
+        { transform: `translate(${side}px, 24px) scale(1) rotate(${turn}deg)` },
+      ], { duration: rand(1000, 1500), delay: rand(0, 900) });
+    }
+  }
+
+  function confetti() {
+    const { clientWidth: w, clientHeight: h } = layer;
+    const colors = ['#f43f5e', '#facc15', '#22c55e', '#38bdf8', '#a855f7', '#fb923c'];
+    for (let i = 0; i < 40; i++) {
+      const el = make('sang-fx-confetti');
+      el.style.background = colors[i % colors.length]!;
+      const left = i % 2 === 0;
+      const far = rand(0.05, 0.48) * w * (left ? 1 : -1);
+      const turn = rand(360, 1080);
+      drop(el, left ? 0 : w, h * 0.35, [
+        { transform: 'translate(0, 0) rotate3d(1, 1, 0.4, 0deg)', opacity: 1, easing: 'cubic-bezier(0.1, 0.8, 0.4, 1)' },
+        { transform: `translate(${far * 0.8}px, ${-rand(0.1, 0.42) * h}px) rotate3d(1, 1, 0.4, ${turn * 0.4}deg)`, opacity: 1, offset: 0.3, easing: 'ease-in' },
+        { transform: `translate(${far}px, ${h * 0.7}px) rotate3d(1, 1, 0.4, ${turn}deg)`, opacity: 0.6 },
+      ], { duration: rand(1500, 2300), delay: rand(0, 160) });
+    }
+  }
+
+  // Lip prints left at the sides, clear of the middle.
+  function kisses() {
+    const { clientWidth: w, clientHeight: h } = layer;
+    for (let i = 0; i < 6; i++) {
+      const el = make('sang-fx-emoji', '💋');
+      el.style.fontSize = `${Math.min(h * 0.22, rand(44, 76))}px`;
+      const lean = `translate(-50%, -50%) rotate(${rand(-28, 28)}deg)`;
+      drop(el, w * (i % 2 ? rand(0.78, 0.94) : rand(0.06, 0.22)), h * rand(0.15, 0.8), [
+        { transform: `${lean} scale(2.2)`, opacity: 0, easing: 'ease-in' },
+        { transform: `${lean} scale(0.92)`, opacity: 0.95, offset: 0.1, easing: 'ease-out' },
+        { transform: `${lean} scale(1)`, opacity: 0.9, offset: 0.6 },
+        { transform: `${lean} scale(1)`, opacity: 0 },
+      ], { duration: 1900, delay: i * 130 });
+    }
+  }
+
+  // One big one floats across, half see-through.
+  function ghost(emoji: string) {
+    const { clientWidth: w, clientHeight: h } = layer;
+    const el = make('sang-fx-emoji', emoji);
+    const size = Math.min(h * 0.5, 170);
+    el.style.fontSize = `${size}px`;
+    const at = (x: number, y: number, r: number, opacity: number, offset: number) => ({ transform: `translate(${x * (w + size * 2)}px, calc(-50% + ${y}px)) rotate(${r}deg)`, opacity, offset, easing: 'ease-in-out' });
+    drop(el, -size * 1.5, h * 0.4, [at(0, 0, -8, 0, 0), at(0.25, -h * 0.12, 6, 0.6, 0.25), at(0.5, h * 0.08, -6, 0.6, 0.5), at(0.75, -h * 0.1, 8, 0.6, 0.75), at(1, 0, 0, 0, 1)], { duration: 3600 });
+  }
+
   return {
     play(fx: EmojiEffect) {
       if (fx.kind === 'collect') collect(fx.emojis);
@@ -166,6 +232,10 @@ export function createEmojiStage(layer: HTMLElement) {
       else if (fx.kind === 'shake') shake();
       else if (fx.kind === 'applause') applaud();
       else if (fx.kind === 'dim') dim(fx.sad);
+      else if (fx.kind === 'popcorn') popcorn();
+      else if (fx.kind === 'confetti') confetti();
+      else if (fx.kind === 'kisses') kisses();
+      else if (fx.kind === 'ghost') ghost(fx.emoji);
       else burst([fx.emoji], 40, layer.clientWidth / 2, layer.clientHeight / 2, fx.emoji);
     },
     stop() {

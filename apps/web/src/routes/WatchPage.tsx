@@ -106,6 +106,7 @@ import { keyOfLink, nextInFolder } from '@/lib/queue';
 import { pageBeforeWatch } from '@/lib/lastPage';
 import { roomSocket } from '@/lib/roomSocket';
 import { copySaid, saveCopyAsFile } from '@/lib/copies';
+import { SaveButton, SaveVideoSheet } from '@/components/SaveVideoSheet';
 import { opensHere } from '@/lib/opensHere';
 import { isSolo, takeCarried } from '@/lib/soloRoom';
 import { WatchTogetherSheet } from '@/components/WatchTogetherSheet';
@@ -464,6 +465,8 @@ export function WatchPage({
   const [shareFallback, setShareFallback] = useState(false);
   const [levelOpen, setLevelOpen] = useState(false);      // who can open this room
   const [savingItem, setSavingItem] = useState<LibrarySource | null>(null); // the Save to playlist sheet
+  const [saveOpen, setSaveOpen] = useState(false); // the ways to save what's playing
+  const askedCopyRef = useRef(''); // the film this person asked Sang to save
   const { canManage: canSaveToPlaylist, hosted: hostedSang, add: addToLibrary } = useLibrary();
   // A link pasted to play is kept in the Library: by the server on the hosted
   // Sang, and on the PC's (which has no accounts) in this device's own list.
@@ -1068,6 +1071,20 @@ export function WatchPage({
   // room waits for whoever needs it, as for anyone still loading.
   const copy = roomState?.media?.copy;
   const canCopy = Boolean(roomState?.copies && !isP2p && !isHls && /^(link|url):/.test(roomState.movie || ''));
+  // Anyone may ask for one, of a Drive video or a stream in pieces too. Those are never copied by themselves.
+  const canSaveInSang = Boolean(roomState?.copies && !isP2p && /^(link|url|drive):/.test(roomState.movie || ''));
+  const saveInSang = () => {
+    askedCopyRef.current = roomState?.movie || '';
+    send({ type: 'save-copy', movie: roomState?.movie });
+    toast.success('Sang is saving it. You can keep watching');
+  };
+  useEffect(() => {
+    if (!askedCopyRef.current || askedCopyRef.current !== roomState?.movie) return;
+    if (copy?.state === 'ready') toast.success('Saved in Sang');
+    else if (copy?.state === 'failed') toast.error(copy.error || 'Sang couldn’t save it');
+    else return;
+    askedCopyRef.current = '';
+  }, [copy?.state, copy?.error, roomState?.movie]);
   const copyWanted = canCopy && navigator.onLine && copy?.state !== 'ready' ? gaveUpOn : '';
   const makingCopy = Boolean(copyWanted && copy?.state !== 'failed' && copy?.state !== 'part');
   useEffect(() => {
@@ -1863,6 +1880,9 @@ export function WatchPage({
       { movie: roomStateRef.current?.movie || mediaSrc, title, duration },
       { forceFull: true, size: mNow?.size, etag: mNow?.version, type: mNow?.type },
     );
+  };
+  const saveAsFile = () => {
+    if (copy) void saveCopyAsFile(copy).then(() => toast.success('Saving it to your device'), (e: Error) => toast.error(e.message));
   };
   // Already saved while watching: a download by hand is one the cleanup leaves.
   const keepDownload = () => {
@@ -4267,9 +4287,12 @@ export function WatchPage({
           onPointerCancel={onInfoPointerUp}
         >
           {/* Row 1: Clean Video Title (NO ← back button — pressing Back minimizes like ⌄!) */}
-          <h1 className="m-0 text-[16px] lg:text-[20px] font-bold leading-[22px] lg:leading-[28px] line-clamp-1 lg:line-clamp-2">
-            {watchTitle}
-          </h1>
+          <div className="flex min-w-0 items-center gap-3">
+            <h1 className="m-0 min-w-0 flex-1 text-[16px] lg:text-[20px] font-bold leading-[22px] lg:leading-[28px] line-clamp-1 lg:line-clamp-2">
+              {watchTitle}
+            </h1>
+            {mediaSrc && !isP2p && (canSaveInSang || canDownload || (nowPlaying && canSaveToPlaylist)) && <SaveButton copy={canSaveInSang ? copy : undefined} onClick={() => setSaveOpen(true)} />}
+          </div>
 
           <div className="mt-2 flex min-w-0 items-center gap-2.5">
             {solo ? (
@@ -4966,6 +4989,20 @@ export function WatchPage({
           onSave={nowPlaying && canSaveToPlaylist ? () => { setTogetherOpen(false); setSavingItem(nowPlaying); } : undefined}
         />
       )}
+      <SaveVideoSheet
+        open={saveOpen}
+        onClose={() => setSaveOpen(false)}
+        title={watchTitle}
+        storage={Boolean(roomState?.copies)}
+        copy={copy}
+        youtube={isYouTube}
+        stream={isHls}
+        saved={!isYouTube && saveStatus?.state === 'saved'}
+        onSaveInSang={canSaveInSang ? saveInSang : undefined}
+        onDownload={canDownload && !downloading ? startExplicitDownload : undefined}
+        onSaveFile={canSaveInSang && copy?.state === 'ready' && copy.src ? saveAsFile : undefined}
+        onPlaylist={nowPlaying && canSaveToPlaylist ? () => setSavingItem(nowPlaying) : undefined}
+      />
       <SaveToPlaylistSheet item={savingItem} onClose={() => setSavingItem(null)} />
       <Sheet open={roomLibsOpen} onClose={() => setRoomLibsOpen(false)} title="Playlists shared here" subtitle="People in this room can pick from these, your private ones included. Nobody sees them anywhere else because of it.">
         <div className="px-5 pb-4">
@@ -5047,16 +5084,16 @@ export function WatchPage({
                 setVideoSettingsOpen(false);
               }}
             />
-            {canCopy && (
+            {canSaveInSang && (
               <SettingRow
                 icon={Archive}
-                label="Copy in Sang"
+                label="Save in Sang"
                 value={copySaid(copy)}
-                onClick={!copy || copy.state === 'failed' ? () => send({ type: 'save-copy', movie: roomState?.movie }) : undefined}
+                onClick={!copy || copy.state === 'failed' ? saveInSang : undefined}
               />
             )}
-            {canCopy && copy?.state === 'ready' && copy.src && (
-              <SettingRow icon={FileDown} label="Save to device as a file" value={copy.size ? formatBytes(copy.size) : ''} onClick={() => void saveCopyAsFile(copy).then(() => toast.success('Saving it to your device'), (e: Error) => toast.error(e.message))} />
+            {canSaveInSang && copy?.state === 'ready' && copy.src && (
+              <SettingRow icon={FileDown} label="Save to device as a file" value={copy.size ? formatBytes(copy.size) : ''} onClick={saveAsFile} />
             )}
             <SettingRow icon={Moon} label="Sleep timer" value={sleepAt ? `${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60_000))} min left` : 'Off'}>
               <div className="grid grid-cols-4 gap-1.5">

@@ -5,7 +5,8 @@
 //   a link       when someone's player gives up on it
 //   a Drive film never by itself: it plays from Google, and a device that can't
 //                read it as it is converts it on that device
-// Anyone can also press Save a copy. Opening, queueing or listing a film never
+//   a stream     (.m3u8) never by itself either, only when someone asks
+// Anyone can also press Save in Sang. Opening, queueing or listing a film never
 // copies it. Each copy is made by a Copier (./copier.js), which turns an MKV
 // into an MP4 with every audio track kept.
 //
@@ -120,7 +121,7 @@ export function withCopy(media, row) {
  */
 export async function askForCopy(env, user, { kind, ref, title, why, room = null, size = 0, hold = null }) {
   if (!copiesOn(env)) throw new CopyError('This Sang has no storage for copies');
-  if (kind !== 'drive_file' && kind !== 'link' && kind !== 'zip') throw new CopyError(kind === 'youtube' ? 'YouTube videos can’t be copied' : 'Only a single video can be copied');
+  if (kind !== 'drive_file' && kind !== 'link' && kind !== 'zip') throw new CopyError(kind === 'youtube' ? 'YouTube doesn’t let its videos be saved' : 'Only a single video can be copied');
   const had = await copyFor(env, kind, ref);
   if (had) {
     if (hold) letGo(env, hold);
@@ -323,7 +324,7 @@ export async function copyWork(env, req, [id, word, what, n]) {
   const row = copiesOn(env) && COPY_ID.test(id || '') && word ? await env.DB.prepare('SELECT job FROM copies WHERE id = ?').bind(id).first() : null;
   const job = row?.job ? JSON.parse(row.job) : null;
   if (!job?.word || job.word.length !== word.length || job.word !== word) return bad(404, 'Not found');
-  if (what === 'in' && req.method === 'GET') {
+  if (what === 'in' && job.in && req.method === 'GET') {
     const size = job.tail ? job.size : job.have;
     const range = rangeOf(req.headers.get('Range'), size) ?? { offset: 0, length: size };
     if (!range) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
@@ -395,7 +396,7 @@ export async function copiesApi(env, req, user, [id, key], check) {
         } else {
           const held = await stillHeld(env, hold, found.ref);
           const l = await check(found.ref, held && (async () => held));
-          if (l.kind === 'hls') throw new CopyError('That’s a live stream or a stream in pieces, which can’t be copied');
+          if (l.kind === 'hls' && why !== 'asked') throw new CopyError('A stream is saved only when someone asks');
           size = l.size || 0;
           title ||= l.title;
         }

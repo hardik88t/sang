@@ -230,6 +230,19 @@ export function makeFilms() {
   return out;
 }
 
+/** The same film as a stream in pieces: { 'big/list.m3u8': bytes, … } in two sizes, with pieces that don't say what they are. */
+export function makeStream() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-stream-'));
+  for (const [name, size] of [['small', '160x90'], ['big', '320x180']]) {
+    fs.mkdirSync(path.join(dir, name));
+    ff(['-f', 'lavfi', '-i', `testsrc2=s=${size}:r=5:d=20`, '-f', 'lavfi', '-i', 'sine=f=300:r=8000:d=20', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '10', '-c:a', 'aac',
+      '-f', 'hls', '-hls_time', '4', '-hls_playlist_type', 'vod', '-hls_segment_filename', path.join(dir, name, 'p%d.jpg'), path.join(dir, name, 'list.m3u8')]);
+  }
+  const out = Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((n) => n.includes('.')).map((n) => [n, fs.readFileSync(path.join(dir, n))]));
+  fs.rmSync(dir, { recursive: true, force: true });
+  return out;
+}
+
 export function probe(bytes) {
   const file = path.join(os.tmpdir(), `sang-probe-${process.pid}-${Math.random().toString(36).slice(2)}.mp4`);
   fs.writeFileSync(file, bytes);

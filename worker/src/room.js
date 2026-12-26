@@ -145,7 +145,7 @@ export class Room {
   sourceOf(movie) {
     if (movie?.startsWith('drive:')) return { kind: 'drive_file', ref: movie.slice(6), size: this.known.drive[movie.slice(6)]?.size || 0 };
     const l = movie?.startsWith('link:') ? this.known.links[movie.slice(5)] : null;
-    return l && l.kind !== 'hls' ? { kind: 'link', ref: l.ref || l.url, size: l.size || 0 } : null;
+    return l ? { kind: 'link', ref: l.ref || l.url, size: l.size || 0, stream: l.kind === 'hls' } : null;
   }
 
   copyOf(movie) {
@@ -155,7 +155,8 @@ export class Room {
 
   // Does the film on now need a copy in Sang's storage? Asked after every
   // change to the room. A link never does by itself, only when someone's player
-  // gave up on it or someone asked for a copy (`why`). A Drive film plays from
+  // gave up on it or someone asked for a copy (`why`), and a stream in pieces
+  // only when someone asked. A Drive film plays from
   // Google for everyone, however many watch, and is copied only when asked: one
   // device's Drive error says nothing about the others, and a device that can't
   // read it as it is converts it itself (public/prepare.js).
@@ -165,7 +166,7 @@ export class Room {
     const from = this.sourceOf(room.movie);
     if (!from) { tell?.('Only a Drive video or a video link can be copied'); return; }
     const key = `${from.kind}:${from.ref}`;
-    const reason = from.kind === 'drive_file' && why === 'unplayable' ? null : why;
+    const reason = (from.kind === 'drive_file' || from.stream) && why === 'unplayable' ? null : why;
     if (!reason || this.asking.has(key)) return;
     const had = this.known.copies?.[key];
     if (had && (!why || (had.state !== 'failed' && had.state !== 'part' && !(why === 'unplayable' && had.state === 'ready')))) return;
@@ -724,7 +725,7 @@ export class Room {
       const copy = await this.copyAlready(`link:${lid}`, 'link', ref);
       let hold = null;
       const look = copiesOn(this.env) && !inZip ? async () => { hold = await holdLink(this.env, ref); return hold; } : undefined;
-      const link = playable(copy) ? { url: ref, kind: 'direct', title: copy.title, size: copy.size } : inZip ? { ...inZip } : msg.seen === true ? unseenLink(found[0], allowHttp) : await checkLink(found[0], allowHttp, look);
+      const link = playable(copy) ? { url: ref, kind: unseenLink(ref, allowHttp).kind, title: copy.title, size: copy.size } : inZip ? { ...inZip } : msg.seen === true ? unseenLink(found[0], allowHttp) : await checkLink(found[0], allowHttp, look);
       if (msg.title) link.title = String(msg.title).slice(0, 120);
       link.ref = ref;
       if (await this.sameFilm(me, { kind: 'link', ref, size: link.size, print: link.print }, status, hold?.id)) return undefined;

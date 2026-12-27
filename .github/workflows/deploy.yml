@@ -56,12 +56,13 @@ jobs:
         env:
           SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
         run: echo "name=$(node worker/version.mjs)" >> "$GITHUB_OUTPUT"
-      - name: Build the web app
+      # The tests keep all four processors busy by themselves, so they come after the rest: with
+      # everything at once, page tests that wait for something ran out of time.
+      - name: Build the web app, check types and test the page
         env:
           SANG_VERSION: ${{ steps.version.outputs.name }}
-        run: pnpm build
-      - name: Types and tests
-        run: bash .github/together.sh 'pnpm test' 'pnpm typecheck' 'pnpm test:unit'
+        run: bash .github/together.sh 'pnpm build' 'pnpm typecheck' 'pnpm test:unit'
+      - run: pnpm test
 
       - name: Build the Worker
         if: steps.secrets.outputs.ready == 'true'

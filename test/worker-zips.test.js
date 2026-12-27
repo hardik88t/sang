@@ -9,8 +9,7 @@ import { sang, makeFilms, skip } from './copies-kit.js';
 import { parseMediaLink, parseZipEntry, zipEntryRef } from '../sources.js';
 import { readZip, ZipError } from '../worker/src/zips.js';
 
-const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const crc = (buf) => zlib.crc32(buf);
 
 // A zip file: entries are { name, data, squeeze }. `big`: the sizes and places are in zip64 fields.
 function zip(entries, { big = false, comment = '' } = {}) {
@@ -262,7 +261,7 @@ test('a zip over the limit is refused, and so is one that’s no zip', skip, asy
 
 // A zip of several parts (PART is 8 MB) of bytes that don't squeeze: no real films, so the zip stays in storage.
 const MB = 1024 * 1024;
-const big = (mb, seed) => Buffer.from(Array.from({ length: mb * MB / 4 }, (_, i) => Math.imul(i + seed, 2654435761) >>> 0).reduce((out, v, i) => { out.writeUInt32LE(v, i * 4); return out; }, Buffer.alloc(mb * MB)));
+const big = (mb, seed) => Buffer.from(Uint32Array.from({ length: mb * MB / 4 }, (_, i) => Math.imul(i + seed, 2654435761)).buffer);
 const stored = (name) => s.until(() => { const r = s.db.prepare('SELECT * FROM copies WHERE kind = \'zip\' AND ref LIKE ?').get(`%${name}`); return r?.state === 'failed' ? assert.fail(r.error) : r?.state === 'ready' && r; });
 
 test('a zip comes in short requests, and a request that crawls is dropped and asked again', skip, async () => {

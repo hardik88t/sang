@@ -166,8 +166,13 @@ export async function sang() {
   // The converter as a plain process, or its real container when one is running (see .github/workflows).
   const port = 20_000 + Math.floor(Math.random() * 20_000);
   const real = process.env.SANG_TEST_CONVERTER_URL;
-  const converter = real ? null : spawn(process.execPath, [path.join(root, 'converter', 'server.mjs')], { env: { ...process.env, PORT: port, WORK_DIR: dir, PART_MB: '5' }, stdio: ['ignore', 'pipe', 'inherit'] });
-  if (converter) await new Promise((r) => { converter.stdout.once('data', r); });
+  let converter = null;
+  const start = async () => {
+    if (real) return;
+    converter = spawn(process.execPath, [path.join(root, 'converter', 'server.mjs')], { env: { ...process.env, PORT: port, WORK_DIR: dir, PART_MB: '5' }, stdio: ['ignore', 'pipe', 'inherit'] });
+    await new Promise((r) => { converter.stdout.once('data', r); });
+  };
+  await start();
   env.SANG_CONVERTER_URL = real || `http://127.0.0.1:${port}`;
 
   const call = (user, method, url, body) => worker.fetch(new Request(new URL(url, env.SANG_PUBLIC_URL), {
@@ -177,17 +182,32 @@ export async function sang() {
     const res = await call(null, 'POST', '/api/auth/signup', { username, password: 'long enough', code: 'setup' });
     return { id: db.prepare('SELECT id FROM users WHERE username = ?').get(username).id, username, cookie: res.headers.get('Set-Cookie').split(';')[0] };
   };
+  const json = async (...a) => { const r = await call(...a); return { status: r.status, body: await r.json() }; };
+  const row = (id) => db.prepare('SELECT * FROM copies WHERE id = ?').get(id);
+  const until = async (check, ms = 40_000) => {
+    for (const end = Date.now() + ms; ;) {
+      const got = check();
+      if (got) return got;
+      if (Date.now() > end) throw new Error(`Waited too long. Copies: ${JSON.stringify(db.prepare('SELECT id, state, pct, error, got, size FROM copies').all())}`);
+      await new Promise((r) => { setTimeout(r, 50); });
+    }
+  };
+  const link = (name) => `${from}/${name}`;
   return {
-    env, db, films, asked, from, call, user, worker,
-    json: async (...a) => { const r = await call(...a); return { status: r.status, body: await r.json() }; },
-    row: (id) => db.prepare('SELECT * FROM copies WHERE id = ?').get(id),
-    async until(check, ms = 40_000) {
-      for (const end = Date.now() + ms; ;) {
-        const got = check();
-        if (got) return got;
-        if (Date.now() > end) throw new Error(`Waited too long. Copies: ${JSON.stringify(db.prepare('SELECT id, state, pct, error, got, size FROM copies').all())}`);
-        await new Promise((r) => { setTimeout(r, 50); });
-      }
+    env, db, films, asked, from, call, user, worker, json, row, link,
+    serve: (name, bytes, more = {}) => { films[name] = { bytes, ...more }; return link(name); },
+    save: async (who, url) => (await json(who, 'POST', '/api/copies', { link: url })).body.copy,
+    ready: (id, state = 'ready') => until(() => { const r = row(id); return r?.state === state && r; }),
+    room: (id) => db.exec(`INSERT INTO rooms (id, name, owner_id, created_at, last_used_at) SELECT '${id}', '${id}', id, 1, 1 FROM users WHERE username = 'asha'`),
+    count: () => db.prepare('SELECT COUNT(*) AS n FROM copies').get().n,
+    until,
+    // A stopped copy's container is gone at once. The tests have one converter for all, so it starts over instead.
+    async newConverter() {
+      if (!converter) return;
+      const gone = new Promise((r) => { converter.once('exit', r); });
+      converter.kill('SIGKILL');
+      await gone;
+      await start();
     },
     // A person in a room, as its Durable Object sees them.
     enter(roomId, who) {
@@ -217,25 +237,34 @@ export async function sang() {
 
 const ff = (args) => { const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args]); if (r.status) throw new Error(String(r.stderr)); };
 
-/** Films to copy: an MKV with Dolby and AAC sound, and MP4s with their list at the start or the end. */
+/** How long film.mkv is, in seconds. */
+export const FILM_S = 100;
+
+/** Films to copy. film.mkv: short, with Dolby and AAC sound. ten.mkv: the same over ten minutes long, with only a
+ * minute of Dolby in it, because making sound again is what takes the time. end.mp4 and start.mp4: that one as MP4s,
+ * with their list at the end or the start. */
 export function makeFilms() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-films-'));
   const at = (n) => path.join(dir, n);
-  ff(['-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=3:d=800', '-f', 'lavfi', '-i', 'sine=f=300:r=8000:d=800', '-f', 'lavfi', '-i', 'sine=f=600:r=8000:d=800', '-map', '0', '-map', '1', '-map', '2',
-    '-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '1', '-g', '8', '-c:a:0', 'ac3', '-ar:a:0', '32000', '-c:a:1', 'aac', '-metadata:s:a:0', 'language=hin', '-metadata:s:a:1', 'language=eng', at('film.mkv')]);
-  ff(['-i', at('film.mkv'), '-map', '0:v', '-map', '0:a:1', '-c', 'copy', at('end.mp4')]);
+  const tone = (f, d) => ['-f', 'lavfi', '-i', `sine=f=${f}:r=8000:d=${d}`];
+  const both = ['-map', '0', '-map', '1', '-map', '2', '-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '1', '-g', '8', '-c:a:0', 'ac3', '-ar:a:0', '32000', '-metadata:s:a:0', 'language=hin', '-metadata:s:a:1', 'language=eng'];
+  ff(['-f', 'lavfi', '-i', `testsrc2=s=640x360:r=5:d=${FILM_S}`, ...tone(300, FILM_S), ...tone(600, FILM_S), ...both, '-c:a:1', 'aac', at('film.mkv')]);
+  ff([...tone(600, 64), '-c:a', 'aac', at('tone.mka')]);
+  ff(['-f', 'lavfi', '-i', 'testsrc2=s=240x136:r=3:d=800', ...tone(300, 60), '-stream_loop', '-1', '-t', '800', '-i', at('tone.mka'), ...both, '-c:a:1', 'copy', at('ten.mkv')]);
+  ff(['-i', at('ten.mkv'), '-map', '0:v', '-map', '0:a:1', '-c', 'copy', at('end.mp4')]);
   ff(['-i', at('end.mp4'), '-c', 'copy', '-movflags', '+faststart', at('start.mp4')]);
   const out = Object.fromEntries(fs.readdirSync(dir).map((n) => [n, fs.readFileSync(at(n))]));
   fs.rmSync(dir, { recursive: true, force: true });
   return out;
 }
 
-/** An hour with eight languages and next to no picture: its list of what's where takes more room than a part (5 MB here). */
+/** Half an hour with eight languages and next to no picture: its list of what's where takes more room than a part (5 MB here). */
+export const LONG_S = 1900;
 export function makeLong() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-long-'));
   const at = (n) => path.join(dir, n);
   ff(['-f', 'lavfi', '-i', 'anoisesrc=r=48000:d=60:a=0.01', '-ac', '1', '-c:a', 'aac', '-b:a', '16k', at('a.mka')]);
-  ff(['-f', 'lavfi', '-i', 'color=s=64x64:r=1:d=3600', '-stream_loop', '-1', '-i', at('a.mka'), '-t', '3600', '-map', '0', ...Array(8).fill(['-map', '1']).flat(), '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'copy', at('long.mkv')]);
+  ff(['-f', 'lavfi', '-i', `color=s=64x64:r=1:d=${LONG_S}`, '-stream_loop', '-1', '-i', at('a.mka'), '-t', String(LONG_S), '-map', '0', ...Array(8).fill(['-map', '1']).flat(), '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'copy', at('long.mkv')]);
   const out = fs.readFileSync(at('long.mkv'));
   fs.rmSync(dir, { recursive: true, force: true });
   return out;
@@ -253,6 +282,17 @@ export function makeStream() {
   fs.rmSync(dir, { recursive: true, force: true });
   return out;
 }
+
+// The same film with a few of its first bytes changed is another film.
+let n = 0;
+export const another = (bytes) => {
+  const b = Buffer.from(bytes);
+  if (b.toString('latin1', 4, 8) === 'ftyp') b.writeUInt32BE(++n, 12);      // its "minor version", which nothing reads
+  else b.write(`x${String(++n).padStart(6, '0')}`, b.indexOf('Lavf'));
+  return b;
+};
+
+export const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 export function probe(bytes) {
   const file = path.join(os.tmpdir(), `sang-probe-${process.pid}-${Math.random().toString(36).slice(2)}.mp4`);

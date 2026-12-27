@@ -99,6 +99,13 @@ is **public and open source**: read "Privacy" before every commit.
   account menu shows it under Sign out. Never type a version in by hand, and
   don't put one back in a `package.json`. When you put something live, say
   which version it became.
+- **Fast checks.** A merge is tested and live in under two minutes, and stays so. The
+  tests have 60 seconds in a pull request, or it fails; a deploy over two minutes
+  says so in its run. Make a slow test cheaper, never weaker: a shorter film, less
+  sound to make again (that's the slow part), no fixed waits, and a file of its own
+  for a long one, since files run at the same time. Don't raise the limit or skip a
+  test. The converter's image is made again only when `converter/` changes, and once
+  a month (`worker/converter-image.mjs`); that deploy takes longer.
 - **Writing:** UI text and comments are short and plain: say what happens,
   not how clever it is.
 - Tests must not touch the real `~/.config/sang/settings.json` or state:

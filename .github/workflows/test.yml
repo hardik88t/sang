@@ -1,9 +1,14 @@
 name: Test
+# For a pull request. What's merged is tested again as it goes live (deploy.yml), and here on every Node.
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -12,18 +17,19 @@ jobs:
         node: ['20.12', '22', '24']
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: ./.github/actions/setup
         with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node }}
-          cache: pnpm
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - run: pnpm install --frozen-lockfile
+          node: ${{ matrix.node }}
       # The server serves the built web app; some tests load its pages.
       - run: pnpm build
-      - run: pnpm test
+      - name: pnpm test, in under a minute
+        run: |
+          SECONDS=0
+          pnpm test
+          if [ "$SECONDS" -gt 60 ]; then
+            echo "::error::The tests took $SECONDS seconds. They have 60, so that a merge is live in under two minutes: see \"Fast checks\" in AGENTS.md."
+            exit 1
+          fi
       - name: The schema loads
         run: pnpm exec varlock load --format json > /dev/null
       - name: bin/sang parses
@@ -32,42 +38,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: ./.github/actions/setup
         with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test:unit
-      - run: pnpm build
+          ffmpeg: 'false'
+      - run: bash .github/together.sh 'pnpm typecheck' 'pnpm test:unit' 'pnpm build'
   # The container that makes MP4s, as Cloudflare runs it: the same image, one
   # processor and 3 GB of memory (CONVERTER in worker/src/copier.js).
   converter:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: pnpm
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - run: pnpm install --frozen-lockfile
-      - run: docker build -t sang-converter converter
+      - uses: ./.github/actions/setup
+      - run: bash .github/together.sh 'docker build -t sang-converter converter' 'pnpm build' 'npx -y wrangler --version'
       - run: docker run -d --name converter --network host --cpus 1 --memory 3g sang-converter
       - run: docker exec converter sh -c 'dd if=/dev/zero of=/tmp/x bs=1M count=8 2>/dev/null && fallocate --punch-hole -o 1048576 -l 4194304 /tmp/x && test "$(du -m /tmp/x | cut -f1)" -le 5 && rm /tmp/x'
-      - run: node --test --test-reporter=spec --test-name-pattern="an MKV becomes one MP4|stopped after ten minutes|a stream in pieces" test/worker-copies.test.js
+      # One converter, so one file at a time.
+      - run: node --test --test-concurrency=1 --test-reporter=spec --test-name-pattern="an MKV becomes one MP4|stopped after ten minutes|a stream in pieces" test/worker-copies.test.js test/worker-copies-stopped.test.js test/worker-copies-stream.test.js
         env:
           SANG_TEST_CONVERTER_URL: http://127.0.0.1:8080
       - if: always()
         run: docker logs converter
       - name: The Worker and its container would deploy
-        run: pnpm build && node worker/build.mjs && npx -y wrangler deploy --dry-run -c worker/wrangler.jsonc
+        run: node worker/build.mjs && npx -y wrangler deploy --dry-run -c worker/wrangler.jsonc
         env:
           SANG_WORKER_DOMAIN: sang.example.com
           SANG_D1_ID: 00000000-0000-0000-0000-000000000000

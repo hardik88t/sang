@@ -14,6 +14,7 @@ import { AppShell } from '@/components/AppShell';
 import { ShellProvider, useShell } from '@/components/ShellContext';
 import { HomePage } from '@/routes/HomePage';
 import { LoginPage } from '@/routes/LoginPage';
+import { SignInLinkPage } from '@/routes/SignInLinkPage';
 import { LibraryPage } from '@/routes/LibraryPage';
 import { PlaylistPage } from '@/routes/PlaylistPage';
 import { OpenLinkPage } from '@/routes/OpenLinkPage';
@@ -39,7 +40,7 @@ function RootComponent() {
     if (!isFetched || !me?.hosted) return;
     if (!navigator.onLine) return;
     const isLogin = pathname === '/login';
-    const isInvite = pathname.startsWith('/invite/');
+    const isInvite = pathname.startsWith('/invite/') || pathname === '/signin';
     if (!me.user && !isLogin && !isInvite) {
       void navigate({ to: '/login', search: { next: pathname } });
     } else if (me.user && isLogin) {
@@ -71,6 +72,16 @@ const loginRoute = createRoute({
     ...(typeof s.next === 'string' ? { next: s.next } : {}),
   }),
   component: () => <LoginPage />,
+});
+
+// A sign-in link from the admin: its word is after the #.
+const signInLinkRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/signin',
+  component: function SignInLinkWrapper() {
+    const hash = useRouterState({ select: (s) => s.location.hash });
+    return <SignInLinkPage key={hash} token={hash} />;
+  },
 });
 
 const inviteRoute = createRoute({
@@ -220,6 +231,7 @@ const soloRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
+  signInLinkRoute,
   inviteRoute,
   roomRoute,
   roomsRoute,

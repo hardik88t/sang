@@ -75,7 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [addOpen, setAddOpen] = useState(false);
   const playLink = usePlayLink();
 
-  const isAuthPage = pathname === '/login' || pathname.startsWith('/invite/');
+  const isAuthPage = pathname === '/login' || pathname === '/signin' || pathname.startsWith('/invite/');
   const isWatchPage = pathname.startsWith('/r/') || pathname === '/solo';
   const href = useRouterState({ select: (s) => s.location.href });
   useEffect(() => {
@@ -496,6 +496,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <Shield className="h-5 w-5 shrink-0" />
                   <span>Admin</span>
+                </Link>
+              )}
+              {me?.user?.admin && (
+                <Link
+                  to="/admin/storage"
+                  onClick={() => setGuideOpen(false)}
+                  className={`flex h-10 w-full items-center gap-5 rounded-[10px] px-3 text-[14px] ${
+                    pathname === '/admin/storage' ? 'bg-[var(--chip)] font-medium' : 'hover:bg-[var(--hover)]'
+                  }`}
+                >
+                  <HardDrive className="h-5 w-5 shrink-0" />
+                  <span>Storage</span>
                 </Link>
               )}
 

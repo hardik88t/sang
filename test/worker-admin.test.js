@@ -237,3 +237,48 @@ test('call relay: only signed-in people get servers, with the relay when it is s
     delete env.TURN_KEY_API_TOKEN;
   }
 });
+
+test('sign-in links: the admin makes one, it signs that account in once, and never an admin', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  const { id } = await (await call('/api/admin/users', { username: 'linked', password: 'linked-password' })).json();
+  const make = async () => {
+    const res = await call(`/api/admin/users/${id}/login-link`, {});
+    assert.equal(res.status, 201);
+    const { url } = await res.json();
+    assert.match(url, /^https:\/\/sang\.example\/signin#[0-9a-f]{64}$/);
+    return url.split('#')[1];
+  };
+  const use = (token, as = '') => call('/api/auth/link', { token }, as);
+  const nameOf = async (res) => (await (await call('/api/me', undefined, res.headers.get('set-cookie').split(';')[0])).json()).user;
+
+  // Only the admin makes them, and not for an admin's account or one that isn't there.
+  assert.equal((await call(`/api/admin/users/${id}/login-link`, {}, userCookie)).status, 403);
+  assert.equal((await call(`/api/admin/users/${id}/login-link`, {}, '')).status, 401);
+  assert.equal((await call('/api/admin/users/1/login-link', {})).status, 400);
+  assert.equal((await call('/api/admin/users/9999/login-link', {})).status, 404);
+
+  // Opening the page (a chat app's preview does) doesn't use it up; signing in does, and only once.
+  const token = await make();
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM login_links WHERE token_hash = ?').bind(token).first()).n, 0, 'only its hash is stored');
+  assert.equal((await call('/signin', undefined, '')).status, 200);
+  const both = await Promise.all([use(token), use(token)]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 403]);
+  assert.deepEqual(await nameOf(both.find((r) => r.status === 200)), { name: 'linked', admin: false });
+  assert.equal((await use(token)).status, 403);
+  for (const bad of ['', 'x', 'f'.repeat(64), null]) assert.equal((await use(bad)).status, 403);
+
+  // Used by someone signed in as another account: that session ends here.
+  const old = (await call('/api/auth/login', { username: 'friend1', password: 'friend-password' }, '')).headers.get('set-cookie').split(';')[0];
+  assert.equal((await use(await make(), old)).status, 200);
+  assert.equal((await (await call('/api/me', undefined, old)).json()).user, null);
+
+  // Run out, stopped by Sign out everywhere, or its account deleted.
+  const late = await make();
+  await env.DB.prepare('UPDATE login_links SET expires_at = ?').bind(Date.now() - 1).run();
+  assert.equal((await use(late)).status, 403);
+  const stopped = await make();
+  await call(`/api/admin/users/${id}/revoke`, {});
+  assert.equal((await use(stopped)).status, 403);
+  const gone = await make();
+  await call(`/api/admin/users/${id}/delete`, {});
+  assert.equal((await use(gone)).status, 403);
+});

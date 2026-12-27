@@ -16,7 +16,7 @@
 import { Room, checkLink, siteSwitches } from './room.js';
 import { Copier } from './copier.js';
 import { copiesApi, copiesOn, copyWork, serveCopy, setTrusted, storageApi, tidyCopies } from './copies.js';
-import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth } from './auth.js';
+import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth, newLoginLink, useLoginLink } from './auth.js';
 import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, remember } from './access.js';
 import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
 import { playApi } from './play.js';
@@ -214,6 +214,15 @@ async function auth(env, req, action, ctx) {
     return json(200, { ok: true }, { 'Set-Cookie': sessionCookie('', 0) });
   }
   const body = await readJson(req);
+  // A sign-in link from the admin. Only this POST uses it up, never opening the
+  // page: a chat app's preview opens links too.
+  if (action === 'link') {
+    const userId = await useLoginLink(env, String(body?.token ?? ''));
+    if (!userId) return json(403, { error: 'This sign-in link was already used or has run out. Ask the admin for a new one.' });
+    const before = cookies(req)[COOKIE];     // whoever was signed in here before
+    if (before) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(before)).run();
+    return json(200, { ok: true }, { 'Set-Cookie': sessionCookie(await startSession(env, userId)) });
+  }
   const username = String(body?.username ?? '').trim().toLowerCase();
   const password = String(body?.password ?? '');
   if (!/^[a-z0-9_.-]{2,24}$/.test(username)) return json(400, { error: 'A username is 2 to 24 letters, numbers, dots, dashes or underscores' });
@@ -541,9 +550,20 @@ async function adminApi(env, req, user, segs) {
     }
     const uid = Number(target);
     if (!Number.isInteger(uid) || uid <= 0) return json(400, { error: 'Invalid user id' });
+    // A link that signs them in once, for a day. Not for an admin: whoever got hold of it would run Sang.
+    if (sub === 'login-link') {
+      const who = await env.DB.prepare('SELECT id, role FROM users WHERE id = ?').bind(uid).first();
+      if (!who) return json(404, { error: 'That account is gone' });
+      if (who.role === 'admin') return json(400, { error: 'An admin signs in with their password' });
+      const { token, expiresAt } = await newLoginLink(env, who.id);
+      const base = (env.SANG_PUBLIC_URL || new URL(req.url).origin).replace(/\/$/, '');
+      // After the #, so it's never sent with the page's address or kept in a log.
+      return json(201, { url: `${base}/signin#${token}`, expires_at: expiresAt });
+    }
     if (sub === 'revoke') {
       const target = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(uid).first();
       await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid).run();
+      await env.DB.prepare('DELETE FROM login_links WHERE user_id = ?').bind(uid).run();    // links not used yet
       await env.DB.prepare('DELETE FROM cast_links WHERE user_id = ?').bind(uid).run();     // and what their TVs play
       if (target) await dropAccountEverywhere(env, target.username);
       return json(200, { ok: true });
@@ -803,7 +823,7 @@ export default {
       for (const k of ['title', 'text', 'url']) if (url.searchParams.get(k)) q.set(k, url.searchParams.get(k));
       return Response.redirect(new URL('/?' + new URLSearchParams({ share: q.toString() }), url), 303);
     }
-    if (p.startsWith('/invite/')) {
+    if (p.startsWith('/invite/') || p === '/signin') {
       return page(env, req, '/index.html');
     }
     if (p === '/login') {

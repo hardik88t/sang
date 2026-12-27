@@ -105,6 +105,13 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', () => { void flushOfflineProgress(); });
 }
 
+// Nothing of the previous account's may linger for the next one (saved films stay).
+function forgetAccount() {
+  for (const key of [CACHE_ME_KEY, CACHE_MOVIES_KEY, PENDING_PROGRESS_KEY]) {
+    try { localStorage.removeItem(key); } catch { /* ignore */ }
+  }
+}
+
 export const api = {
   async me(): Promise<MeResponse> {
     try {
@@ -138,14 +145,18 @@ export const api = {
     return reqJson(`/api/auth/invite/${encodeURIComponent(code)}`);
   },
 
+  /** Sign in with a link from the admin. It works once. */
+  async useLoginLink(token: string): Promise<{ ok: boolean }> {
+    const res = await reqJson<{ ok: boolean }>('/api/auth/link', { method: 'POST', body: JSON.stringify({ token }) });
+    forgetAccount();
+    return res;
+  },
+
   async logout(): Promise<{ ok: boolean }> {
     try {
       return await reqJson('/api/auth/logout', { method: 'POST', body: '{}' });
     } finally {
-      // Nothing of the previous account's may linger for the next one (saved films stay).
-      for (const key of [CACHE_ME_KEY, CACHE_MOVIES_KEY, PENDING_PROGRESS_KEY]) {
-        try { localStorage.removeItem(key); } catch { /* ignore */ }
-      }
+      forgetAccount();
     }
   },
 
@@ -460,6 +471,10 @@ export const api = {
 
   async adminRevokeUser(id: number): Promise<{ ok: boolean }> {
     return reqJson(`/api/admin/users/${id}/revoke`, { method: 'POST', body: '{}' });
+  },
+
+  async adminLoginLink(id: number): Promise<{ url: string; expires_at: number }> {
+    return reqJson(`/api/admin/users/${id}/login-link`, { method: 'POST', body: '{}' });
   },
 
   async adminDeleteUser(id: number): Promise<{ ok: boolean }> {

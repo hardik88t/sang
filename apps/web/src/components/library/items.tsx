@@ -1,5 +1,5 @@
 // What a media item is, in words and as a picture, and the videos of a playlist.
-import { epLabel, parseItem, tidyTitle, type LibrarySource, type LibrarySummary, type MovieItem } from '@sang/core';
+import { epLabel, parseItem, tidyTitle, type LibrarySource, type LibrarySummary, type MovieItem, type Visibility } from '@sang/core';
 import { isFolder, itemFromKey, itemsOf, mediaAsMovie, playKey } from '@/lib/media';
 import type { CoverIcon } from './CoverThumb';
 
@@ -109,6 +109,16 @@ export function everyVideo(videos: LibrarySource[], playlists: LibrarySummary[],
     return { ...v, lists: [...new Set([...(v.lists || []), ...(lists.get(key) || [])])] };
   });
   return [...out, ...[...more].map(([key, v]) => ({ ...v, lists: [...lists.get(key)!] }))];
+}
+
+/**
+ * Who can see one of your videos: whoever sees a playlist of yours it's in, so
+ * the most open of those; in none, its own level. Other people's playlists
+ * don't count. Undefined on the PC's Sang, which has no levels.
+ */
+export function levelOf(v: LibrarySource, playlists: LibrarySummary[]): Visibility | undefined {
+  const levels = playlists.filter((l) => l.owned !== false && v.lists?.includes(l.id)).map((l) => l.visibility);
+  return (['public', 'unlisted', 'private'] as const).find((x) => levels.includes(x)) ?? v.visibility;
 }
 
 /** Why a YouTube playlist isn't all here, and what whoever runs this Sang can do. */

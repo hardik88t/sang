@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { LibrariesResponseSchema, RoomsResponseSchema } from '@sang/core';
 import { LEVELS, VisibilityPicker } from '../Visibility';
+import { levelOf } from '../library/items';
 
 beforeAll(() => {
   const store = new Map<string, string>();
@@ -69,6 +70,19 @@ describe('who can see it', () => {
     expect(await page('/libraries', true, hosted)).toContain('More for Kutch');   // its old address
   });
 
+  it('a video is as open as the most open of your playlists it’s in; in none, its own level', () => {
+    const lists = LibrariesResponseSchema.parse({ libraries: [
+      { id: 'a', name: 'A', owned: true, visibility: 'private' },
+      { id: 'b', name: 'B', owned: true, visibility: 'unlisted' },
+      { id: 'c', name: 'Bens', owned: false, visibility: 'public' },
+    ] }).libraries;
+    const of = (ids: string[], visibility?: 'private' | 'public') => levelOf({ ...item('x'), lists: ids, visibility } as never, lists);
+    expect(of(['a', 'b'], 'private')).toBe('unlisted');
+    expect(of(['a'])).toBe('private');
+    expect(of([], 'public')).toBe('public');
+    expect(of(['c'], 'private')).toBe('private');
+  });
+
   it('on a playlist: a control on your own, none on other people’s', async () => {
     const own = await page('/playlist/a', true, hosted);
     expect(own).toContain('Who can see Family');
@@ -85,6 +99,7 @@ describe('who can see it', () => {
     const pc = { canManage: true, libraries: [{ id: 'a', name: 'Films', items: [item('Goa')] }] };
     const html = (await page('/library', false, pc)) + (await page('/playlist/a', false, pc));
     expect(html).toContain('Films');
+    expect(html).not.toContain('Who can see it');
     for (const word of ['Who can see', 'Private', 'Unlisted', 'Shared with you']) expect(html).not.toContain(word);
   });
 

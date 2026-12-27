@@ -58,6 +58,22 @@ export async function startSession(env, userId) {
   return token;
 }
 
+// A link that signs one account in, once, without its password. The word in it
+// goes after the # (see index.js), and only its SHA-256 is stored.
+export const LOGIN_LINK_MS = 24 * 60 * 60_000;
+export async function newLoginLink(env, userId, now = Date.now()) {
+  const token = newToken();
+  await env.DB.prepare('INSERT INTO login_links (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    .bind(await sha256(token), userId, now, now + LOGIN_LINK_MS).run();
+  return { token, expiresAt: now + LOGIN_LINK_MS };
+}
+// The account a link is for, or null. Deleted as it's read, so two taps at once can't both use it.
+export async function useLoginLink(env, token, now = Date.now()) {
+  if (!/^[0-9a-f]{64}$/.test(token)) return null;
+  const row = await env.DB.prepare('DELETE FROM login_links WHERE token_hash = ? RETURNING user_id, expires_at').bind(await sha256(token)).first();
+  return row && row.expires_at > now ? row.user_id : null;
+}
+
 // Sign-in attempts are counted per (username, address) and, more loosely, per
 // address, in fixed 15-minute windows. Each attempt is reserved with one
 // atomic upsert *before* the slow password hash, so parallel tries can't slip
@@ -105,8 +121,9 @@ export async function checkLogin(password, user) {
   return checkPassword(password, user);
 }
 
-// Housekeeping, run now and then: expired sessions and finished login windows.
+// Housekeeping, run now and then: expired sessions, sign-in links and finished login windows.
 export const cleanupAuth = (env, now = Date.now()) => env.DB.batch([
   env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
+  env.DB.prepare('DELETE FROM login_links WHERE expires_at <= ?').bind(now),
   env.DB.prepare('DELETE FROM login_fails WHERE until <= ?').bind(now),
 ]);

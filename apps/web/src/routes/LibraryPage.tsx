@@ -4,14 +4,14 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Download, Folder, ListVideo, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { formatClock, tidyTitle, type LibrarySource, type LibrarySummary, type MovieItem } from '@sang/core';
+import { formatClock, tidyTitle, type LibrarySource, type LibrarySummary, type MovieItem, type Visibility } from '@sang/core';
 import { api } from '@/lib/api';
 import { downloadJobFor } from '@/lib/downloads';
 import { isWatched, resumeAt } from '@/lib/watched';
 import { itemFromKey, itemsOf, sourceOf, useLibrary } from '@/lib/media';
 import { AddToLibrary } from '@/components/library/AddToLibrary';
 import { CoverThumb } from '@/components/library/CoverThumb';
-import { coverIcon, everyVideo, filmThumb } from '@/components/library/items';
+import { coverIcon, everyVideo, filmThumb, levelOf } from '@/components/library/items';
 import { PAGE, PageHead } from '@/components/PageHead';
 import { Select } from '@/components/ui/primitives';
 import { MediaRow } from '@/components/library/MediaRow';
@@ -21,7 +21,7 @@ import { useFilms } from '@/components/library/useFilms';
 import { useSelect } from '@/components/library/useSelect';
 import { ownItem, useMediaMenu, type RecentEntry } from '@/components/library/useMediaMenu';
 import { usePlayLauncher } from '@/components/library/usePlayLauncher';
-import { LEVEL_LABEL, VisibilityIcon } from '@/components/Visibility';
+import { LEVEL_LABEL, LEVELS, VisibilityIcon } from '@/components/Visibility';
 import { Button } from '@/components/ui/button';
 
 type View = 'all' | 'history' | 'playlists' | 'videos' | 'shared';
@@ -48,6 +48,7 @@ export function LibraryPage() {
   const [adding, setAdding] = useState(false);
   const [making, setMaking] = useState(false);
   const [loose, setLoose] = useState(false);     // only those in no playlist
+  const [level, setLevel] = useState<Visibility | ''>('');     // only what's private, unlisted or public
   const [shown, setShown] = useState(STEP);
   // On the page with everything: 12 at first, the rest at Show more.
   const [some, setSome] = useState(FIRST);
@@ -56,10 +57,14 @@ export function LibraryPage() {
   const all = useMemo(() => everyVideo(lib.videos, lib.playlists, films.movies), [lib.videos, lib.playlists, films.movies]);
   const anyIn = all.some((v) => v.lists?.length) && all.some((v) => !v.lists?.length);
   const only = loose && anyIn;
-  const videos = useMemo(() => sortItems(only ? all.filter((v) => !v.lists?.length) : all, sort), [all, only, sort]);
+  const videos = useMemo(
+    () => sortItems(all.filter((v) => (!only || !v.lists?.length) && (!level || levelOf(v, lib.playlists) === level)), sort),
+    [all, only, level, lib.playlists, sort],
+  );
   const watchedNow = (s: LibrarySource) => isWatched(films.look(s).pct);
   const select = useSelect({ lib, videos, isWatched: watchedNow });
-  const playlists = useMemo(() => sortItems(lib.playlists, sort), [lib.playlists, sort]);
+  const playlists = useMemo(() => sortItems(lib.playlists.filter((l) => !level || l.visibility === level), sort), [lib.playlists, level, sort]);
+  const shared = lib.shared.filter((s) => !level || s.visibility === level);
   const sortable = all.length > 5 || lib.playlists.length > 5;
 
   // Continue watching, newest first: each entry as an item, with the film it names.
@@ -185,35 +190,42 @@ export function LibraryPage() {
         {lib.canManage && <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add link</Button>}
       </PageHead>
 
-      <div className="mb-5 flex items-center gap-2.5 overflow-x-auto no-scrollbar px-3 sm:px-0">
-        {chips.map(([v, label]) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={view === v}
-            onClick={() => { select.clear(); setView(v); }}
-            className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
-              view === v ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)] text-foreground hover:bg-[var(--chip-hover)]'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-        {sortable && (
-          <Select
-            aria-label="Sort"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-            className="ml-auto"
-          >
-            <option value="new">Newest</option>
-            <option value="az">A to Z</option>
-            <option value="za">Z to A</option>
-          </Select>
-        )}
+      <div className="mb-5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-center gap-2.5 overflow-x-auto no-scrollbar px-3 sm:flex-1 sm:px-0">
+          {chips.map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => { select.clear(); setView(v); }}
+              className={`h-8 shrink-0 rounded-lg px-3 text-sm font-medium cursor-pointer transition-colors ${
+                view === v ? 'bg-[var(--chip-on)] text-[var(--chip-on-text)]' : 'bg-[var(--chip)] text-foreground hover:bg-[var(--chip-hover)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {/* On a phone, a line of their own: beside the tabs they’d be off the edge. */}
+        <div className="flex shrink-0 items-center gap-2.5 px-3 empty:hidden sm:px-0">
+          {lib.hosted && view !== 'history' && (
+            <Select aria-label="Who can see it" value={level} onChange={(e) => { select.clear(); setLevel(e.target.value as Visibility | ''); }}>
+              <option value="">Any level</option>
+              {LEVELS.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
+            </Select>
+          )}
+          {sortable && (
+            <Select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+              <option value="new">Newest</option>
+              <option value="az">A to Z</option>
+              <option value="za">Z to A</option>
+            </Select>
+          )}
+        </div>
       </div>
 
-      {show('history') && history.length > 0 && (
+      {/* What was watched has no level, so it isn't among the private, unlisted or public. */}
+      {show('history') && history.length > 0 && (view === 'history' || !level) && (
         <Section title="History" more={view === 'all' ? () => setView('history') : undefined}>
           <div className={strip}>{history.map(historyCard)}</div>
         </Section>
@@ -240,17 +252,20 @@ export function LibraryPage() {
         >
           {/* Downloads comes first, as YouTube has it: what's on this device. */}
           <div className={strip}>
-            <Link to="/saved" className="group block min-w-0">
-              <span className="sang-stack">
-                <span className="sang-thumb !rounded-lg grid place-items-center" style={{ ['--h' as string]: 150 }}>
-                  <Download className="h-8 w-8 text-white" />
+            {!level && (
+              <Link to="/saved" className="group block min-w-0">
+                <span className="sang-stack">
+                  <span className="sang-thumb !rounded-lg grid place-items-center" style={{ ['--h' as string]: 150 }}>
+                    <Download className="h-8 w-8 text-white" />
+                  </span>
                 </span>
-              </span>
-              <span className="mt-2 block truncate text-[14px] font-medium leading-5">Downloads</span>
-              <span className="block truncate text-xs text-muted-foreground">{countOf(downloaded, 'video')} on this device</span>
-            </Link>
+                <span className="mt-2 block truncate text-[14px] font-medium leading-5">Downloads</span>
+                <span className="block truncate text-xs text-muted-foreground">{countOf(downloaded, 'video')} on this device</span>
+              </Link>
+            )}
             {playlists.map(playlistCard)}
           </div>
+          {level && !playlists.length && <p className="mx-3 text-sm text-muted-foreground sm:mx-0">No {level} playlists.</p>}
         </Section>
       )}
 
@@ -274,7 +289,7 @@ export function LibraryPage() {
             <p className="mx-3 text-sm text-muted-foreground sm:mx-0">Loading…</p>
           ) : videos.length === 0 ? (
             <div className="mx-3 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground sm:mx-0">
-              Every link you play and every video you watch shows up here. You can also use Add link.
+              {level ? `No ${level} videos${only ? ' outside playlists' : ''}.` : <>Every link you play and every video you watch shows up here. You can also use Add link.</>}
             </div>
           ) : (
             <>
@@ -285,9 +300,10 @@ export function LibraryPage() {
         </Section>
       )}
 
-      {show('shared') && lib.shared.length > 0 && (
-        <Section title="Shared with you" count={lib.shared.length} id="shared-media">
-          <div className="grid gap-x-4 xl:grid-cols-2">{lib.shared.map((s, i) => row(s, i))}</div>
+      {show('shared') && (view === 'shared' || shared.length > 0) && (
+        <Section title="Shared with you" count={shared.length} id="shared-media">
+          <div className="grid gap-x-4 xl:grid-cols-2">{shared.map((s, i) => row(s, i))}</div>
+          {!shared.length && <p className="mx-3 text-sm text-muted-foreground sm:mx-0">Nothing {level} here.</p>}
         </Section>
       )}
 

@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Camera, ChevronRight, Cloud, Copy, DoorOpen, Link2, HardDrive, LogOut, MessageSquare, Mic, Plus, Trash2, UserCheck, UserMinus, UserPlus, Users, Video, X } from 'lucide-react';
+import { Camera, ChevronRight, Cloud, Copy, DoorOpen, KeyRound, Link2, HardDrive, LogOut, MessageSquare, Mic, Plus, Trash2, UserCheck, UserMinus, UserPlus, Users, Video, X } from 'lucide-react';
 import type { AdminOverview } from '@sang/core';
 import { api, ApiError } from '@/lib/api';
 import { Avatar } from '@/components/Avatar';
@@ -99,6 +99,12 @@ export function AdminPage() {
     onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That didn’t work. Try again.'),
   });
 
+  const loginLinkMut = useMutation({
+    mutationFn: ({ id }: { id: number; name: string }) => api.adminLoginLink(id),
+    onSuccess: ({ url }, { name }) => void copy(url, `Sign-in link for ${name} copied. It works once, for 24 hours.`),
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That didn’t work. Try again.'),
+  });
+
   const trustMut = useMutation({
     mutationFn: ({ id, trusted }: { id: number; trusted: boolean }) => api.adminTrust(id, trusted),
     onSuccess: (_, { trusted }) => { refresh(); void qc.invalidateQueries({ queryKey: ['admin-storage'] }); toast.success(trusted ? 'Their copies stay a week now' : 'Their copies stay a day now'); },
@@ -154,7 +160,10 @@ export function AdminPage() {
             onClick: () => trustMut.mutate({ id: u.id, trusted: !u.trusted }),
           }]
         : []),
-      { label: 'Sign out everywhere', icon: LogOut, sub: 'On every device they use', onClick: () => revokeUserMut.mutate(u.id) },
+      ...(u.role !== 'admin'
+        ? [{ label: 'Copy sign-in link', icon: KeyRound, sub: `Whoever opens it is signed in as ${u.username}. Works once, for 24 hours`, onClick: () => loginLinkMut.mutate({ id: u.id, name: u.username }) }]
+        : []),
+      { label: 'Sign out everywhere', icon: LogOut, sub: 'On every device they use, and sign-in links stop working', onClick: () => revokeUserMut.mutate(u.id) },
       ...(u.role !== 'admin'
         ? [{
             label: 'Delete account',

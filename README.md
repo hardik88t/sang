@@ -892,6 +892,10 @@ PC off.
   email. The first account is the admin and needs the setup code
   (`SANG_SETUP_CODE`). After that, sign-ups are closed unless `SANG_SIGNUPS`
   is `open`.
+- **Sign-in links:** in the Admin console, a person's ⋮ → **Copy sign-in link**
+  makes a link that signs them in without their password. It works once, for 24
+  hours; **Sign out everywhere** also stops the ones not used yet. There's none
+  for an admin's account. Send it only to them: whoever opens it first gets in.
 - **Who sees what:** every room, playlist and video is **private** (only
   you, and for a room the people you add), **unlisted** (anyone with an account and its link; it's listed only for
   people who have opened it) or **public** (listed for every account). New

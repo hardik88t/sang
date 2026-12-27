@@ -88,7 +88,7 @@ test.beforeAll(async () => {
     assets: {
       directory: assetsDir,
       binding: 'ASSETS',
-      run_worker_first: ['/', '/login', '/invite/*', '/library', '/libraries', '/playlist/*', '/l/*', '/saved', '/admin', '/settings', '/share', '/ws', '/api/*', '/r/*'],
+      run_worker_first: ['/', '/login', '/signin', '/invite/*', '/library', '/libraries', '/playlist/*', '/l/*', '/saved', '/admin', '/settings', '/share', '/ws', '/api/*', '/r/*'],
       html_handling: 'none',
       not_found_handling: 'none',
     },
@@ -169,6 +169,32 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
   await expect(page3.getByText(/already been used/i)).toBeVisible({ timeout: 8000 });
   await ctx3.close();
 
+  // 4c. A sign-in link from the admin's ⋮ menu: one tap signs the friend in on a new device, once.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: workerUrl });
+  await page.reload();
+  await page.getByRole('button', { name: 'More for owner' }).click();
+  await expect(page.getByRole('button', { name: /Copy sign-in link/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'More for friend1' }).click();
+  await page.getByRole('button', { name: /Copy sign-in link/ }).click();
+  await expect(page.getByText(/Sign-in link for friend1 copied/)).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  // Opened by someone signed in, it asks first and stays unused.
+  await page.goto(link);
+  await expect(page.getByText(/You’re signed in as owner/)).toBeVisible();
+  const ctx4 = await browser.newContext();
+  const page4 = await ctx4.newPage();
+  page4.on('pageerror', (e) => errors.push(e.message));
+  await page4.goto(link);
+  await expect(page4).toHaveURL(`${workerUrl}/`);
+  expect((await (await page4.request.get(`${workerUrl}/api/me`)).json()).user).toEqual({ name: 'friend1', admin: false });
+  await ctx4.close();
+  const ctx5 = await browser.newContext();
+  const page5 = await ctx5.newPage();
+  await page5.goto(link);
+  await expect(page5.getByText(/already used or has run out/)).toBeVisible();
+  await ctx5.close();
+
   // 5. Owner creates a room and plays a real direct MP4 video inside the DO room
   await page.goto(`${workerUrl}/rooms`);
   await page.getByRole('button', { name: /^(New room|Make the first one)$/ }).click();
@@ -217,6 +243,33 @@ test('Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4
   await expect(page.getByText('Nothing here yet.')).toBeVisible();
   await page.goto(`${workerUrl}/library`);
   await expect(page.getByRole('button', { name: 'More for sample' }).first()).toBeVisible();
+
+  // Only what's private, unlisted or public: videos (by their playlist's level) and playlists.
+  for (const [name, visibility] of [['Open one', 'public'], ['Link one', 'unlisted'], ['Quiet one', 'private']]) {
+    const res = await page.request.post(`${workerUrl}/api/media`, { data: { link: `${mediaUrl}?v=${visibility}`, title: name, visibility } });
+    expect(res.status()).toBe(201);
+  }
+  await page.reload();
+  const more = (name: string) => page.getByRole('button', { name: `More for ${name}` });
+  await expect(more('Open one')).toBeVisible();
+  await page.getByLabel('Who can see it').selectOption('public');
+  await expect(more('Open one')).toBeVisible();
+  for (const name of ['Link one', 'Quiet one', 'sample']) await expect(more(name)).toHaveCount(0);
+  await expect(page.getByText('No public playlists.')).toBeVisible();
+  await page.getByLabel('Who can see it').selectOption('private');
+  await expect(page.getByRole('link', { name: /Weekend/ }).first()).toBeVisible();
+  await expect(more('Quiet one')).toBeVisible();
+  await expect(more('Open one')).toHaveCount(0);
+  // On a laptop, the admin's sidebar goes to Admin and to Storage.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const side = page.getByRole('navigation', { name: 'Menu' });
+  await expect(side.getByRole('link', { name: 'Admin', exact: true })).toBeVisible();
+  await side.getByRole('link', { name: 'Storage', exact: true }).click();
+  await expect(page).toHaveURL(`${workerUrl}/admin/storage`);
+  await page.goto(`${workerUrl}/library`);
+  await page.getByLabel('Who can see it').selectOption('unlisted');
+  await expect(more('Link one')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await ctx2.close();
   expect(errors).toEqual([]);

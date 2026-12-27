@@ -108,8 +108,9 @@ is **public and open source**: read "Privacy" before every commit.
   says so in its run. Make a slow test cheaper, never weaker: a shorter film, less
   sound to make again (that's the slow part), no fixed waits, and a file of its own
   for a long one, since files run at the same time. Don't raise the limit or skip a
-  test. The deploy tests on several machines while it gets ready, and goes live only
-  once every job it names passed (`test/deploy.test.js`). The converter's image is
+  test. It goes live only once every job the deploy names passed, or the pull request
+  passed on exactly the same files (`test/deploy.test.js`), so bring main into your
+  branch before the last check: then a merge doesn't wait. The converter's image is
   made again only when `converter/` changes, and once a month
   (`worker/converter-image.mjs`); that deploy takes longer.
 - **Writing:** UI text and comments are short and plain: say what happens,

@@ -40,9 +40,12 @@ before(async () => {
   fs.mkdirSync(path.join(dir, 'Show'));
   fs.mkdirSync(path.join(dir, 'Hevc'));
   makeHevc(path.join(dir, 'Hevc', 'Kept.mkv'), 8);
-  makeHevc(path.join(dir, 'Hevc', 'Encoded.mkv'), 8);
+  fs.copyFileSync(path.join(dir, 'Hevc', 'Kept.mkv'), path.join(dir, 'Hevc', 'Encoded.mkv'));
   makeMkv(path.join(dir, 'Show', 'Ep 1.mkv'), 6);
-  makeMkv(path.join(dir, 'Long.mkv'), 600);
+  // Ten minutes: the same half minute over and over.
+  makeMkv(path.join(sang, 'half.mkv'), 30);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-stream_loop', '19', '-i', path.join(sang, 'half.mkv'), '-map', '0', '-c', 'copy', path.join(dir, 'Long.mkv')]);
+  fs.rmSync(path.join(sang, 'half.mkv'));
   await startServer();
 });
 

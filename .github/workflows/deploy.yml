@@ -1,4 +1,6 @@
 name: Deploy Worker
+# Tests what was merged and puts it live, in under two minutes (the last step says if it took longer).
+# It's all one job: what goes live is the very build that was tested, and nothing is set up twice.
 on:
   push:
     branches: [main]
@@ -12,26 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: pnpm
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test:unit
-      - run: pnpm build
-      - run: pnpm test
-
   deploy:
-    needs: check
     runs-on: ubuntu-latest
     steps:
       - name: Check deploy secrets
@@ -50,32 +33,52 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      # Meanwhile, wrangler is fetched and the converter's image looked up. Nothing goes live from here:
+      # an image that had to be made isn't used until the Worker that names it is deployed, below.
+      - name: Get the deploy ready in the background
         if: steps.secrets.outputs.ready == 'true'
-      - uses: pnpm/action-setup@v4
-        if: steps.secrets.outputs.ready == 'true'
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
-        if: steps.secrets.outputs.ready == 'true'
-        with:
-          node-version: '22'
-          cache: pnpm
-      - name: Install dependencies
-        if: steps.secrets.outputs.ready == 'true'
-        run: pnpm install --frozen-lockfile
-      - name: Build web app and worker bundle
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Copies of films (README). In your own fork, set the variable SANG_R2_BUCKET to have them.
+          BUCKET: ${{ vars.SANG_R2_BUCKET || (github.repository == 'hardik88t/sang' && 'sang-films') || '' }}
+        run: |
+          (
+            npx -y wrangler --version
+            if [ -n "$BUCKET" ]; then node worker/converter-image.mjs > "$RUNNER_TEMP/image" || rm -f "$RUNNER_TEMP/image"; fi
+            touch "$RUNNER_TEMP/deploy-ready"
+          ) > "$RUNNER_TEMP/deploy-ready.log" 2>&1 < /dev/null &
+
+      - name: Name the version
+        id: version
+        env:
+          SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
+        run: echo "name=$(node worker/version.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Build the web app
+        env:
+          SANG_VERSION: ${{ steps.version.outputs.name }}
+        run: pnpm build
+      - name: Types and tests
+        run: bash .github/together.sh 'pnpm test' 'pnpm typecheck' 'pnpm test:unit'
+
+      - name: Build the Worker
         if: steps.secrets.outputs.ready == 'true'
         env:
           SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
           SANG_D1_ID: ${{ secrets.SANG_D1_ID }}
-          # Copies of films (README). In your own fork, set the variable SANG_R2_BUCKET to have them.
           SANG_R2_BUCKET: ${{ vars.SANG_R2_BUCKET || (github.repository == 'hardik88t/sang' && 'sang-films') || '' }}
           SANG_COPIES_GB: ${{ vars.SANG_COPIES_GB }}
         run: |
-          SANG_VERSION="$(node worker/version.mjs)"
-          echo "SANG_VERSION=$SANG_VERSION" >> "$GITHUB_ENV"
-          export SANG_VERSION
-          pnpm build
+          for _ in $(seq 900); do [ -e "$RUNNER_TEMP/deploy-ready" ] && break; sleep 1; done
+          cat "$RUNNER_TEMP/deploy-ready.log"
+          if [ -s "$RUNNER_TEMP/image" ]; then
+            SANG_CONVERTER_IMAGE=$(cat "$RUNNER_TEMP/image")
+            export SANG_CONVERTER_IMAGE
+          elif [ -n "$SANG_R2_BUCKET" ]; then
+            echo "::warning::The converter's image couldn't be looked up (see the log), so wrangler builds it, which is slower."
+          fi
           node worker/build.mjs
       - name: Apply remote D1 migrations
         if: steps.secrets.outputs.ready == 'true'
@@ -88,6 +91,17 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx -y wrangler deploy -c worker/wrangler.jsonc
+      - name: Say what went live, and how long it took
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+          MERGED: ${{ github.event.head_commit.timestamp }}
         run: |
-          npx -y wrangler deploy -c worker/wrangler.jsonc
-          echo "Live: Sang $SANG_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "Live: Sang $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          [ -n "$MERGED" ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ] || exit 0
+          took=$(( $(date +%s) - $(date -d "$MERGED" +%s) ))
+          echo "$took seconds from the merge to live" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$took" -gt 120 ]; then
+            echo "::warning::This deploy took $took seconds. The aim is under 120: see \"Fast checks\" in AGENTS.md."
+          fi

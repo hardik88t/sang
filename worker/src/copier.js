@@ -715,7 +715,7 @@ export class Copier {
       const sent = await box.ask('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ in: stream ? job.ref : `${work}/in`, out: `${work}/out`, part, stream, ...(shrink ? { shrink: shrink.most } : {}) }) });
       if (!sent.ok) { await this.drop(job.outUpload); job.outUpload = null; throw new Error(`The converter answered ${sent.status}`); }
     }
-    for (;;) {
+    for (let pause = 250; ; pause = Math.min(TELL_MS, pause * 1.5)) {      // a short film is soon done
       if (this.stopped) return undefined;
       if (shrink?.quit) throw new Over('');
       if (shrink && Date.now() > shrink.until) throw new Over('Making it smaller took too long');
@@ -752,7 +752,7 @@ export class Copier {
       } else if (stream) await this.progress(job, now.size || 0, now.pct || 0);
       else if (!part) await this.progress(job, job.size, PULL_SHARE + Math.floor((now.pct || 0) * (100 - PULL_SHARE) / 100));
       if (Date.now() > this.until) { await this.nextTurn(job); return undefined; }
-      await wait(TELL_MS);
+      await wait(pause);
     }
   }
 

@@ -29,7 +29,7 @@ const d1 = process.env.SANG_D1_ID;
 const out = path.join(HERE, 'wrangler.jsonc');
 if (domain && d1) {
   const text = fs.readFileSync(path.join(HERE, 'wrangler.example.jsonc'), 'utf8').replace(/^\/\/.*\n/gm, '');
-  const config = configFor(JSON.parse(text), { domain, d1, bucket: process.env.SANG_R2_BUCKET, copiesGb: process.env.SANG_COPIES_GB });
+  const config = configFor(JSON.parse(text), { domain, d1, bucket: process.env.SANG_R2_BUCKET, copiesGb: process.env.SANG_COPIES_GB, converterImage: process.env.SANG_CONVERTER_IMAGE });
   fs.writeFileSync(out, `// Written by worker/build.mjs from Sang's .env. Git-ignored.\n${JSON.stringify(config, null, 2)}\n`);
   console.log(`Ready: ${domain}`);
 } else if (!fs.existsSync(out)) {

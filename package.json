@@ -12,7 +12,7 @@
     "dev:web": "pnpm --filter @sang/web dev",
     "build": "pnpm --filter @sang/web build",
     "typecheck": "pnpm -r typecheck",
-    "test": "node --test test/*.test.js",
+    "test": "node --test --test-concurrency=6 test/*.test.js",
     "test:unit": "pnpm -r test",
     "test:e2e": "playwright test",
     "test:all": "pnpm build && pnpm typecheck && pnpm test:unit && pnpm test && pnpm test:e2e",

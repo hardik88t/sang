@@ -1,27 +1,17 @@
-// Copies of films in Sang's own storage: when one is made, what comes of it,
-// who gets it, and what happens when a link gives up. The real Copier and the
-// real converter, with stand-ins for the bucket and the site films come from.
+// Copies of films in Sang's own storage: when one is made, what comes of it, and
+// who gets it. The real Copier and the real converter, with stand-ins for the bucket
+// and the site films come from. The slower ones are in worker-copies-*.test.js:
+// files run at the same time, tests in a file one after another.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { sang, makeFilms, makeLong, makeStream, probe, skip } from './copies-kit.js';
+import { sang, makeFilms, another, pause, probe, skip, FILM_S } from './copies-kit.js';
 
-let s, film, admin, asha, ben, cara;
-const link = (name, q = '') => `${s.from}/${name}${q}`;
-const serve = (name, bytes, more = {}) => { s.films[name] = { bytes, ...more }; return link(name); };
-// The same film with a few of its first bytes changed is another film.
-let n = 0;
-const another = (bytes) => {
-  const b = Buffer.from(bytes);
-  if (b.toString('latin1', 4, 8) === 'ftyp') b.writeUInt32BE(++n, 12);      // its "minor version", which nothing reads
-  else b.write(`x${String(++n).padStart(6, '0')}`, b.indexOf('Lavf'));
-  return b;
-};
-const save = async (user, url) => (await s.json(user, 'POST', '/api/copies', { link: url })).body.copy;
-const ready = (id, state = 'ready') => s.until(() => { const r = s.row(id); return r?.state === state && r; });
+let s, film, admin, asha, ben, cara, link, serve, save, ready, room, count;
 
 before(async () => {
   if (skip.skip) return;
   s = await sang();
+  ({ link, serve, save, ready, room, count } = s);
   film = makeFilms();
   admin = await s.user('boss');
   asha = await s.user('asha');
@@ -36,7 +26,7 @@ test('an MKV becomes one MP4 with every language, and the MKV goes', skip, async
   const row = await ready(copy.id);
   const made = probe(s.env.FILMS.files.get(row.file).bytes);
   assert.deepEqual(made.streams.map((x) => [x.codec_name, x.tags.language]), [['h264', 'und'], ['aac', 'hin'], ['aac', 'eng']]);
-  assert.ok(Math.abs(Number(made.format.duration) - 800) < 2);
+  assert.ok(Math.abs(Number(made.format.duration) - FILM_S) < 2);
   assert.equal(row.type, 'video/mp4');
   assert.equal(row.space, s.env.FILMS.files.get(row.file).bytes.length);
   await s.until(() => s.env.FILMS.files.size === 1);
@@ -44,13 +34,6 @@ test('an MKV becomes one MP4 with every language, and the MKV goes', skip, async
   // It's in the Library of whoever saved it, with its copy.
   const lib = (await s.json(asha, 'GET', '/api/libraries')).body.media;
   assert.equal(lib[0].copy.state, 'ready');
-});
-
-test('a long film, whose index is bigger than a part, becomes an MP4 too', skip, async () => {
-  const copy = await save(asha, serve('long.mkv', makeLong(), { type: 'application/octet-stream' }));
-  const row = await s.until(() => { const r = s.row(copy.id); return r?.state === 'ready' && r; }, 120_000);
-  assert.deepEqual([row.type, row.note], ['video/mp4', null]);
-  assert.ok(Math.abs(row.duration - 3600) < 2);
 });
 
 test('only signed-in people with its key get a copy, any part of it, or as a file', skip, async () => {
@@ -98,10 +81,6 @@ test('the same film by two links is one copy', skip, async () => {
   assert.equal(lib.find((m) => m.ref.endsWith('d2.mp4')).copy.id, one.id);
   assert.equal([...s.env.FILMS.files.keys()].filter((k) => k.includes(two.id)).length, 0);
 });
-
-const room = (id) => s.db.exec(`INSERT INTO rooms (id, name, owner_id, created_at, last_used_at) VALUES ('${id}', '${id}', 2, 1, 1)`);
-const count = () => s.db.prepare('SELECT COUNT(*) AS n FROM copies').get().n;
-const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 test('a link that plays is never copied, however many watch, queue or list it', skip, async () => {
   const url = serve('e.mp4', another(film['start.mp4']));
@@ -238,100 +217,12 @@ test('a site that can’t start partway is copied too', skip, async () => {
   assert.ok(s.env.FILMS.files.get(row.file).bytes.equals(bytes));
 });
 
-test('stopped before ten minutes: cleared, with a plain reason', skip, async () => {
-  const copy = await save(asha, serve('j.mkv', another(film['film.mkv']), { cut: 17_000_000 }));
-  const row = await ready(copy.id, 'failed');
-  assert.match(row.error, /link stopped working/);
-  assert.equal(row.space, 0);
-  assert.equal([...s.env.FILMS.files.keys()].filter((k) => k.includes(copy.id)).length, 0);
-});
-
-for (const kind of ['film.mkv', 'end.mp4']) {
-  test(`stopped after ten minutes (${kind}): that much plays, and a new link to the same film finishes it`, skip, async () => {
-    const bytes = another(film[kind]);
-    room(`k-${kind[0]}`);
-    const a = s.enter(`k-${kind[0]}`, asha);
-    await a.say({ type: 'link', url: serve(`k-${kind}`, bytes, { cut: Math.floor(bytes.length * 0.95), later: 1500 }) });
-    await a.say({ type: 'save-copy', movie: a.state().movie });
-    await s.until(() => a.state().media.copy?.state === 'part');
-    const { movie, media } = a.state();
-    assert.ok(media.copy.until >= 600 && media.copy.until < 790, `${media.copy.until}`);
-    assert.match(a.chat().at(-1), /stopped at \d+ min.*paste a new link/);
-    const part = probe(s.env.FILMS.files.get(s.row(media.copy.id).file).bytes);
-    assert.ok(Math.abs(Number(part.format.duration) - media.copy.until) < 1);
-    // Another film's link doesn't carry it on: it starts as itself.
-    await a.say({ type: 'link', url: serve('other.mp4', another(film['start.mp4']).subarray(0, 9_000_000)) });
-    assert.notEqual(a.state().movie, movie);
-    // Back to the film (its own link is dead, but its copy isn't), and on with a new link.
-    await a.say({ type: 'link', url: link(`k-${kind}`) });
-    assert.equal(a.state().media.src, media.src);
-    const now = a.state().movie;
-    await a.say({ type: 'link', url: serve(`k2-${kind}`, bytes) });
-    assert.equal(a.state().movie, now, 'nobody’s place changes');
-    const row = await ready(media.copy.id);
-    await s.until(() => a.state().media.copy.state === 'ready');
-    assert.equal(a.state().media.src, `/copies/${row.id}/${row.key}/${row.file.split('/').pop()}`);
-    const whole = probe(s.env.FILMS.files.get(row.file).bytes);
-    assert.ok(Math.abs(Number(whole.format.duration) - 800) < 2);
-    const third = s.asked.filter((x) => x.path === `/k2-${kind}` && !/-65535$/.test(x.range));
-    assert.equal(third.filter((x) => x.range === 'bytes=0-').length, 1, 'only the look at it starts at the start');
-    assert.ok(third.some((x) => Number(/=(\d+)/.exec(x.range)[1]) > 0), 'the rest came from the new link');
-    await s.until(() => [...s.env.FILMS.files.keys()].filter((k) => k.includes(row.id)).length === 1);
-  });
-}
-
 test('YouTube, folders and web pages can’t be copied', skip, async () => {
   for (const url of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', `https://drive.google.com/drive/folders/${'F'.repeat(28)}`, serve('page', Buffer.from(`<!doctype html>${' '.repeat(100)}`), { type: 'text/html' })]) {
     assert.equal((await s.json(asha, 'POST', '/api/copies', { link: url })).status, 400, url);
   }
   assert.equal((await s.json(null, 'POST', '/api/copies', { link: link('b.mp4') })).status, 401);
   assert.equal((await s.call(asha, 'GET', '/api/copy-work/0123456789abcdef/x/in')).status, 404);
-});
-
-test('a stream in pieces is saved only when someone asks, as one MP4 of its best picture', skip, async () => {
-  const pieces = makeStream();
-  const put = (at, change = (n, b) => b) => { for (const [n, b] of Object.entries(pieces)) { const now = change(n, b); if (now) s.films[`${at}/${n}`] = { bytes: Buffer.from(now), type: n.endsWith('m3u8') ? 'application/vnd.apple.mpegurl' : 'image/jpeg' }; } };
-  const master = (at) => serve(`${at}/all.m3u8`, Buffer.from('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,RESOLUTION=160x90\nsmall/list.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=320x180\nbig/list.m3u8\n'), { type: 'application/vnd.apple.mpegurl' });
-  put('hls');
-  const url = master('hls');
-  room('stream');
-  const [a, b] = [asha, ben].map((u) => s.enter('stream', u));
-  const was = count();
-  await a.say({ type: 'link', url });
-  const { movie } = a.state();
-  assert.equal(a.state().media.kind, 'hls');
-  // One device's trouble doesn't save it, and nor does watching it.
-  await b.say({ type: 'cant-play', movie });
-  assert.equal((await s.json(ben, 'POST', '/api/copies', { link: url, why: 'unplayable' })).status, 400);
-  await pause(300);
-  assert.equal(count(), was);
-  await b.say({ type: 'save-copy', movie });
-  await s.until(() => a.state().media.copy?.state === 'ready');
-  assert.equal(a.state().media.kind, 'direct');
-  assert.match(b.state().media.src, /^\/copies\//);
-  const row = s.row(a.state().media.copy.id);
-  const bytes = s.env.FILMS.files.get(row.file).bytes;
-  const made = probe(bytes);
-  assert.deepEqual(made.streams.map((x) => [x.codec_name, x.height]), [['h264', 180], ['aac', undefined]]);
-  assert.ok(Math.abs(Number(made.format.duration) - 20) < 1);
-  assert.equal(row.space, bytes.length);
-  // It plays solo from the copy too, once the site is gone.
-  for (const n of Object.keys(s.films)) if (n.startsWith('hls/')) delete s.films[n];
-  assert.equal((await s.json(cara, 'POST', '/api/play', { link: url })).body.media.src, a.state().media.src);
-
-  const fails = async (at, said) => {
-    const { id } = await save(asha, master(at));
-    const row2 = await ready(id, 'failed');
-    assert.match(row2.error, said);
-    assert.equal([...s.env.FILMS.files.keys()].filter((k) => k.includes(id)).length, 0);
-  };
-  put('live', (n, x) => (n.endsWith('m3u8') ? String(x).replace('#EXT-X-ENDLIST', '') : x));
-  await fails('live', /live stream/);
-  put('locked', (n, x) => (n.endsWith('m3u8') ? String(x).replace('#EXTINF', '#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://x",KEYFORMAT="com.apple.streamingkeydelivery"\n#EXTINF') : x));
-  await fails('locked', /locked/);
-  put('holes', (n, x) => (n === 'big/p2.jpg' ? null : x));
-  await fails('holes', /stopped sending/);
-  assert.equal(s.env.FILMS.uploads.size, 0);
 });
 
 test('a Drive film is saved when someone in the room asks', skip, async () => {
@@ -343,107 +234,4 @@ test('a Drive film is saved when someone in the room asks', skip, async () => {
   assert.equal(a.state().media.kind, 'drive');
   await a.say({ type: 'save-copy', movie: a.state().movie });
   await s.until(() => a.state().media.copy?.state === 'ready');
-});
-
-test('the admin makes a finished film smaller: it plays meanwhile, keeps every language, and the big file goes', skip, async () => {
-  const url = serve('big.mkv', another(film['film.mkv']), { type: 'application/octet-stream' });
-  const { id } = await save(asha, url);
-  const was = await ready(id);
-  await s.until(() => [...s.env.FILMS.files.keys()].filter((k) => k.includes(id)).length === 1);
-  const shrink = (who, to) => s.json(who, 'POST', `/api/admin/storage/${id}/shrink`, { to });
-  assert.equal((await shrink(asha, 2)).status, 403);
-  assert.equal((await shrink(admin, 5)).status, 400);
-  assert.match((await shrink(admin, 2)).body.error, /under 2 GB already/);
-
-  // The test film is small, so it only says it's 14 GB, and fitting it in 2 GB is asked of the Copier as 26 MB.
-  const job = { from: { key: was.file, size: was.file_size }, most: 26e6 };
-  const o = s.env.COPIER.all.get(id).it;
-  const real = o.fetch.bind(o);
-  o.fetch = (req) => (new URL(req.url).pathname === '/shrink' ? real(new Request(req.url, { method: 'POST', body: JSON.stringify(job) })) : real(req));
-  s.db.prepare('UPDATE copies SET file_size = 14e9 WHERE id = ?').run(id);
-  const started = await shrink(admin, 2);
-  assert.equal(started.status, 200);
-  assert.equal(started.body.copies.find((c) => c.id === id).shrinking, 0);
-  assert.match((await shrink(admin, 3)).body.error, /already/);
-  assert.equal((await s.call(asha, 'GET', `/copies/${id}/${was.key}/${was.file.split('/').pop()}`)).status, 200, 'it plays while that goes on');
-
-  const row = await s.until(() => { const r = s.row(id); return r.file !== was.file && r; });
-  assert.deepEqual([row.state, row.shrinking, row.note, row.expires_at, row.job], ['ready', null, null, was.expires_at, null]);
-  const { bytes } = s.env.FILMS.files.get(row.file);
-  assert.ok(bytes.length < 26e6 && bytes.length < was.file_size, `${bytes.length} of ${was.file_size}`);
-  assert.deepEqual([row.file_size, row.space], [bytes.length, bytes.length]);
-  const made = probe(bytes);
-  assert.deepEqual(made.streams.map((x) => [x.codec_name, x.tags.language]), [['h264', 'und'], ['aac', 'hin'], ['aac', 'eng']]);
-  assert.ok(Math.abs(Number(made.format.duration) - 800) < 2);
-
-  // The old file waits for whoever is watching it, and a clean up leaves it to them too.
-  await new Promise((r) => { setTimeout(r, 500); });
-  assert.ok(s.env.FILMS.files.has(was.file));
-  s.env.FILMS.files.get(was.file).at = new Date(0);
-  await s.json(admin, 'POST', '/api/admin/storage/tidy', {});
-  assert.ok(s.env.FILMS.files.has(was.file));
-  s.db.prepare('UPDATE copies SET used_at = 0 WHERE id = ?').run(id);
-  await o.alarm();
-  assert.equal(s.env.FILMS.files.has(was.file), false);
-  assert.ok(s.env.FILMS.files.has(row.file));
-});
-
-test('making a film smaller that’s stopped, or doesn’t work, leaves it as it was', skip, async () => {
-  const url = serve('stay.mkv', another(film['film.mkv']), { type: 'application/octet-stream' });
-  const { id } = await save(asha, url);
-  const was = await ready(id);
-  const start = async (most) => {
-    s.db.prepare('UPDATE copies SET shrinking = 0 WHERE id = ?').run(id);
-    return s.env.COPIER.get(id).fetch(new Request('https://copier/shrink', { method: 'POST', body: JSON.stringify({ from: { key: was.file, size: was.file_size }, most }) }));
-  };
-  const over = () => s.until(() => { const r = s.row(id); return r.shrinking === null && r; });
-  await start(1e6);                                   // 800 seconds in 1 MB
-  let row = await over();
-  assert.match(row.note, /too long to fit/);
-  assert.deepEqual([row.file, row.state], [was.file, 'ready']);
-  assert.match((await s.json(admin, 'GET', '/api/admin/storage')).body.copies.find((c) => c.id === id).error, /too long/);
-
-  await start(26e6);
-  assert.equal((await s.json(admin, 'POST', `/api/admin/storage/${id}/shrink`, { to: 0 })).status, 200);
-  row = await over();
-  assert.deepEqual([row.file, row.state, row.note, row.job], [was.file, 'ready', null, null]);
-  assert.ok(s.env.FILMS.files.has(was.file));
-  assert.equal(s.env.FILMS.uploads.size, 0);
-  // Its container would be gone now. The tests have one converter for all, so let it notice.
-  for (;;) {
-    const { state } = await (await fetch(`${s.env.SANG_CONVERTER_URL}/status`)).json();
-    if (state !== 'running') break;
-    await new Promise((r) => { setTimeout(r, 200); });
-  }
-});
-
-test('a smaller second copy: the big one stays, and the new one is the admin’s and plays from their Library', skip, async () => {
-  const url = serve('both.mkv', another(film['film.mkv']), { type: 'application/octet-stream' });
-  const { id } = await save(asha, url);
-  const was = await ready(id);
-  s.db.prepare('UPDATE copies SET file_size = 14e9 WHERE id = ?').run(id);
-  // As above: the test film is small, and is told so.
-  const { get } = s.env.COPIER;
-  s.env.COPIER.get = (name) => ({ fetch: async (req) => {
-    const body = await req.json();
-    return get(name).fetch(new Request(req.url, { method: 'POST', body: JSON.stringify(req.url.endsWith('/smaller') ? { ...body, from: { key: was.file, size: was.file_size }, most: 26e6 } : body) }));
-  } });
-  const both = (who) => s.json(who, 'POST', `/api/admin/storage/${id}/shrink`, { to: 2, keep: true });
-  assert.equal((await both(asha)).status, 403);
-  assert.match((await both(admin)).body.error, /private film/);
-  s.db.prepare("UPDATE media SET visibility = 'public' WHERE ref = ?").run(url);
-  assert.equal((await both(admin)).status, 200);
-  assert.match((await both(admin)).body.error, /already/);
-  const { id: small } = s.db.prepare('SELECT id FROM copies WHERE from_id = ?').get(id);
-  assert.notEqual(small, id);
-  const row = await ready(small);
-  s.env.COPIER.get = get;
-  assert.deepEqual([row.owner_id, row.type], [admin.id, 'video/mp4']);
-  assert.ok(row.space === row.file_size && row.space < was.file_size);
-  assert.deepEqual([s.row(id).file, s.row(id).state], [was.file, 'ready']);
-  assert.ok(s.env.FILMS.files.has(was.file));
-  await s.until(() => s.db.prepare('SELECT 1 FROM media WHERE ref = ?').get(row.ref));
-  const mine = (await s.json(admin, 'GET', '/api/libraries')).body.media.find((m) => m.copy?.id === small);
-  assert.match(mine.name, /under 2 GB/);
-  assert.equal((await s.call(admin, 'GET', mine.copy.src)).status, 200);
 });

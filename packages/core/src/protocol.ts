@@ -360,6 +360,8 @@ export interface StoredCopy {
   /** How many people have the film in their Library. */
   people: number;
   playing: boolean;
+  /** How far along making it smaller is, in percent. */
+  shrinking?: number;
   error?: string;
   src?: string;
 }

@@ -15,11 +15,17 @@
 // A stream in pieces (HLS, .m3u8) has no file to pull: the container reads the
 // pieces from their site and makes the MP4 straight away.
 //
+//   shrink   only when the admin asks, from the storage page: a finished copy's
+//            picture and sound are made again to fit in so many GB. The film plays
+//            from its old file until the new one is whole, and then that one goes.
+//            Or the big one stays, and the small one is a copy of its own.
+//
 // If the link stops working partway, what came is made into an MP4 of its own.
 // Under ten minutes of film, everything is cleared. Otherwise it stays, people
 // can watch that much, and a new link to the same file carries on from there.
 import { DRIVE_API, parseZipEntry } from '../../sources.js';
-import { folderOf, goesAt, copyById, copier, makeSpace, askForCopy, CopyError } from './copies.js';
+import { folderOf, goesAt, IN_USE_MS, copyById, copier, makeSpace, askForCopy, CopyError } from './copies.js';
+import { keepWatched } from './libraries.js';
 import { openEntry, refOf, sorted, titleOf, zipLimit, ZipError } from './zips.js';
 import { factsOf, moovAfter, PLAIN, PRINT_BYTES, printOf, sizeFrom, sniff, TYPE_OF } from './film-file.js';
 
@@ -28,6 +34,7 @@ export const PART = 8 * MB;             // R2 wants every part but the last the 
 const AT_ONCE = 3;
 const TURN_MS = 8 * 60_000;             // an alarm may run for 15 minutes
 const TELL_MS = 2_000;
+const SHRINK_TELL_MS = 5_000;
 const STALL_MS = 45_000;
 const WAITS = [2, 5, 15, 30, 60];       // seconds before each new try
 const MAX_TAIL = 64 * MB;
@@ -37,6 +44,12 @@ const SIP = 256 * 1024;                 // read this much,
 const SIP_MS = 15_000;                  // this often, while a link is only held
 // It's paid for by the second, and one processor is done in a quarter of the time of the small sizes.
 const CONVERTER = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
+// Making the picture again takes hours on one processor. The price is by the work done, so more of them cost about the same.
+const SHRINKER = { vcpu: 8, memoryMib: 16_384, diskMb: 8000 };
+const SHRINKER_LESS = { vcpu: 4, memoryMib: 12_288, diskMb: 8000 };     // when that one doesn't start
+const SHRINK_STARTS = 3;                // a try that breaks starts over, this often in all
+const SHRINK_MS = 10 * 60 * 60_000;     // no film takes longer than this
+const LINGER_MS = 4 * 60 * 60_000;      // the old file stays this long at most for whoever is watching it
 const LANES = 5;                        // range requests at once (5 parts of PART bytes are held in memory)
 const SLOW_AFTER_MS = 2000;             // after this long, a request slower than MIN_BYTES_PER_MS is dropped
 const MIN_BYTES_PER_MS = 1000;          // about 1 MB/s
@@ -158,6 +171,31 @@ export class Copier {
       if (job) await this.again(job, body);
       return Response.json({ ok: true });
     }
+    if (path === '/shrink') {
+      if (!this.converter()) return Response.json({ error: 'This Sang can’t convert films' });
+      if (job?.stage !== 'done' || job.state !== 'ready') return Response.json({ error: 'That copy is busy. Try again in a while' });
+      await this.save({ ...job, stage: 'shrink', tries: 0, shrink: { from: body.from, most: body.most, until: Date.now() + SHRINK_MS } });
+      await storage.setAlarm(Date.now());
+      return Response.json({ ok: true });
+    }
+    // A smaller copy beside the one it's made from: this Copier is the new copy's.
+    if (path === '/smaller') {
+      if (!this.converter()) return Response.json({ error: 'This Sang can’t convert films' });
+      await this.save({
+        id: body.id, kind: body.kind, ref: body.ref, stage: 'shrink', state: null, files: 0, parts: [], tries: 0, rooms: [],
+        shrink: { from: body.from, source: body.source, most: body.most, until: Date.now() + SHRINK_MS },
+      });
+      await storage.setAlarm(Date.now());
+      return Response.json({ ok: true });
+    }
+    if (path === '/shrink-stop') {
+      if (job?.stage === 'shrink') {
+        job.shrink.quit = true;
+        await this.save(job);
+        await storage.setAlarm(Date.now());
+      }
+      return Response.json({ ok: true });
+    }
     if (path === '/stop') {
       this.stopped = true;
       this.held = null;
@@ -179,7 +217,7 @@ export class Copier {
   // Once more: a new link for a copy that stopped partway, a failed one from
   // the start, or a finished one that a device still couldn't play.
   async again(job, { kind, ref, why }) {
-    if (job.stage === 'pull' || job.stage === 'convert' || job.stage === 'unpack') return;
+    if (job.stage === 'pull' || job.stage === 'convert' || job.stage === 'unpack' || job.stage === 'shrink') return;
     if (kind && ref) Object.assign(job, { kind, ref });
     Object.assign(job, { tries: 0, parts: [], upload: null, over: null });
     if (job.state === 'part') {
@@ -264,11 +302,18 @@ export class Copier {
     }
     if (!job || job.stage === 'hold' || this.stopped) return;
     this.until = Date.now() + TURN_MS;
+    const { stage } = job;
     try {
       if (job.stage === 'pull') await this.pull(job);
       else if (job.stage === 'convert') await this.convert(job);
       else if (job.stage === 'unpack') await this.unpack(job);
+      else if (job.stage === 'shrink') await this.shrink(job);
       else if (job.junk?.length) {
+        if (job.linger > Date.now() && (await copyById(this.env, job.id))?.used_at > Date.now() - IN_USE_MS) {
+          await this.state.storage.setAlarm(Date.now() + 10 * 60_000);
+          return;
+        }
+        job.linger = 0;
         await this.env.FILMS.delete(job.junk);
         job.junk = [];
         await this.save(job);
@@ -284,9 +329,13 @@ export class Copier {
           return;
         }
       }
+      if (stage === 'shrink') {
+        await this.unshrunk(job, err instanceof Over ? err.message : `Making it smaller didn’t work (${String(err?.message || err).slice(0, 200)})`);
+        return;
+      }
       const said = err instanceof Over ? err.message : 'The link stopped sending the film';
       if (job.stage === 'pull') await this.salvage(job, said);
-      else await this.unmade(job, said, err.hopeless);
+      else await this.unmade(job, said, err.hopeless, String(err?.message || err));
     }
   }
 
@@ -627,9 +676,9 @@ export class Copier {
     const ask = (path, init) => box.getTcpPort(8080).fetch(`http://converter${path}`, init);
     return {
       ask,
-      up: async () => {
+      up: async (instance = CONVERTER) => {
         if (!box.running) {
-          box.start({ image: box.images.converter, instance: CONVERTER, enableInternet: true });
+          box.start({ image: box.images.converter, instance, enableInternet: true });
           box.monitor().catch((err) => console.error('Converter:', err));
         }
         await box.setInactivityTimeout?.(10 * 60_000);
@@ -649,26 +698,31 @@ export class Copier {
   /** Runs one job in the converter to its end: its result, or undefined when the turn ran out. */
   async run(job, { part = false } = {}) {
     const { env } = this;
-    const stream = job.format === 'hls';
+    const { shrink } = job;
+    const stream = !shrink && job.format === 'hls';
     const box = this.converter();
-    await box.up();
+    await box.up(!shrink ? CONVERTER : job.tries ? SHRINKER_LESS : SHRINKER);
     if (!job.outUpload) {
+      job.starts = (job.starts || 0) + 1;
       job.files++;
       const key = `${folderOf(job.id)}film-${job.files}.mp4`;
       const up = await env.FILMS.createMultipartUpload(key, { httpMetadata: { contentType: 'video/mp4' } });
       job.outUpload = { key, id: up.uploadId };
       const word = hex(24);
-      await this.row({ job: JSON.stringify({ word, ...(stream ? {} : { in: job.raw.key, have: job.raw.size, size: job.size }), out: key, upload: up.uploadId, ...(part && job.tail ? { tail: job.tail } : {}) }) });
+      await this.row({ job: JSON.stringify({ word, ...(stream ? {} : shrink ? { in: shrink.from.key, have: shrink.from.size, size: shrink.from.size } : { in: job.raw.key, have: job.raw.size, size: job.size }), out: key, upload: up.uploadId, ...(part && job.tail ? { tail: job.tail } : {}) }) });
       await this.save(job);
       const work = `${String(env.SANG_PUBLIC_URL || '').replace(/\/$/, '')}/api/copy-work/${job.id}/${word}`;
-      const sent = await box.ask('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ in: stream ? job.ref : `${work}/in`, out: `${work}/out`, part, stream }) });
+      const sent = await box.ask('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ in: stream ? job.ref : `${work}/in`, out: `${work}/out`, part, stream, ...(shrink ? { shrink: shrink.most } : {}) }) });
       if (!sent.ok) { await this.drop(job.outUpload); job.outUpload = null; throw new Error(`The converter answered ${sent.status}`); }
     }
     for (;;) {
       if (this.stopped) return undefined;
+      if (shrink?.quit) throw new Over('');
+      if (shrink && Date.now() > shrink.until) throw new Over('Making it smaller took too long');
       const now = await box.ask('/status', { signal: AbortSignal.timeout(20_000) }).then((r) => r.json());
       if (now.state === 'done') {
         const key = job.outUpload.key;
+        job.starts = 0;
         if (now.fine) await this.drop(job.outUpload);
         else await env.FILMS.resumeMultipartUpload(key, job.outUpload.id).complete(now.parts);
         job.outUpload = null;
@@ -681,9 +735,21 @@ export class Copier {
         job.outUpload = null;
         await this.row({ job: null });
         if (now.final) throw Object.assign(new Over(now.error), { hopeless: true });
-        throw new Error(now.error || 'The converter stopped');
+        const why = now.error || (now.state === 'idle' ? 'the converter started over' : 'the converter stopped');
+        if (shrink && job.starts >= SHRINK_STARTS) throw new Over(`Making it smaller kept stopping (${why})`);
+        job.tries = Math.max(job.tries, job.starts - 1);
+        throw new Error(why);
       }
-      if (stream) await this.progress(job, now.size || 0, now.pct || 0);
+      // It answers, so whatever didn't work before is over. Only starting again counts (above).
+      job.tries = 0;
+      if (shrink) {
+        if (Date.now() - this.told > SHRINK_TELL_MS) {
+          this.told = Date.now();
+          await this.row(shrink.source ? { pct: now.pct || 0 } : { shrinking: now.pct || 0 });
+          // Being read from counts as being used, so it isn't cleared halfway.
+          if (shrink.source) await env.DB.prepare('UPDATE copies SET used_at = ? WHERE id = ?').bind(Date.now(), shrink.source).run();
+        }
+      } else if (stream) await this.progress(job, now.size || 0, now.pct || 0);
       else if (!part) await this.progress(job, job.size, PULL_SHARE + Math.floor((now.pct || 0) * (100 - PULL_SHARE) / 100));
       if (Date.now() > this.until) { await this.nextTurn(job); return undefined; }
       await wait(TELL_MS);
@@ -703,11 +769,50 @@ export class Copier {
 
   // The MP4 couldn't be made. The film as it came is still worth having if some
   // device may play it.
-  async unmade(job, said, hopeless = false) {
+  async unmade(job, said, hopeless = false, why = '') {
     if (job.over) return this.clear(job, job.over);
     job.converted = true;
     if (hopeless || !job.raw) return this.clear(job, said);
+    await this.row({ note: `It couldn’t be made into an MP4 (${why.slice(0, 200)})` });
     return this.ready(job, { file: job.raw.key, size: job.raw.size, type: TYPE_OF[job.format] || 'video/x-matroska' });
+  }
+
+  // ---------- A finished copy, made smaller ----------
+
+  async shrink(job) {
+    if (job.shrink.quit) throw new Over('');
+    const { from, source } = job.shrink;
+    const made = await this.run(job);
+    if (!made) return;
+    if (made.size >= from.size) {
+      job.junk = [...(job.junk || []), made.key];
+      throw new Over('It didn’t get any smaller, so it stays as it was');
+    }
+    if (source) {
+      Object.assign(job, { converted: true, shrink: null, size: made.size });
+      await this.ready(job, { file: made.key, size: made.size, type: 'video/mp4', duration: made.duration });
+      const row = await copyById(this.env, job.id);
+      if (row?.owner_id) await keepWatched(this.env, row.owner_id, { kind: job.kind, ref: job.ref, title: row.title });
+      return;
+    }
+    await this.row({ file: made.key, file_size: made.size, space: made.size, type: 'video/mp4', duration: made.duration, shrinking: null, note: null });
+    Object.assign(job, { stage: 'done', converted: true, raw: null, shrink: null, tries: 0, junk: [...(job.junk || []), from.key], linger: Date.now() + LINGER_MS });
+    await this.save(job);
+    await this.tell();
+    await this.state.storage.setAlarm(Date.now() + 2 * 60_000);
+  }
+
+  // It stays the film it was. `said`: why, or nothing when the admin stopped it.
+  async unshrunk(job, said) {
+    if (!job.shrink) return undefined;       // stopped already
+    if (job.shrink.source) return this.clear(job, said || 'Stopped');
+    await this.drop(job.outUpload);
+    await this.converter()?.down();
+    Object.assign(job, { stage: 'done', outUpload: null, shrink: null, tries: 0, starts: 0 });
+    await this.save(job);
+    await this.row({ shrinking: null, note: said || null, job: null });
+    if (job.junk?.length) await this.state.storage.setAlarm(Date.now() + 2 * 60_000);
+    return undefined;
   }
 
   async ready(job, { file, size, type, duration = null }) {

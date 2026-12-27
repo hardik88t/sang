@@ -230,6 +230,17 @@ export function makeFilms() {
   return out;
 }
 
+/** An hour with eight languages and next to no picture: its list of what's where takes more room than a part (5 MB here). */
+export function makeLong() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-long-'));
+  const at = (n) => path.join(dir, n);
+  ff(['-f', 'lavfi', '-i', 'anoisesrc=r=48000:d=60:a=0.01', '-ac', '1', '-c:a', 'aac', '-b:a', '16k', at('a.mka')]);
+  ff(['-f', 'lavfi', '-i', 'color=s=64x64:r=1:d=3600', '-stream_loop', '-1', '-i', at('a.mka'), '-t', '3600', '-map', '0', ...Array(8).fill(['-map', '1']).flat(), '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'copy', at('long.mkv')]);
+  const out = fs.readFileSync(at('long.mkv'));
+  fs.rmSync(dir, { recursive: true, force: true });
+  return out;
+}
+
 /** The same film as a stream in pieces: { 'big/list.m3u8': bytes, … } in two sizes, with pieces that don't say what they are. */
 export function makeStream() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-stream-'));

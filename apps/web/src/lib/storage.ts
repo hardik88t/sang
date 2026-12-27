@@ -42,10 +42,14 @@ export function copyStays(c: StoredCopy, now = Date.now()): string {
   if (c.state === 'copying') return `Copying · ${c.pct}%`;
   if (c.state === 'converting') return `Converting · ${c.pct}%`;
   if (c.state === 'failed') return 'Didn’t work';
+  if (c.shrinking !== undefined) return `Making it smaller · ${c.shrinking}%`;
   const part = c.state === 'part' ? 'Stopped partway · ' : '';
   if (c.expires === null) return `${part}${c.keep === 'forever' ? 'Kept forever' : 'Kept'}`;
   return `${part}${c.expires <= now ? (c.playing ? 'Goes after it’s watched' : 'Goes within the hour') : `Goes in ${span(c.expires - now)}`}`;
 }
+
+/** The sizes a finished film can be made to fit in, in GB. */
+export const fitsFor = (c: StoredCopy) => ([3, 2] as const).filter((to) => c.state === 'ready' && c.kind !== 'zip' && c.shrinking === undefined && c.size > to * 1e9);
 
 const TIDY: Record<TidyView['items'][number]['what'], [string, string]> = {
   expired: ['copy past its time', 'copies past their time'],

@@ -1,7 +1,8 @@
 // Turns one film into an MP4 browsers play, for a copy in Sang's storage
 // (worker/src/copier.js starts it, in a Cloudflare Container).
 //
-// The picture is copied, never made again. Every audio track is kept, in order
+// The picture is copied, never made again, unless the film is to be made smaller
+// (`shrink`). Every audio track is kept, in order
 // and with its language; only those browsers can't play (Dolby, DTS and such)
 // are made into AAC. ffmpeg reads the film over HTTP and writes the MP4 to disk,
 // from where it goes up in parts as it grows: a part's space on the disk is given
@@ -9,8 +10,9 @@
 // part goes last, because ffmpeg comes back to it at the end.
 //
 //   GET  /health
-//   POST /jobs    { in, out, part, stream }   `part`: the film stops partway, so make what's there
+//   POST /jobs    { in, out, part, stream, shrink }   `part`: the film stops partway, so make what's there
 //                 `stream`: `in` is an HLS playlist (.m3u8), read from its own site piece by piece
+//                 `shrink`: the most bytes the MP4 may take; picture and sound are made again to fit
 //   GET  /status  { state: idle | running | done | failed, pct, … }
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -20,6 +22,7 @@ import { spawn } from 'node:child_process';
 
 const PART = Number(process.env.PART_MB || 16) * 1024 * 1024;
 const SAFE = 1024 * 1024;               // the end of the file ffmpeg may still be writing
+const INDEX = 96 * 1024 * 1024;         // more than the index of any film takes
 const FULL = Number(process.env.DISK_MB || 4000) * 1024 * 1024;   // past this, ffmpeg waits for the uploads
 const PLAY_VIDEO = new Set(['h264', 'hevc', 'av1', 'vp9']);
 const PLAY_AUDIO = new Set(['aac', 'mp3', 'opus', 'flac']);
@@ -89,22 +92,105 @@ function bestOf(about) {
   return its ? about.streams.filter((s) => s === video || (s.codec_type !== 'video' && its.streams.some((x) => x.index === s.index))) : about.streams;
 }
 
-async function job({ in: source, out, part, stream }) {
+// ---------- Reading a film ----------
+
+// ffmpeg would read the film over one connection for as long as it takes, hours when
+// the picture is made again, and give up when that drops. So it reads from here
+// instead, and this asks for the film in short pieces, each as often as it takes.
+const PIECE = 8 * 1024 * 1024;
+
+async function piece(url, from, to) {
+  for (let tries = 0; ; tries++) {
+    try {
+      const res = await fetch(url, { headers: { Range: `bytes=${from}-${to}` }, signal: AbortSignal.timeout(60_000) });
+      const bytes = Buffer.from(await res.arrayBuffer());
+      if (res.status !== 206) throw new Error(`The film answered ${res.status}`);
+      const size = Number(/\/(\d+)$/.exec(res.headers.get('content-range') || '')?.[1]);
+      if (!size || bytes.length !== Math.min(to, size - 1) - from + 1) throw new Error('A piece of the film came short');
+      return { bytes, size };
+    } catch (err) {
+      if (tries >= 8) throw err;
+      await wait(Math.min(20_000, 500 * 2 ** tries));
+    }
+  }
+}
+
+async function reader(url) {
+  const { size } = await piece(url, 0, 0);
+  let failed = null;
+  const server = http.createServer(async (req, res) => {
+    const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    const from = m ? Number(m[1]) : 0;
+    const to = m && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (from > to) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); res.end(); return; }
+    res.writeHead(m ? 206 : 200, { 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': to - from + 1, ...(m ? { 'Content-Range': `bytes ${from}-${to}/${size}` } : {}) });
+    let gone = false;
+    const closed = new Promise((r) => { res.on('close', () => { gone = true; r(); }); });
+    const get = (at) => { const p = at > to ? null : piece(url, at, Math.min(to, at + PIECE - 1)); p?.catch(() => {}); return p; };
+    try {
+      let next = get(from);
+      for (let at = from; at <= to && !gone; at += PIECE) {
+        const { bytes } = await next;
+        next = get(at + PIECE);           // the one after, while ffmpeg reads this one
+        if (!gone && !res.write(bytes)) await Promise.race([closed, new Promise((r) => { res.once('drain', r); })]);
+      }
+      res.end();
+    } catch (err) {
+      failed = err;
+      res.destroy();
+    }
+  });
+  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  return { url: `http://127.0.0.1:${server.address().port}/film`, failed: () => failed, stop: () => { server.closeAllConnections(); server.close(); } };
+}
+
+// ---------- Making a film smaller ----------
+
+const HDR = new Set(['smpte2084', 'arib-std-b67']);
+
+// What ffmpeg needs to fit a film in `most` bytes: H.264 no wider than 1080p (720p when
+// there's little room), in the colours every screen shows, and AAC sound.
+function argsToFit(most, seconds, video, audio) {
+  if (!(seconds > 0)) throw new Hopeless('That file doesn’t say how long the film is');
+  if (video.side_data_list?.some((d) => d.dv_profile === 5)) throw new Hopeless('That film’s colours (Dolby Vision) can’t be converted');
+  const all = (most * 8 * 0.94) / seconds / 1000;       // kbit/s, with some left for the container
+  let sound = audio.map((a) => (a.channels > 2 ? { rate: 224, channels: 6 } : { rate: a.channels === 1 ? 64 : 128, channels: a.channels || 2 }));
+  const sum = () => sound.reduce((n, a) => n + a.rate, 0);
+  if (sum() > all * 0.25) sound = sound.map((a) => ({ rate: Math.min(96, a.rate), channels: Math.min(2, a.channels) }));
+  const rate = Math.floor(Math.min(8000, all - sum()));
+  if (rate < 100) throw new Hopeless('That film is too long to fit in so little');
+  const filters = [`scale=w='min(iw,${rate < 1500 ? 1280 : 1920})':h=-2`];
+  if (HDR.has(video.color_transfer)) {
+    filters.push(`zscale=tin=${video.color_transfer}:pin=bt2020:min=bt2020nc:rin=tv:t=linear:npl=100`, 'format=gbrpf32le', 'zscale=p=bt709', 'tonemap=hable:desat=0', 'zscale=t=bt709:m=bt709:r=tv');
+  }
+  return [
+    '-vf', [...filters, 'format=yuv420p'].join(','),
+    '-c:v', 'libx264', '-preset', 'faster', '-profile:v', 'high', '-b:v', `${rate}k`, '-maxrate', `${rate * 2}k`, '-bufsize', `${rate * 4}k`,
+    '-force_key_frames', 'expr:gte(t,n_forced*4)',
+    ...sound.flatMap((a, i) => [`-c:a:${i}`, 'aac', `-b:a:${i}`, `${a.rate}k`, `-ac:a:${i}`, String(a.channels)]),
+  ];
+}
+
+async function job({ in: asked, out, part, stream, shrink }) {
   const dir = await fs.mkdtemp(path.join(process.env.WORK_DIR || os.tmpdir(), 'film-'));
   const file = path.join(dir, 'film.mp4');
+  let film = null;
   try {
-    if (stream) await checkStream(source);
-    const reading = stream ? await argsForStream() : part ? [] : ['-reconnect', '1', '-reconnect_on_network_error', '1', '-reconnect_delay_max', '20'];
+    if (stream) await checkStream(asked);
+    // One that stopped partway has a hole in it, which only ffmpeg knows how to step over.
+    if (!stream && !part) film = await reader(asked);
+    const source = film?.url || asked;
+    const reading = stream ? await argsForStream() : [];
     const about = await probe(source, stream ? reading : []);
     if (stream) about.streams = bestOf(about);
     const video = about.streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
     const audio = about.streams.filter((s) => s.codec_type === 'audio' && s.codec_name && s.codec_name !== 'unknown');
     if (!video) throw new Hopeless('There’s no picture in that file');
-    if (!PLAY_VIDEO.has(video.codec_name)) throw new Hopeless(`Browsers can’t play this film’s picture (${video.codec_name})`);
+    if (!shrink && !PLAY_VIDEO.has(video.codec_name)) throw new Hopeless(`Browsers can’t play this film’s picture (${video.codec_name})`);
     const length = Number(about.format.duration) || 0;
     const format = about.format.format_name || '';
     // An MP4 or WebM whose sound plays already needs nothing.
-    if (!part && !stream && /mp4|webm/.test(format) && audio.every((a) => PLAY_AUDIO.has(a.codec_name) || (format.includes('webm') && a.codec_name === 'vorbis'))
+    if (!part && !stream && !shrink && /mp4|webm/.test(format) && audio.every((a) => PLAY_AUDIO.has(a.codec_name) || (format.includes('webm') && a.codec_name === 'vorbis'))
       && (format.includes('mp4') || ['vp9', 'av1'].includes(video.codec_name))) {
       return { state: 'done', fine: true, duration: length };
     }
@@ -112,14 +198,16 @@ async function job({ in: source, out, part, stream }) {
       '-nostdin', '-hide_banner', '-loglevel', stream ? 'warning' : 'error', '-y', '-fflags', '+genpts',
       ...reading,
       '-i', source, '-map', `0:${video.index}`, ...audio.flatMap((a) => ['-map', `0:${a.index}`]),
-      '-c', 'copy', ...(video.codec_name === 'hevc' ? ['-tag:v', 'hvc1'] : []),
-      ...audio.flatMap((a, i) => (PLAY_AUDIO.has(a.codec_name) ? [] : [
-        `-c:a:${i}`, 'aac', `-aac_coder:a:${i}`, 'fast', `-b:a:${i}`, a.channels > 2 ? '384k' : '192k', ...(a.channels > 6 ? [`-ac:a:${i}`, '6'] : []),
-      ])),
+      ...(shrink ? argsToFit(shrink, length, video, audio) : [
+        '-c', 'copy', ...(video.codec_name === 'hevc' ? ['-tag:v', 'hvc1'] : []),
+        ...audio.flatMap((a, i) => (PLAY_AUDIO.has(a.codec_name) ? [] : [
+          `-c:a:${i}`, 'aac', `-aac_coder:a:${i}`, 'fast', `-b:a:${i}`, a.channels > 2 ? '384k' : '192k', ...(a.channels > 6 ? [`-ac:a:${i}`, '6'] : []),
+        ])),
+      ]),
       '-map_metadata', '0', '-map_chapters', '-1', '-sn', '-dn', '-max_muxing_queue_size', '4096', '-strict', '-2',
       '-progress', 'pipe:1', '-f', 'mp4', file,
     ];
-    const ff = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const ff = spawn('nice', ['-n', '10', 'ffmpeg', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
     let err = '';
     // ffmpeg leaves out a piece it can't get and carries on. A film with holes isn't saved.
     let hole = false;
@@ -153,8 +241,10 @@ async function job({ in: source, out, part, stream }) {
           if (tries > 5) throw new Error(`Couldn’t hand in part ${n} (${res.status})`);
           await wait(1000 * 2 ** tries);
         }
-        // Give the space back. Without this it only takes more disk.
-        if (n > 1) await run('fallocate', ['--punch-hole', '-o', String((n - 1) * PART), '-l', String(size), file]).catch(() => {});
+        // Give the space back, a few parts later: the film's index is written at the end, many
+        // MB of it for a long film, and has to be there still when the film is checked.
+        const old = n - Math.ceil(INDEX / PART);
+        if (old > 1) await run('fallocate', ['--punch-hole', '-o', String((old - 1) * PART), '-l', String(PART), file]).catch(() => {});
       };
       let n = 2;
       for (;;) {
@@ -168,10 +258,13 @@ async function job({ in: source, out, part, stream }) {
         if (paused && behind < FULL / 2) { ff.kill('SIGCONT'); paused = false; }
         if (n * PART + SAFE <= size) { await send(n, PART); n++; continue; }
         if (!ended) { await wait(200); continue; }
+        if (film?.failed()) throw film.failed();
         if (over !== 0 && !(part && size)) throw new Error(err.trim().split('\n').pop() || `ffmpeg stopped (${over})`);
         const made = await probe(file).catch(() => null);
         const seconds = Number(made?.format?.duration) || 0;
         if (!seconds) throw new Error(err.trim().split('\n').pop() || 'Nothing came of it');
+        // The film as it was goes once this one is made, so it has to be all there.
+        if (shrink && seconds < length - Math.max(5, length * 0.005)) throw new Error('Some of the film was missing');
         for (; (n - 1) * PART < size; n++) await send(n, Math.min(PART, size - (n - 1) * PART));
         await send(1, Math.min(PART, size));
         parts.sort((a, b) => a.partNumber - b.partNumber);
@@ -182,6 +275,7 @@ async function job({ in: source, out, part, stream }) {
       await handle?.close().catch(() => {});
     }
   } finally {
+    film?.stop();
     await fs.rm(dir, { recursive: true, force: true });
   }
 }

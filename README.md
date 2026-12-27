@@ -960,8 +960,8 @@ as long as that works, and opening, browsing or queueing one never copies it.
 - **Streams in pieces (.m3u8):** saved only when someone picks it, as one MP4 of
   the best picture on offer. A live stream, or one locked by its site, can't be.
 - **YouTube:** never saved.
-- **MKV:** becomes one MP4 with every audio track. The picture is never encoded
-  again; only sound browsers can't play (Dolby, DTS) is. A picture they can't
+- **MKV:** becomes one MP4 with every audio track. The picture isn't encoded
+  again (unless the admin shrinks it); only sound browsers can't play (Dolby, DTS) is. A picture they can't
   play stays unplayable.
 - **How long:** a day, or a week for people the admin trusts (Admin console → a
   person's ⋮ → **Trust**). The same film added twice is one copy.
@@ -975,6 +975,11 @@ as long as that works, and opening, browsing or queueing one never copies it.
   keep, delete, take it out of everyone else's Library, and **Clean up now**,
   which shows what would go before it goes. Someone else's private film shows
   only as "Private film".
+- **Shrink:** in Admin console → Storage, a finished film over 2 GB can be made to
+  fit in 3 GB or 2 GB. Its picture is made again (H.264, 1080p at most) with every
+  audio track, on a bigger container, which can take an hour or more. **Keep both**
+  makes a second copy; **Replace** plays from the old file until the new one is
+  whole, and then deletes the old one.
 - **Save to device as a file:** once a copy is ready, in the film's ⋮ menu. A
   film in Downloads can be saved as a file too, without using data; it takes the
   space twice until you delete the one in Sang.

@@ -36,11 +36,14 @@ const json = (status, body) => Response.json(body, { status, headers: { 'Cache-C
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 const GB = 1e9;
-const IN_USE_MS = 30 * 60_000;
+export const IN_USE_MS = 30 * 60_000;
 const STALLED_MS = HOUR;
 export const KEEPS = { week: 7 * DAY, month: 30 * DAY, forever: null };
 const PINNED = "('month', 'forever')";
 const MAKING = "('copying', 'converting')";
+// What the admin can have a finished copy made to fit in, in GB, and how many at once.
+const FITS = [2, 3];
+const SHRINK_AT_ONCE = 3;
 export const COPY_ID = /^[a-f0-9]{16}$/;
 
 export class CopyError extends Error {}
@@ -56,7 +59,7 @@ export const copier = (env, id) => (path, body = {}) => env.COPIER.get(env.COPIE
   .then((r) => r.json());
 
 const TRUSTED = "(u.role = 'admin' OR u.trusted = 1)";
-const ALIVE = '(c.expires_at IS NULL OR c.expires_at > ?1 OR c.used_at > ?2)';
+const ALIVE = '(c.expires_at IS NULL OR c.shrinking IS NOT NULL OR c.expires_at > ?1 OR c.used_at > ?2)';
 const read = async (env, where, ...args) => {
   const now = Date.now();
   return (await env.DB.prepare(`SELECT c.*, u.username AS by_name, COALESCE(${TRUSTED}, 0) AS trusted FROM copies c LEFT JOIN users u ON u.id = c.owner_id WHERE ${ALIVE} AND ${where}`)
@@ -167,7 +170,7 @@ const total = async (env, where = '1', ...args) => Number((await env.DB.prepare(
 export async function makeSpace(env, need = 0, except = '') {
   const now = Date.now();
   const { all, trim, warn } = limits(env);
-  const idle = `c.state NOT IN ${MAKING} AND c.used_at <= ?1`;
+  const idle = `c.state NOT IN ${MAKING} AND c.shrinking IS NULL AND c.used_at <= ?1`;
   const { results: late } = await env.DB.prepare(`SELECT c.* FROM copies c WHERE ${idle} AND c.expires_at <= ?2`).bind(now - IN_USE_MS, now).all();
   for (const row of late) await removeCopy(env, row);
   // Don't clear anything for a film that couldn't fit anyway.
@@ -232,7 +235,7 @@ async function clutter(env, user = null) {
   const first = new Map();
   for (const row of rows) {
     const making = row.state === 'copying' || row.state === 'converting';
-    const busy = row.used_at > now - IN_USE_MS;
+    const busy = row.used_at > now - IN_USE_MS || row.shrinking !== null;
     const pinned = row.keep === 'month' || row.keep === 'forever';
     const twin = row.state === 'ready' && row.print ? first.get(row.print) : null;
     const what = making ? (row.updated_at < now - STALLED_MS ? 'half' : null)
@@ -250,7 +253,8 @@ async function clutter(env, user = null) {
       continue;
     }
     // Beside the film itself: only what a copy that stopped partway needs to carry on.
-    if (row.state !== 'ready') continue;
+    // (Someone may still be watching the file a smaller one took the place of.)
+    if (row.state !== 'ready' || busy) continue;
     for (const f of files.filter((x) => x.key.startsWith(folderOf(row.id)) && x.key !== row.file && x.at < now - 5 * 60_000)) {
       out.push({ what: 'leftover', bytes: f.size, title: row.title, go: () => deleteFiles(env, [f]) });
     }
@@ -426,6 +430,8 @@ export async function copiesOf(env) {
 //   GET  /api/admin/storage/tidy               what "clean up now" would clear
 //   POST /api/admin/storage/tidy               clear it
 //   POST /api/admin/storage/<id>/keep          { for: week, month or forever }
+//   POST /api/admin/storage/<id>/shrink        { to: 2 or 3 } GB, in place of the big file, or
+//                                              beside it with keep: true; { to: 0 } to stop
 //   POST /api/admin/storage/<id>/mine          out of everyone else's Library and playlists
 //   POST /api/admin/storage/<id>/delete        the copy, and its film out of everyone's
 // The admin sees every copy's name, and which zip a film came from. A film
@@ -450,6 +456,34 @@ export async function storageApi(env, req, user, target, sub) {
     await env.DB.prepare('UPDATE copies SET keep = ?, expires_at = ? WHERE id = ?').bind(how, KEEPS[how] === null ? null : Date.now() + KEEPS[how], row.id).run();
     return json(200, await storageView(env, user));
   }
+  if (sub === 'shrink') {
+    const { to, keep = false } = await req.json().catch(() => null) || {};
+    if (to === 0) {
+      await copier(env, row.id)('/shrink-stop');
+      return json(200, await storageView(env, user));
+    }
+    if (!FITS.includes(to)) return json(400, { error: 'Fit it in 2 GB or 3 GB' });
+    if (row.state !== 'ready' || !row.file || row.kind === 'zip') return json(400, { error: 'Only a finished film can be made smaller' });
+    if (row.shrinking !== null) return json(400, { error: 'It’s being made smaller already' });
+    if (row.file_size <= to * GB) return json(400, { error: `It’s under ${to} GB already` });
+    const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM copies WHERE shrinking IS NOT NULL OR (from_id IS NOT NULL AND state = 'converting')").first();
+    if (n >= SHRINK_AT_ONCE) return json(400, { error: `${SHRINK_AT_ONCE} films are being made smaller already. Wait for one to finish` });
+    const from = { key: row.file, size: row.file_size };
+    if (keep) {
+      if (!row.known) return json(400, { error: 'It’s someone’s private film, so it can’t be copied for you' });
+      if (await env.DB.prepare("SELECT 1 FROM copies WHERE from_id = ? AND state = 'converting'").bind(row.id).first()) return json(400, { error: 'A smaller copy of it is being made already' });
+      const made = await smallerCopy(env, user, row, from, to);
+      return made.error ? json(400, made) : json(200, await storageView(env, user));
+    }
+    // The new file isn't counted while it's made: this has to work when the storage is full.
+    await env.DB.prepare('UPDATE copies SET shrinking = 0, note = NULL WHERE id = ?').bind(row.id).run();
+    const started = await copier(env, row.id)('/shrink', { from, most: to * GB }).catch((err) => { console.error(err); return { error: 'That didn’t work' }; });
+    if (started.error) {
+      await env.DB.prepare('UPDATE copies SET shrinking = NULL WHERE id = ?').bind(row.id).run();
+      return json(400, { error: started.error });
+    }
+    return json(200, await storageView(env, user));
+  }
   if (sub === 'mine') {
     if (!row.known) return json(400, { error: 'It’s someone’s private film, so it can’t go in your Library. You can delete it' });
     await outOfLibraries(env, row.id, user.id);
@@ -465,6 +499,26 @@ export async function storageApi(env, req, user, target, sub) {
     return json(200, await storageView(env, user));
   }
   return json(404, { error: 'Not found' });
+}
+
+// A second, smaller copy of a film, for the admin who asked. It comes from no
+// link, so it gets a made-up address of its own, and goes in their Library once
+// it's made. It stays as long as the first one does.
+async function smallerCopy(env, user, row, from, to) {
+  if (!(await makeSpace(env, to * GB))) return { error: 'Sang’s storage is full. Clear some space, or put the smaller one in its place' };
+  const id = hex(8);
+  const now = Date.now();
+  const ref = `https://copy.sang.invalid/${hex(8)}/film.mp4`;
+  await env.DB.prepare(`INSERT INTO copies (id, key, owner_id, title, kind, ref, state, why, size, space, keep, expires_at, from_id, created_at, updated_at, used_at)
+    VALUES (?1, ?2, ?3, ?4, 'link', ?5, 'converting', 'asked', ?6, ?6, ?7, ?8, ?9, ?10, ?10, ?10)`)
+    .bind(id, hex(12), user.id, `${row.title.slice(0, 120)} (under ${to} GB)`, ref, to * GB, row.keep, row.keep === 'auto' ? null : row.expires_at, row.id, now).run();
+  await env.DB.prepare("INSERT INTO copy_links (kind, ref, copy_id) VALUES ('link', ?, ?)").bind(ref, id).run();
+  const started = await copier(env, id)('/smaller', { kind: 'link', ref, from, source: row.id, most: to * GB }).catch((err) => { console.error(err); return { error: 'That didn’t work' }; });
+  if (started.error) {
+    await env.DB.prepare('DELETE FROM copy_links WHERE copy_id = ?').bind(id).run();
+    await env.DB.prepare('DELETE FROM copies WHERE id = ?').bind(id).run();
+  }
+  return started;
 }
 
 async function storageView(env, user) {
@@ -483,7 +537,8 @@ async function storageView(env, user) {
       id: r.id, title: r.title, private: !r.known, kind: r.kind, zip: (r.kind === 'link' && zipName.get(parseZipEntry(r.ref)?.id)) || null,
       size: r.state === 'ready' ? r.file_size || r.size : r.size, by: r.by_name || null, trusted: Boolean(r.trusted), state: r.state, pct: r.pct,
       bytes: r.space, created: r.created_at, expires: r.expires_at, keep: r.keep, people: r.people, playing: r.used_at > now - IN_USE_MS && Boolean(r.file),
-      ...(r.error ? { error: r.error } : {}),
+      ...(r.error || r.note ? { error: r.error || r.note } : {}),
+      ...(r.shrinking === null ? {} : { shrinking: r.shrinking }),
       ...(r.known && r.state === 'ready' && r.kind !== 'zip' ? { src: srcOf(r) } : {}),
     })),
   };

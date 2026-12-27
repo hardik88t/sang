@@ -15,7 +15,7 @@ before(async () => {
 });
 after(async () => { if (s) await s.stop(); });
 
-const SMALL = 3.5e6;
+const SMALL = 1.05e6;
 
 test('the admin makes a finished film smaller: it plays meanwhile, keeps every language, and the big file goes', skip, async () => {
   const url = serve('big.mkv', another(film['film.mkv']), { type: 'application/octet-stream' });
@@ -27,7 +27,7 @@ test('the admin makes a finished film smaller: it plays meanwhile, keeps every l
   assert.equal((await shrink(admin, 5)).status, 400);
   assert.match((await shrink(admin, 2)).body.error, /under 2 GB already/);
 
-  // The test film is small, so it only says it's 14 GB, and fitting it in 2 GB is asked of the Copier as 3.5 MB.
+  // The test film is small, so it only says it's 14 GB, and fitting it in 2 GB is asked of the Copier as 1 MB.
   const job = { from: { key: was.file, size: was.file_size }, most: SMALL };
   const o = s.env.COPIER.all.get(id).it;
   const real = o.fetch.bind(o);
@@ -69,7 +69,7 @@ test('making a film smaller that’s stopped, or doesn’t work, leaves it as it
     return s.env.COPIER.get(id).fetch(new Request('https://copier/shrink', { method: 'POST', body: JSON.stringify({ from: { key: was.file, size: was.file_size }, most }) }));
   };
   const over = () => s.until(() => { const r = s.row(id); return r.shrinking === null && r; });
-  await start(1e5);                                   // 100 seconds in 0.1 MB
+  await start(1e5);                                   // 30 seconds in 0.1 MB
   let row = await over();
   assert.match(row.note, /too long to fit/);
   assert.deepEqual([row.file, row.state], [was.file, 'ready']);

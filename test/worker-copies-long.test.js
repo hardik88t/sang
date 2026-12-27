@@ -18,4 +18,8 @@ test('a long film, whose index is bigger than a part, becomes an MP4 too', skip,
   const row = await s.until(() => { const r = s.row(copy.id); return r?.state === 'ready' && r; }, 120_000);
   assert.deepEqual([row.type, row.note], ['video/mp4', null]);
   assert.ok(Math.abs(row.duration - LONG_S) < 2);
+  const { bytes } = s.env.FILMS.files.get(row.file);
+  let at = 0;
+  while (bytes.toString('latin1', at + 4, at + 8) !== 'moov') at += bytes.readUInt32BE(at);
+  assert.ok(bytes.readUInt32BE(at) > 5 * 1024 * 1024, 'its index is bigger than a part');
 });

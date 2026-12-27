@@ -226,7 +226,9 @@ export async function sang() {
     },
     async stop() {
       for (const ns of [env.ROOMS, env.COPIER]) for (const o of ns.all.values()) { o.it.stopped = true; o.stop(); }
-      await Promise.race([Promise.allSettled([...live]), new Promise((r) => { setTimeout(r, 3000); })]);
+      let timer;
+      await Promise.race([Promise.allSettled([...live]), new Promise((r) => { timer = setTimeout(r, 3000); })]);
+      clearTimeout(timer);
       for (const o of env.ROOMS.all.values()) { clearTimeout(o.it.saving); clearTimeout(o.it.summary?.timer); }
       converter?.kill('SIGKILL');
       for (const s of [site, source]) { s.closeAllConnections(); s.close(); }
@@ -238,33 +240,40 @@ export async function sang() {
 const ff = (args) => { const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args]); if (r.status) throw new Error(String(r.stderr)); };
 
 /** How long film.mkv is, in seconds. */
-export const FILM_S = 100;
+export const FILM_S = 30;
 
-/** Films to copy. film.mkv: short, with Dolby and AAC sound. ten.mkv: the same over ten minutes long, with only a
- * minute of Dolby in it, because making sound again is what takes the time. end.mp4 and start.mp4: that one as MP4s,
- * with their list at the end or the start. */
+/** Films to copy, each made when it's first asked for. film.mkv: short, with Dolby and AAC sound. ten.mkv: the same over
+ * ten minutes long, with only a minute of Dolby in it, because making sound again is what takes the time. end.mp4 and
+ * start.mp4: that one as MP4s, with their list at the end or the start. */
 export function makeFilms() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-films-'));
-  const at = (n) => path.join(dir, n);
+  const made = {};
+  const make = (name, args) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-films-'));
+    const at = (n) => path.join(dir, n);
+    try { args(at); return fs.readFileSync(at(name)); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  };
   const tone = (f, d) => ['-f', 'lavfi', '-i', `sine=f=${f}:r=8000:d=${d}`];
   const both = ['-map', '0', '-map', '1', '-map', '2', '-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '1', '-g', '8', '-c:a:0', 'ac3', '-ar:a:0', '32000', '-metadata:s:a:0', 'language=hin', '-metadata:s:a:1', 'language=eng'];
-  ff(['-f', 'lavfi', '-i', `testsrc2=s=640x360:r=5:d=${FILM_S}`, ...tone(300, FILM_S), ...tone(600, FILM_S), ...both, '-c:a:1', 'aac', at('film.mkv')]);
-  ff([...tone(600, 64), '-c:a', 'aac', at('tone.mka')]);
-  ff(['-f', 'lavfi', '-i', 'testsrc2=s=240x136:r=3:d=800', ...tone(300, 60), '-stream_loop', '-1', '-t', '800', '-i', at('tone.mka'), ...both, '-c:a:1', 'copy', at('ten.mkv')]);
-  ff(['-i', at('ten.mkv'), '-map', '0:v', '-map', '0:a:1', '-c', 'copy', at('end.mp4')]);
-  ff(['-i', at('end.mp4'), '-c', 'copy', '-movflags', '+faststart', at('start.mp4')]);
-  const out = Object.fromEntries(fs.readdirSync(dir).map((n) => [n, fs.readFileSync(at(n))]));
-  fs.rmSync(dir, { recursive: true, force: true });
-  return out;
+  const how = {
+    'film.mkv': (at) => ff(['-f', 'lavfi', '-i', `testsrc2=s=640x360:r=12:d=${FILM_S}`, ...tone(300, FILM_S), ...tone(600, FILM_S), ...both, '-c:a:1', 'aac', at('film.mkv')]),
+    'ten.mkv': (at) => {
+      ff([...tone(600, 64), '-c:a', 'aac', at('tone.mka')]);
+      ff(['-f', 'lavfi', '-i', 'testsrc2=s=240x136:r=3:d=800', ...tone(300, 60), '-stream_loop', '-1', '-t', '800', '-i', at('tone.mka'), ...both, '-c:a:1', 'copy', at('ten.mkv')]);
+    },
+    'end.mp4': (at) => { fs.writeFileSync(at('ten.mkv'), film('ten.mkv')); ff(['-i', at('ten.mkv'), '-map', '0:v', '-map', '0:a:1', '-c', 'copy', at('end.mp4')]); },
+    'start.mp4': (at) => { fs.writeFileSync(at('end.mp4'), film('end.mp4')); ff(['-i', at('end.mp4'), '-c', 'copy', '-movflags', '+faststart', at('start.mp4')]); },
+  };
+  const film = (name) => (made[name] ??= make(name, how[name]));
+  return Object.defineProperties({}, Object.fromEntries(Object.keys(how).map((name) => [name, { get: () => film(name) }])));
 }
 
-/** Half an hour with eight languages and next to no picture: its list of what's where takes more room than a part (5 MB here). */
-export const LONG_S = 1900;
+/** 25 minutes of very many, very small pictures: its list of what's where takes more room than a part (5 MB here). */
+export const LONG_S = 1500;
 export function makeLong() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sang-long-'));
   const at = (n) => path.join(dir, n);
-  ff(['-f', 'lavfi', '-i', 'anoisesrc=r=48000:d=60:a=0.01', '-ac', '1', '-c:a', 'aac', '-b:a', '16k', at('a.mka')]);
-  ff(['-f', 'lavfi', '-i', `color=s=64x64:r=1:d=${LONG_S}`, '-stream_loop', '-1', '-i', at('a.mka'), '-t', String(LONG_S), '-map', '0', ...Array(8).fill(['-map', '1']).flat(), '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'copy', at('long.mkv')]);
+  ff(['-f', 'lavfi', '-i', 'testsrc2=s=64x64:r=240:d=10', '-f', 'lavfi', '-i', 'anoisesrc=r=48000:d=10:a=0.01', '-ac', '1', '-c:v', 'libx264', '-preset', 'ultrafast', '-x264-params', 'bframes=2:b-adapt=0:scenecut=0', '-crf', '40', '-c:a', 'aac', '-b:a', '16k', at('piece.mkv')]);
+  ff(['-stream_loop', '-1', '-i', at('piece.mkv'), '-t', String(LONG_S), '-map', '0', '-c', 'copy', at('long.mkv')]);
   const out = fs.readFileSync(at('long.mkv'));
   fs.rmSync(dir, { recursive: true, force: true });
   return out;

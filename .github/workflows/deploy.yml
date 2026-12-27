@@ -1,7 +1,8 @@
 name: Deploy Worker
 # Tests what was merged and puts it live, in about a minute (the last step warns past two).
 # The deploy gets ready while the tests run on machines of their own, and nothing goes live
-# until every one of them passed: "Wait for every check", below, names them all.
+# until every one of them passed ("Wait for every check", below, names them all), or the pull
+# request had passed every check on exactly the same files. Then they still run, to be sure.
 on:
   push:
     branches: [main]
@@ -9,7 +10,8 @@ on:
 
 permissions:
   contents: read
-  actions: read     # how the other jobs did
+  actions: read          # how the other jobs did
+  pull-requests: read    # and the pull request's
 
 concurrency:
   group: deploy-worker
@@ -56,12 +58,10 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-        with:
-          ffmpeg: 'false'
 
-      # Meanwhile, wrangler is fetched and the converter's image looked up. Nothing goes live from here:
-      # an image that had to be made isn't used until the Worker that names it is deployed, below.
+      # Meanwhile (with the machine's own Node), wrangler is fetched and the converter's image looked up.
+      # Nothing goes live from here: an image that had to be made isn't used until the Worker that names
+      # it is deployed, below.
       - name: Get the deploy ready in the background
         if: steps.secrets.outputs.ready == 'true'
         env:
@@ -75,6 +75,10 @@ jobs:
             if [ -n "$BUCKET" ]; then node worker/converter-image.mjs > "$RUNNER_TEMP/image" || rm -f "$RUNNER_TEMP/image"; fi
             touch "$RUNNER_TEMP/deploy-ready"
           ) > "$RUNNER_TEMP/deploy-ready.log" 2>&1 < /dev/null &
+
+      - uses: ./.github/actions/setup
+        with:
+          ffmpeg: 'false'
 
       - name: Name the version
         id: version
@@ -106,7 +110,7 @@ jobs:
       - name: Wait for every check
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/wait-for-checks.sh 'tests (1)' 'tests (2)' 'tests (3)' web
+        run: bash .github/already-tested.sh || bash .github/wait-for-checks.sh 'tests (1)' 'tests (2)' 'tests (3)' web
 
       - name: Apply remote D1 migrations
         if: steps.secrets.outputs.ready == 'true'

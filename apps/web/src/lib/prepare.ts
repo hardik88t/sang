@@ -218,8 +218,13 @@ async function downloadSource(
   try {
     while (!size || got < size) {
       if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
+      const ctl = new AbortController();
+      const stop = () => ctl.abort();
+      signal.addEventListener('abort', stop);
+      const dog = window.SangFilms?.watchdog(ctl);   // a silent connection: ask again from here
       try {
-        const res = await fetch(src, { headers: { Range: `bytes=${got}-` }, signal });
+        const res = await fetch(src, { headers: { Range: `bytes=${got}-` }, signal: ctl.signal });
+        dog?.poke();
         if (res.status === 403 || res.status === 404 || res.status === 429) {
           const raw = await res.text().catch(() => '');
           if (/<title>\s*Sorry|unusual traffic|automated queries/i.test(raw)) {
@@ -248,6 +253,7 @@ async function downloadSource(
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
+          dog?.poke();
           if (out) await out.write({ type: 'write', position: got, data: value });
           else parts.push(value);
           got += value.byteLength;
@@ -257,10 +263,14 @@ async function downloadSource(
         if (!size) break;
       } catch (err) {
         if (err instanceof PrepareError || signal.aborted) throw err;
+        dog?.stop();
         if (++tries > 6) {
           throw new PrepareError('The download from Google Drive kept failing. Check your connection and try again.');
         }
         await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** tries, 20_000)));
+      } finally {
+        dog?.stop();
+        signal.removeEventListener('abort', stop);
       }
     }
     if (out && handle) {

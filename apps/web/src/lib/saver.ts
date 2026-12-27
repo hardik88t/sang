@@ -35,6 +35,7 @@ interface SangFilmsGlobal {
   keep: (key: string) => Promise<void>;
   isKept: (cache: Cache) => Promise<boolean>;
   tryLock: (name: string) => Promise<(() => void) | null>;
+  watchdog: (ctl: AbortController) => { poke: () => void; stop: () => void };
   lockName: (key: string, n: number) => string;
 }
 
@@ -535,10 +536,14 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
         if (paused) { release(); abort = null; continue; }
         receivingRef = n;
         report('saving');
+        // A connection gone silent sends no error. Without this it would hold the piece
+        // for good, and the player, which waits for that piece, would stop with it.
+        const dog = F.watchdog(ctl);
         try {
           const t0 = performance.now();
           let bytesRead = 0;
           const res = await fetch(key, { headers: { Range: `bytes=${n * F.CHUNK}-` }, signal: ctl.signal, cache: 'no-store' });
+          dog.poke();
           if (res.status === 403) {
             // Google refuses this network or file: asking again only makes it worse.
             report('error', 'refused');
@@ -546,6 +551,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
           }
           if (res.status === 429) {
             res.body?.cancel().catch(() => {});
+            dog.stop();
             if (++slowDowns > 1) { report('error', 'limited'); return; }
             report('error', 'limited');
             current?.();
@@ -563,6 +569,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
             const { done, value } = await reader.read();
             if (done) break;
             if (!value?.byteLength) continue;
+            dog.poke();
             bytesRead += value.byteLength;
             measuredBps = bytesRead / Math.max(0.05, (performance.now() - t0) / 1000);
             let v = value;
@@ -600,6 +607,7 @@ export function createFilmSaver(onChange: (st: SaveStatus | null) => void) {
             await new Promise((r) => setTimeout(r, 5000));
           }
         } finally {
+          dog.stop();
           current?.();
           receivingRef = -1;
           if (abort === ctl) abort = null;

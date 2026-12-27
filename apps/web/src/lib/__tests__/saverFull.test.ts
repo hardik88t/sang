@@ -94,4 +94,33 @@ describe('the saver keeps the whole film coming', () => {
     expect(last).toMatchObject({ state: 'saved', pct: 100 });
     s.stop();
   });
+
+  it('lets go of a piece when the connection goes silent, and asks again', async () => {
+    const F = (globalThis as unknown as { SangFilms: { watchdog: (ctl: AbortController) => { poke: () => void; stop: () => void } } }).SangFilms;
+    F.watchdog = (ctl) => {   // the same, without the 15 seconds
+      let t = setTimeout(() => ctl.abort(), 150);
+      return { poke() { clearTimeout(t); t = setTimeout(() => ctl.abort(), 150); }, stop() { clearTimeout(t); } };
+    };
+    const answer = fetch;
+    let silent = 0;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (silent) return answer(url, init);
+      silent++;
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(new Uint8Array(CHUNK * 1.5));   // then nothing, and no end
+          init?.signal?.addEventListener('abort', () => c.error(new DOMException('Stopped', 'AbortError')));
+        },
+      });
+      return new Response(body, { status: 206, headers: { 'Content-Range': `bytes 0-${SIZE - 1}/${SIZE}` } });
+    });
+    const { createFilmSaver } = await import('../saver');
+    let last: { state: string; pct: number } | null = null;
+    const s = createFilmSaver((st) => { last = st; });
+    void s.start('https://sang.test/media/film.mp4', { movie: 'film', title: 'Film' }, { size: SIZE, etag: 'e4', type: 'video/mp4' });
+    await wait(() => last?.state === 'saved');
+    expect(last).toMatchObject({ state: 'saved', pct: 100 });
+    expect(fetched[0]).toBe(1);   // from the piece that never came
+    s.stop();
+  });
 });

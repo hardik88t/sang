@@ -29,6 +29,7 @@ import {
   Info,
   Keyboard,
   Link2,
+  LoaderCircle,
   ListPlus,
   ListVideo,
   Lock,
@@ -667,8 +668,13 @@ export function WatchPage({
   const send = useCallback((msg: Record<string, unknown>) => {
     roomSocket.send(msg);
   }, []);
+  // The film on this device has nothing to play yet: said on screen, so it doesn't look paused.
+  const [loadingHere, setLoadingHere] = useState(false);
   const [stall] = useState(() =>
-    createStallReporter((loading) => send({ type: 'loading', loading, movie: roomStateRef.current?.movie })),
+    createStallReporter((loading) => {
+      setLoadingHere(loading);
+      send({ type: 'loading', loading, movie: roomStateRef.current?.movie });
+    }),
   );
   useEffect(() => () => stall.reset(), [stall]);
   const [strain] = useState(createStrainWatch);
@@ -3111,6 +3117,7 @@ export function WatchPage({
   );
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const isAtEnd = duration > 0 && currentTime >= duration - 0.2;
+  const stuckHere = loadingHere && playHere && !isYouTube && !isP2p && !prepStatus && Boolean(roomState?.playing);
   const showCenterPlay = Boolean(mediaSrc && !roomState?.playing && !needsTap && controlsShown);
   const inAnyFullscreen = isFullscreen || verticalFs || isLandscapePhone;
   const isVerticalSmall = !inAnyFullscreen && !isDesktop;
@@ -3486,7 +3493,7 @@ export function WatchPage({
                 saverRef.current?.setProgress(v.currentTime / v.duration, roomStateRef.current.media.size);
               }
             }}
-            onEmptied={() => stall.reset()}
+            onEmptied={() => { stall.reset(); setLoadingHere(false); }}
             onWaiting={(e) => {
               if (!isYouTubeRef.current && !videoError && !isP2p) stall.notReady(e.currentTarget);
             }}
@@ -3505,6 +3512,7 @@ export function WatchPage({
               const code = vid.error?.code;
               const srcNow = vid.currentSrc || mediaSrc || '';
               stall.reset();
+              setLoadingHere(false);
               send({ type: 'loading', loading: false, movie: roomStateRef.current?.movie });
               setNeedsTap(false);
 
@@ -3851,10 +3859,11 @@ export function WatchPage({
           )}
 
           {/* Buffering / Waiting Banner (positioned top-left away from call avatars; hidden when solo!) */}
-          {peopleCount > 1 && (roomState?.waiting?.length ?? 0) > 0 && !videoError && (
+          {((peopleCount > 1 && (roomState?.waiting?.length ?? 0) > 0) || stuckHere) && !videoError && (
             <div className="sang-over absolute left-3 top-14 z-21 flex max-w-[calc(100%-24px)] items-center gap-2.5">
-              <span className="min-w-0 truncate">Waiting for {roomState!.waiting.join(', ')}…</span>
-              <button
+              {stuckHere && <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" />}
+              <span className="min-w-0 truncate">{stuckHere ? 'The film is loading on this device…' : `Waiting for ${roomState!.waiting.join(', ')}…`}</span>
+              {peopleCount > 1 && (roomState?.waiting?.length ?? 0) > 0 && <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -3863,7 +3872,7 @@ export function WatchPage({
                 className="sang-over-chip"
               >
                 Play anyway
-              </button>
+              </button>}
             </div>
           )}
 

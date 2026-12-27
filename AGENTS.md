@@ -62,6 +62,10 @@ is **public and open source**: read "Privacy" before every commit.
   only through `apps/web/src/lib/filmStall.ts` once it has played: with film loaded it
   gets a second to recover, and Sang's own small jumps don't count
   (`e2e/hiccup.spec.ts`).
+- **Every film download has a watchdog** (`filmstore.js`): whoever fetches a piece holds
+  its lock and the player waits for it, so a connection gone silent must be given up. On a
+  device with no space left, `apps/web/public/sw.js` reads one long request instead of 1 MB
+  at a time (`e2e/silent.spec.ts`).
 - **Only for you:** muting someone in a call, the ear button and the audio track
   stay on that device and are never sent to the room.
 - **Room size** is counted in `room.js` at hello: the smaller of the room's own

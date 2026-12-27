@@ -6,7 +6,7 @@
 //   raises false "data source / codec not supported" errors from mixed SW/network responses.
 importScripts('/filmstore.js');
 const F = self.SangFilms;
-const CACHE = 'sang-spa-v18';
+const CACHE = 'sang-spa-v19';
 const films = new BroadcastChannel('sang-films');
 
 self.addEventListener('install', (e) => {
@@ -109,6 +109,10 @@ self.addEventListener('message', (e) => { if (e.data?.saving) e.waitUntil(sleep(
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 class Fatal extends Error {}
 
+// Films this device had no space left for, and when that was noticed.
+const full = new Map();
+const isFull = (key) => Date.now() - (full.get(key) || 0) < 10 * 60_000;
+
 // One piece from Cache Storage or network (under Web Lock so player & saver never double-fetch!).
 function pieceOnce(key, cache, meta, n) {
   return new Promise((resolve, reject) => {
@@ -169,6 +173,7 @@ function pieceOnce(key, cache, meta, n) {
           films.postMessage({ key, stored: n });
         }
       } catch (err) {
+        if (err?.name === 'QuotaExceededError') full.set(key, Date.now());
         reject(err);
       }
     }).catch(reject);
@@ -186,6 +191,25 @@ async function piece(key, cache, meta, n, alive, tries = 20) {
       meta = (await F.readMeta(cache)) || meta;
     }
   }
+}
+
+// No space to keep pieces: the rest of the film in one long request, read as the
+// player needs it. A new request for each piece is too slow for a big film.
+async function longRead(key, meta, from, to) {
+  const ctl = new AbortController();
+  const quiet = async (fn) => {
+    const dog = F.watchdog(ctl);
+    try { return await fn(); } finally { dog.stop(); }
+  };
+  const res = await quiet(() => fetch(key, { headers: { Range: `bytes=${from}-${to}` }, signal: ctl.signal, cache: 'no-store' }));
+  const got = res.status === 206 && res.body && F.fromResponse(res, meta);
+  if (!got || got.etag !== meta.etag) {
+    ctl.abort();
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const reader = res.body.getReader();
+  // Only a read the player waits for can go silent: a player with enough reads nothing.
+  return { read: () => quiet(() => reader.read()), cancel: async () => ctl.abort() };
 }
 
 // Re-wrap direct network responses so Chrome never mixes SW and raw-network responses.
@@ -241,9 +265,16 @@ async function serveFilm(req, key) {
           const n = Math.floor(pos / F.CHUNK);
           skip = pos - n * F.CHUNK;
           films.postMessage({ key, reading: n });
-          const p = await piece(key, cache, meta, n, () => !closed);
-          if (p.meta.etag !== meta.etag) throw new Error('The file changed while playing');
-          reader = p.body.getReader();
+          if (isFull(key) && !(await cache.match(F.chunkKey(n)))) {
+            reader = await longRead(key, meta, pos, end).catch(() => null);
+            if (reader) skip = 0;
+            if (closed) return void reader?.cancel();
+          }
+          if (!reader) {
+            const p = await piece(key, cache, meta, n, () => !closed);
+            if (p.meta.etag !== meta.etag) throw new Error('The file changed while playing');
+            reader = p.body.getReader();
+          }
         }
         let r;
         try {

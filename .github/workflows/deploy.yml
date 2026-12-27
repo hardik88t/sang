@@ -1,6 +1,7 @@
 name: Deploy Worker
-# Tests what was merged and puts it live, in under two minutes (the last step says if it took longer).
-# It's all one job: what goes live is the very build that was tested, and nothing is set up twice.
+# Tests what was merged and puts it live, in about a minute (the last step warns past two).
+# The deploy gets ready while the tests run on machines of their own, and nothing goes live
+# until every one of them passed: "Wait for every check", below, names them all.
 on:
   push:
     branches: [main]
@@ -8,12 +9,34 @@ on:
 
 permissions:
   contents: read
+  actions: read     # how the other jobs did
 
 concurrency:
   group: deploy-worker
   cancel-in-progress: false
 
 jobs:
+  # Each takes a third of the test files.
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      - run: node --test --test-concurrency=6 --test-shard=${{ matrix.part }}/3 test/*.test.js
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          ffmpeg: 'false'
+      - run: bash .github/together.sh 'pnpm typecheck' 'pnpm test:unit'
+
   deploy:
     runs-on: ubuntu-latest
     steps:
@@ -34,6 +57,8 @@ jobs:
 
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+        with:
+          ffmpeg: 'false'
 
       # Meanwhile, wrangler is fetched and the converter's image looked up. Nothing goes live from here:
       # an image that had to be made isn't used until the Worker that names it is deployed, below.
@@ -56,14 +81,10 @@ jobs:
         env:
           SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
         run: echo "name=$(node worker/version.mjs)" >> "$GITHUB_OUTPUT"
-      # The tests keep all four processors busy by themselves, so they come after the rest: with
-      # everything at once, page tests that wait for something ran out of time.
-      - name: Build the web app, check types and test the page
+      - name: Build the web app
         env:
           SANG_VERSION: ${{ steps.version.outputs.name }}
-        run: bash .github/together.sh 'pnpm build' 'pnpm typecheck' 'pnpm test:unit'
-      - run: pnpm test
-
+        run: pnpm build
       - name: Build the Worker
         if: steps.secrets.outputs.ready == 'true'
         env:
@@ -81,6 +102,12 @@ jobs:
             echo "::warning::The converter's image couldn't be looked up (see the log), so wrangler builds it, which is slower."
           fi
           node worker/build.mjs
+
+      - name: Wait for every check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/wait-for-checks.sh 'tests (1)' 'tests (2)' 'tests (3)' web
+
       - name: Apply remote D1 migrations
         if: steps.secrets.outputs.ready == 'true'
         env:

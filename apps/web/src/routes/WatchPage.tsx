@@ -103,7 +103,7 @@ import { createFilmSaver, findSavedFilmForMedia, savedLayer, holdFilm, isDriveUr
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
 import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError, preparedTracks } from '@/lib/prepare';
 import { followClock, useFilmAudio, type AudioClock } from '@/lib/useFilmAudio';
-import { itemFromKey, useLibrary } from '@/lib/media';
+import { itemFromKey, useLibrary, videoRouteId } from '@/lib/media';
 import { queueMessage, takePlayAll } from '@/lib/playAll';
 import { keyOfLink, nextInFolder } from '@/lib/queue';
 import { pageBeforeWatch } from '@/lib/lastPage';
@@ -481,7 +481,7 @@ export function WatchPage({
   const [savingItem, setSavingItem] = useState<LibrarySource | null>(null); // the Save to playlist sheet
   const [saveOpen, setSaveOpen] = useState(false); // the ways to save what's playing
   const askedCopyRef = useRef(''); // the film this person asked Sang to save
-  const { canManage: canSaveToPlaylist, hosted: hostedSang, add: addToLibrary } = useLibrary();
+  const { canManage: canSaveToPlaylist, hosted: hostedSang, add: addToLibrary, videos: libVideos, shared: libShared } = useLibrary();
   // A link pasted to play is kept in the Library: by the server on the hosted
   // Sang, and on the PC's (which has no accounts) in this device's own list.
   const keepPastedRef = useRef<(link: string, title?: string) => void>(() => {});
@@ -2462,6 +2462,9 @@ export function WatchPage({
     const src = roomState?.media?.url || roomState?.media?.src;
     return itemFromKey(key.startsWith('link:') && src && /^https?:/.test(src) ? `url:${src}` : key, tidyTitle(roomState?.media?.title || '') || undefined);
   })();
+  const videoDetailsId = nowPlaying && !isP2p
+    ? videoRouteId(nowPlaying, { hosted: hostedSang, videos: libVideos, shared: libShared })
+    : null;
   // The next episode in the folder this one came from, offered when it ends and nothing is queued.
   const upNext = useMemo(() => nextInFolder(moviesData?.movies || [], roomState?.movie), [moviesData, roomState?.movie]);
   useEffect(() => { hasUpNextRef.current = Boolean(upNext); }, [upNext]);
@@ -4532,6 +4535,17 @@ export function WatchPage({
               {watchTitle}
             </h1>
             {mediaSrc && !isP2p && (canSaveInSang || canDownload || (nowPlaying && canSaveToPlaylist)) && <SaveButton copy={canSaveInSang ? copy : undefined} onClick={() => setSaveOpen(true)} />}
+            {videoDetailsId && (
+              <Link
+                to="/video/$id"
+                params={{ id: videoDetailsId }}
+                aria-label="Video details"
+                title="Video details"
+                className="sang-icon-btn -mr-2 !h-8 !w-8 shrink-0 text-muted-foreground"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </Link>
+            )}
           </div>
 
           <div className="mt-2 flex min-w-0 items-center gap-2.5">
@@ -5353,6 +5367,21 @@ export function WatchPage({
             {canSaveInSang && copy?.state === 'ready' && copy.src && (
               <SettingRow icon={FileDown} label="Save to device as a file" value={copy.size ? formatBytes(copy.size) : ''} onClick={saveAsFile} />
             )}
+            {videoDetailsId && (
+              <Link
+                to="/video/$id"
+                params={{ id: videoDetailsId }}
+                onClick={() => setVideoSettingsOpen(false)}
+                className="flex w-full items-center gap-4 px-5 py-3 text-left hover:bg-[var(--hover)]"
+              >
+                <Info className="h-5 w-5 shrink-0" />
+                <span className="flex-1">
+                  <b className="block text-[15px] font-medium">Video details</b>
+                  <small className="block text-xs text-muted-foreground">Title, playlists, visibility, and audio tracks</small>
+                </span>
+                <ChevronRight className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground" />
+              </Link>
+            )}
             <SettingRow icon={Moon} label="Sleep timer" value={sleepAt ? `${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60_000))} min left` : 'Off'}>
               <div className="grid grid-cols-4 gap-1.5">
                 {([0, 15, 30, 60] as const).map((mins) => (
@@ -5556,6 +5585,18 @@ export function WatchPage({
                 </Button>
               )}
             </div>
+            {videoDetailsId && (
+              <div className="px-5 pt-2">
+                <Link
+                  to="/video/$id"
+                  params={{ id: videoDetailsId }}
+                  onClick={() => setVideoSettingsOpen(false)}
+                  className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--chip)] px-3 text-xs font-medium hover:bg-[var(--chip-hover)]"
+                >
+                  <Headphones className="h-3.5 w-3.5" /> Manage uploaded tracks
+                </Link>
+              </div>
+            )}
             {filmAudio.separate && (
               <div className="px-5 pt-3">
                 <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">

@@ -9,7 +9,7 @@ import { ArrowLeft, Copy, ExternalLink, Link2, ListPlus, Pencil, Play, RefreshCw
 import { toast } from 'sonner';
 import type { LibrariesResponse, LibrarySource } from '@sang/core';
 import { api } from '@/lib/api';
-import { itemsOf, refOf, sourceOf, useLibrary } from '@/lib/media';
+import { itemsOf, refOf, sourceOf, useLibrary, videoRouteId } from '@/lib/media';
 import { isWatched } from '@/lib/watched';
 import { useRowDrag } from '@/lib/useRowDrag';
 import { queueFrom, shuffled } from '@/lib/playAll';
@@ -230,6 +230,7 @@ export function PlaylistPage({ id }: { id: string }) {
                       badge={l.badge}
                       pct={l.pct}
                       onOpen={play}
+                      detailsId={videoRouteId(s, lib)}
                       onMore={() => menu.openMenu({ item: s, playlist: list, job: l.job, savedPct: l.savedPct, play, convert: l.convert, watched: isWatched(l.pct), select: () => select.start(s) })}
                       {...select.row(s)}
                       handle={mine && items.length > 1 && !r.fromSource ? <RowHandle name={r.title} index={i} on={drag.handle} /> : null}

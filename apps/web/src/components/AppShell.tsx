@@ -609,7 +609,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               to="/library"
               className={`flex flex-1 flex-col items-center gap-0.5 py-1 text-[10px] font-medium ${
-                pathname === '/library' || pathname === '/libraries' || pathname.startsWith('/playlist/') ? 'text-foreground' : 'text-muted-foreground'
+                pathname === '/library' || pathname === '/libraries' || pathname.startsWith('/playlist/') || pathname.startsWith('/video/') ? 'text-foreground' : 'text-muted-foreground'
               }`}
             >
               <Library className="h-5 w-5" />

@@ -4,6 +4,7 @@
 import { parseDrive, parseYouTube, parseMediaLink, linkOfKey, lookUpDrive, lookUpYouTube, driveMedia, youTubeMedia, DriveError, YouTubeError } from '../../sources.js';
 import { checkLink, unseenLink } from './room.js';
 import { keepWatched, nameOf, noteLink } from './libraries.js';
+import { audioTracksForVideo } from './audio.js';
 import { copiesOn, copyFor, holdLink, playable, withCopy } from './copies.js';
 import { entryLink, ZipError } from './zips.js';
 
@@ -29,6 +30,12 @@ export async function playApi(env, req, user) {
     // By the name they gave it, when it's in their Library.
     const called = await nameOf(env, user.id, found.keep).catch(() => null);
     if (called) found.media = { ...found.media, title: called };
+    // Attached audio tracks (works for YouTube too).
+    const audioTracks = await audioTracksForVideo(env, user, found.keep).catch(() => []);
+    if (audioTracks.length) {
+      const existing = Array.isArray(found.media.audioTracks) ? found.media.audioTracks : [];
+      found.media = { ...found.media, audioTracks: [...existing, ...audioTracks.map(({ label, src }) => ({ label, src }))] };
+    }
     return json(200, {
       movie: found.movie, media: withCopy(found.media, found.copy), pos: found.pos || 0, copies: copiesOn(env),
       ...(found.hold ? { hold: found.hold } : {}),      // sent back when the player can't play it (/api/copies)

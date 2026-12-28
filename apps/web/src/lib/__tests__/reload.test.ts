@@ -4,7 +4,7 @@ import { mayPullToReload } from '../reload';
 
 describe('pull to reload', () => {
   it('stays where loading again loses nothing', () => {
-    for (const p of ['/', '/library', '/saved', '/settings', '/admin', '/rooms', '/rooms/us-two-abc', '/playlist/films']) expect(mayPullToReload(p, false)).toBe(true);
+    for (const p of ['/', '/library', '/saved', '/settings', '/admin', '/rooms', '/rooms/us-two-abc', '/playlist/films', '/video/abc123', '/video/k~eXQ6YWJj']) expect(mayPullToReload(p, false)).toBe(true);
   });
   it('is off in a room, the solo player and sign-in, and while a room plays in the mini player', () => {
     for (const p of ['/r/us-two-abc', '/solo', '/login', '/invite/abc']) expect(mayPullToReload(p, false)).toBe(false);

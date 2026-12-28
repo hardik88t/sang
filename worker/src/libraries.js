@@ -28,9 +28,11 @@ import {
   listDriveFolder, listYouTubePlaylist, youTubeAt, lookUpDrive, lookUpYouTube, parseMediaLink, linkTitle, driveThumb, isSource,
   DRIVE_PLAYABLE, DriveError, YouTubeError, parseZipEntry,
 } from '../../sources.js';
-import { copiesOf } from './copies.js';
+import { copiesOn, copyFor, copyView, copiesOf } from './copies.js';
+import { audioStorageOn, deleteMediaAudioFiles, tracksForMedia } from './audio.js';
+import { decodeVideoKey } from '../../audio-format.js';
 import { keepZip, knownZip, refOf, releaseZips, sorted, titleOf, videosOf, zipOf, ZipError, STALE_MS as ZIP_STALE } from './zips.js';
-import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, newShareKey, remember, SHARE_KEY } from './access.js';
+import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, mediaVisibleFor, newShareKey, remember, SHARE_KEY } from './access.js';
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const STALE_MS = 30 * 60_000;
@@ -578,6 +580,7 @@ async function removeItems(env, owner, items) {
   const ids = JSON.stringify(items.map((m) => m.id));
   const keys = JSON.stringify(items.map((m) => `${{ youtube: 'yt', drive_file: 'drive' }[m.kind] || 'url'}:${m.ref}`));
   const these = '(SELECT value FROM json_each(?))';
+  await deleteMediaAudioFiles(env, items.map((m) => m.id));
   await env.DB.prepare(`DELETE FROM library_items WHERE media_id IN ${these}`).bind(ids).run();
   await env.DB.prepare(`DELETE FROM media WHERE id IN ${these}`).bind(ids).run();
   await env.DB.prepare(`DELETE FROM opened WHERE kind = 'media' AND item_id IN ${these}`).bind(ids).run();
@@ -775,3 +778,243 @@ export const roomLibraries = (row) => {
   const list = row?.libraries ? parse(row.libraries, null) : null;
   return Array.isArray(list) ? list.filter((l) => typeof l === 'string' && LIB_ID.test(l)) : null;
 };
+
+const playKeyOf = (kind, ref) => `${{ youtube: 'yt', drive_file: 'drive' }[kind] || 'url'}:${ref}`;
+
+function parseVideoKey(key) {
+  if (typeof key !== 'string' || !key) return null;
+  const yt = /^yt:([\w-]{11})$/.exec(key);
+  if (yt) return { kind: 'youtube', ref: yt[1] };
+  const gd = /^drive:([\w-]{20,})$/.exec(key);
+  if (gd) return { kind: 'drive_file', ref: gd[1] };
+  const urlMatch = /^url:(https?:\/\/.+)$/s.exec(key);
+  if (urlMatch && urlMatch[1].length <= 2000) {
+    try {
+      const u = new URL(urlMatch[1]);
+      if (u.protocol === 'https:' || u.protocol === 'http:') return { kind: 'link', ref: urlMatch[1] };
+    } catch { return null; }
+  }
+  return null;
+}
+
+// Find a video inside playlists whose source follows a Drive folder, YouTube playlist, or zip.
+async function findInFollowedSources(env, user, kind, ref, { ownedOnly = false } = {}) {
+  const where = ownedOnly ? 'l.owner_id = ?1' : listedFor('l', 'library', 1);
+  if (kind === 'drive_file') {
+    const { results } = await env.DB.prepare(
+      `SELECT DISTINCT l.id AS lib_id, d.files FROM libraries l
+       JOIN library_items li ON li.library_id = l.id
+       JOIN media m ON m.id = li.media_id AND m.kind = 'drive_folder'
+       JOIN drive_folders d ON d.id = m.ref
+       WHERE ${where} AND instr(d.files, ?2) > 0`,
+    ).bind(user.id, `"${ref}"`).all();
+    let title = null;
+    let info = {};
+    const lists = [];
+    for (const r of results || []) {
+      const files = parse(r.files, []);
+      const hit = files.find((f) => f.id === ref);
+      if (!hit) continue;
+      lists.push(r.lib_id);
+      if (!title) {
+        title = String(hit.name || 'Drive video').replace(/\.[a-z0-9]{2,4}$/i, '');
+        info = { size: hit.size, version: hit.version, file: hit.name };
+      }
+    }
+    return lists.length ? { title, info, lists } : null;
+  }
+  if (kind === 'youtube') {
+    const { results } = await env.DB.prepare(
+      `SELECT DISTINCT l.id AS lib_id, y.videos FROM libraries l
+       JOIN library_items li ON li.library_id = l.id
+       JOIN media m ON m.id = li.media_id AND m.kind = 'youtube_playlist'
+       JOIN youtube_playlists y ON y.id = m.ref
+       WHERE ${where} AND instr(y.videos, ?2) > 0`,
+    ).bind(user.id, `"${ref}"`).all();
+    let title = null;
+    const lists = [];
+    for (const r of results || []) {
+      const videos = parse(r.videos, []);
+      const hit = videos.find((v) => v.id === ref);
+      if (!hit) continue;
+      lists.push(r.lib_id);
+      if (!title) title = hit.title || 'YouTube video';
+    }
+    return lists.length ? { title, info: {}, lists } : null;
+  }
+  if (kind === 'link') {
+    const entry = parseZipEntry(ref);
+    if (!entry) return null;
+    const { results } = await env.DB.prepare(
+      `SELECT DISTINCT l.id AS lib_id, z.files FROM libraries l
+       JOIN library_items li ON li.library_id = l.id
+       JOIN media m ON m.id = li.media_id AND m.kind = 'zip'
+       JOIN zips z ON z.url = m.ref
+       WHERE ${where} AND z.id = ?2`,
+    ).bind(user.id, entry.id).all();
+    let title = null;
+    const lists = [];
+    for (const r of results || []) {
+      const files = parse(r.files, []);
+      const hit = files.find((f) => Number(f.n) === entry.n);
+      if (!hit) continue;
+      lists.push(r.lib_id);
+      if (!title) title = titleOf(hit.name);
+    }
+    return lists.length ? { title, info: {}, lists } : null;
+  }
+  return null;
+}
+
+// Materialize a private media row for a video key only when the user already
+// owns it or it sits inside a followed playlist owned by the user.
+export async function ensureOwnedMedia(env, user, videoIdParam) {
+  if (!user) return null;
+  const decoded = decodeVideoKey(videoIdParam);
+  const parsed = decoded ? parseVideoKey(decoded) : null;
+  if (!parsed) return null;
+  const existing = await env.DB.prepare(
+    'SELECT * FROM media WHERE owner_id = ? AND kind = ? AND ref = ? ORDER BY created_at LIMIT 1',
+  ).bind(user.id, parsed.kind, parsed.ref).first();
+  if (existing) return existing;
+  const inOwned = await findInFollowedSources(env, user, parsed.kind, parsed.ref, { ownedOnly: true });
+  if (!inOwned) return null;
+  const id = await saveMedia(env, {
+    id: newMediaId(),
+    owner: user.id,
+    kind: parsed.kind,
+    ref: parsed.ref,
+    title: inOwned.title || 'Video',
+    info: inOwned.info || {},
+    visibility: 'private',
+    key: newShareKey(),
+  });
+  return env.DB.prepare('SELECT * FROM media WHERE id = ?').bind(id).first();
+}
+
+//   GET /api/video?id=<mediaId | k~base64url(key)>
+// Centralized Video details & management endpoint on the hosted Sang.
+// Never triggers a copy on open; enforces mediaVisibleFor / listedFor access checks.
+export async function videoApi(env, req, user, url) {
+  if (!user) return json(401, { error: 'Sign in first' });
+  if (req.method !== 'GET') return json(405, { error: 'Not allowed' });
+  const idParam = String(url.searchParams.get('id') || '');
+  if (!idParam) return json(400, { error: 'Which video?' });
+
+  let m = null;
+  let kind = null;
+  let ref = null;
+  let fallbackTitle = null;
+  let sourceLists = [];
+  let responseId = idParam;
+
+  if (idParam.startsWith('k~')) {
+    const decoded = decodeVideoKey(idParam);
+    const parsed = decoded ? parseVideoKey(decoded) : null;
+    if (!parsed) return json(404, { error: 'That video isn’t there any more, or it’s private' });
+    kind = parsed.kind;
+    ref = parsed.ref;
+    m = await env.DB.prepare(
+      `SELECT m.*, u.username AS owner_name FROM media m JOIN users u ON u.id = m.owner_id
+       WHERE m.owner_id = ?1 AND m.kind = ?2 AND m.ref = ?3 ORDER BY m.created_at LIMIT 1`,
+    ).bind(user.id, kind, ref).first();
+    if (!m) {
+      m = await env.DB.prepare(
+        `SELECT m.*, u.username AS owner_name FROM media m JOIN users u ON u.id = m.owner_id
+         WHERE m.kind = ?2 AND m.ref = ?3 AND ${mediaVisibleFor('m', 1)} ORDER BY m.created_at LIMIT 1`,
+      ).bind(user.id, kind, ref).first();
+    }
+    if (m) {
+      responseId = m.id;
+    } else {
+      const fromSource = await findInFollowedSources(env, user, kind, ref);
+      if (fromSource) {
+        fallbackTitle = fromSource.title;
+        sourceLists = fromSource.lists;
+      } else {
+        const wpRow = await env.DB.prepare(
+          'SELECT title FROM watch_progress WHERE user_id = ? AND media_key = ?',
+        ).bind(user.id, playKeyOf(kind, ref)).first();
+        if (!wpRow) return json(404, { error: 'That video isn’t there any more, or it’s private' });
+        fallbackTitle = wpRow.title || 'Video';
+      }
+    }
+  } else {
+    if (!MEDIA_ID.test(idParam)) return json(404, { error: 'That video isn’t there any more, or it’s private' });
+    m = await env.DB.prepare(
+      `SELECT m.*, u.username AS owner_name FROM media m JOIN users u ON u.id = m.owner_id
+       WHERE m.id = ?2 AND ${mediaVisibleFor('m', 1)}`,
+    ).bind(user.id, idParam).first();
+    if (!m || isSource(m.kind)) return json(404, { error: 'That video isn’t there any more, or it’s private' });
+    kind = m.kind;
+    ref = m.ref;
+    responseId = m.id;
+  }
+
+  const key = playKeyOf(kind, ref);
+  const owned = m ? m.owner_id === user.id : Boolean(await findInFollowedSources(env, user, kind, ref, { ownedOnly: true }));
+
+  // Visible playlists containing this video directly or via followed source.
+  const directLists = (await env.DB.prepare(
+    `SELECT DISTINCT l.id FROM libraries l
+     JOIN library_items li ON li.library_id = l.id
+     JOIN media m ON m.id = li.media_id
+     WHERE m.kind = ?2 AND m.ref = ?3 AND ${listedFor('l', 'library', 1)}`,
+  ).bind(user.id, kind, ref).all()).results.map((r) => r.id);
+  const followed = sourceLists.length ? { lists: sourceLists } : await findInFollowedSources(env, user, kind, ref);
+  const lists = [...new Set([...directLists, ...(followed?.lists || [])])];
+  const inPlaylist = m
+    ? Boolean(await env.DB.prepare('SELECT 1 FROM library_items WHERE media_id = ? LIMIT 1').bind(m.id).first())
+    : false;
+
+  const wp = await env.DB.prepare(
+    'SELECT position AS pos, duration FROM watch_progress WHERE user_id = ? AND media_key = ?',
+  ).bind(user.id, key).first().catch(() => null);
+  const pos = Number(wp?.pos) || 0;
+  const duration = Number(wp?.duration) || 0;
+  const watched = duration > 0 && pos / duration >= 0.9;
+
+  const isZip = kind === 'link' && Boolean(parseZipEntry(ref));
+  const copyEnabled = copiesOn(env);
+  const copyRow = copyEnabled && (kind === 'drive_file' || kind === 'link')
+    ? await copyFor(env, kind, ref).catch(() => null)
+    : null;
+  const audioTracks = m ? await tracksForMedia(env, m.id, { canDelete: m.owner_id === user.id }) : [];
+  const viewUrl = isZip
+    ? undefined
+    : kind === 'youtube'
+      ? `https://www.youtube.com/watch?v=${ref}`
+      : kind === 'drive_file'
+        ? `https://drive.google.com/file/d/${ref}/view`
+        : ref;
+  const thumb = kind === 'youtube'
+    ? `https://i.ytimg.com/vi/${ref}/mqdefault.jpg`
+    : kind === 'drive_file'
+      ? driveThumb(ref)
+      : null;
+
+  return json(200, {
+    id: responseId,
+    ...(m ? { mediaId: m.id } : {}),
+    key,
+    type: TYPE[kind] || 'link',
+    name: m?.title || fallbackTitle || 'Video',
+    ...(viewUrl ? { url: viewUrl } : {}),
+    ...(isZip ? { isZip: true } : {}),
+    thumb,
+    owned,
+    canRename: Boolean(m && m.owner_id === user.id),
+    canManageAudio: owned,
+    audioStorage: audioStorageOn(env),
+    ...(m ? sharing(user, mediaRow(m)) : {}),
+    lists,
+    inPlaylist,
+    watched,
+    pos,
+    duration,
+    ...(m && m.fails >= FAILING ? { failing: true } : {}),
+    ...(copyRow ? { copy: copyView(copyRow) } : {}),
+    copiesEnabled: copyEnabled,
+    audioTracks,
+  });
+}

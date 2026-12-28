@@ -103,3 +103,30 @@ export function suggestRoomName(exclude?: string): string {
     : [...ROOM_NAME_SUGGESTIONS];
   return pool[Math.floor(Math.random() * pool.length)] || 'Midnight Popcorn';
 }
+
+const MAX_VIDEO_KEY_BYTES = 2100;
+
+export function encodeVideoKey(key: string): string {
+  const bytes = new TextEncoder().encode(String(key ?? ''));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
+  return `k~${btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+}
+
+export function decodeVideoKey(param: string): string | null {
+  if (typeof param !== 'string' || !param.startsWith('k~')) return null;
+  const b64url = param.slice(2);
+  if (!b64url || !/^[A-Za-z0-9_-]+$/.test(b64url)) return null;
+  const pad = b64url.length % 4;
+  if (pad === 1) return null;
+  const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/') + (pad ? '='.repeat(4 - pad) : '');
+  let bin: string;
+  try { bin = atob(b64); } catch { return null; }
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (bytes.length === 0 || bytes.length > MAX_VIDEO_KEY_BYTES) return null;
+  let decoded: string;
+  try { decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; }
+  if (!decoded || decoded.includes('\0')) return null;
+  return decoded;
+}

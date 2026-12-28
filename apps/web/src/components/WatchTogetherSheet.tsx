@@ -14,22 +14,32 @@ import { Sheet } from './ui/primitives';
 
 const ROW = 'flex w-full items-center gap-3.5 px-5 py-3 text-left hover:bg-[var(--hover)] cursor-pointer disabled:opacity-50';
 
-export function WatchTogetherSheet({ open, onClose, onSave }: { open: boolean; onClose: () => void; onSave?: () => void }) {
+export function WatchTogetherSheet({ open, onClose, onSave, video }: {
+  open: boolean;
+  onClose: () => void;
+  onSave?: () => void;
+  video?: { path: string; title: string; pos?: number };
+}) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [making, setMaking] = useState(false);
   const { data: rooms = [] } = useQuery({ queryKey: ['rooms'], queryFn: () => api.rooms(), enabled: open, refetchInterval: 10_000 });
 
   const go = (roomId: string) => {
+    onClose();
+    if (video) {
+      const t = video.pos && video.pos > 30 ? Math.floor(video.pos) : undefined;
+      void navigate({ to: '/r/$roomId', params: { roomId }, search: { play: video.path, ...(t !== undefined ? { t } : {}) } });
+      return;
+    }
     const at = soloSnapshot();
     if (at) carryTo(roomId, at);
-    onClose();
     void navigate({ to: '/r/$roomId', params: { roomId } });
   };
   const make = async () => {
     setMaking(true);
     try {
-      const name = tidyTitle(soloSnapshot()?.title || '').trim() || 'Watch party';
+      const name = tidyTitle(video?.title || soloSnapshot()?.title || '').trim() || 'Watch party';
       const room = await api.createRoom({ name: name.slice(0, 20).trim(), ephemeral: true });
       void qc.invalidateQueries({ queryKey: ['rooms'] });
       go(room.id);
@@ -41,7 +51,7 @@ export function WatchTogetherSheet({ open, onClose, onSave }: { open: boolean; o
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="Watch in a room" subtitle="Carries on from this moment, with the same queue">
+    <Sheet open={open} onClose={onClose} title="Watch in a room" subtitle={video ? video.title : 'Carries on from this moment, with the same queue'}>
       <div className="pb-3">
         <button type="button" disabled={making} onClick={() => void make()} className={ROW}>
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--chip-on)] text-[var(--chip-on-text)]">

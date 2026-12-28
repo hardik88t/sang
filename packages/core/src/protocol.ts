@@ -14,6 +14,7 @@ export const MeSchema = z.object({
   signups: z.boolean().optional(),
   maxPeople: z.number().optional(),   // the most people any room here holds
   copies: z.boolean().optional(),     // it can keep copies of films in its own storage
+  audioUpload: z.boolean().optional(), // it can store uploaded audio tracks for videos
 });
 export type MeResponse = z.infer<typeof MeSchema>;
 
@@ -113,6 +114,51 @@ export const FilmCopySchema = z.object({
   expires: z.number().nullable().optional(),
 });
 export type FilmCopy = z.infer<typeof FilmCopySchema>;
+
+export const VideoAudioTrackSchema = z.object({
+  id: z.string(),
+  mediaId: z.string().optional(),
+  label: z.string(),
+  src: z.string(),
+  size: z.number().optional(),
+  contentType: z.string().optional(),
+  source: z.enum(['uploaded', 'sidecar']).default('uploaded'),
+  canDelete: z.boolean().default(false),
+  createdAt: z.number().optional(),
+});
+export type VideoAudioTrack = z.infer<typeof VideoAudioTrackSchema>;
+
+export const VideoDetailsSchema = z.object({
+  id: z.string(),
+  mediaId: z.string().optional(),
+  key: z.string(),
+  type: z.enum(['youtube', 'driveFile', 'link', 'film']),
+  name: z.string(),
+  url: z.string().optional(),
+  isZip: z.boolean().optional(),
+  thumb: z.string().nullable().optional(),
+  owned: z.boolean(),
+  canRename: z.boolean(),
+  canManageAudio: z.boolean(),
+  audioStorage: z.boolean(),
+  by: z.string().optional(),
+  visibility: VisibilitySchema.optional(),
+  share: z.string().optional(),
+  lists: z.array(z.string()).default([]),
+  inPlaylist: z.boolean().default(false),
+  watched: z.boolean().default(false),
+  pos: z.number().default(0),
+  duration: z.number().default(0),
+  failing: z.boolean().optional(),
+  copy: FilmCopySchema.optional(),
+  copiesEnabled: z.boolean().optional(),
+  playable: z.boolean().optional(),
+  convertedTo: z.string().nullable().optional(),
+  convertJob: z.object({ state: z.string(), pct: z.number().optional() }).nullable().optional(),
+  missing: z.boolean().optional(),
+  audioTracks: z.array(VideoAudioTrackSchema).default([]),
+});
+export type VideoDetails = z.infer<typeof VideoDetailsSchema>;
 
 export const LibrarySourceSchema = z.object({
   key: z.string().optional(),

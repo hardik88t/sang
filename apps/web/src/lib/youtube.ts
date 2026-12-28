@@ -4,6 +4,7 @@
 
 const YT_ENDED = 0;
 const YT_PLAYING = 1;
+const YT_PAUSED = 2;
 const YT_BUFFERING = 3;
 const YT_CUED = 5;
 
@@ -270,6 +271,9 @@ export class YouTubeController {
       this.emitTime();
       this.cbs.onPlaying?.();
     }
+    if (s === YT_PAUSED || s === YT_BUFFERING) {
+      this.emitTime();
+    }
     if (s === YT_ENDED) {
       this.emitTime();
       this.cbs.onEnded?.();
@@ -342,6 +346,10 @@ export class YouTubeController {
 
   get ended(): boolean {
     return this.ytState === YT_ENDED;
+  }
+
+  get buffering(): boolean {
+    return this.ytState === YT_BUFFERING;
   }
 
   get duration(): number {

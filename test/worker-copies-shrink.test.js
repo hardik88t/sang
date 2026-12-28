@@ -114,3 +114,37 @@ test('a smaller second copy: the big one stays, and the new one is the admin’s
   assert.match(mine.name, /under 2 GB/);
   assert.equal((await s.call(admin, 'GET', mine.copy.src)).status, 200);
 });
+
+test('a film of any size, at a lower height: as small as it goes, or for every device', skip, async () => {
+  const url = serve('height.mkv', another(film['film.mkv']), { type: 'application/octet-stream' });
+  const { id } = await save(asha, url);
+  const was = await ready(id);
+  s.db.prepare("UPDATE media SET visibility = 'public' WHERE ref = ?").run(url);
+  const shrink = (who, how) => s.json(who, 'POST', `/api/admin/storage/${id}/shrink`, how);
+  assert.equal((await shrink(asha, { height: 720 })).status, 403);
+  assert.equal((await shrink(admin, { height: 700 })).status, 400);
+
+  // The test film is 360 high already, so the Copier is told a height below that.
+  const { get } = s.env.COPIER;
+  const told = [];
+  s.env.COPIER.get = (name) => ({ fetch: async (req) => {
+    const body = await req.json();
+    if (body.picture) { told.push([body.most, body.picture]); body.picture = { ...body.picture, height: 180 }; }
+    return get(name).fetch(new Request(req.url, { method: 'POST', body: JSON.stringify(body) }));
+  } });
+  const most = Math.floor(was.file_size * 0.8);
+  const picture = (bytes) => { const { streams } = probe(bytes); return [streams[0].codec_name, streams[0].width, streams[0].height, streams.slice(1).map((x) => x.tags.language)]; };
+
+  assert.equal((await shrink(admin, { height: 480, everywhere: true, keep: true })).status, 200);
+  const small = await ready(s.db.prepare('SELECT id FROM copies WHERE from_id = ?').get(id).id);
+  assert.match(small.title, /\(480p\)$/);
+  assert.deepEqual(picture(s.env.FILMS.files.get(small.file).bytes), ['h264', 320, 180, ['hin', 'eng']]);
+
+  assert.equal((await shrink(admin, { height: 720 })).status, 200);
+  const row = await s.until(() => { const r = s.row(id); return r.shrinking === null && r; });
+  s.env.COPIER.get = get;
+  assert.equal(row.note, null);
+  assert.deepEqual(picture(s.env.FILMS.files.get(row.file).bytes), ['av1', 320, 180, ['hin', 'eng']]);
+  assert.ok(row.file_size < small.file_size && row.file_size < most, `${row.file_size}, ${small.file_size} of ${was.file_size}`);
+  assert.deepEqual(told, [[most, { height: 480, everywhere: true }], [most, { height: 720, everywhere: false }]]);
+});

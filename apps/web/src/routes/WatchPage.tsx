@@ -102,7 +102,7 @@ import { useUnlockHint } from '@/lib/useUnlockHint';
 import { createFilmSaver, findSavedFilmForMedia, savedLayer, holdFilm, isDriveUrl, listSavedFilms, primeFilm, readSavedFilmBlob, watchFilm, type SavedFilmEntry, type SaveStatus } from '@/lib/saver';
 import { createP2pVideo, type P2pVideoStatus } from '@/lib/p2pVideo';
 import { checkDriveMedia, getPreparedFilm, prepareDriveFilm, PrepareError, preparedTracks } from '@/lib/prepare';
-import { followFilm, useFilmAudio } from '@/lib/useFilmAudio';
+import { followClock, useFilmAudio, type AudioClock } from '@/lib/useFilmAudio';
 import { itemFromKey, useLibrary } from '@/lib/media';
 import { queueMessage, takePlayAll } from '@/lib/playAll';
 import { keyOfLink, nextInFolder } from '@/lib/queue';
@@ -252,7 +252,7 @@ function SettingRow({ icon: Icon, label, value, more, onClick, children }: { ico
     </>
   );
   const cls = 'flex h-[44px] w-full items-center gap-4 px-5 text-left';
-  if (onClick) return <button type="button" onClick={onClick} disabled={value === 'Only one' || value === 'Checking…'} className={`${cls} enabled:cursor-pointer enabled:hover:bg-[var(--hover)]`}>{line}</button>;
+  if (onClick) return <button type="button" onClick={onClick} className={`${cls} cursor-pointer hover:bg-[var(--hover)]`}>{line}</button>;
   return (
     <div>
       <div className={cls}>{line}</div>
@@ -290,6 +290,7 @@ export function WatchPage({
   const ytRef = useRef<YouTubeController | null>(null);
   const altAudioRef = useRef<HTMLAudioElement | null>(null);
   const subFileInputRef = useRef<HTMLInputElement | null>(null);
+  const audioFileInputRef = useRef<HTMLInputElement | null>(null);
   const p2pFileInputRef = useRef<HTMLInputElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const callRef = useRef<ReturnType<typeof createUnifiedCall> | null>(null);
@@ -1249,15 +1250,50 @@ export function WatchPage({
     return customSub ? [...base, customSub] : base;
   }, [roomState?.media, customSub]);
 
+  const filmKey = !playHere
+    ? null
+    : isP2p
+      ? (isP2pHost ? p2pLocalSrc : roomState?.movie || 'p2p-remote')
+      : (ytId ? `yt:${ytId}` : roomState?.movie || mediaSrc || null);
+  const getAudioClock = useCallback((): AudioClock | null => {
+    if (isYouTubeRef.current) {
+      const yt = ytRef.current;
+      return yt?.isReady
+        ? {
+            currentTime: yt.currentTime,
+            playbackRate: yt.playbackRate,
+            paused: yt.paused,
+            buffering: yt.buffering,
+            seeking: seekingRef.current,
+          }
+        : null;
+    }
+    const vid = videoRef.current;
+    if (!vid || p2pViewerRef.current) return null;
+    return {
+      currentTime: vid.currentTime,
+      playbackRate: vid.playbackRate,
+      paused: vid.paused,
+      buffering: vid.readyState < 3,
+      seeking: vid.seeking || seekingRef.current,
+    };
+  }, []);
   const sidecarAudio = useMemo(() => roomState?.media?.audioTracks || [], [roomState?.media]);
   const filmAudio = useFilmAudio({
     videoRef,
     audioRef: altAudioRef,
     src: isYouTube || !playHere || (isP2p && !isP2pHost) || roomState?.media?.kind === 'hls' || /\.m3u8(\?|$)/i.test(mediaSrc || '') ? null : mediaSrc,
+    filmKey,
     sidecars: sidecarAudio,
     preparedUrlRef: prepBlobUrlRef,
     preparedTracksRef: prepTracksRef,
+    getClock: getAudioClock,
+    externalClock: isYouTube,
   });
+  const filmAudioOffsetRef = useRef(0);
+  const filmAudioSeparateRef = useRef(false);
+  filmAudioOffsetRef.current = filmAudio.offsetMs;
+  filmAudioSeparateRef.current = filmAudio.separate;
   const lookForAudio = filmAudio.look;
   useEffect(() => {
     if (videoSettingsOpen) lookForAudio();
@@ -1278,6 +1314,19 @@ export function WatchPage({
         if (!seekingRef.current) setCurrentTime(Math.max(0, ct - (prefsRef.current.audioOffsetMs || 0) / 1000));
         if (dur > 0) { setDuration(dur); reportLength(dur); }
         setBufferedPct(buf);
+        if (altAudioRef.current && filmAudioSeparateRef.current && ytRef.current) {
+          followClock(
+            altAudioRef.current,
+            {
+              currentTime: ct,
+              playbackRate: ytRef.current.playbackRate,
+              paused: ytRef.current.paused,
+              buffering: ytRef.current.buffering,
+              seeking: seekingRef.current,
+            },
+            filmAudioOffsetRef.current,
+          );
+        }
       },
       onPlaying: () => {
         setNeedsTap(false);
@@ -1576,6 +1625,19 @@ export function WatchPage({
       } else if (!yt.paused) {
         yt.pause();
       }
+      if (altAudioRef.current && filmAudioSeparateRef.current) {
+        followClock(
+          altAudioRef.current,
+          {
+            currentTime: yt.currentTime,
+            playbackRate: yt.playbackRate,
+            paused: !st.running || yt.paused,
+            buffering: yt.buffering,
+            seeking: userSeeking,
+          },
+          filmAudioOffsetRef.current,
+        );
+      }
       return;
     }
 
@@ -1617,7 +1679,19 @@ export function WatchPage({
     }
 
     // Keep alternate language audio track tightly synced with <video> (H5 fix)
-    if (altAudioRef.current) followFilm(altAudioRef.current, vid);
+    if (altAudioRef.current && filmAudioSeparateRef.current) {
+      followClock(
+        altAudioRef.current,
+        {
+          currentTime: vid.currentTime,
+          playbackRate: vid.playbackRate,
+          paused: vid.paused,
+          buffering: vid.readyState < 3,
+          seeking: vid.seeking || userSeeking,
+        },
+        filmAudioOffsetRef.current,
+      );
+    }
   }, [roomClockPos, audioOffsetSec, stall]);
 
   useEffect(() => {
@@ -1691,24 +1765,24 @@ export function WatchPage({
     syncPlayer();
   }, [syncPlayer, send, getActiveDuration, roomClockPos]);
 
-  // Apply volume & film ducking (drives both <video> and YouTube!)
+  // Apply volume & film ducking (drives both <video>, YouTube, and separate audio!)
   useEffect(() => {
     const duckMult = prefs.duck && callState.othersTalking && !deaf ? 0.5 : 1;
     const effVol = Math.max(0, Math.min(1, volume * duckMult));
+    const alt = altAudioRef.current;
+    if (alt) {
+      alt.muted = muted || (isYouTube && osPip);
+      alt.volume = effVol;
+    }
     if (isYouTube) {
-      // While it plays in its own small window, that one makes the sound.
-      ytRef.current?.setVolume(effVol, muted || osPip);
+      // While it plays in its own small window or with separate audio, YouTube stays quiet.
+      ytRef.current?.setVolume(effVol, muted || osPip || filmAudio.separate);
       return;
     }
     const vid = videoRef.current;
-    const alt = altAudioRef.current;
     if (!vid) return;
     vid.muted = muted || filmAudio.separate;
     vid.volume = effVol;
-    if (alt) {
-      alt.muted = muted;
-      alt.volume = effVol;
-    }
   }, [isYouTube, ytReadyTick, osPip, muted, volume, prefs.duck, callState.othersTalking, deaf, filmAudio.separate]);
 
   // The sound buttons are the TV's while it plays there, starting from how loud it is.
@@ -3399,6 +3473,19 @@ export function WatchPage({
               setCustomSub({ label: loaded.label, src: loaded.url });
               setActiveCaption(subtitleTracks.length);
               toast.success(`Loaded subtitles: ${loaded.label}`);
+              e.target.value = '';
+            }}
+          />
+          <input
+            ref={audioFileInputRef}
+            type="file"
+            accept="audio/*"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              const label = filmAudio.loadLocal(f);
+              toast.success(`Loaded audio: ${label}`);
               e.target.value = '';
             }}
           />
@@ -5232,17 +5319,15 @@ export function WatchPage({
               more
             />
             <SettingRow icon={ALargeSmall} label="Caption size" value={CC_LABELS[prefs.ccSize]} onClick={() => setVideoSettingsPage('ccSize')} more />
-            {(filmAudio.choices.length > 0 || ['idle', 'checking', 'done'].includes(filmAudio.status)) && (
-              <SettingRow
-                icon={Headphones}
-                label="Audio track"
-                value={filmAudio.choices.length === 0
-                  ? filmAudio.status === 'done' ? 'Only one' : 'Checking…'
-                  : filmAudio.active === 0 ? filmAudio.defaultLabel : filmAudio.choices[filmAudio.active - 1]!.label}
-                onClick={() => setVideoSettingsPage('audio')}
-                more={filmAudio.choices.length > 0}
-              />
-            )}
+            <SettingRow
+              icon={Headphones}
+              label="Audio track"
+              value={filmAudio.active === 0
+                ? filmAudio.choices.length === 0 && filmAudio.status === 'checking' ? 'Checking…' : filmAudio.defaultLabel
+                : filmAudio.choices[filmAudio.active - 1]!.label}
+              onClick={() => setVideoSettingsPage('audio')}
+              more
+            />
             <SettingRow
               icon={Maximize2}
               label="Picture"
@@ -5441,17 +5526,66 @@ export function WatchPage({
             </button>
             {filmAudio.choices.map((tr, i) => (
               <button
-                key={tr.src || tr.track!.number}
+                key={tr.local ? 'local' : tr.src || tr.track!.number}
                 type="button"
                 onClick={() => { filmAudio.pick(i + 1); setVideoSettingsOpen(false); }}
                 className="flex w-full items-center gap-4 px-5 py-2.5 text-left hover:bg-[var(--hover)] cursor-pointer"
               >
                 <Check className={`h-5 w-5 text-[var(--coral)] ${filmAudio.active === i + 1 ? 'opacity-100' : 'opacity-0'}`} />
-                <span className="text-[15px]">{tr.label}</span>
+                <span className="min-w-0 flex-1 truncate text-[15px]">{tr.label}</span>
+                {tr.local && <span className="shrink-0 text-xs text-muted-foreground">Local</span>}
               </button>
             ))}
+            {filmAudio.status === 'checking' && (
+              <p className="px-5 py-1.5 text-xs text-muted-foreground">Checking embedded tracks…</p>
+            )}
+            <div className="flex items-center gap-2 px-5 pt-2">
+              <Button size="sm" variant="secondary" className="flex-1" onClick={() => audioFileInputRef.current?.click()}>
+                <Upload className="h-3.5 w-3.5" /> Load local audio file
+              </Button>
+              {filmAudio.localTrack && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    filmAudio.removeLocal();
+                    toast.info('Removed local audio');
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Remove
+                </Button>
+              )}
+            </div>
+            {filmAudio.separate && (
+              <div className="px-5 pt-3">
+                <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Audio sync offset</span>
+                  <span className="tabular-nums">
+                    {filmAudio.offsetMs > 0 ? '+' : ''}{(filmAudio.offsetMs / 1000).toFixed(1)}s
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {([
+                    { label: '-0.5s', delta: -500 },
+                    { label: '-0.1s', delta: -100 },
+                    { label: 'Reset', delta: null },
+                    { label: '+0.1s', delta: 100 },
+                    { label: '+0.5s', delta: 500 },
+                  ] as const).map(({ label, delta }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => filmAudio.setOffsetMs(delta === null ? 0 : filmAudio.offsetMs + delta)}
+                      className="h-9 rounded-full bg-[var(--chip)] text-[12px] font-medium hover:bg-[var(--chip-hover)] cursor-pointer"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <p className="px-5 pt-2 text-xs text-muted-foreground">
-              Only you hear this. Another language can use more data, unless the film is saved on this device.
+              Only you hear this. Local audio stays on this device and is never uploaded. Another embedded language can use more data unless the film is saved here.
             </p>
           </div>
         )}

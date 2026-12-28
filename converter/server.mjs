@@ -10,9 +10,11 @@
 // part goes last, because ffmpeg comes back to it at the end.
 //
 //   GET  /health
-//   POST /jobs    { in, out, part, stream, shrink }   `part`: the film stops partway, so make what's there
+//   POST /jobs    { in, out, part, stream, shrink, picture }   `part`: the film stops partway, so make what's there
 //                 `stream`: `in` is an HLS playlist (.m3u8), read from its own site piece by piece
 //                 `shrink`: the most bytes the MP4 may take; picture and sound are made again to fit
+//                 `picture`: with `shrink`, { height, everywhere }: as small as it goes at that height and
+//                 still looking good, in AV1, or in H.264 (`everywhere`) for devices that can't play that
 //   GET  /status  { state: idle | running | done | failed, pct, … }
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -148,30 +150,44 @@ async function reader(url) {
 
 const HDR = new Set(['smpte2084', 'arib-std-b67']);
 
+// AV1 looks like H.264 of twice the size. Preset 8 comes out about as small as the slower ones, in a third of the time.
+const EVERYWHERE = ['-c:v', 'libx264', '-preset', 'faster', '-profile:v', 'high'];
+const SMALLEST = ['-c:v', 'libsvtav1', '-preset', '8'];
+
+// Fits in 1280x720, say, or 720x1280 when it's held upright. Never made bigger.
+function scaleTo(height) {
+  const wide = Math.ceil((height * 16) / 18) * 2;
+  return `scale=w='min(iw,if(gt(iw,ih),${wide},${height}))':h='min(ih,if(gt(iw,ih),${height},${wide}))':force_original_aspect_ratio=decrease:force_divisible_by=2`;
+}
+
 // What ffmpeg needs to fit a film in `most` bytes: H.264 no wider than 1080p (720p when
-// there's little room), in the colours every screen shows, and AAC sound.
-function argsToFit(most, seconds, video, audio) {
+// there's little room), in the colours every screen shows, and AAC sound. With a `picture`
+// it takes only what that needs, and `most` is where it stops.
+function argsToFit(most, seconds, video, audio, picture) {
   if (!(seconds > 0)) throw new Hopeless('That file doesn’t say how long the film is');
   if (video.side_data_list?.some((d) => d.dv_profile === 5)) throw new Hopeless('That film’s colours (Dolby Vision) can’t be converted');
   const all = (most * 8 * 0.94) / seconds / 1000;       // kbit/s, with some left for the container
-  let sound = audio.map((a) => (a.channels > 2 ? { rate: 224, channels: 6 } : { rate: a.channels === 1 ? 64 : 128, channels: a.channels || 2 }));
+  let sound = audio.map((a) => (picture ? { rate: a.channels === 1 ? 64 : 96, channels: Math.min(2, a.channels || 2) } : a.channels > 2 ? { rate: 224, channels: 6 } : { rate: a.channels === 1 ? 64 : 128, channels: a.channels || 2 }));
   const sum = () => sound.reduce((n, a) => n + a.rate, 0);
   if (sum() > all * 0.25) sound = sound.map((a) => ({ rate: Math.min(96, a.rate), channels: Math.min(2, a.channels) }));
   const rate = Math.floor(Math.min(8000, all - sum()));
-  if (rate < 100) throw new Hopeless('That film is too long to fit in so little');
-  const filters = [`scale=w='min(iw,${rate < 1500 ? 1280 : 1920})':h=-2`];
+  if (rate < 100) throw new Hopeless(picture ? 'That film is about as small as it gets already' : 'That film is too long to fit in so little');
+  const filters = [picture ? scaleTo(picture.height) : `scale=w='min(iw,${rate < 1500 ? 1280 : 1920})':h=-2`];
   if (HDR.has(video.color_transfer)) {
     filters.push(`zscale=tin=${video.color_transfer}:pin=bt2020:min=bt2020nc:rin=tv:t=linear:npl=100`, 'format=gbrpf32le', 'zscale=p=bt709', 'tonemap=hable:desat=0', 'zscale=t=bt709:m=bt709:r=tv');
   }
+  const [top, under] = String(video.avg_frame_rate).split('/').map(Number);
+  const fps = top / under > 1 && top / under <= 120 ? top / under : 25;
+  const how = !picture ? [...EVERYWHERE, '-b:v', `${rate}k`, '-maxrate', `${rate * 2}k`, '-bufsize', `${rate * 4}k`]
+    : [...(picture.everywhere ? [...EVERYWHERE, '-crf', '23'] : [...SMALLEST, '-crf', '35']), '-maxrate', `${rate}k`, '-bufsize', `${rate * 4}k`];
   return [
-    '-vf', [...filters, 'format=yuv420p'].join(','),
-    '-c:v', 'libx264', '-preset', 'faster', '-profile:v', 'high', '-b:v', `${rate}k`, '-maxrate', `${rate * 2}k`, '-bufsize', `${rate * 4}k`,
-    '-force_key_frames', 'expr:gte(t,n_forced*4)',
+    '-vf', [...filters, picture && !picture.everywhere ? 'format=yuv420p10le' : 'format=yuv420p'].join(','),
+    ...how, '-g', String(Math.round(fps * 4)),
     ...sound.flatMap((a, i) => [`-c:a:${i}`, 'aac', `-b:a:${i}`, `${a.rate}k`, `-ac:a:${i}`, String(a.channels)]),
   ];
 }
 
-async function job({ in: asked, out, part, stream, shrink }) {
+async function job({ in: asked, out, part, stream, shrink, picture }) {
   const dir = await fs.mkdtemp(path.join(process.env.WORK_DIR || os.tmpdir(), 'film-'));
   const file = path.join(dir, 'film.mp4');
   let film = null;
@@ -198,7 +214,7 @@ async function job({ in: asked, out, part, stream, shrink }) {
       '-nostdin', '-hide_banner', '-loglevel', stream ? 'warning' : 'error', '-y', '-fflags', '+genpts',
       ...reading,
       '-i', source, '-map', `0:${video.index}`, ...audio.flatMap((a) => ['-map', `0:${a.index}`]),
-      ...(shrink ? argsToFit(shrink, length, video, audio) : [
+      ...(shrink ? argsToFit(shrink, length, video, audio, picture) : [
         '-c', 'copy', ...(video.codec_name === 'hevc' ? ['-tag:v', 'hvc1'] : []),
         ...audio.flatMap((a, i) => (PLAY_AUDIO.has(a.codec_name) ? [] : [
           `-c:a:${i}`, 'aac', `-aac_coder:a:${i}`, 'fast', `-b:a:${i}`, a.channels > 2 ? '384k' : '192k', ...(a.channels > 6 ? [`-ac:a:${i}`, '6'] : []),

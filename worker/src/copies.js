@@ -41,8 +41,10 @@ const STALLED_MS = HOUR;
 export const KEEPS = { week: 7 * DAY, month: 30 * DAY, forever: null };
 const PINNED = "('month', 'forever')";
 const MAKING = "('copying', 'converting')";
-// What the admin can have a finished copy made to fit in, in GB, and how many at once.
+// What the admin can have a finished copy made to fit in, in GB, or how high its picture may be, and how many at once.
 const FITS = [2, 3];
+const HEIGHTS = [1080, 720, 480];
+const SMALLER = 0.8;                    // with a height, it may take this much of what it took at the very most
 const SHRINK_AT_ONCE = 3;
 export const COPY_ID = /^[a-f0-9]{16}$/;
 
@@ -430,8 +432,9 @@ export async function copiesOf(env) {
 //   GET  /api/admin/storage/tidy               what "clean up now" would clear
 //   POST /api/admin/storage/tidy               clear it
 //   POST /api/admin/storage/<id>/keep          { for: week, month or forever }
-//   POST /api/admin/storage/<id>/shrink        { to: 2 or 3 } GB, in place of the big file, or
-//                                              beside it with keep: true; { to: 0 } to stop
+//   POST /api/admin/storage/<id>/shrink        { height: 1080, 720 or 480 }, as small as it goes (AV1), or with
+//                                              everywhere: true for old devices too (H.264); or { to: 2 or 3 } GB.
+//                                              In place of the big file, or beside it with keep: true; { to: 0 } to stop
 //   POST /api/admin/storage/<id>/mine          out of everyone else's Library and playlists
 //   POST /api/admin/storage/<id>/delete        the copy, and its film out of everyone's
 // The admin sees every copy's name, and which zip a film came from. A film
@@ -457,27 +460,28 @@ export async function storageApi(env, req, user, target, sub) {
     return json(200, await storageView(env, user));
   }
   if (sub === 'shrink') {
-    const { to, keep = false } = await req.json().catch(() => null) || {};
+    const { to, height, everywhere = false, keep = false } = await req.json().catch(() => null) || {};
     if (to === 0) {
       await copier(env, row.id)('/shrink-stop');
       return json(200, await storageView(env, user));
     }
-    if (!FITS.includes(to)) return json(400, { error: 'Fit it in 2 GB or 3 GB' });
+    if (height === undefined ? !FITS.includes(to) : !HEIGHTS.includes(height)) return json(400, { error: 'Pick 1080p, 720p or 480p, or fit it in 2 GB or 3 GB' });
     if (row.state !== 'ready' || !row.file || row.kind === 'zip') return json(400, { error: 'Only a finished film can be made smaller' });
     if (row.shrinking !== null) return json(400, { error: 'It’s being made smaller already' });
-    if (row.file_size <= to * GB) return json(400, { error: `It’s under ${to} GB already` });
+    if (height === undefined && row.file_size <= to * GB) return json(400, { error: `It’s under ${to} GB already` });
     const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM copies WHERE shrinking IS NOT NULL OR (from_id IS NOT NULL AND state = 'converting')").first();
     if (n >= SHRINK_AT_ONCE) return json(400, { error: `${SHRINK_AT_ONCE} films are being made smaller already. Wait for one to finish` });
     const from = { key: row.file, size: row.file_size };
+    const how = height === undefined ? { most: to * GB } : { most: Math.floor(row.file_size * SMALLER), picture: { height, everywhere: everywhere === true } };
     if (keep) {
       if (!row.known) return json(400, { error: 'It’s someone’s private film, so it can’t be copied for you' });
       if (await env.DB.prepare("SELECT 1 FROM copies WHERE from_id = ? AND state = 'converting'").bind(row.id).first()) return json(400, { error: 'A smaller copy of it is being made already' });
-      const made = await smallerCopy(env, user, row, from, to);
+      const made = await smallerCopy(env, user, row, from, how, height === undefined ? `under ${to} GB` : `${height}p`);
       return made.error ? json(400, made) : json(200, await storageView(env, user));
     }
     // The new file isn't counted while it's made: this has to work when the storage is full.
     await env.DB.prepare('UPDATE copies SET shrinking = 0, note = NULL WHERE id = ?').bind(row.id).run();
-    const started = await copier(env, row.id)('/shrink', { from, most: to * GB }).catch((err) => { console.error(err); return { error: 'That didn’t work' }; });
+    const started = await copier(env, row.id)('/shrink', { from, ...how }).catch((err) => { console.error(err); return { error: 'That didn’t work' }; });
     if (started.error) {
       await env.DB.prepare('UPDATE copies SET shrinking = NULL WHERE id = ?').bind(row.id).run();
       return json(400, { error: started.error });
@@ -504,16 +508,16 @@ export async function storageApi(env, req, user, target, sub) {
 // A second, smaller copy of a film, for the admin who asked. It comes from no
 // link, so it gets a made-up address of its own, and goes in their Library once
 // it's made. It stays as long as the first one does.
-async function smallerCopy(env, user, row, from, to) {
-  if (!(await makeSpace(env, to * GB))) return { error: 'Sang’s storage is full. Clear some space, or put the smaller one in its place' };
+async function smallerCopy(env, user, row, from, how, called) {
+  if (!(await makeSpace(env, how.most))) return { error: 'Sang’s storage is full. Clear some space, or put the smaller one in its place' };
   const id = hex(8);
   const now = Date.now();
   const ref = `https://copy.sang.invalid/${hex(8)}/film.mp4`;
   await env.DB.prepare(`INSERT INTO copies (id, key, owner_id, title, kind, ref, state, why, size, space, keep, expires_at, from_id, created_at, updated_at, used_at)
     VALUES (?1, ?2, ?3, ?4, 'link', ?5, 'converting', 'asked', ?6, ?6, ?7, ?8, ?9, ?10, ?10, ?10)`)
-    .bind(id, hex(12), user.id, `${row.title.slice(0, 120)} (under ${to} GB)`, ref, to * GB, row.keep, row.keep === 'auto' ? null : row.expires_at, row.id, now).run();
+    .bind(id, hex(12), user.id, `${row.title.slice(0, 120)} (${called})`, ref, how.most, row.keep, row.keep === 'auto' ? null : row.expires_at, row.id, now).run();
   await env.DB.prepare("INSERT INTO copy_links (kind, ref, copy_id) VALUES ('link', ?, ?)").bind(ref, id).run();
-  const started = await copier(env, id)('/smaller', { kind: 'link', ref, from, source: row.id, most: to * GB }).catch((err) => { console.error(err); return { error: 'That didn’t work' }; });
+  const started = await copier(env, id)('/smaller', { kind: 'link', ref, from, source: row.id, ...how }).catch((err) => { console.error(err); return { error: 'That didn’t work' }; });
   if (started.error) {
     await env.DB.prepare('DELETE FROM copy_links WHERE copy_id = ?').bind(id).run();
     await env.DB.prepare('DELETE FROM copies WHERE id = ?').bind(id).run();

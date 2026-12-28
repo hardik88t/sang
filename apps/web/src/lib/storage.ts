@@ -48,8 +48,22 @@ export function copyStays(c: StoredCopy, now = Date.now()): string {
   return `${part}${c.expires <= now ? (c.playing ? 'Goes after it’s watched' : 'Goes within the hour') : `Goes in ${span(c.expires - now)}`}`;
 }
 
-/** The sizes a finished film can be made to fit in, in GB. */
-export const fitsFor = (c: StoredCopy) => ([3, 2] as const).filter((to) => c.state === 'ready' && c.kind !== 'zip' && c.shrinking === undefined && c.size > to * 1e9);
+/** What a film is shrunk to: a height, as small as it goes, or so many GB. `to: 0` stops it. */
+export interface ShrinkTo { height?: 1080 | 720 | 480; everywhere?: boolean; to?: 0 | 2 | 3 }
+export interface ShrinkWay extends ShrinkTo { label: string; sub: string }
+
+export const canShrink = (c: StoredCopy) => c.state === 'ready' && c.kind !== 'zip' && c.shrinking === undefined;
+/** The ways to make a finished film smaller. */
+export function shrinkWays(c: StoredCopy): ShrinkWay[] {
+  if (!canShrink(c)) return [];
+  return [
+    { height: 720, label: '720p, small', sub: 'Best for most films: far smaller, and still looks good' },
+    { height: 1080, label: '1080p, small', sub: 'Keeps more detail, and takes more space than 720p' },
+    { height: 480, label: '480p, smallest', sub: 'Fine on a phone, soft on a big screen' },
+    { height: 720, everywhere: true, label: '720p for every device', sub: 'Old phones, iPhones and TVs too, but about twice as big' },
+    ...([3, 2] as const).filter((to) => c.size > to * 1e9).map((to) => ({ to, label: `Fit in ${to} GB`, sub: 'Up to 1080p, on every device' })),
+  ];
+}
 
 const TIDY: Record<TidyView['items'][number]['what'], [string, string]> = {
   expired: ['copy past its time', 'copies past their time'],

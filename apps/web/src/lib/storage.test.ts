@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StoredCopy } from '@sang/core';
-import { copyAge, copyStays, listCopies, peopleIn, sizeLine, spaceBy, tidyLines } from './storage';
+import { copyAge, copyStays, listCopies, peopleIn, shrinkWays, sizeLine, spaceBy, tidyLines } from './storage';
 
 const H = 3_600_000;
 const now = 1_000 * H;
@@ -41,6 +41,13 @@ describe('the storage page', () => {
     expect(copyStays(copy({ expires: now - 1, playing: true }), now)).toBe('Goes after it’s watched');
     expect(copyStays(copy({ state: 'converting', pct: 40 }), now)).toBe('Converting · 40%');
     expect(copyStays(copy({ state: 'part' }), now)).toBe('Stopped partway · Goes in 19 hours');
+  });
+  it('shrinks any finished film, however small', () => {
+    const ways = (x: Partial<StoredCopy>) => shrinkWays(copy(x)).map((w) => [w.height ?? w.to, Boolean(w.everywhere)]);
+    const heights = [[720, false], [1080, false], [480, false], [720, true]];
+    expect(ways({ size: 3e8 })).toEqual(heights);
+    expect(ways({ size: 2.5e9 })).toEqual([...heights, [2, false]]);
+    expect([ways({ state: 'converting' }), ways({ shrinking: 4 }), ways({ kind: 'zip' })]).toEqual([[], [], []]);
   });
   it('counts what a clean up takes, by kind', () => {
     const lines = tidyLines({ bytes: 6e9, items: [{ what: 'orphan', bytes: 1e9, title: null }, { what: 'expired', bytes: 2e9, title: 'A' }, { what: 'expired', bytes: 3e9, title: 'B' }] });

@@ -7,7 +7,7 @@ import type { StorageView, StoredCopy } from '@sang/core';
 import { ArrowUpDown, Brush, CalendarDays, ChevronDown, Film, Infinity as Forever, Play, Pin, RefreshCw, Shrink, Square, Trash2, TriangleAlert, User, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError } from '@/lib/api';
-import { copyAge, copyStays, gb, fitsFor, sizeLine, spaceBy, isPinned, listCopies, peopleIn, SORTS, tidyLines, type CopySort } from '@/lib/storage';
+import { copyAge, copyStays, gb, canShrink, shrinkWays, sizeLine, spaceBy, isPinned, listCopies, peopleIn, SORTS, tidyLines, type CopySort, type ShrinkTo } from '@/lib/storage';
 import { MenuButton, MenuSheet, type MenuView } from '@/components/library/MenuSheet';
 import { SettingsPageFrame, SettingsRow } from '@/components/SettingRows';
 import { Button } from '@/components/ui/button';
@@ -40,7 +40,7 @@ export function StoragePage() {
   };
 
   const act = useMutation({
-    mutationFn: ({ id, what, keep, to, both }: { id: string; what: 'keep' | 'mine' | 'delete' | 'shrink'; keep?: 'week' | 'month' | 'forever'; to?: 0 | 2 | 3; both?: boolean; done: string }) => api.adminCopy(id, what, { ...(keep ? { for: keep } : {}), ...(to === undefined ? {} : { to }), ...(both ? { keep: true } : {}) }),
+    mutationFn: ({ id, what, keep, shrink, both }: { id: string; what: 'keep' | 'mine' | 'delete' | 'shrink'; keep?: 'week' | 'month' | 'forever'; shrink?: ShrinkTo; both?: boolean; done: string }) => api.adminCopy(id, what, { ...(keep ? { for: keep } : {}), ...shrink, ...(both ? { keep: true } : {}) }),
     onSuccess: (view, { done }) => { now(view); toast.success(done); },
     onError: (e) => said(e, 'That didn’t work. Try again.'),
   });
@@ -65,27 +65,30 @@ export function StoragePage() {
   const shown = listCopies(data.copies, { sort, by: who, pinned });
   const full = data.used >= data.warn;
 
-  const shrinkActions = (c: StoredCopy) => fitsFor(c).map((to) => ({
-    label: `Make it fit in ${to} GB`,
-    icon: Shrink,
-    sub: to === 3 ? 'Looks better' : 'Takes less space',
-    onClick: () => setSure({
-      title: `Make it fit in ${to} GB?`,
-      text: `${nameOf(c)} is ${gb(c.size)} now. Its picture and sound are made again, at 1080p or less, which can take an hour or more. Keep both adds a second, smaller copy. Replace deletes the ${gb(c.size)} file once the small one is made, and the picture can’t go back to how it was.`,
-      button: 'Replace',
-      go: () => act.mutate({ id: c.id, what: 'shrink', to, done: 'Making it smaller' }),
-      ...(c.private ? {} : { other: 'Keep both', otherGo: () => act.mutate({ id: c.id, what: 'shrink', to, both: true, done: 'Making a smaller copy' }) }),
-    }),
-  }));
-  const shrinkMenu = (c: StoredCopy) => setMenu({ title: nameOf(c), subtitle: `${sizeLine(c)} now`, actions: shrinkActions(c) });
+  const shrinkMenu = (c: StoredCopy) => setMenu({
+    title: `Shrink ${nameOf(c)}`,
+    subtitle: `${sizeLine(c)} now`,
+    actions: shrinkWays(c).map(({ label, sub, ...shrink }) => ({
+      label,
+      sub,
+      icon: Shrink,
+      onClick: () => setSure({
+        title: `${label}?`,
+        text: `${nameOf(c)} is ${gb(c.size)} now. Its picture and sound are made again, which can take an hour or more, and it plays as it is meanwhile.${shrink.height ? ' The sound becomes stereo, in every language it has.' : ''}${shrink.height && !shrink.everywhere ? ' It won’t play on older iPhones and some TVs.' : ''}${c.private ? '' : ' Keep both adds a second, smaller copy.'} Replace deletes the ${gb(c.size)} file once the small one is made, and the picture can’t go back to how it was.`,
+        button: 'Replace',
+        go: () => act.mutate({ id: c.id, what: 'shrink', shrink, done: 'Making it smaller' }),
+        ...(c.private ? {} : { other: 'Keep both', otherGo: () => act.mutate({ id: c.id, what: 'shrink', shrink, both: true, done: 'Making a smaller copy' }) }),
+      }),
+    })),
+  });
 
   const copyMenu = (c: StoredCopy) => setMenu({
     title: nameOf(c),
     subtitle: `${sizeLine(c)} · ${copyStays(c)}`,
     actions: [
       ...(c.src ? [{ label: 'Play', icon: Play, onClick: () => void navigate({ to: '/solo', search: { src: c.src!, title: nameOf(c) } }) }] : []),
-      ...shrinkActions(c),
-      ...(c.shrinking !== undefined ? [{ label: 'Stop making it smaller', icon: Square, sub: 'The film stays as it is', onClick: () => act.mutate({ id: c.id, what: 'shrink', to: 0, done: 'Stopping' }) }] : []),
+      ...(canShrink(c) ? [{ label: 'Shrink', icon: Shrink, sub: 'Make it take less space', onClick: () => shrinkMenu(c) }] : []),
+      ...(c.shrinking !== undefined ? [{ label: 'Stop making it smaller', icon: Square, sub: 'The film stays as it is', onClick: () => act.mutate({ id: c.id, what: 'shrink', shrink: { to: 0 }, done: 'Stopping' }) }] : []),
       ...(c.state === 'ready' || c.state === 'part' ? [
         { label: 'Keep a week from now', icon: CalendarDays, sub: 'Can go sooner if space runs low', onClick: () => act.mutate({ id: c.id, what: 'keep', keep: 'week', done: 'Kept for a week' }) },
         { label: 'Keep 30 days from now', icon: Pin, sub: 'Never cleared to make room', onClick: () => act.mutate({ id: c.id, what: 'keep', keep: 'month', done: 'Kept for 30 days' }) },
@@ -166,9 +169,6 @@ export function StoragePage() {
               </>
             )}
           >
-            {fitsFor(c).length > 0 && (
-              <button type="button" className="sang-chip-btn !h-8 !text-[13px] shrink-0" aria-haspopup="dialog" aria-label={`Make ${nameOf(c)} smaller`} onClick={() => shrinkMenu(c)}><Shrink className="h-4 w-4" /> Shrink</button>
-            )}
             <MenuButton name={nameOf(c)} onClick={() => copyMenu(c)} className="-mr-2" />
           </SettingsRow>
         ))}

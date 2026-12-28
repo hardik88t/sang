@@ -16,7 +16,7 @@
 // pieces from their site and makes the MP4 straight away.
 //
 //   shrink   only when the admin asks, from the storage page: a finished copy's
-//            picture and sound are made again to fit in so many GB. The film plays
+//            picture and sound are made again, at a lower height or to fit in so many GB. The film plays
 //            from its old file until the new one is whole, and then that one goes.
 //            Or the big one stays, and the small one is a copy of its own.
 //
@@ -174,7 +174,7 @@ export class Copier {
     if (path === '/shrink') {
       if (!this.converter()) return Response.json({ error: 'This Sang can’t convert films' });
       if (job?.stage !== 'done' || job.state !== 'ready') return Response.json({ error: 'That copy is busy. Try again in a while' });
-      await this.save({ ...job, stage: 'shrink', tries: 0, shrink: { from: body.from, most: body.most, until: Date.now() + SHRINK_MS } });
+      await this.save({ ...job, stage: 'shrink', tries: 0, shrink: { from: body.from, most: body.most, picture: body.picture, until: Date.now() + SHRINK_MS } });
       await storage.setAlarm(Date.now());
       return Response.json({ ok: true });
     }
@@ -183,7 +183,7 @@ export class Copier {
       if (!this.converter()) return Response.json({ error: 'This Sang can’t convert films' });
       await this.save({
         id: body.id, kind: body.kind, ref: body.ref, stage: 'shrink', state: null, files: 0, parts: [], tries: 0, rooms: [],
-        shrink: { from: body.from, source: body.source, most: body.most, until: Date.now() + SHRINK_MS },
+        shrink: { from: body.from, source: body.source, most: body.most, picture: body.picture, until: Date.now() + SHRINK_MS },
       });
       await storage.setAlarm(Date.now());
       return Response.json({ ok: true });
@@ -712,7 +712,7 @@ export class Copier {
       await this.row({ job: JSON.stringify({ word, ...(stream ? {} : shrink ? { in: shrink.from.key, have: shrink.from.size, size: shrink.from.size } : { in: job.raw.key, have: job.raw.size, size: job.size }), out: key, upload: up.uploadId, ...(part && job.tail ? { tail: job.tail } : {}) }) });
       await this.save(job);
       const work = `${String(env.SANG_PUBLIC_URL || '').replace(/\/$/, '')}/api/copy-work/${job.id}/${word}`;
-      const sent = await box.ask('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ in: stream ? job.ref : `${work}/in`, out: `${work}/out`, part, stream, ...(shrink ? { shrink: shrink.most } : {}) }) });
+      const sent = await box.ask('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ in: stream ? job.ref : `${work}/in`, out: `${work}/out`, part, stream, ...(shrink ? { shrink: shrink.most, picture: shrink.picture } : {}) }) });
       if (!sent.ok) { await this.drop(job.outUpload); job.outUpload = null; throw new Error(`The converter answered ${sent.status}`); }
     }
     for (let pause = 250; ; pause = Math.min(TELL_MS, pause * 1.5)) {      // a short film is soon done

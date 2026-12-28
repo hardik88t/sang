@@ -979,9 +979,12 @@ as long as that works, and opening, browsing or queueing one never copies it.
   keep, delete, take it out of everyone else's Library, and **Clean up now**,
   which shows what would go before it goes. Someone else's private film shows
   only as "Private film".
-- **Shrink:** in Admin console → Storage, a finished film over 2 GB can be made to
-  fit in 3 GB or 2 GB. Its picture is made again (H.264, 1080p at most) with every
-  audio track, on a bigger container, which can take an hour or more. **Keep both**
+- **Shrink:** in Admin console → Storage, under a finished film's ⋮. Pick 1080p, 720p
+  or 480p, and it's made as small as it goes while still looking good: in AV1, about
+  half of what H.264 takes, which older iPhones and some TVs can't play. **720p for
+  every device** is H.264. A film over 2 GB can also be made to fit in 3 GB or 2 GB
+  (H.264, 1080p at most). Every audio track stays. It's done on a bigger container,
+  which can take an hour or more. **Keep both**
   makes a second copy; **Replace** plays from the old file until the new one is
   whole, and then deletes the old one.
 - **Save to device as a file:** once a copy is ready, in the film's ⋮ menu. A

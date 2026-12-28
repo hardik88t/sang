@@ -20,6 +20,7 @@ import {
   type VideoDetails,
   type Visibility,
 } from '@sang/core';
+import type { ShrinkTo } from './storage';
 
 export class ApiError extends Error {
   status: number;
@@ -500,7 +501,7 @@ export const api = {
     return reqJson('/api/admin/storage/tidy', { method: 'POST', body: '{}' });
   },
 
-  async adminCopy(id: string, what: 'keep' | 'mine' | 'delete' | 'shrink', input: { for?: 'week' | 'month' | 'forever'; to?: 0 | 2 | 3; keep?: boolean } = {}): Promise<StorageView> {
+  async adminCopy(id: string, what: 'keep' | 'mine' | 'delete' | 'shrink', input: { for?: 'week' | 'month' | 'forever'; keep?: boolean } & ShrinkTo = {}): Promise<StorageView> {
     return reqJson(`/api/admin/storage/${id}/${what}`, { method: 'POST', body: JSON.stringify(input) });
   },
 

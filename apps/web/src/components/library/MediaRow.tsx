@@ -1,6 +1,7 @@
-// One video or folder as a row: picture, name, what it is, and its ⋮ menu.
+// One video or folder as a row: picture, name, what it is, details chevron, and its ⋮ menu.
 import type { ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { Check, ChevronRight } from 'lucide-react';
 import { useHold } from '@/lib/useHold';
 import { CoverThumb, type CoverIcon } from './CoverThumb';
 import { MenuButton } from './MenuSheet';
@@ -17,6 +18,7 @@ export function MediaRow({
   pct,
   onOpen,
   onMore,
+  detailsId,
   after,
   handle,
   fixed,
@@ -32,6 +34,8 @@ export function MediaRow({
   pct?: number;
   onOpen?: () => void;
   onMore?: () => void;
+  /** Route id for /video/$id; renders a chevron button when not in multi-select mode. */
+  detailsId?: string | null;
   after?: ReactNode;
   /** What moves the row, at its right end. */
   handle?: ReactNode;
@@ -62,6 +66,19 @@ export function MediaRow({
       ) : (
         <>
           {after}
+          {detailsId && (
+            <Link
+              to="/video/$id"
+              params={{ id: detailsId }}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
+              aria-label={`Details for ${name}`}
+              title="Video details"
+              className="sang-icon-btn shrink-0 text-muted-foreground"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </Link>
+          )}
           {onMore && <MenuButton name={name} onClick={onMore} />}
           {handle}
         </>

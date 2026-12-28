@@ -210,7 +210,11 @@ export class SoloSocket {
         copy = got.copy;
         const was = this.media.get(movie);
         if (got.media && got.media.src !== was?.src) {
-          this.media.set(movie, { ...got.media, title: was?.title || got.media.title });
+          this.media.set(movie, {
+            ...got.media,
+            title: was?.title || got.media.title,
+            ...(was?.audioTracks?.length ? { audioTracks: was.audioTracks } : {}),
+          });
           this.engine.update(this.room, () => {});
         } else this.copyNews(movie, copy);
         if (copy.state !== 'copying' && copy.state !== 'converting') return;

@@ -9,7 +9,7 @@
 // of single videos.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { LibrariesResponse, LibrarySource, LibrarySummary, MovieItem, Visibility } from '@sang/core';
+import { encodeVideoKey, type LibrariesResponse, type LibrarySource, type LibrarySummary, type MovieItem, type Visibility } from '@sang/core';
 import { api, type PlaylistEntry } from './api';
 import { isMaking } from './copies';
 import { linkKind } from '@/components/library/linkKind';
@@ -50,6 +50,23 @@ export function sourceOf(l: LibrarySummary): LibrarySource | null {
 export function playKey(s: LibrarySource): string | null {
   if (!s.id) return null;
   return s.type === 'youtube' ? `yt:${s.id}` : s.type === 'driveFile' ? `drive:${s.id}` : s.type === 'link' ? `url:${s.id}` : s.type === 'film' ? s.id : null;
+}
+
+/** The route param for /video/$id for a video item; null for folders or non-addressable items. */
+export function videoRouteId(
+  item: LibrarySource,
+  ctx?: { hosted?: boolean; videos?: LibrarySource[]; shared?: LibrarySource[] },
+): string | null {
+  if (isFolder(item)) return null;
+  if (ctx?.hosted) {
+    if (item.mediaId) return item.mediaId;
+    const ref = refOf(item);
+    const match = ctx.videos?.find((v) => refOf(v) === ref && v.mediaId)
+      || ctx.shared?.find((v) => refOf(v) === ref && v.mediaId);
+    if (match?.mediaId) return match.mediaId;
+  }
+  const key = playKey(item);
+  return key ? encodeVideoKey(key) : null;
 }
 
 /** A video known only by its key (from Continue watching, a folder or a room) as an item. null for what only a room can play. */

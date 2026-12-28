@@ -275,14 +275,16 @@ export function useFilmAudio(o: {
       if (clock) followClock(alt, clock, offsetMsRef.current);
     };
     const onError = () => {
-      if (choiceIsLocal) toast.error(`Couldn’t play ${choiceLabel || 'local audio'} on this device`);
+      toast.error(`Couldn’t play ${choiceLabel || (choiceIsLocal ? 'local audio' : 'audio track')} on this device`);
     };
     alt.addEventListener('loadedmetadata', sync);
+    alt.addEventListener('canplay', sync);
     alt.addEventListener('error', onError);
     sync();
     setSeparate(true);
     return () => {
       alt.removeEventListener('loadedmetadata', sync);
+      alt.removeEventListener('canplay', sync);
       alt.removeEventListener('error', onError);
       setSeparate(false);
       alt.pause();

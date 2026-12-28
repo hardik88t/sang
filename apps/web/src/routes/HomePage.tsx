@@ -3,6 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check,
+  ChevronRight,
   Cloud,
   Download,
   Film,
@@ -31,7 +32,7 @@ import {
   type LibrarySource,
 } from '@sang/core';
 import { api } from '@/lib/api';
-import { useLibrary } from '@/lib/media';
+import { itemFromKey, useLibrary, videoRouteId } from '@/lib/media';
 import { listSavedFilms, type SavedFilmEntry } from '@/lib/saver';
 import { cancelDownloads, downloadAll, downloadJobFor, downloadsSupported, useDownloads, type DownloadJob } from '@/lib/downloads';
 import { DownloadButton } from '@/components/DownloadButton';
@@ -640,6 +641,23 @@ export function HomePage() {
                     <h3 className="m-0 mb-0.5 line-clamp-2 text-[16px] font-medium leading-[22px]">{c.title}</h3>
                     <p className="m-0 truncate text-[14px] leading-5 text-muted-foreground">{c.sub}</p>
                   </div>
+                  {(() => {
+                    const it = itemFromKey(c.path, c.title);
+                    const did = it ? videoRouteId(it, mine) : null;
+                    return did ? (
+                      <Link
+                        to="/video/$id"
+                        params={{ id: did }}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
+                        aria-label={`Details for ${c.title}`}
+                        title="Video details"
+                        className="sang-icon-btn -mr-2 -mt-1 !h-8 !w-8 shrink-0 text-muted-foreground"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </Link>
+                    ) : null;
+                  })()}
                 </div>
               </div>
             ))}
@@ -771,6 +789,23 @@ export function HomePage() {
                         </p>
                       )}
                     </div>
+                    {(() => {
+                      const vItem = itemFromKey(it.playPath || it.movie.path, it.title);
+                      const did = vItem ? videoRouteId(vItem, mine) : null;
+                      return did ? (
+                        <Link
+                          to="/video/$id"
+                          params={{ id: did }}
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
+                          aria-label={`Details for ${it.title}`}
+                          title="Video details"
+                          className="sang-icon-btn -mr-2 -mt-1 !h-8 !w-8 shrink-0 text-muted-foreground"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </Link>
+                      ) : null;
+                    })()}
                   </div>
                 </div>
               );
@@ -844,6 +879,22 @@ export function HomePage() {
                       <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
                     </button>
                     <DownloadButton job={epJob} savedPct={savedPctOf(epJob)} variant="row" />
+                    {(() => {
+                      const vItem = itemFromKey(p, ep.title);
+                      const did = vItem ? videoRouteId(vItem, mine) : null;
+                      return did ? (
+                        <Link
+                          to="/video/$id"
+                          params={{ id: did }}
+                          onClick={() => setShowSheet(null)}
+                          aria-label={`Details for ${ep.title}`}
+                          title="Video details"
+                          className="sang-icon-btn !h-9 !w-9 shrink-0 text-muted-foreground"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </Link>
+                      ) : null;
+                    })()}
                   </div>
                 );
               })}

@@ -4,6 +4,7 @@ import {
   MeSchema,
   MoviesResponseSchema,
   RoomsResponseSchema,
+  VideoDetailsSchema,
   type AdminOverview,
   type FilmCopy,
   type LibrariesResponse,
@@ -15,6 +16,8 @@ import {
   type RoomSummary,
   type StorageView,
   type TidyView,
+  type VideoAudioTrack,
+  type VideoDetails,
   type Visibility,
 } from '@sang/core';
 
@@ -402,6 +405,51 @@ export const api = {
   async setMediaVisibility(id: string, visibility: Visibility): Promise<LibrariesResponse> {
     const raw = await reqJson<unknown>(`/api/media/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ visibility }) });
     return LibrariesResponseSchema.parse(raw);
+  },
+
+  async video(id: string): Promise<VideoDetails> {
+    const raw = await reqJson<unknown>(`/api/video?id=${encodeURIComponent(id)}`);
+    return VideoDetailsSchema.parse(raw);
+  },
+
+  async uploadVideoAudio(input: {
+    hosted: boolean;
+    mediaId?: string;
+    videoId: string;
+    file: File;
+    label?: string;
+  }): Promise<{ mediaId?: string; track?: VideoAudioTrack; audioTracks: VideoAudioTrack[] }> {
+    const q = new URLSearchParams({ name: input.file.name });
+    if (input.label?.trim()) q.set('label', input.label.trim());
+    if (!input.hosted) q.set('id', input.videoId);
+    const url = input.hosted
+      ? `/api/media/${encodeURIComponent(input.mediaId || input.videoId)}/audio?${q.toString()}`
+      : `/api/video/audio?${q.toString()}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': input.file.type || 'application/octet-stream',
+      },
+      body: input.file,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = typeof data?.error === 'string' ? data.error : `Upload failed (${res.status})`;
+      throw new ApiError(res.status, msg);
+    }
+    return data as { mediaId?: string; track?: VideoAudioTrack; audioTracks: VideoAudioTrack[] };
+  },
+
+  async deleteVideoAudio(input: {
+    hosted: boolean;
+    mediaId?: string;
+    trackId: string;
+  }): Promise<{ ok: boolean; audioTracks: VideoAudioTrack[] }> {
+    const url = input.hosted
+      ? `/api/media/${encodeURIComponent(input.mediaId || '')}/audio/${encodeURIComponent(input.trackId)}/delete`
+      : `/api/video/audio/${encodeURIComponent(input.trackId)}/delete`;
+    return reqJson(url, { method: 'POST', body: '{}' });
   },
 
   // Someone else's unlisted playlist or item, off your own pages.

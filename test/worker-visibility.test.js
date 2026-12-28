@@ -539,3 +539,171 @@ test('migration 0006: everything that exists comes through, owned by who made it
   // In his room, his library is still shared with whoever comes by its link.
   assert.deepEqual((await get('/api/movies?room=some-abcdefgh', c)).libraries.map((l) => l.name), ['Films']);
 });
+
+// Helper: minimal in-memory R2 bucket for audio track visibility tests.
+function memoryBucket() {
+  const store = new Map();
+  return {
+    store,
+    async put(key, bytes) {
+      const buf = Buffer.from(bytes instanceof Uint8Array ? bytes : await new Response(bytes).arrayBuffer());
+      store.set(key, buf);
+    },
+    async head(key) {
+      const buf = store.get(key);
+      return buf ? { key, size: buf.length } : null;
+    },
+    async get(key, opts) {
+      const buf = store.get(key);
+      if (!buf) return null;
+      const slice = opts?.range
+        ? buf.subarray(opts.range.offset, opts.range.offset + opts.range.length)
+        : buf;
+      return { key, size: buf.length, body: new Response(slice).body };
+    },
+    async delete(keys) {
+      for (const k of [].concat(keys)) store.delete(k);
+    },
+  };
+}
+
+function uploadAudioReq(mediaId, as, bytes = new Uint8Array([1, 2, 3, 4]), { name = 'dub.mp3', label = 'Hindi dub', type = 'audio/mpeg' } = {}) {
+  const q = new URLSearchParams({ name, label });
+  return worker.fetch(new Request(`https://sang.example/api/media/${mediaId}/audio?${q}`, {
+    method: 'POST',
+    headers: { cookie: as, 'Content-Type': type },
+    body: bytes,
+  }), env, { waitUntil: () => {} });
+}
+
+test('video details and audio tracks: private item is 404 for both another person and the admin', skip, async () => {
+  env.FILMS = memoryBucket();
+  const { encodeVideoKey } = await import('../audio-format.js');
+  const added = await (await call('/api/media', asha, { link: 'https://cdn.example/private/Clip.mp4', title: 'Private Clip' })).json();
+  const item = added.media[0];
+  const encodedKey = encodeVideoKey(`url:${item.id}`);
+
+  // Seed a YouTube item directly so no network oEmbed lookup runs.
+  db.prepare('INSERT INTO media (id, owner_id, kind, ref, title, info, created_at, visibility, share_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('ytpriv01', 2, 'youtube', 'testVid0001', 'Private YT', '{}', Date.now(), 'private', 'a'.repeat(24));
+  const ytEncoded = encodeVideoKey('yt:testVid0001');
+
+  const upRes = await uploadAudioReq('ytpriv01', asha, new Uint8Array([0x49, 0x44, 0x33, 0, 0, 0, 0, 0]), { name: 'alt.mp3', label: 'Alt dub' });
+  assert.equal(upRes.status, 201);
+  const { track } = await upRes.json();
+
+  // Owner reads both cleanly (and GET /api/video never starts a copy).
+  assert.equal(await status(`/api/video?id=${item.mediaId}`, asha), 200);
+  assert.equal(await status(`/api/video?id=${encodedKey}`, asha), 200);
+  assert.equal(await status('/api/video?id=ytpriv01', asha), 200);
+  assert.equal(await status(`/api/video?id=${ytEncoded}`, asha), 200);
+  assert.equal(await status('/api/media/ytpriv01/audio', asha), 200);
+  assert.equal(await status(`/api/media/ytpriv01/audio/${track.id}`, asha), 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM copies').get().n, 0);
+
+  // Neither Ben nor Admin may read, stream, upload, or delete.
+  for (const who of [ben, admin]) {
+    assert.equal(await status(`/api/video?id=${item.mediaId}`, who), 404);
+    assert.equal(await status(`/api/video?id=${encodedKey}`, who), 404);
+    assert.equal(await status('/api/video?id=ytpriv01', who), 404);
+    assert.equal(await status(`/api/video?id=${ytEncoded}`, who), 404);
+    assert.equal(await status('/api/media/ytpriv01/audio', who), 404);
+    assert.equal(await status(`/api/media/ytpriv01/audio/${track.id}`, who), 404);
+    assert.equal((await uploadAudioReq('ytpriv01', who)).status, 404);
+    assert.equal(await status(`/api/media/ytpriv01/audio/${track.id}/delete`, who, {}), 404);
+    const delRes = await worker.fetch(new Request(`https://sang.example/api/media/ytpriv01/audio/${track.id}`, {
+      method: 'DELETE',
+      headers: { cookie: who },
+    }), env, { waitUntil: () => {} });
+    assert.equal(delRes.status, 404);
+  }
+});
+
+test('video details and audio tracks: unlisted and public visibility enforced for Ben and admin', skip, async () => {
+  env.FILMS = memoryBucket();
+  const shareKey = 'b'.repeat(24);
+  db.prepare('INSERT INTO media (id, owner_id, kind, ref, title, info, created_at, visibility, share_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('ytunl001', 2, 'youtube', 'testVid0002', 'Unlisted YT', '{}', Date.now(), 'unlisted', shareKey);
+  const { track } = await (await uploadAudioReq('ytunl001', asha, new Uint8Array([1, 2, 3, 4, 5, 6]))).json();
+
+  // Before opening share link: 404 for both Ben and Admin.
+  for (const who of [ben, admin]) {
+    assert.equal(await status('/api/video?id=ytunl001', who), 404);
+    assert.equal(await status('/api/media/ytunl001/audio', who), 404);
+    assert.equal(await status(`/api/media/ytunl001/audio/${track.id}`, who), 404);
+    assert.equal((await uploadAudioReq('ytunl001', who)).status, 404);
+    assert.equal(await status(`/api/media/ytunl001/audio/${track.id}/delete`, who, {}), 404);
+  }
+
+  // Ben opens share link: Ben can read/stream (200) but never upload/delete (403). Admin stays 404.
+  await call('/api/open', ben, { key: shareKey });
+  assert.equal(await status('/api/video?id=ytunl001', ben), 200);
+  assert.equal(await status('/api/media/ytunl001/audio', ben), 200);
+  assert.equal(await status(`/api/media/ytunl001/audio/${track.id}`, ben), 200);
+  assert.equal((await uploadAudioReq('ytunl001', ben)).status, 403);
+  assert.equal(await status(`/api/media/ytunl001/audio/${track.id}/delete`, ben, {}), 403);
+  assert.equal(await status('/api/video?id=ytunl001', admin), 404);
+  assert.equal(await status('/api/media/ytunl001/audio', admin), 404);
+  assert.equal(await status(`/api/media/ytunl001/audio/${track.id}`, admin), 404);
+
+  // Public: both Ben and Admin can read/stream (200) but never upload/delete (403).
+  await call('/api/media/ytunl001', asha, { visibility: 'public' });
+  for (const who of [ben, admin]) {
+    assert.equal(await status('/api/video?id=ytunl001', who), 200);
+    assert.equal(await status('/api/media/ytunl001/audio', who), 200);
+    assert.equal(await status(`/api/media/ytunl001/audio/${track.id}`, who), 200);
+    assert.equal((await uploadAudioReq('ytunl001', who)).status, 403);
+    assert.equal(await status(`/api/media/ytunl001/audio/${track.id}/delete`, who, {}), 403);
+  }
+});
+
+test('video details and audio tracks follow playlist visibility and room streaming checks', skip, async () => {
+  env.FILMS = memoryBucket();
+  const lib = await ownList(asha, 'Secret List');
+  const added = await (await call('/api/media', asha, { link: 'https://cdn.example/list/Clip.mp4', title: 'List Clip' })).json();
+  const mediaId = added.media[0].mediaId;
+  await call(`/api/libraries/${lib.id}`, asha, { add: { media: mediaId } });
+  const { track } = await (await uploadAudioReq(mediaId, asha, new Uint8Array([9, 8, 7, 6]))).json();
+
+  // Private playlist: 404 for Ben and Admin.
+  for (const who of [ben, admin]) {
+    assert.equal(await status(`/api/video?id=${mediaId}`, who), 404);
+    assert.equal(await status(`/api/media/${mediaId}/audio`, who), 404);
+    assert.equal(await status(`/api/media/${mediaId}/audio/${track.id}`, who), 404);
+  }
+
+  // Public playlist: 200 read/stream for Ben and Admin, 403 upload/delete.
+  await call(`/api/libraries/${lib.id}`, asha, { visibility: 'public' });
+  for (const who of [ben, admin]) {
+    assert.equal(await status(`/api/video?id=${mediaId}`, who), 200);
+    assert.equal(await status(`/api/media/${mediaId}/audio/${track.id}`, who), 200);
+    assert.equal((await uploadAudioReq(mediaId, who)).status, 403);
+    assert.equal(await status(`/api/media/${mediaId}/audio/${track.id}/delete`, who, {}), 403);
+  }
+
+  // Back to private playlist: room streaming allows Ben inside Asha's room while playing that track,
+  // refuses when room is private (not added), blocked, or not playing that track; Admin gets 404 on private room.
+  await call(`/api/libraries/${lib.id}`, asha, { visibility: 'private' });
+  const room = await newRoom(asha, { name: 'Watch Room', visibility: 'unlisted' });
+  let playingTrackId = track.id;
+  env.ROOMS = {
+    idFromName: (n) => n,
+    get: () => ({
+      fetch: async (r) => {
+        const u = new URL(r.url);
+        if (u.pathname === '/has-audio') return Response.json({ ok: u.searchParams.get('track') === playingTrackId });
+        return Response.json({ ok: true });
+      },
+    }),
+  };
+  assert.equal(await status(`/api/media/${mediaId}/audio/${track.id}?room=${room.id}`, ben), 200);
+  playingTrackId = '0'.repeat(16);
+  assert.equal(await status(`/api/media/${mediaId}/audio/${track.id}?room=${room.id}`, ben), 404);
+  playingTrackId = track.id;
+  await call(`/api/rooms/${room.id}/blocks`, asha, { add: 'ben' });
+  assert.equal(await status(`/api/media/${mediaId}/audio/${track.id}?room=${room.id}`, ben), 404);
+  await call(`/api/rooms/${room.id}/blocks`, asha, { remove: 'ben' });
+  await call(`/api/rooms/${room.id}/visibility`, asha, { visibility: 'private' });
+  assert.equal(await status(`/api/media/${mediaId}/audio/${track.id}?room=${room.id}`, ben), 404);
+  assert.equal(await status(`/api/media/${mediaId}/audio/${track.id}?room=${room.id}`, admin), 404);
+});

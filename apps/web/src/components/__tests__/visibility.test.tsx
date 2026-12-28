@@ -62,6 +62,8 @@ describe('who can see it', () => {
   it('in the Library: each playlist says its level and whose it is, each video its playlist or its level', async () => {
     const html = await page('/library', true, hosted);
     expect(html).toContain('href="/playlist/a"');
+    expect(html).toContain('href="/video/Kutch"');
+    expect(html).toContain('aria-label="Details for Kutch"');
     expect(html).toMatch(/Unlisted(<!-- -->)? · by ben/);
     expect(html).toMatch(/In (<!-- -->)?Family/);
     expect(html).toContain('More for Kutch');

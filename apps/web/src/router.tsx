@@ -17,6 +17,7 @@ import { LoginPage } from '@/routes/LoginPage';
 import { SignInLinkPage } from '@/routes/SignInLinkPage';
 import { LibraryPage } from '@/routes/LibraryPage';
 import { PlaylistPage } from '@/routes/PlaylistPage';
+import { VideoPage } from '@/routes/VideoPage';
 import { OpenLinkPage } from '@/routes/OpenLinkPage';
 import { RoomPage } from '@/routes/RoomPage';
 import { RoomsPage } from '@/routes/RoomsPage';
@@ -156,6 +157,15 @@ const playlistRoute = createRoute({
   },
 });
 
+const videoRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/video/$id',
+  component: function VideoWrapper() {
+    const { id } = videoRoute.useParams();
+    return <VideoPage key={id} id={id} />;
+  },
+});
+
 const openLinkRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/l/$key',
@@ -239,6 +249,7 @@ const routeTree = rootRoute.addChildren([
   libraryRoute,
   librariesRoute,
   playlistRoute,
+  videoRoute,
   openLinkRoute,
   savedRoute,
   adminRoute,

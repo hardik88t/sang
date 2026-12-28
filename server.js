@@ -23,6 +23,7 @@ import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
 import { createSettings, LIBRARY_ID, MAX_ITEMS, sourceKey, cleanSource, isFolderSource, followed } from './settings.js';
 import { createRoomEngine, keepTrail, makeRoom, people, headcount, cleanMax, newMax, cleanRules, readRules, siteRules, BAD_RULES, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
+import { AUDIO_FORMATS, AUDIO_TRACK_ID, MAX_PC_AUDIO_BYTES, MAX_AUDIO_TRACKS, cleanAudioLabel, resolveAudioFormat, looksUnsafeAudio, decodeVideoKey } from './audio-format.js';
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -54,8 +55,11 @@ const MIME = {
   '.aac': 'audio/aac',
   '.mp3': 'audio/mpeg',
   '.opus': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.flac': 'audio/flac',
 };
-const AUDIO_EXT = new Set(['.m4a', '.aac', '.mp3', '.opus']);
+const AUDIO_EXT = new Set(Object.keys(AUDIO_FORMATS));
 const MEDIA_EXT = new Set([...VIDEO_EXT, '.vtt', ...AUDIO_EXT]);
 const hasDotSegment = (p) => String(p || '').split(/[\\/]/).some((s) => s.startsWith('.'));
 
@@ -137,7 +141,7 @@ async function listMovies() {
 
 const fileTag = (stat) => `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
 
-async function sendFile(req, res, file, cacheControl) {
+async function sendFile(req, res, file, cacheControl, extraHeaders = {}) {
   let stat;
   try { stat = await fsp.stat(file); } catch { return notFound(res); }
   if (!stat.isFile()) return notFound(res);
@@ -147,7 +151,7 @@ async function sendFile(req, res, file, cacheControl) {
   // The ETag names this exact file: a phone saving a film in pieces checks
   // every piece against it, so a replaced file never mixes with the old one.
   const etag = fileTag(stat);
-  const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': cacheControl, ETag: etag, 'Last-Modified': stat.mtime.toUTCString() };
+  const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': cacheControl, ETag: etag, 'Last-Modified': stat.mtime.toUTCString(), ...extraHeaders };
   let start = 0, end = size - 1, status = 200;
 
   const range = req.headers.range;
@@ -295,6 +299,11 @@ async function route(req, res) {
     if (isFolderSource(src)) return sendJson(res, 400, { error: 'That’s a playlist: add it as one' });
     return sendJson(res, 200, { item: sourceView(src) });
   }
+  if (url.pathname === '/api/video/audio' && req.method === 'POST') return uploadVideoAudio(req, res, url);
+  const audioDelMatch = /^\/api\/video\/audio\/([a-f0-9]{16,32})(?:\/(delete))?\/?$/.exec(url.pathname);
+  if (audioDelMatch && ((audioDelMatch[2] === 'delete' && req.method === 'POST') || (!audioDelMatch[2] && req.method === 'DELETE'))) {
+    return deleteVideoAudio(req, res, audioDelMatch[1]);
+  }
   if (url.pathname === '/api/play' && req.method === 'POST') return playApi(req, res);
   if (url.pathname === '/api/convert' && req.method === 'POST') return convertApi(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -309,7 +318,10 @@ async function route(req, res) {
   }
 
   // The hosted Sang has accounts; this one doesn't (the home page asks).
-  if (url.pathname === '/api/me') return sendJson(res, 200, { hosted: false, maxPeople: settings.get().maxPeople });
+  if (url.pathname === '/api/me') return sendJson(res, 200, { hosted: false, maxPeople: settings.get().maxPeople, audioUpload: true });
+  if (url.pathname === '/api/video') return videoDetailsApi(req, res, url);
+  if (url.pathname === '/api/video/audio') return videoAudioListApi(req, res, url);
+  if (url.pathname.startsWith('/api/audio/')) return serveUploadedAudio(req, res, url);
   // What a room would load for one film (src, size, version), so a device can
   // download it ahead into Saved. Only PC films and Drive videos can be saved.
   if (url.pathname === '/api/film') {
@@ -391,7 +403,7 @@ async function route(req, res) {
   }
 
   // SPA routes (apps/web/dist) or legacy pages (public/).
-  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/library' || url.pathname === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(url.pathname) || /^\/playlist\/[a-z0-9-]+\/?$/.test(url.pathname) || url.pathname === '/saved' || url.pathname === '/solo' || url.pathname === '/admin' || url.pathname === '/admin/storage' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
+  if (IS_SPA && (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/invite/') || url.pathname === '/library' || url.pathname === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(url.pathname) || /^\/playlist\/[a-z0-9-]+\/?$/.test(url.pathname) || /^\/video\/[A-Za-z0-9_~-]+\/?$/.test(url.pathname) || url.pathname === '/saved' || url.pathname === '/solo' || url.pathname === '/admin' || url.pathname === '/admin/storage' || url.pathname === '/settings' || /^\/r\/[a-z0-9-]+\/?$/.test(url.pathname))) {
     return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'), 'no-cache');
   }
   if (url.pathname === '/') return sendFile(req, res, path.join(PUBLIC_DIR, 'home.html'), 'no-cache');
@@ -1009,6 +1021,337 @@ function saveMarked() {
   fs.writeFileSync(MARKED_FILE + '.tmp', JSON.stringify(marked), { mode: 0o600 });
   fs.renameSync(MARKED_FILE + '.tmp', MARKED_FILE);
 }
+
+// Uploaded separate audio tracks stored strictly under STATE_DIR/audio/.
+const AUDIO_DIR = path.join(STATE_DIR, 'audio');
+const AUDIO_INDEX_FILE = path.join(STATE_DIR, 'audio-tracks.json');
+let audioIndex = {};
+try { audioIndex = JSON.parse(fs.readFileSync(AUDIO_INDEX_FILE, 'utf8')) || {}; } catch { audioIndex = {}; }
+if (!audioIndex || typeof audioIndex !== 'object' || Array.isArray(audioIndex)) audioIndex = {};
+
+function saveAudioIndex() {
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  const tmp = `${AUDIO_INDEX_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(audioIndex), { mode: 0o600 });
+  fs.renameSync(tmp, AUDIO_INDEX_FILE);
+}
+
+function safeHeaderDecode(val) {
+  try { return decodeURIComponent(val); } catch { return String(val || ''); }
+}
+
+function sameOriginPc(req) {
+  if (!req.headers.origin) return true;
+  try { return new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
+}
+
+function uploadedAudioFor(videoKey, { canDelete = false } = {}) {
+  const list = Array.isArray(audioIndex[videoKey]) ? audioIndex[videoKey] : [];
+  const out = [];
+  for (const t of list) {
+    if (!t || !AUDIO_TRACK_ID.test(t.id || '') || typeof t.file !== 'string') continue;
+    const full = safeJoin(AUDIO_DIR, t.file);
+    if (!full || !fs.existsSync(full)) continue;
+    out.push({
+      id: t.id,
+      label: t.label,
+      src: `/api/audio/${t.id}`,
+      size: Number(t.size) || 0,
+      contentType: t.contentType,
+      source: 'uploaded',
+      canDelete: Boolean(canDelete),
+      createdAt: Number(t.createdAt) || 0,
+    });
+  }
+  return out;
+}
+
+function mergeAudioTracks(base, uploaded) {
+  if (!uploaded.length) return base;
+  return [...base, ...uploaded.map(({ label, src }) => ({ label, src }))];
+}
+
+// Resolve a k~base64url video parameter on PC Sang. Refuses dot segments,
+// non-video files, and anything outside Sang's library folders.
+async function resolveVideoKeyPC(param) {
+  const decoded = decodeVideoKey(param);
+  if (!decoded || decoded.includes('\0')) return null;
+  if (/^yt:[\w-]{11}$/.test(decoded)) {
+    return { key: decoded, type: 'youtube', id: decoded.slice(3) };
+  }
+  if (/^drive:[\w-]{20,}$/.test(decoded)) {
+    return { key: decoded, type: 'driveFile', id: decoded.slice(6) };
+  }
+  const urlMatch = /^url:(https?:\/\/.+)$/s.exec(decoded);
+  if (urlMatch && urlMatch[1].length <= 2000) {
+    try {
+      const u = new URL(urlMatch[1]);
+      if (u.protocol === 'http:' || u.protocol === 'https:') {
+        return { key: decoded, type: 'link', url: urlMatch[1] };
+      }
+    } catch { return null; }
+  }
+  if (hasDotSegment(decoded)) return null;
+  const full = resolveKey(decoded);
+  if (full && VIDEO_EXT.has(path.extname(full).toLowerCase()) && fs.existsSync(full)) {
+    if (!inside(full, SANG_DIR)) return { key: decoded, type: 'film', full };
+    const movies = await listMovies();
+    const orig = movies.find((m) => m.convertedTo === decoded);
+    if (orig) {
+      const origFull = resolveKey(orig.path);
+      if (origFull && VIDEO_EXT.has(path.extname(origFull).toLowerCase()) && fs.existsSync(origFull)) {
+        return { key: orig.path, type: 'film', full: origFull };
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
+function nudgeVideoRooms(videoKey) {
+  const origFull = !/^(yt|drive|url):/.test(videoKey) ? resolveKey(videoKey) : null;
+  const copyKey = origFull ? keyOf(copyFor(origFull)) : null;
+  for (const room of rooms.values()) {
+    if (!room.movie) continue;
+    let matches = room.movie === videoKey || (copyKey && room.movie === copyKey);
+    if (!matches && room.movie.startsWith('link:') && videoKey.startsWith('url:')) {
+      const link = getLink(room.movie.slice(5));
+      if (link?.url === videoKey.slice(4)) matches = true;
+    }
+    if (matches) broadcastState(room);
+  }
+}
+
+function audioTracksForPcItem(resolved, { canDelete = false } = {}) {
+  const out = [];
+  if (resolved.type === 'film' && resolved.full) {
+    const side = sidecars(resolved.full);
+    side.audio.forEach((t, i) => {
+      const dir = path.posix.dirname(resolved.key);
+      const rel = dir === '.' ? t.file : `${dir}/${t.file}`;
+      const enc = '/media/' + rel.split('/').map(encodeURIComponent).join('/');
+      out.push({
+        id: `sidecar-${i}`,
+        label: t.label,
+        src: enc,
+        source: 'sidecar',
+        canDelete: false,
+      });
+    });
+  }
+  out.push(...uploadedAudioFor(resolved.key, { canDelete }));
+  return out;
+}
+
+async function videoDetailsApi(req, res, url) {
+  const idParam = String(url.searchParams.get('id') || '');
+  if (!idParam) return sendJson(res, 400, { error: 'Which video?' });
+  const resolved = await resolveVideoKeyPC(idParam);
+  if (!resolved) return sendJson(res, 404, { error: 'That video isn’t there any more' });
+
+  const libs = libraries();
+  const movies = await libraryMovies(null);
+  const movieEntry = movies.find((m) => m.path === resolved.key);
+  const lists = new Set();
+  for (const w of movieEntry?.in || []) if (w.lib) lists.add(w.lib);
+  let customName = null;
+  for (const l of libs) {
+    for (const src of l.sources) {
+      if (resolved.type === 'youtube' && src.yt === resolved.id) { lists.add(l.id); customName ||= src.title; }
+      else if (resolved.type === 'driveFile' && src.driveFile === resolved.id) { lists.add(l.id); customName ||= src.title; }
+      else if (resolved.type === 'link' && src.url === resolved.url) { lists.add(l.id); customName ||= src.title; }
+      else if (resolved.type === 'film' && src.film === resolved.key) { lists.add(l.id); customName ||= src.title; }
+    }
+  }
+
+  let name = customName || movieEntry?.name || 'Video';
+  let urlView;
+  let thumb = null;
+  if (resolved.type === 'youtube') {
+    if (!customName) name = youtube.title(resolved.id);
+    urlView = `https://www.youtube.com/watch?v=${resolved.id}`;
+    thumb = `https://i.ytimg.com/vi/${resolved.id}/mqdefault.jpg`;
+  } else if (resolved.type === 'driveFile') {
+    if (!customName) name = drive.title(resolved.id);
+    urlView = `https://drive.google.com/file/d/${resolved.id}/view`;
+    thumb = driveThumb(resolved.id);
+  } else if (resolved.type === 'link') {
+    if (!customName) name = linkTitle(resolved.url);
+    urlView = resolved.url;
+  } else {
+    name = path.basename(resolved.key, path.extname(resolved.key));
+    thumb = `/thumb/${encodeURIComponent(resolved.key)}`;
+  }
+
+  const recentEntry = shownRecent().find((r) => r.movie === resolved.key);
+  const isMarked = marked.includes(resolved.key);
+  const duration = Number(movieEntry?.duration || recentEntry?.duration) || 0;
+  const pos = Number(recentEntry?.pos) || 0;
+  const watched = isMarked || (duration > 0 && pos / duration >= 0.9);
+  const manageable = canManage(req);
+
+  return sendJson(res, 200, {
+    id: idParam,
+    key: resolved.key,
+    type: resolved.type,
+    name,
+    ...(urlView ? { url: urlView } : {}),
+    thumb,
+    owned: manageable,
+    canRename: manageable && resolved.type !== 'film',
+    canManageAudio: manageable,
+    audioStorage: true,
+    lists: [...lists],
+    inPlaylist: lists.size > 0,
+    watched,
+    pos,
+    duration,
+    copiesEnabled: false,
+    ...(resolved.type === 'film'
+      ? {
+          playable: movieEntry?.playable ?? true,
+          convertedTo: movieEntry?.convertedTo ?? null,
+          convertJob: movieEntry?.job ?? null,
+          missing: false,
+        }
+      : {}),
+    audioTracks: audioTracksForPcItem(resolved, { canDelete: manageable }),
+  });
+}
+
+async function videoAudioListApi(req, res, url) {
+  const idParam = String(url.searchParams.get('id') || '');
+  const resolved = await resolveVideoKeyPC(idParam);
+  if (!resolved) return sendJson(res, 404, { error: 'That video isn’t there any more' });
+  return sendJson(res, 200, {
+    audioTracks: audioTracksForPcItem(resolved, { canDelete: canManage(req) }),
+    audioStorage: true,
+  });
+}
+
+async function uploadVideoAudio(req, res, url) {
+  if (!canManage(req)) return sendJson(res, 403, { error: 'Audio tracks are managed from the PC’s own devices' });
+  if (!sameOriginPc(req)) return sendJson(res, 403, { error: 'Not allowed' });
+  const idParam = String(url.searchParams.get('id') || '');
+  const resolved = await resolveVideoKeyPC(idParam);
+  if (!resolved) return sendJson(res, 404, { error: 'That video isn’t there any more' });
+  const existing = uploadedAudioFor(resolved.key);
+  if (existing.length >= MAX_AUDIO_TRACKS) {
+    return sendJson(res, 400, { error: `A video can have up to ${MAX_AUDIO_TRACKS} uploaded audio tracks` });
+  }
+  const filename = url.searchParams.get('name') || safeHeaderDecode(req.headers['x-sang-filename'] || '');
+  const rawLabel = url.searchParams.get('label') || safeHeaderDecode(req.headers['x-audio-label'] || '');
+  const format = resolveAudioFormat(filename, req.headers['content-type'] || '');
+  if (!format) {
+    return sendJson(res, 400, { error: 'Upload an .m4a, .mp3, .wav, .ogg, .opus, .aac, or .flac audio file' });
+  }
+  const contentLength = Number(req.headers['content-length'] || 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_PC_AUDIO_BYTES) {
+    return sendJson(res, 413, { error: 'That audio file is too large (max 250 MB)' });
+  }
+  fs.mkdirSync(AUDIO_DIR, { recursive: true });
+  const id = crypto.randomBytes(8).toString('hex');
+  const fileName = `${id}${format.ext}`;
+  const tmpFile = path.join(AUDIO_DIR, `${fileName}.part`);
+  const finalFile = path.join(AUDIO_DIR, fileName);
+  let total = 0;
+  let head = Buffer.alloc(0);
+  let tooBig = false;
+  try {
+    const out = fs.createWriteStream(tmpFile);
+    await new Promise((resolve, reject) => {
+      let failed = false;
+      const fail = (err) => {
+        if (failed) return;
+        failed = true;
+        out.destroy();
+        reject(err);
+      };
+      req.on('data', (chunk) => {
+        if (failed) return;
+        total += chunk.length;
+        if (total > MAX_PC_AUDIO_BYTES) {
+          tooBig = true;
+          req.destroy();
+          return fail(new Error('too_large'));
+        }
+        if (head.length < 512) {
+          head = Buffer.concat([head, chunk.subarray(0, 512 - head.length)]);
+        }
+        if (!out.write(chunk)) {
+          req.pause();
+          out.once('drain', () => req.resume());
+        }
+      });
+      req.on('end', () => { if (!failed) out.end(() => resolve()); });
+      req.on('error', fail);
+      req.on('aborted', () => fail(new Error('aborted')));
+      out.on('error', fail);
+    });
+  } catch (err) {
+    fs.rmSync(tmpFile, { force: true });
+    if (tooBig) return sendJson(res, 413, { error: 'That audio file is too large (max 250 MB)' });
+    return sendJson(res, 400, { error: err?.message === 'aborted' ? 'Upload interrupted' : 'Couldn’t save the audio file' });
+  }
+  if (total === 0) {
+    fs.rmSync(tmpFile, { force: true });
+    return sendJson(res, 400, { error: 'That audio file is empty' });
+  }
+  if (looksUnsafeAudio(head)) {
+    fs.rmSync(tmpFile, { force: true });
+    return sendJson(res, 400, { error: 'That file doesn’t look like audio' });
+  }
+  fs.renameSync(tmpFile, finalFile);
+  const label = cleanAudioLabel(rawLabel, filename);
+  const entry = { id, label, file: fileName, contentType: format.contentType, size: total, createdAt: Date.now() };
+  if (!Array.isArray(audioIndex[resolved.key])) audioIndex[resolved.key] = [];
+  audioIndex[resolved.key].push(entry);
+  saveAudioIndex();
+  nudgeVideoRooms(resolved.key);
+  const audioTracks = audioTracksForPcItem(resolved, { canDelete: true });
+  const track = audioTracks.find((t) => t.id === id);
+  return sendJson(res, 201, { track, audioTracks });
+}
+
+async function deleteVideoAudio(req, res, trackId) {
+  if (!canManage(req)) return sendJson(res, 403, { error: 'Audio tracks are managed from the PC’s own devices' });
+  if (!sameOriginPc(req)) return sendJson(res, 403, { error: 'Not allowed' });
+  if (!AUDIO_TRACK_ID.test(trackId)) return sendJson(res, 404, { error: 'That audio track isn’t there any more' });
+  let foundKey = null;
+  let removed = null;
+  for (const [vKey, list] of Object.entries(audioIndex)) {
+    if (!Array.isArray(list)) continue;
+    const idx = list.findIndex((t) => t && t.id === trackId);
+    if (idx >= 0) {
+      foundKey = vKey;
+      [removed] = list.splice(idx, 1);
+      if (!list.length) delete audioIndex[vKey];
+      break;
+    }
+  }
+  if (!foundKey || !removed) return sendJson(res, 404, { error: 'That audio track isn’t there any more' });
+  const file = typeof removed.file === 'string' ? safeJoin(AUDIO_DIR, removed.file) : null;
+  if (file) fs.rmSync(file, { force: true });
+  saveAudioIndex();
+  nudgeVideoRooms(foundKey);
+  const resolved = { key: foundKey, type: /^yt:/.test(foundKey) ? 'youtube' : /^drive:/.test(foundKey) ? 'driveFile' : /^url:/.test(foundKey) ? 'link' : 'film', full: !/^(yt|drive|url):/.test(foundKey) ? resolveKey(foundKey) : null };
+  return sendJson(res, 200, { ok: true, audioTracks: audioTracksForPcItem(resolved, { canDelete: true }) });
+}
+
+async function serveUploadedAudio(req, res, url) {
+  const trackId = url.pathname.slice('/api/audio/'.length);
+  if (!AUDIO_TRACK_ID.test(trackId)) return notFound(res);
+  let entry = null;
+  for (const list of Object.values(audioIndex)) {
+    if (!Array.isArray(list)) continue;
+    const hit = list.find((t) => t && t.id === trackId);
+    if (hit) { entry = hit; break; }
+  }
+  if (!entry || typeof entry.file !== 'string') return notFound(res);
+  const file = safeJoin(AUDIO_DIR, entry.file);
+  if (!file || !AUDIO_EXT.has(path.extname(file).toLowerCase())) return notFound(res);
+  return sendFile(req, res, file, 'private, max-age=3600', { 'Content-Type': entry.contentType || MIME[path.extname(file).toLowerCase()] || 'audio/mp4', 'X-Content-Type-Options': 'nosniff' });
+}
 function unmark(keys) {
   if (!keys.some((k) => marked.includes(k))) return;
   const gone = new Set(keys);
@@ -1061,10 +1404,21 @@ function mediaFor(key) {
   }
   if (key.startsWith('link:')) {
     const link = getLink(key.slice(5));
-    return link ? linkInfo(link) : null;
+    if (!link) return null;
+    const info = linkInfo(link);
+    const uploaded = uploadedAudioFor(`url:${link.url}`);
+    return uploaded.length ? { ...info, audioTracks: mergeAudioTracks(info.audioTracks || [], uploaded) } : info;
   }
-  if (ytKey(key)) return youtube.info(ytKey(key));
-  if (driveKey(key)) return drive.info(driveKey(key));
+  if (ytKey(key)) {
+    const info = youtube.info(ytKey(key));
+    const uploaded = uploadedAudioFor(key);
+    return uploaded.length ? { ...info, audioTracks: mergeAudioTracks(info.audioTracks || [], uploaded) } : info;
+  }
+  if (driveKey(key)) {
+    const info = drive.info(driveKey(key));
+    const uploaded = uploadedAudioFor(key);
+    return uploaded.length ? { ...info, audioTracks: mergeAudioTracks(info.audioTracks || [], uploaded) } : info;
+  }
   const ext = path.extname(key);
   const vtt = key.slice(0, -ext.length) + '.vtt';
   const enc = (p) => '/media/' + p.split('/').map(encodeURIComponent).join('/');
@@ -1073,6 +1427,16 @@ function mediaFor(key) {
   const full = resolveKey(key);
   if (!full) return null;
   const side = sidecars(full);
+  const uploaded = [...uploadedAudioFor(key)];
+  if (inside(full, SANG_DIR)) {
+    for (const k of Object.keys(audioIndex)) {
+      if (/^(yt|drive|url):/.test(k)) continue;
+      const origFull = resolveKey(k);
+      if (origFull && keyOf(copyFor(origFull)) === key) {
+        for (const t of uploadedAudioFor(k)) if (!uploaded.some((u) => u.id === t.id)) uploaded.push(t);
+      }
+    }
+  }
   // Size and version (the same as the file's ETag): a phone with the film
   // saved checks its copy against them, and saves it afresh if it changed.
   let stat = null;
@@ -1084,7 +1448,7 @@ function mediaFor(key) {
     ...(stat ? { size: stat.size, version: fileTag(stat), type: MIME[ext.toLowerCase()] || 'video/mp4' } : {}),
     subtitles: fs.existsSync(resolveKey(vtt) || '') ? enc(vtt) : null,
     subtitleTracks: side.subtitles.map((t) => ({ label: t.label, src: enc(rel(t.file)) })),
-    audioTracks: side.audio.map((t) => ({ label: t.label, src: enc(rel(t.file)) })),
+    audioTracks: mergeAudioTracks(side.audio.map((t) => ({ label: t.label, src: enc(rel(t.file)) })), uploaded),
   };
 }
 

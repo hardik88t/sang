@@ -37,7 +37,7 @@ test('with a bucket: storage, the converter in the Copier, and the hourly timer'
 test('every page and address the Worker answers reaches it', () => {
   const first = configFor(example, base).assets.run_worker_first;
   const reaches = (p) => first.some((r) => (r.endsWith('/*') ? p.startsWith(r.slice(0, -1)) : r === p));
-  for (const p of ['/', '/admin', '/admin/storage', '/copies/x/y/film.mp4', '/api/copies', '/rooms/a', '/solo']) assert.ok(reaches(p), p);
+  for (const p of ['/', '/admin', '/admin/storage', '/copies/x/y/film.mp4', '/api/copies', '/rooms/a', '/solo', '/video/abc', '/api/video']) assert.ok(reaches(p), p);
 });
 
 test('an image that’s in the registry already is used as it is', () => {

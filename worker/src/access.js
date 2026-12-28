@@ -36,6 +36,16 @@ export const isBlocked = (r, n = 1) => `EXISTS (SELECT 1 FROM room_blocks rb WHE
 export const listedFor = (t, kind, n = 1) => `(${kind === 'room' ? `NOT ${isBlocked(t, n)} AND ` : ''}(${t}.owner_id = ?${n} OR ${t}.visibility = 'public' OR (${t}.visibility = 'unlisted'`
   + ` AND EXISTS (SELECT 1 FROM opened op WHERE op.user_id = ?${n} AND op.kind = '${kind}' AND op.item_id = ${t}.id))${kind === 'room' ? ` OR ${isAdded(t, n)}` : ''}))`;
 
+// Can this account see a media item directly, through a playlist it can see,
+// or through a playlist shared in a room it has opened (and isn't blocked from)?
+export const mediaVisibleFor = (m, n = 1) => `(${listedFor(m, 'media', n)} OR EXISTS (`
+  + `SELECT 1 FROM library_items li JOIN libraries l ON l.id = li.library_id `
+  + `WHERE li.media_id = ${m}.id AND (${listedFor('l', 'library', n)} OR EXISTS (`
+  + `SELECT 1 FROM rooms r JOIN opened o ON o.kind = 'room' AND o.item_id = r.id AND o.user_id = ?${n} `
+  + `WHERE (r.visibility <> 'private' OR ${isAdded('r', n)}) AND NOT ${isBlocked('r', n)} `
+  + `AND (l.visibility <> 'private' OR l.owner_id = r.owner_id) `
+  + `AND l.id IN (SELECT value FROM json_each(r.libraries))))))`;
+
 export const remember = (env, user, kind, id) => env.DB.prepare(
   'INSERT INTO opened (user_id, kind, item_id, opened_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, kind, item_id) DO UPDATE SET opened_at = excluded.opened_at',
 ).bind(user.id, kind, id, Date.now()).run();

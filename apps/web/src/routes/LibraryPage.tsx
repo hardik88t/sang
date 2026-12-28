@@ -2,13 +2,13 @@
 // among them), then every video you have, in a playlist or not, newest first.
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Download, Folder, ListVideo, Plus } from 'lucide-react';
+import { Download, Folder, ListVideo, Plus, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatClock, tidyTitle, type LibrarySource, type LibrarySummary, type MovieItem, type Visibility } from '@sang/core';
 import { api } from '@/lib/api';
 import { downloadJobFor } from '@/lib/downloads';
 import { isWatched, resumeAt } from '@/lib/watched';
-import { itemFromKey, itemsOf, sourceOf, useLibrary } from '@/lib/media';
+import { itemFromKey, itemsOf, sourceOf, useLibrary, videoRouteId } from '@/lib/media';
 import { AddToLibrary } from '@/components/library/AddToLibrary';
 import { CoverThumb } from '@/components/library/CoverThumb';
 import { coverIcon, everyVideo, filmThumb, levelOf } from '@/components/library/items';
@@ -122,6 +122,7 @@ export function LibraryPage() {
         badge={l.badge}
         pct={l.pct}
         onOpen={l.path ? () => launch(l.path!, l.name, l.pos) : undefined}
+        detailsId={videoRouteId(s, lib)}
         onMore={() => openMenu(s, pick)}
         {...(pick ? select.row(s) : {})}
       />
@@ -130,6 +131,7 @@ export function LibraryPage() {
 
   const historyCard = ({ r, film, title }: { r: RecentEntry; film?: MovieItem; title: string }) => {
     const item = itemFromKey(r.movie, title);
+    const detailsId = item ? videoRouteId(item, lib) : null;
     const src = film ? filmThumb(film) : item?.thumb || null;
     const dur = film?.duration || r.duration || 0;
     const job = film ? downloadJobFor(film, title) : item?.type === 'driveFile' ? { movie: r.movie, title } : null;
@@ -144,6 +146,18 @@ export function LibraryPage() {
             <span className="line-clamp-2 text-[13px] font-medium leading-[18px]">{title}</span>
             <span className="block truncate text-xs text-muted-foreground">{r.pos > 5 ? `At ${formatClock(r.pos)}` : ''}</span>
           </button>
+          {detailsId && (
+            <Link
+              to="/video/$id"
+              params={{ id: detailsId }}
+              onClick={(e) => e.stopPropagation()}
+              aria-label={`Details for ${title}`}
+              title="Video details"
+              className="sang-icon-btn -mt-1 !h-8 !w-8 shrink-0 text-muted-foreground"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          )}
           <MenuButton
             name={title}
             className="-mr-1.5 -mt-1 !h-8 !w-8"

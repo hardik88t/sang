@@ -20,7 +20,7 @@ export function OpenLinkPage({ shareKey }: { shareKey: string }) {
         void qc.invalidateQueries({ queryKey: ['movies'] });
         toast.success(`Opened ${found.name}`);
         if (found.kind === 'library') void navigate({ to: '/playlist/$id', params: { id: found.id }, replace: true });
-        else void navigate({ to: '/library', hash: 'shared-media', replace: true });
+        else void navigate({ to: '/video/$id', params: { id: found.id }, replace: true });
       } catch (e) {
         if (gone) return;
         toast.error(e instanceof Error && e.message ? e.message : 'That link didn’t open');

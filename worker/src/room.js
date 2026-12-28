@@ -9,6 +9,7 @@ import { createRoomEngine, headcount, keepTrail, makeRoom, people, running, posi
 import { parseDrive, parseMediaLink, parseYouTube, lookUpDrive, driveMedia, driveThumb, lookUpYouTube, youTubeMedia, gone, parseZipEntry, DriveError, YouTubeError } from '../../sources.js';
 import { SCHEMA, checkValue } from '../../switches.js';
 import { keepWatched, noteLink } from './libraries.js';
+import { audioTracksForVideo } from './audio.js';
 import { entryLink, ZipError } from './zips.js';
 import { askForCopy, carryOn, copiesOn, copyFor, copyView, CopyError, holdLink, letGo, playable, withCopy } from './copies.js';
 import { PRINT_BYTES, factsOf } from './film-file.js';
@@ -102,7 +103,7 @@ export class Room {
     this.state = state;
     this.env = env;
     this.room = null;
-    this.known = { drive: {}, yt: {}, links: {}, copies: {}, by: {} };
+    this.known = { drive: {}, yt: {}, links: {}, copies: {}, by: {}, audio: {} };
     this.asking = new Set();        // films a copy is being asked for
     this.held = null;               // { movie, id, ok }: the link of the film on now, held open (copies.js holdLink)
     this.switchesOverride = null;
@@ -132,11 +133,18 @@ export class Room {
     if (key.startsWith('p2p:') && this.room?.p2p) {
       return { kind: 'p2p', title: this.room.p2p.title, hostId: this.room.p2p.hostId, hostName: this.room.p2p.hostName };
     }
-    if (key.startsWith('drive:')) { const id = key.slice(6); return withCopy(driveMedia(id, this.known.drive[id], this.env.SANG_DRIVE_KEY || ''), this.copyOf(key)); }
-    if (key.startsWith('yt:')) { const id = key.slice(3); return youTubeMedia(id, this.known.yt[id]); }
+    const withAudio = (m) => {
+      if (!m) return m;
+      const extra = (this.known.audio?.[key] || []).map(({ label, src }) => ({ label, src }));
+      if (!extra.length) return m;
+      const base = Array.isArray(m.audioTracks) ? m.audioTracks : [];
+      return { ...m, audioTracks: [...base, ...extra] };
+    };
+    if (key.startsWith('drive:')) { const id = key.slice(6); return withAudio(withCopy(driveMedia(id, this.known.drive[id], this.env.SANG_DRIVE_KEY || ''), this.copyOf(key))); }
+    if (key.startsWith('yt:')) { const id = key.slice(3); return withAudio(youTubeMedia(id, this.known.yt[id])); }
     if (key.startsWith('link:')) {
       const l = this.known.links[key.slice(5)];
-      return l ? withCopy({ kind: l.kind, title: l.title, src: l.url, url: l.url, ...(l.prepare ? { prepare: true, size: l.size, version: l.version, type: l.type } : {}) }, this.copyOf(key)) : null;
+      return l ? withAudio(withCopy({ kind: l.kind, title: l.title, src: l.url, url: l.url, ...(l.prepare ? { prepare: true, size: l.size, version: l.version, type: l.type } : {}) }, this.copyOf(key))) : null;
     }
     return null;
   }
@@ -279,7 +287,7 @@ export class Room {
       playing: savedPlaying,
       at: savedPlaying ? savedAt : Date.now(),
     });
-    if (saved.known) this.known = { copies: {}, by: {}, ...saved.known };
+    if (saved.known) this.known = { copies: {}, by: {}, audio: {}, ...saved.known };
     // The admin's switches as this room last heard them, so a room woken from
     // hibernation keeps them instead of falling back to SANG_SWITCHES.
     if (!this.switchesOverride) {
@@ -324,7 +332,7 @@ export class Room {
   pruneKnown() {
     const playing = this.room?.movie || '';
     const on = this.sourceOf(playing);
-    for (const [map, now] of [[this.known.copies, on && `${on.kind}:${on.ref}`], [this.known.by, playing]]) {
+    for (const [map, now] of [[this.known.copies, on && `${on.kind}:${on.ref}`], [this.known.by, playing], [this.known.audio, playing]]) {
       const keys = Object.keys(map || {});
       for (let i = 0; i < keys.length - KNOWN_KEEP; i++) if (keys[i] !== now) delete map[keys[i]];
     }
@@ -551,6 +559,11 @@ export class Room {
       this.engine.broadcast(room, { type: 'library' });
       return new Response('ok');
     }
+    if (url.pathname === '/has-audio') {
+      const trackId = url.searchParams.get('track') || '';
+      const ok = Boolean(trackId && (this.known.audio?.[room.movie] || []).some((t) => t.id === trackId));
+      return Response.json({ ok });
+    }
     // How a copy of a film is doing, from its Copier (./copier.js).
     if (url.pathname === '/copy') {
       const body = await req.json().catch(() => ({}));
@@ -683,6 +696,25 @@ export class Room {
     return true;
   }
 
+  async loadAudio(me, movie, kind, ref) {
+    if (!this.known.audio) this.known.audio = {};
+    if (!me?.account || !this.env?.DB) {
+      delete this.known.audio[movie];
+      return;
+    }
+    const starter = await this.env.DB.prepare('SELECT id, username, role FROM users WHERE username = ?').bind(me.account).first().catch(() => null);
+    if (!starter) {
+      delete this.known.audio[movie];
+      return;
+    }
+    const tracks = await audioTracksForVideo(this.env, starter, { kind, ref }, { roomId: this.room.id }).catch(() => []);
+    if (tracks.length) {
+      this.known.audio[movie] = tracks.map(({ id, mediaId, label, src }) => ({ id, mediaId, label, src }));
+    } else {
+      delete this.known.audio[movie];
+    }
+  }
+
   async link(ws, me, msg) {
     const room = this.room;
     const status = (m) => { try { ws.send(JSON.stringify({ type: 'link-status', ...m })); } catch { /* gone */ } };
@@ -700,6 +732,7 @@ export class Room {
           .catch((err) => { if (playable(copy)) return this.known.drive[gd.id] || { name: `${copy.title}.mp4`, size: copy.size }; throw err; });
         if (await this.sameFilm(me, { kind: 'drive_file', ref: gd.id, size: this.known.drive[gd.id].size }, status)) return undefined;
         this.known.by[`drive:${gd.id}`] = me.account;
+        await this.loadAudio(me, `drive:${gd.id}`, 'drive_file', gd.id);
         this.engine.start(room, `drive:${gd.id}`, { playing, pos: startPos });
         const title = this.media(`drive:${gd.id}`).title;
         this.keep(me, { kind: 'drive_file', ref: gd.id, title, info: { size: this.known.drive[gd.id]?.size, version: this.known.drive[gd.id]?.version } });
@@ -709,6 +742,7 @@ export class Room {
       if (yt) {
         status({ ok: true, pending: true, text: 'Checking the YouTube video…' });
         this.known.yt[yt.id] = await lookUpYouTube(yt.id);
+        await this.loadAudio(me, `yt:${yt.id}`, 'youtube', yt.id);
         this.engine.start(room, `yt:${yt.id}`, { playing, pos: startPos || yt.start });
         this.keep(me, { kind: 'youtube', ref: yt.id, title: this.known.yt[yt.id] });
         status({ ok: true, text: `Playing "${this.known.yt[yt.id]}" for everyone.` });
@@ -735,6 +769,7 @@ export class Room {
       if (await this.sameFilm(me, { kind: 'link', ref, size: link.size, print: link.print }, status, hold?.id)) return undefined;
       this.known.links[lid] = link;
       this.known.by[`link:${lid}`] = me.account;
+      await this.loadAudio(me, `link:${lid}`, 'link', ref);
       this.engine.start(room, `link:${lid}`, { playing, pos: startPos });
       this.watchHold();                                     // the last film's
       this.held = hold?.id ? { movie: `link:${lid}`, id: hold.id, ok: 0 } : null;

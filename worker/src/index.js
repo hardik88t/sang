@@ -18,7 +18,8 @@ import { Copier } from './copier.js';
 import { copiesApi, copiesOn, copyWork, serveCopy, setTrusted, storageApi, tidyCopies } from './copies.js';
 import { currentUser, startSession, hashPassword, sha256, newToken, cookies, sessionCookie, COOKIE, reserveLogin, loginSucceeded, checkLogin, cleanupAuth, newLoginLink, useLoginLink } from './auth.js';
 import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, remember } from './access.js';
-import { canSeeDriveFilm, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries } from './libraries.js';
+import { canSeeDriveFilm, ensureOwnedMedia, keepWatched, librariesApi, libraryMovies, mediaApi, mediaCounts, openByLink, roomLibraryIds, usableLibraries, videoApi } from './libraries.js';
+import { audioApi, audioStorageOn, deleteUserAudioFiles } from './audio.js';
 import { playApi } from './play.js';
 import { serveZip } from './zips.js';
 import { castApi } from './cast.js';
@@ -577,6 +578,7 @@ async function adminApi(env, req, user, segs) {
       if (uid === user.id) return json(400, { error: 'You can’t delete your own account' });
       const target = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(uid).first();
       const { results: owned } = await env.DB.prepare('SELECT id, name FROM rooms WHERE owner_id = ?').bind(uid).all();
+      await deleteUserAudioFiles(env, uid);
       await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid).run();
       await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid).run();
       // Their rooms went with them (ON DELETE CASCADE): close those rooms too.
@@ -657,8 +659,10 @@ export default {
     if (p.startsWith('/api/copy-work/')) return copyWork(env, req, p.split('/').slice(3));
     if (p.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       if (!sameOrigin(req, url, env)) return json(403, { error: 'Not from this site' });
-      // (Logout reads no body; the old page sends it bare. The Origin check covers it.)
-      if (p !== '/api/auth/logout' && !isJson(req)) return json(415, { error: 'Send JSON (Content-Type: application/json)' });
+      const isAudioUpload = req.method === 'POST' && /^\/api\/media\/[^/]+\/audio\/?$/.test(p);
+      const isAudioDelete = req.method === 'DELETE' && /^\/api\/media\/[^/]+\/audio\/[^/]+\/?$/.test(p);
+      // (Logout reads no body; the old page sends it bare. Binary audio upload & DELETE send no JSON body. The Origin check covers them.)
+      if (p !== '/api/auth/logout' && !isAudioUpload && !isAudioDelete && !isJson(req)) return json(415, { error: 'Send JSON (Content-Type: application/json)' });
     }
     const user = await currentUser(env, req);
 
@@ -678,6 +682,7 @@ export default {
         signups: cfg.signups === 'open',
         maxPeople: cfg.switches.maxPeople,
         copies: copiesOn(env),
+        audioUpload: audioStorageOn(env),
       });
     }
     if (p.startsWith('/api/copies')) return copiesApi(env, req, user, p.split('/').slice(3).filter(Boolean), (link, look) => checkLink(link, plainHttp(env), look || undefined));
@@ -784,9 +789,24 @@ export default {
         ...(room ? { roomLibraries: await roomLibraryIds(env, room, user), canManage: user.id === room.owner_id } : { canManage: true }),
       });
     }
+    if (p === '/api/video') return videoApi(env, req, user, url);
     if (p.startsWith('/api/media')) {
-      const [, , , id, action, extra] = p.split('/');
-      if (extra !== undefined) return json(404, { error: 'Not found' });
+      const [, , , id, action, sub1, sub2, extra] = p.split('/');
+      if (action === 'audio') {
+        if (extra !== undefined) return json(404, { error: 'Not found' });
+        return audioApi(env, req, user, id, sub1, sub2, url, {
+          ensureOwnedMedia,
+          canRoomStream: async (rid, trackId) => {
+            if (!ROOM_ID.test(rid)) return false;
+            const room = await findRoom(env, rid, user);
+            if (!canOpen(user, room)) return false;
+            const res = await roomStub(env, room.id, room.name)(`/has-audio?track=${encodeURIComponent(trackId)}`).catch(() => null);
+            const data = res && res.ok ? await res.json().catch(() => null) : null;
+            return Boolean(data?.ok);
+          },
+        });
+      }
+      if (sub1 !== undefined) return json(404, { error: 'Not found' });
       return mediaApi(env, req, user, id, action);
     }
     if (p.startsWith('/api/libraries')) {
@@ -830,7 +850,7 @@ export default {
       if (user) return Response.redirect(new URL('/', url), 303);
       return page(env, req, '/index.html');
     }
-    if (p === '/' || p === '/library' || p === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(p) || /^\/playlist\/[a-z0-9-]+\/?$/.test(p) || p === '/saved' || p === '/admin' || p === '/admin/storage' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
+    if (p === '/' || p === '/library' || p === '/libraries' || /^\/rooms(\/[a-z0-9-]+)?\/?$/.test(p) || /^\/playlist\/[a-z0-9-]+\/?$/.test(p) || /^\/video\/[A-Za-z0-9_~-]+\/?$/.test(p) || p === '/saved' || p === '/admin' || p === '/admin/storage' || p === '/settings' || p === '/solo' || /^\/r\/[a-z0-9-]+\/?$/.test(p) || /^\/l\/[a-f0-9]+\/?$/.test(p)) {
       if (!user) {
         const next = p === '/' ? '' : `?next=${encodeURIComponent(p + url.search)}`;
         return Response.redirect(new URL(`/login${next}`, url), 303);

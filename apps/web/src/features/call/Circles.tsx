@@ -12,7 +12,7 @@ export interface CirclesProps {
   nameOf: (id: string) => string;
   /** The film's box; null while it isn't on the page. */
   player: HTMLElement | null;
-  /** The film is in the mini player: the circles stay where they were, over the whole app. */
+  /** The film is in the mini player: the circles stay over the whole app. */
   mini: boolean;
   /** All there is, in the app's small window: with the film, or without one. */
   alone: 'film' | 'faces' | null;
@@ -45,6 +45,7 @@ export function Circles({ call, me, nameOf, player, mini, alone }: CirclesProps)
         win,
         corner.current,
         mini ? null : film,
+        mini ? film : null,
       );
   const [mine, ...theirs] = where
     .map((spot, i) => {
@@ -161,6 +162,15 @@ function useScene(el: HTMLElement | null): Scene {
     // It slides when the chat comes up under it, and nothing says so before it has arrived.
     const slid = (e: Event) => el && (e.target as Element).contains(el) && soon();
     document.addEventListener('transitionend', slid);
+    // Let go of, the small film slides to a corner.
+    const letGo = async () => {
+      const slides = document
+        .getAnimations()
+        .filter(({ effect }) => effect instanceof KeyframeEffect && el && effect.target?.contains(el));
+      await Promise.allSettled(slides.map(({ finished }) => finished));
+      soon();
+    };
+    window.addEventListener('pointerup', letGo);
     return () => {
       cancelAnimationFrame(frame);
       sizes.disconnect();
@@ -168,6 +178,7 @@ function useScene(el: HTMLElement | null): Scene {
       window.removeEventListener('scroll', soon, true);
       document.removeEventListener('fullscreenchange', soon);
       document.removeEventListener('transitionend', slid);
+      window.removeEventListener('pointerup', letGo);
     };
   }, [el]);
   return scene;

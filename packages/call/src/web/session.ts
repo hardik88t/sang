@@ -167,9 +167,10 @@ export class CallSession {
     this.#end();
   }
 
+  /** The other way from what they see: one that is still opening shows as off, and a press then means on. */
   async toggle(what: CallDevice): Promise<void> {
     if (what === 'mic') this.#talking = false;
-    await this.#press(what, !this.#wanted[what]);
+    await this.#press(what, !this.#self.get()[what]);
     if (this.#stage === 'out') return;
     // Turned off by someone else isn't how they left it.
     const left = (kind: CallDevice) => this.#wanted[kind] || Boolean(this.#seat?.[OFF_BY[kind]]);

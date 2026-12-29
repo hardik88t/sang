@@ -16,13 +16,15 @@ export class Phone {
     this.#page = page;
   }
 
-  /** Before the page is opened. */
-  static async around(page: Page): Promise<Phone> {
-    await page.addInitScript(() => {
-      const answers: Record<string, unknown> = {
-        'app.hello': { bridge: 1, app: '1', code: 1, webview: '143', sdk: 36, can: ['pip-room'] },
-        'call.start': { out: 'speaker', mics: ['phone'], callMode: false },
-      };
+  /** Before the page is opened. `answers`: what it says to a question, where nothing isn't enough. */
+  static async around(page: Page, answers: Record<string, unknown> = {}): Promise<Phone> {
+    const all = {
+      'app.hello': { bridge: 1, app: '1', code: 1, webview: '143', sdk: 36, can: ['pip-room', 'update'] },
+      'update.check': { state: 'none', required: false },
+      'call.start': { out: 'speaker', mics: ['phone'], callMode: false },
+      ...answers,
+    };
+    await page.addInitScript((answers: Record<string, unknown>) => {
       window.asked = [];
       const app = {
         onmessage: (_: { data: string }) => {},
@@ -36,7 +38,7 @@ export class Phone {
       };
       window.tell = (event, data) => app.onmessage({ data: JSON.stringify({ v: 1, event, data }) });
       Object.assign(window, { sangNative: app });
-    });
+    }, all);
     return new Phone(page);
   }
 

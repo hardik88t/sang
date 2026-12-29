@@ -38,3 +38,21 @@ test('a call in the app: the phone knows of it, its buttons work, and leaving th
   await expect.poll(() => phone.asked('call.end')).toEqual({});
   await expect.poll(() => phone.asked('pip.configure')).toMatchObject({ auto: false });
 });
+
+test('an app that is too old says so until its update is pressed', async ({ person }) => {
+  const asha = await person('asha');
+  const loading = { state: 'loading', version: '2', required: true };
+  const phone = await Phone.around(asha.page, {
+    'update.check': { state: 'found', version: '2', required: true },
+    'update.install': loading,
+  });
+  await asha.open('/');
+  const update = asha.page.getByRole('button', { name: 'Update', exact: true });
+  await expect(asha.page.getByText('This version is too old for Sang')).toBeVisible();
+  await update.click();
+  await expect.poll(() => phone.asked('update.install')).toEqual({});
+  await expect(update).toHaveCount(0);
+  await phone.tell('update', { ...loading, state: 'failed' });
+  // Twice on the page: a bad message is also there for screen readers alone.
+  await expect(asha.page.getByText('Try again').first()).toBeVisible();
+});

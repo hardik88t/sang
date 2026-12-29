@@ -27,6 +27,7 @@ export function tellAboutUpdates(phone: Native) {
       stay: now.required,
     });
   };
-  look();
   update.state.subscribe(look);
+  // The app looks again by itself each time somebody comes back to it.
+  update.check().then(look, () => {});
 }

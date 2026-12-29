@@ -32,9 +32,18 @@ export interface Limits {
   stallMs: number;
   /** The converter is started over when it gets nowhere for this long. */
   stuckMs: number;
+  /** No film may be bigger, in bytes. */
+  biggest: number;
 }
 
-export const LIMITS: Limits = { chunk: CHUNK, worthKeeping: 600, pieceSeconds: 180, stallMs: 20_000, stuckMs: 180_000 };
+export const LIMITS: Limits = {
+  chunk: CHUNK,
+  worthKeeping: 600,
+  pieceSeconds: 180,
+  stallMs: 20_000,
+  stuckMs: 180_000,
+  biggest: 20e9,
+};
 
 /** The job was called off, or this object is going away: nothing more may be written. */
 export class Stopped extends Error {}

@@ -1,4 +1,4 @@
-import { type KeptFilm, makeRoom, staysUntil } from '@sang/film-jobs';
+import { type KeptFilm, makeRoom, mostFor, staysUntil } from '@sang/film-jobs';
 import { type SQL, sql } from 'drizzle-orm';
 import { batch, change, read } from '../core/batch.ts';
 import { database } from '../core/db.ts';
@@ -16,24 +16,32 @@ export const REPLACED_MS = 10 * 60_000;
 
 /** Everything there is and everything that was promised: films that are still coming count in full. */
 const taken = sql`((SELECT COALESCE(SUM(bytes), 0) FROM kept) + (SELECT COALESCE(SUM(bytes), 0) FROM leaving))`;
-/** Counted in the statement that takes the space, so two films can never be promised the same. */
-export const fits = (more: SQL | number): SQL => sql`(${taken} + ${more} <= ${SPACE.most})`;
+/**
+ * Whether `more` fits for someone the admin trusts, or doesn't. Counted in the statement that takes the space, so
+ * two films can never be promised the same.
+ */
+export const fits = (more: SQL | number, trusted: boolean): SQL =>
+  sql`(${taken} + ${more} <= ${mostFor(SPACE.most, trusted)})`;
 
 /** Takes space for a film, until it may be `need` bytes in all. False: there isn't that much, or the film is gone. */
 export async function takeSpace(env: Env, film: string, need: number): Promise<boolean> {
   const db = database(env);
+  const [owner] = await db.all<{ trusted: number }>(
+    sql`SELECT ${isTrusted} AS trusted FROM kept c LEFT JOIN users u ON u.id = c.owner_id WHERE c.id = ${film}`,
+  );
+  if (!owner) return false;
+  const trusted = Boolean(owner.trusted);
   const take = async () => {
     const [, [row]] = await batch(db, [
-      change(
-        sql`UPDATE kept SET bytes = ${need} WHERE id = ${film} AND bytes < ${need} AND ${fits(sql`${need} - bytes`)}`,
-      ),
+      change(sql`UPDATE kept SET bytes = ${need} WHERE id = ${film} AND bytes < ${need}
+        AND ${fits(sql`${need} - bytes`, trusted)}`),
       read<{ bytes: number }>(sql`SELECT bytes FROM kept WHERE id = ${film}`),
     ]);
     return row ? row.bytes >= need : null;
   };
   const has = await take();
   if (has !== false) return has === true;
-  return (await makeWay(env, need, film)) && (await take()) === true;
+  return (await makeWay(env, need, trusted, film)) && (await take()) === true;
 }
 
 export interface Staying {
@@ -52,9 +60,9 @@ export const isTrusted = sql`COALESCE(u.trusted OR u.role = 'admin', 0)`;
 
 /**
  * Deletes what may go: films whose time is over, and from half full on the oldest too (`makeRoom` has the rules).
- * False when `need` more bytes don't fit even so. `film`: who asks, which itself stays.
+ * False when `need` more bytes don't fit even so. `trusted`: whose film it's for. `film`: itself, which stays.
  */
-export async function makeWay(env: Env, need = 0, film = ''): Promise<boolean> {
+export async function makeWay(env: Env, need = 0, trusted = true, film = ''): Promise<boolean> {
   const db = database(env);
   await eraseLeft(env);
   const [rows, [left]] = await batch(db, [
@@ -77,7 +85,8 @@ export async function makeWay(env: Env, need = 0, film = ''): Promise<boolean> {
       busy: Boolean(row.busy),
     }),
   );
-  const { go, fits: fit } = makeRoom(films, { limit: SPACE.most - (left?.bytes ?? 0), need, now: Date.now() });
+  const limit = SPACE.most - (left?.bytes ?? 0);
+  const { go, fits: fit } = makeRoom(films, { limit, need, now: Date.now(), trusted });
   await deleteKept(env, go);
   return fit;
 }

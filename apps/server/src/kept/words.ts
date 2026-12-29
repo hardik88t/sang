@@ -8,6 +8,7 @@ export const WORDS: Record<FailureCode, string> = {
   link_whole_only: 'The link doesn’t send part of a file, and a zip needs that',
   not_https: 'Only a link that starts with https can be kept',
   not_video: 'The link doesn’t send a video',
+  film_too_big: 'The film is too big: Sang keeps films of 20 GB at most',
   empty: 'The link sent an empty file',
   drive_limited: 'Google won’t send this file any more today: too many people opened it. Try again tomorrow',
   drive_closed: 'Google Drive doesn’t give Sang this file. Is it shared with anyone who has the link?',

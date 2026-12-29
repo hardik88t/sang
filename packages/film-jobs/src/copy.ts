@@ -101,6 +101,7 @@ async function meet(ctx: Copy, first: Uint8Array, size: number, site: Site | nul
     await book.merge(job.film, twin, { convert: work.convert });
     return 'end';
   }
+  if (size && size > ctx.limits.biggest) throw new Fail('film_too_big');
   // While an MP4 is made of it, both files are there.
   if (size) await ctx.room(size * (needsMaking(ctx) ? 2 : 1));
   return null;
@@ -178,7 +179,7 @@ export async function pull(ctx: Copy): Promise<Next> {
   const {
     work,
     live,
-    limits: { chunk, stallMs },
+    limits: { chunk, stallMs, biggest },
     signal,
     ports: { clock },
   } = ctx;
@@ -192,6 +193,7 @@ export async function pull(ctx: Copy): Promise<Next> {
     await ctx.put(raw.base, n - 1, bytes, have);
     ctx.moved();
     const got = have.size * chunk;
+    if (got > biggest) throw new Fail('film_too_big');
     if (!raw.size && got > claimed) {
       claimed = got + 64 * chunk;
       await ctx.room(claimed);

@@ -1,4 +1,4 @@
-import { type FailureCode, isOver, type JobState, type Source, type Step, type ZipFilm } from '@sang/film-jobs';
+import { type FailureCode, isOver, type JobState, LIMITS, type Source, type Step, type ZipFilm } from '@sang/film-jobs';
 import { randomId } from '@sang/kit';
 import type { FilmWork, KeptFilm, Viewer } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
@@ -104,22 +104,25 @@ export async function keepFilm(env: Env, db: Db, viewer: Viewer, film: FilmRow, 
   if (!isOn(env)) refuse('off', 'This Sang keeps no films');
   const never = whyNever(film);
   if (never) refuse('bad_input', never);
+  const size = (JSON.parse(film.info) as VideoInfo).size ?? 0;
+  if (size > LIMITS.biggest) refuse('bad_input', WORDS.film_too_big);
   const [going] = await db.all<{ n: number }>(
     sql`SELECT count(*) AS n FROM film_jobs WHERE ended_at IS NULL AND user_id = ${viewer.id}`,
   );
   if ((going?.n ?? 0) >= MOST_COMING)
     refuse('full', `You have ${MOST_COMING} films on their way already. Wait until some of them are here`);
 
-  const { key, info } = film;
+  const { key } = film;
   const [id, job, now] = [randomId(16), randomId(16), Date.now()];
   const source = await sourceOf(db, film);
-  const need = Math.max((JSON.parse(info) as VideoInfo).size ?? 0, FIRST_BYTES);
+  const trusted = viewer.trusted || viewer.role === 'admin';
+  const need = Math.max(size, FIRST_BYTES);
   const put = async () => {
     const [, , , , [has]] = await batch(db, [
       change(sql`DELETE FROM kept WHERE state = 'failed' AND id = (SELECT kept_id FROM videos WHERE id = ${key})`),
       change(sql`INSERT INTO kept (id, owner_id, state, bytes, created_at, used_at)
         SELECT ${id}, ${viewer.id}, 'coming', ${need}, ${now}, ${now} FROM videos
-        WHERE id = ${key} AND kept_id IS NULL AND ${fits(need)}`),
+        WHERE id = ${key} AND kept_id IS NULL AND ${fits(need, trusted)}`),
       change(sql`INSERT INTO film_jobs (id, film, kind, user_id, state, step, created_at, updated_at)
         SELECT ${job}, id, 'copy', ${viewer.id}, 'queued', 'open', ${now}, ${now} FROM kept WHERE id = ${id}`),
       change(
@@ -129,7 +132,7 @@ export async function keepFilm(env: Env, db: Db, viewer: Viewer, film: FilmRow, 
     ]);
     return has?.id ?? null;
   };
-  const has = (await put()) ?? ((await makeWay(env, need)) ? await put() : null);
+  const has = (await put()) ?? ((await makeWay(env, need, trusted)) ? await put() : null);
   if (!has) refuse('full', WORDS.storage_full);
   if (has !== id) return;
   try {

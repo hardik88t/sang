@@ -79,6 +79,9 @@ export async function listRooms(db: Db, viewer: Viewer): Promise<RoomCard[]> {
   return rows.map(({ room, owner }) => toCard(room, room.ownerId === viewer.id ? null : owner));
 }
 
+/** Without its key, which is only for those inside. */
+const cardFilm = ({ title, thumb, playing }: NonNullable<RoomCard['film']>) => ({ title, thumb, playing });
+
 const toCard = (room: RoomRow, owner: string | null): RoomCard => ({
   id: room.link,
   name: room.name,
@@ -87,7 +90,7 @@ const toCard = (room: RoomRow, owner: string | null): RoomCard => ({
   kept: room.kept,
   maxPeople: room.maxPeople,
   people: room.now.people,
-  film: room.now.film,
+  film: room.now.film && cardFilm(room.now.film),
   usedAt: room.usedAt,
 });
 

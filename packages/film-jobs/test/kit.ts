@@ -158,6 +158,8 @@ export interface Film {
   type?: string;
   /** It sends the whole file, whatever is asked. */
   noRanges?: boolean;
+  /** It doesn't say how long the whole file is. */
+  noLength?: boolean;
   /** Decides what happens to a request: a status to answer, how many bytes to send before cutting out, or how fast. */
   behave?: (
     asked: Asked,
@@ -220,7 +222,7 @@ export async function filmSite(): Promise<FilmSite> {
     }
     res.writeHead(ranged ? 206 : 200, {
       'Content-Type': film.type ?? 'video/mp4',
-      'Content-Length': end - start + 1,
+      ...(film.noLength ? {} : { 'Content-Length': end - start + 1 }),
       ...(ranged ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
     });
     const PIECE = 64 * 1024;

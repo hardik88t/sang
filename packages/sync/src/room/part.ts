@@ -20,7 +20,17 @@ import {
   unshare,
 } from './films.ts';
 import { endBoost, LOOK_MS, mark, press, settle } from './play.ts';
-import { newSeat, type Opening, position, type State, type Step, start, view, type Watcher } from './state.ts';
+import {
+  newSeat,
+  type Opening,
+  position,
+  type State,
+  type Step,
+  start,
+  view,
+  type Watcher,
+  watching,
+} from './state.ts';
 import { cannot, TIMES, waitingChanges } from './waiting.ts';
 
 /** The first seconds of a film are only a look at it. */
@@ -100,9 +110,15 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
     const { film, length, kept } = s;
     const pos = s.over && length ? length : position(s, now);
     const moved = Math.abs(pos - kept.pos) >= 1;
-    s.kept = { at: now, pos };
+    if (!accounts) s.kept = { at: now, pos };
     if (!film || film.kind === 'shared' || !length || pos < KEEP_FROM_S || !(moved || accounts)) return;
-    const who = accounts ?? [...new Set(people.filter((p) => p.plays && !cannot(s, p)).map((p) => p.account))];
+    const who = accounts ?? [
+      ...new Set(
+        watching(people)
+          .filter((p) => !cannot(s, p))
+          .map((p) => p.account),
+      ),
+    ];
     if (!who.length) return;
     // A place that isn't kept is kept the next time.
     ctx.ask('progress.save', { accounts: who, key: film.key, at: pos, length }).then(undefined, () => {});
@@ -130,14 +146,19 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
     /** The room plays on without them, for now. */
     away: (member) =>
       step((d) => {
+        // Now, not when they are taken for gone: they saw no more than this.
+        if (!member.companion) d.keep([member.account]);
+        const seat = s.seats[member.id];
+        if (seat) seat.away = true;
         endBoost(d, member.id);
         endIfAllDone(d);
       }),
     leave(member, why: LeaveReason) {
+      const wasAway = s.seats[member.id]?.away;
       delete s.seats[member.id];
       step((d) => {
         const others = d.people.filter((p) => p.plays);
-        if (!member.companion) d.keep([member.account]);
+        if (!member.companion && !wasAway) d.keep([member.account]);
         endBoost(d, member.id);
         unshare(d, member.id);
         if (why === 'gone') {

@@ -74,11 +74,11 @@ export interface Timeline {
   running: boolean;
 }
 
-export interface Who {
+export interface Someone {
   id: string;
   name: string;
 }
-export interface Waiting extends Who {
+export interface Waiting extends Someone {
   why: NotReady;
   pct?: number;
 }
@@ -96,9 +96,9 @@ export interface PlaybackState extends Timeline {
   over: boolean;
   waiting: Waiting[];
   /** Their device can't play this film. Nobody waits for them. */
-  unable: Who[];
-  hold: Who | null;
-  boost: Who | null;
+  unable: Someone[];
+  hold: Someone | null;
+  boost: Someone | null;
   /** The room stopped because this person's connection was lost. */
   pausedFor: string | null;
   length: number | null;

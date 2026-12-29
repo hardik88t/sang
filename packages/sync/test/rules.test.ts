@@ -131,6 +131,19 @@ describe.each([
     expect(s.places.at(-1)).toMatchObject({ accounts: ['ann'], key: 'url:x', at: 500 });
   });
 
+  it('keeps the place of someone who drops out as they saw it, once', async () => {
+    const s = setup(sleepy, 1_000);
+    const [ann, bob] = [s.room.join('ann'), s.room.join('bob')];
+    await s.on(ann, bob);
+    s.room.advance(10_000);
+    bob.drop();
+    expect(s.places).toMatchObject([{ accounts: ['bob'] }]);
+    s.room.advance(31_000);
+    expect(ann.last('pb.state')?.pausedFor).toBe('bob');
+    const bobs = s.places.filter((p) => (p as { accounts: string[] }).accounts.includes('bob')) as { at: number }[];
+    expect(bobs.at(-1)?.at).toBeLessThan(11);
+  });
+
   it('stands still while the only one watching is cut off, and goes on from there', async () => {
     const s = setup(sleepy, 1_000);
     const ann = s.room.join('ann');

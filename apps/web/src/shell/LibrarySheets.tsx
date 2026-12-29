@@ -6,7 +6,7 @@ import { api, ask as query, sentence } from '@/app/api.ts';
 import { useGo } from '@/app/go.ts';
 import { queryClient } from '@/app/queries.ts';
 import { shareLink } from '@/app/share.ts';
-import { removeVideos } from '@/features/library/changes.ts';
+import { forgetPlayed, removeVideos } from '@/features/library/changes.ts';
 import { playlistAt, roomWith, sharedAt } from '@/features/library/places.ts';
 import { editVideos, playlistQuery, refresh, videoQuery } from '@/features/library/queries.ts';
 import { FOLLOWS } from '@/features/library/view.ts';
@@ -204,12 +204,24 @@ function VideoLevel({ ask: { video }, open, onClose }: Host<'videoLevel'>) {
   );
 }
 
-function RemoveVideos({ ask: { keys, title, by, done }, open, onClose }: Host<'removeVideos'>) {
+function RemoveVideos({ ask: { keys, title, from, done }, open, onClose }: Host<'removeVideos'>) {
+  const by = typeof from === 'object' ? from.by : undefined;
   const remove = async () => {
     onClose();
-    if (!by) editVideos(keys, () => null);
-    if (await removeVideos(keys, by)) done?.();
+    if (await (from === 'history' ? forgetPlayed(keys) : removeVideos(keys, by))) done?.();
   };
+  if (from === 'history')
+    return (
+      <Confirm
+        open={open}
+        title={`Remove ${title} from your history?`}
+        verb="Remove"
+        onClose={onClose}
+        onConfirm={() => void remove()}
+      >
+        Sang forgets how far you got in them. The videos stay in your Library.
+      </Confirm>
+    );
   const them = keys.length > 1 ? 'them' : 'it';
   return (
     <Confirm

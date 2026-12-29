@@ -6,6 +6,7 @@ import {
   lazyRouteComponent,
   redirect,
 } from '@tanstack/react-router';
+import { readShared, readView } from '@/features/library/address.ts';
 import { NotFound } from '@/screens/NotFound.tsx';
 import { Trouble } from '@/screens/Trouble.tsx';
 import { meQuery, queryClient } from './queries.ts';
@@ -32,6 +33,11 @@ const invite = createRoute({
   component: lazyRouteComponent(() => import('@/features/auth/InvitePage.tsx'), 'InvitePage'),
 });
 
+/** Asks for what a page shows beside its code. The page doesn't wait for this: it asks for the same itself. */
+function ahead(what: (ask: typeof import('@/features/library/ahead.ts')) => void) {
+  import('@/features/library/ahead.ts').then(what, () => {});
+}
+
 /** Everything below is for someone who is signed in. */
 const inside = createRoute({
   getParentRoute: () => root,
@@ -51,6 +57,7 @@ const framed = createRoute({
 const home = createRoute({
   getParentRoute: () => framed,
   path: '/',
+  loader: () => ahead((ask) => ask.home()),
   component: lazyRouteComponent(() => import('@/screens/home/HomePage.tsx'), 'HomePage'),
 });
 
@@ -75,6 +82,40 @@ const settings = createRoute({
   component: lazyRouteComponent(() => import('@/screens/you/SettingsPage.tsx'), 'SettingsPage'),
 });
 
+const library = createRoute({
+  getParentRoute: () => framed,
+  path: '/library',
+  validateSearch: readView,
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => ahead((ask) => ask.library(deps)),
+  component: lazyRouteComponent(() => import('@/screens/library/LibraryPage.tsx'), 'LibraryPage'),
+});
+const playlist = createRoute({
+  getParentRoute: () => framed,
+  path: '/playlist/$id',
+  loader: ({ params }) => ahead((ask) => ask.playlist(params.id)),
+  component: lazyRouteComponent(() => import('@/screens/playlist/PlaylistPage.tsx'), 'PlaylistPage'),
+});
+const video = createRoute({
+  getParentRoute: () => framed,
+  path: '/video/$key',
+  loader: ({ params }) => ahead((ask) => ask.video(params.key)),
+  component: lazyRouteComponent(() => import('@/screens/video/VideoPage.tsx'), 'VideoPage'),
+});
+/** A link someone sent. */
+const shared = createRoute({
+  getParentRoute: () => framed,
+  path: '/l/$share',
+  component: lazyRouteComponent(() => import('@/screens/shared/SharedPage.tsx'), 'SharedPage'),
+});
+/** Where the phone brings what another app shares with Sang (public/manifest.webmanifest). */
+const share = createRoute({
+  getParentRoute: () => framed,
+  path: '/share',
+  validateSearch: readShared,
+  component: lazyRouteComponent(() => import('@/screens/shared/SharePage.tsx'), 'SharePage'),
+});
+
 /** The room has the whole window to itself. */
 const room = createRoute({
   getParentRoute: () => inside,
@@ -86,7 +127,10 @@ export const router = createRouter({
   routeTree: root.addChildren([
     signIn,
     invite,
-    inside.addChildren([framed.addChildren([home, rooms, roomDetails, you, settings]), room]),
+    inside.addChildren([
+      framed.addChildren([home, rooms, roomDetails, library, playlist, video, shared, share, you, settings]),
+      room,
+    ]),
   ]),
   context: { queryClient },
   defaultPreload: 'intent',

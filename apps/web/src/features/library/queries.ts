@@ -3,6 +3,7 @@ import { type InfiniteData, infiniteQueryOptions } from '@tanstack/react-query';
 import { api, ask } from '@/app/api.ts';
 import { userEvents } from '@/app/events.ts';
 import { queryClient } from '@/app/queries.ts';
+import type { LibraryView } from '@/screens/library/Library.tsx';
 
 const { library, playlists } = routes;
 
@@ -24,6 +25,15 @@ export const videosQuery = (asked: Asked) =>
     placeholderData: (before: InfiniteData<Page, string> | undefined, query) =>
       query?.queryKey[1].in === asked.in ? before : undefined,
   });
+
+/** What the Library asks for on a tab with videos. */
+export const inLibrary = ({ tab, sort, level, loose, q }: LibraryView): Asked => ({
+  in: tab === 'history' || tab === 'shared' ? tab : 'mine',
+  sort,
+  ...(q ? { q } : {}),
+  ...(tab === 'videos' && level !== 'any' ? { level } : {}),
+  ...(tab === 'videos' && loose ? { loose: 'yes' as const } : {}),
+});
 
 const OURS = [library.home, library.videos, library.video, playlists.list, playlists.get].map((route) => route.path);
 const isOurs = ({ queryKey }: { queryKey: readonly unknown[] }) => OURS.includes(queryKey[0] as (typeof OURS)[number]);

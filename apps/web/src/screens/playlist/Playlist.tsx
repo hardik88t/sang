@@ -53,7 +53,8 @@ export interface PlaylistProps {
   onRefresh: () => void;
   /** Left out where nothing can be saved on the device. */
   onDownload?: () => void;
-  onLevel: () => void;
+  /** Only its owner says who sees it. */
+  onLevel?: () => void;
   onMove: (from: number, to: number) => void;
   onMany: (what: 'watched' | 'playlist' | 'remove', ids: readonly string[]) => void;
 }
@@ -141,7 +142,7 @@ export function Playlist({
                       Download
                     </Button>
                   )}
-                  {d.mine && (
+                  {onLevel && (
                     <Button small icon={LEVEL[d.level].icon} onClick={onLevel}>
                       {LEVEL[d.level].label}
                     </Button>

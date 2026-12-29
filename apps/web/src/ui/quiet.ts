@@ -5,9 +5,13 @@ let up = false;
 export function pageIsUp(): void {
   if (up) return;
   up = true;
-  for (const run of waiting) idle(run);
-  waiting.clear();
+  // Its pictures are only being asked for now, and they come first.
+  setTimeout(() => {
+    for (const run of waiting) idle(run);
+    waiting.clear();
+  }, PICTURES);
 }
+const PICTURES = 500;
 
 function idle(run: () => void) {
   if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 3000 });

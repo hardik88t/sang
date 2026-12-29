@@ -1,5 +1,11 @@
 // Where the things of the Library are. The only place that writes these addresses.
 
+import { defaultStringifySearch } from '@tanstack/react-router';
+import type { LibraryView } from '@/screens/library/Library.tsx';
+
+/** The Library as it opens. */
+export const EVERYTHING: LibraryView = { tab: 'playlists', sort: 'new', level: 'any', loose: false, q: '' };
+
 export interface WatchPlace {
   /** Go on with the rest of this playlist, */
   list?: string | undefined;
@@ -15,6 +21,12 @@ export function watchAt(key: string, { list, shuffle, at }: WatchPlace = {}): st
   if (shuffle) more.set('shuffle', 'yes');
   if (at !== undefined) more.set('at', String(Math.floor(at)));
   return `/watch/${key}${more.size ? `?${more}` : ''}`;
+}
+
+/** One of the Library's pages. What's as usual is left out, so the same page has one address. */
+export function libraryAt(view: Partial<LibraryView>): string {
+  const special = Object.entries(view).filter(([name, value]) => value !== EVERYTHING[name as keyof LibraryView]);
+  return `/library${defaultStringifySearch(Object.fromEntries(special))}`;
 }
 
 export const videoAt = (key: string) => `/video/${key}`;

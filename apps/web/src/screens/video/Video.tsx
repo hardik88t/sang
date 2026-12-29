@@ -13,11 +13,9 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useState } from 'react';
 import {
   Bone,
   Button,
-  Confirm,
   clock,
   Empty,
   IconButton,
@@ -73,11 +71,11 @@ export interface VideoProps {
   onDownload?: (keep: boolean) => void;
   onExport?: () => void;
   onTrack?: (what: { add: File } | { remove: string }) => void;
-  onRemove: () => void;
+  /** Left out when it isn't on any list of theirs by itself. */
+  onRemove?: () => void;
 }
 
 export function Video(p: VideoProps) {
-  const [asking, setAsking] = useState(false);
   const { of } = p;
   return (
     <Page
@@ -304,20 +302,11 @@ export function Video(p: VideoProps) {
                   )}
                 </div>
               </div>
-              <Button look="danger" icon={Trash2} onClick={() => setAsking(true)}>
-                {v.mine ? 'Remove from Library' : 'Take off my list'}
-              </Button>
-              <Confirm
-                open={asking}
-                title={v.mine ? 'Remove it from your Library?' : 'Take it off your list?'}
-                verb="Remove"
-                onClose={() => setAsking(false)}
-                onConfirm={p.onRemove}
-              >
-                {v.mine
-                  ? `Also from ${v.playlists.length ? 'its playlists and ' : ''}your history. The video itself stays where it is.`
-                  : 'You can open it again with its link.'}
-              </Confirm>
+              {p.onRemove && (
+                <Button look="danger" icon={Trash2} onClick={p.onRemove}>
+                  {v.mine ? 'Remove from Library' : 'Take off my list'}
+                </Button>
+              )}
             </>
           );
         }}

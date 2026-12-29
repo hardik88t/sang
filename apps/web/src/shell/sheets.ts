@@ -29,8 +29,14 @@ export type LibraryAsk =
   | { is: 'newPlaylist'; saving?: Saving }
   | { is: 'renameVideo'; video: VideoCard }
   | { is: 'videoLevel'; video: VideoCard }
-  /** `by`: the admin takes away what someone else shared. */
-  | { is: 'removeVideos'; keys: readonly string[]; title: string; by?: string; done?: () => void }
+  | {
+      is: 'removeVideos';
+      keys: readonly string[];
+      title: string;
+      /** `by`: the admin takes away what someone else shared. */
+      from: 'library' | 'history' | { by: string };
+      done?: () => void;
+    }
   | { is: 'renamePlaylist'; list: PlaylistCard }
   | { is: 'playlistLevel'; list: PlaylistCard }
   | { is: 'deletePlaylist'; list: PlaylistCard; done?: () => void };

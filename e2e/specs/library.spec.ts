@@ -1,0 +1,240 @@
+// The Library: how films get in, what people do with them there, and how they get from there into a room.
+import type { Locator, Page } from '@playwright/test';
+import { routes } from '@sang/protocol';
+import { makeFilm } from '../kit/film.ts';
+import type { Person } from '../kit/person.ts';
+import { expect, test, type World } from '../kit/test.ts';
+
+const { library, playlists } = routes;
+const film = () => makeFilm({ seconds: 60 });
+const videos = (page: Page) => page.getByRole('main').getByRole('listitem');
+/** What the page lists, in this order. */
+const lists = (page: Page, names: string[]) => expect(videos(page).getByRole('heading')).toHaveText(names);
+
+/** Films on a site, each at an address of its own. */
+const links = (world: World, who: Person, names: string[]) =>
+  names.map((name) => world.films.add(`${who.name}/${encodeURIComponent(name)}.mp4`, film().file));
+
+/** Their Library with these in it, the first one first. */
+const has = async (who: Person, world: World, names: string[]) =>
+  (await who.call(library.add, { links: links(world, who, names) })).videos;
+async function makePlaylist(who: Person, world: World, name: string, names: string[]) {
+  const all = await has(who, world, names);
+  return who.call(playlists.create, { name, keys: all.map((video) => video.key) });
+}
+
+/** ⋮ of one thing, and what's chosen in it. */
+async function choose(page: Page, name: string, what: string | RegExp) {
+  await page
+    .getByRole('button', { name: `More for ${name}` })
+    .first()
+    .click();
+  await page
+    .getByRole('menuitem', { name: what })
+    .or(page.getByRole('dialog').getByRole('button', { name: what }))
+    .click();
+}
+/** A finger that stays, or a mouse held down. */
+async function hold(page: Page, on: Locator) {
+  const box = await on.boundingBox();
+  if (!box) throw new Error('Nothing there to hold');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(page.getByText('1 picked')).toBeVisible();
+  await page.mouse.up();
+}
+
+test('a pasted Drive folder becomes a playlist that keeps up with it [Q-199] [Q-200]', async ({ world, person }) => {
+  const asha = await person('asha');
+  const folder = world.drive.folder(`Lantern films ${asha.name}`);
+  world.drive.film('Lantern 1.mp4', film(), folder);
+  world.drive.film('Lantern 2.mp4', film(), folder);
+  const { page } = asha;
+
+  await asha.open('/library?tab=videos');
+  await page.getByRole('button', { name: 'Add a link' }).first().click();
+  await page.getByRole('textbox', { name: /^A link to a video/ }).fill(world.drive.link(folder));
+  await expect(page.getByRole('status').filter({ hasText: 'Google Drive folder' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add to Library' }).click();
+
+  await expect(page.getByRole('heading', { name: `Lantern films ${asha.name}` }).first()).toBeAttached();
+  await expect(videos(page)).toHaveCount(2);
+  await lists(page, ['Lantern 1', 'Lantern 2']);
+  // It's changed in the folder, not here.
+  await expect(page.getByRole('button', { name: 'Reorder' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Add videos' })).toBeHidden();
+
+  world.drive.film('Lantern 3.mp4', film(), folder);
+  await page.getByRole('button', { name: 'Look for new ones' }).click();
+  await expect(videos(page)).toHaveCount(3);
+  await expect(page.getByText('1 new video')).toBeVisible();
+});
+
+test('hold one, tap the others: watched, a playlist, taken out, removed [Q-444]', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await has(asha, world, ['Kite', 'Lamp', 'Moon']);
+  await asha.open('/library?tab=videos');
+  await expect(videos(page)).toHaveCount(3);
+  const pickTwo = async () => {
+    await hold(page, videos(page).nth(0));
+    await videos(page).nth(1).getByRole('button', { name: 'Lamp' }).click();
+  };
+
+  await pickTwo();
+  await page.getByRole('button', { name: 'Watched', exact: true }).click();
+  await expect(videos(page).getByText('Watched')).toHaveCount(2);
+
+  await pickTwo();
+  await page.getByRole('button', { name: 'Playlist', exact: true }).click();
+  await page.getByRole('button', { name: 'New playlist' }).last().click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Night films');
+  await page.getByRole('button', { name: 'Make playlist' }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(videos(page)).toHaveCount(2);
+
+  await hold(page, videos(page).nth(0));
+  await page.getByRole('button', { name: 'Take out', exact: true }).click();
+  await expect(videos(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(videos(page)).toHaveCount(2);
+  await lists(page, ['Kite', 'Lamp']);
+
+  await asha.open('/library?tab=videos');
+  await pickTwo();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('dialog').or(page.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }).click();
+  await expect(videos(page)).toHaveCount(1);
+  await lists(page, ['Moon']);
+});
+
+test('a video gets a name of its own, and keeps it [Q-212]', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await has(asha, world, ['clip-0042']);
+  await asha.open('/library?tab=videos');
+  await choose(page, 'clip-0042', 'Rename');
+  await page.getByRole('textbox', { name: 'Name' }).fill('Birthday');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(videos(page).getByRole('heading', { name: 'Birthday' })).toBeVisible();
+  await asha.call(library.add, { links: links(world, asha, ['clip-0042']) });
+  await page.reload();
+  await lists(page, ['Birthday']);
+});
+
+test('a playlist is put in another order with the keyboard, and stays that way', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { id } = await makePlaylist(asha, world, 'In order', ['One', 'Two', 'Three']);
+  await asha.open(`/playlist/${id}`);
+  await page.getByRole('button', { name: 'Reorder' }).click();
+  const moved = page.waitForResponse((answer) => answer.url().endsWith('/move'));
+  await page.getByRole('button', { name: /^Move Three/ }).press('ArrowUp');
+  await lists(page, ['One', 'Three', 'Two']);
+  await moved;
+  await page.reload();
+  await lists(page, ['One', 'Three', 'Two']);
+});
+
+test('a private playlist is opened for a friend by its link, and by nothing else [Q-244]', async ({
+  world,
+  person,
+}) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const { id } = await makePlaylist(asha, world, 'For friends', ['One', 'Two']);
+  await ravi.open(`/playlist/${id}`);
+  await expect(ravi.page.getByText('There’s no playlist here')).toBeVisible();
+
+  await asha.open(`/playlist/${id}`);
+  await asha.page.getByRole('button', { name: 'Private' }).click();
+  await asha.page.getByRole('radio', { name: /^Unlisted/ }).click();
+  await expect(asha.page.getByRole('button', { name: 'Copy link' })).toBeVisible();
+  const { share } = await asha.call(playlists.get, { id });
+
+  await ravi.open(`/l/${share}`);
+  await expect(videos(ravi.page)).toHaveCount(2);
+  await expect(ravi.page).toHaveURL(new RegExp(`/playlist/${id}$`));
+  await expect(ravi.page.getByRole('button', { name: 'Reorder' })).toBeHidden();
+  await ravi.open('/library?tab=shared');
+  await expect(ravi.page.getByRole('link', { name: 'For friends' })).toBeVisible();
+  await expect(ravi.page.getByText(`by ${asha.name}`)).toBeVisible();
+
+  // Off the list, and back on it.
+  await ravi.page.getByRole('link', { name: 'For friends' }).click();
+  await choose(ravi.page, 'For friends', /^Take off my list/);
+  await expect(ravi.page.getByText('For friends is off your list')).toBeVisible();
+  await ravi.open('/library?tab=shared');
+  await expect(ravi.page.getByText('Nothing shared with you')).toBeVisible();
+});
+
+test('a video a friend shared goes off the list, and Undo brings it back', async ({ world, person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const [video] = await has(asha, world, ['For Ravi']);
+  const { share } = await asha.call(library.change, { key: video?.key ?? '', visibility: 'unlisted' });
+  const { page } = ravi;
+  await ravi.open(`/l/${share}`);
+  await page.getByRole('button', { name: 'Take off my list' }).click();
+  await expect(page).toHaveURL(/tab=shared/);
+  await expect(page.getByText('For Ravi is off your list')).toBeVisible();
+  await expect(videos(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(videos(page).getByRole('link', { name: 'For Ravi' })).toBeVisible();
+});
+
+test('from a video into a room that is made for it', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const [video] = await has(asha, world, ['Together']);
+  await asha.open(`/video/${video?.key}`);
+  await page.getByRole('button', { name: 'Watch in a room' }).click();
+  await page.getByRole('button', { name: 'New room' }).last().click();
+  await expect(page.getByText('It opens with Together.')).toBeVisible();
+  await page.getByRole('button', { name: 'Make the room' }).click();
+  await expect(page).toHaveURL(/\/r\//);
+});
+
+test('search finds what is typed, and plays a link', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await makePlaylist(asha, world, 'Harbour evenings', ['Harbour lights', 'Snow']);
+  await asha.open('/');
+  await page.getByRole('button', { name: 'Search' }).first().click();
+  const box = page
+    .getByRole('searchbox')
+    .or(page.getByRole('textbox', { name: /paste a link/ }))
+    .last();
+  await box.fill('harbour');
+  const found = page.getByRole('dialog').getByRole('link');
+  await expect(found).toHaveCount(2);
+  await expect(found.nth(0)).toContainText('Harbour evenings');
+  await expect(found.nth(1)).toContainText('Harbour lights');
+
+  const [link] = links(world, asha, ['Pasted']);
+  await box.fill(link ?? '');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page).toHaveURL(/\/watch\//);
+  expect((await asha.call(library.videos, { in: 'mine', q: 'pasted' })).videos).toHaveLength(1);
+});
+
+test('Home goes on where they left off, and a video can be taken off it [Q-215]', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const [video] = await has(asha, world, ['Halfway']);
+  await asha.call(routes.films.progress, { key: video?.key ?? '', at: 31, length: 60 });
+  await asha.open('/');
+  const shelf = page.getByRole('region', { name: 'Continue' });
+  await expect(shelf.getByRole('link', { name: 'Halfway' })).toHaveAttribute('href', `/watch/${video?.key}`);
+  await choose(page, 'Halfway', 'Take off Continue');
+  await expect(shelf).toBeHidden();
+  expect((await asha.call(library.videos, { in: 'mine' })).videos).toHaveLength(1);
+});
+
+test('a link another app shares opens ready to play or add [Q-495]', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const [link] = links(world, asha, ['Shared']);
+  await asha.open(`/share?${new URLSearchParams({ title: 'A film', text: `Look at this ${link}` })}`);
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Link to a video');
+  await page.getByRole('button', { name: 'Add to Library' }).click();
+  await expect(page.getByText('Added 1 video to your Library')).toBeVisible();
+});

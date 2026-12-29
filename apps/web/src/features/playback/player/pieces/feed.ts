@@ -1,11 +1,12 @@
 // Hands a film to a player in pieces, for what a browser can't take from the file itself: the picture as it is, a sound
 // track as it is or made into another kind. All of it comes from one reading of the file, from wherever the player is,
 // and again after every jump.
-import type { Conversion, InputAudioTrack, InputVideoTrack } from 'mediabunny';
+import type { AudioSample, Conversion, InputAudioTrack, InputVideoTrack } from 'mediabunny';
 import type { Made, SoundPieces } from '../inside/plan.ts';
 import { type FileSource, type Media, type MediaTools, openMedia } from '../sound/tools.ts';
 import { type Buffer, createBuffer } from './buffer.ts';
 import { createCutter, headOf, withLengths } from './cut.ts';
+import { toStereo } from './stereo.ts';
 
 /** Seconds kept ready ahead of the player, and kept behind it for small steps back. */
 const AHEAD = 30;
@@ -64,6 +65,16 @@ async function wayOf(m: Media, tools: MediaTools, track: InputAudioTrack, { as, 
   await tools.codec('aac');
   return { make: 'aac' as const, type: made.aac };
 }
+
+/** What is made of a sound always has two channels: a phone and headphones have no more. */
+const inStereo = (m: Media) => (sample: AudioSample) => {
+  const { numberOfChannels, sampleRate, timestamp } = sample;
+  if (numberOfChannels === 2) return sample;
+  const every = new Float32Array(sample.allocationSize({ planeIndex: 0, format: 'f32' }) / 4);
+  sample.copyTo(every, { planeIndex: 0, format: 'f32' });
+  const data = toStereo(every, numberOfChannels);
+  return new m.AudioSample({ data, format: 'f32', numberOfChannels: 2, sampleRate, timestamp });
+};
 
 async function feedPicture(track: InputVideoTrack, line: Line, run: Run) {
   const { m, over } = run;
@@ -132,7 +143,14 @@ async function feedSound(
     video: { discard: true },
     audio: (t) => {
       if (t.number !== track.number) return { discard: true };
-      return make ? { codec: make, numberOfChannels: 2, bitrate: 192_000, forceTranscode: true } : {};
+      if (!make) return {};
+      return {
+        codec: make,
+        bitrate: 192_000,
+        forceTranscode: true,
+        process: inStereo(m),
+        processedNumberOfChannels: 2,
+      };
     },
     copy: { boundaryPolicy: 'shrink' },
     tags: {},

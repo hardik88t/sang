@@ -109,7 +109,6 @@ test('a playlist comes one film after another, stops, and carries on', async ({ 
   hangs = false;
   await stopped.getByRole('button', { name: 'Carry on' }).click();
   await expect(here(page)).toHaveCount(3, { timeout: 15_000 });
-  world.films.trouble = () => undefined;
 });
 
 test('a film whose site says no stops, says why, and lets the others go on', async ({ world, person }) => {

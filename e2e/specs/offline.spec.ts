@@ -188,7 +188,6 @@ test('a film goes on when its site hangs up, goes silent or is slow to answer', 
   await expect.poll(() => isWhole(page), { timeout: 25_000 }).toBe(true);
   expect(n).toBe(3);
   await expect.poll(() => plays(page)).toBe(true);
-  world.films.trouble = () => undefined;
 });
 
 test('a film comes whole also when the browser tidies its memory all the time', async ({ world, person }) => {

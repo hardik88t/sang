@@ -137,7 +137,8 @@ export function SeekBar({ playback, seam, marks }: { playback: Playback; seam?: 
           finding !== null ? 'scale-125' : seam && 'group-not-data-awake/film:scale-0',
         )}
       />
-      {marks}
+      {/* On the seam they stand on the line, below the buttons, and go when those do. */}
+      {seam ? (awake || finding !== null) && <div className="absolute inset-x-0 bottom-2 h-[3px]">{marks}</div> : marks}
       {shown !== null && (
         <span
           aria-hidden

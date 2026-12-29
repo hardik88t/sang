@@ -12,7 +12,10 @@ export function SignInPage() {
   const word = useWord();
   const me = useQuery(meQuery);
   if (word) return <ByLink word={word} current={me.data?.viewer?.username} />;
-  return me.data?.first ? <NewAccount /> : <ByPassword />;
+  // Nothing yet, rather than a form that turns into another one.
+  if (me.isPending) return null;
+  // A developer's name is enough, also for the first one.
+  return me.data?.first && !import.meta.env.DEV ? <NewAccount /> : <ByPassword />;
 }
 
 function ByPassword() {

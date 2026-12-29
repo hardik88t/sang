@@ -201,7 +201,10 @@ const floats = (page: Page) => film(page).locator('.sang-float');
 const sizeOf = (float: Locator) =>
   float.locator('.sang-float-emoji').evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
 
-test('a tap flies up small; held it grows under the finger, and flies big, then huge', async ({ person, isMobile }) => {
+test('a tap flies up small; held it grows under the finger, and flies big, then huge [Q-447]', async ({
+  person,
+  isMobile,
+}) => {
   test.skip(isMobile, 'With a mouse');
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   const { page } = asha;
@@ -310,7 +313,7 @@ test('six laughs from more than one person shake the picture', async ({ world, p
   await expect(asha.page.locator('[data-film]')).toHaveCSS('transform', 'none');
 });
 
-test('in the dark theme light fills the bars beside the picture, or lies around the film', async ({
+test('in the dark theme light fills the bars beside the picture, or lies around the film [Q-441]', async ({
   world,
   person,
   isMobile,

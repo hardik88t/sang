@@ -21,7 +21,7 @@ describe('a link that stops partway', () => {
     return film() as FilmFacts & { id: string };
   };
 
-  it('leaves the half that came, to watch', async () => {
+  it('leaves the half that came, to watch [Q-173]', async () => {
     const it = await half();
     const { came } = sure(it.half);
     // Those that were still on their way when the link said no came too.
@@ -31,7 +31,7 @@ describe('a link that stops partway', () => {
     nothingLeft();
   });
 
-  it('goes on from there with a new link to the same file, getting only the rest', async () => {
+  it('goes on from there with a new link to the same file, getting only the rest [Q-173]', async () => {
     const { half: had } = await half();
     site.asked.length = 0;
     site.films.set('/new', { bytes: mkv });
@@ -81,7 +81,7 @@ describe('a link that stops partway', () => {
     );
   });
 
-  it('isn’t worth keeping when it’s only a few minutes', async () => {
+  it('isn’t worth keeping when it’s only a few minutes [Q-172]', async () => {
     site.films.set('/other', stops(2 * CHUNK));
     expect(await w.over(await w.start(copy('/other'), isMkv))).toMatchObject({ state: 'failed', why: 'link_gone' });
     expect(film().state).toBeUndefined();

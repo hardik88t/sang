@@ -38,8 +38,8 @@ test('a friend far away sees who is here [Q-000]', async ({ world, person }) => 
 ## The internet of a test
 
 Nothing leaves the machine. `kit/internet.ts` answers for every address, over https as live, so secure cookies, the service
-worker, the camera and the content policy behave as they do for people. An address no stand-in knows is written down in
-`world.internet.strangers`.
+worker, the camera and the content policy behave as they do for people. A test that asked for an address no stand-in knows
+fails, and says which.
 
 | | |
 | --- | --- |

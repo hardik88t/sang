@@ -193,7 +193,7 @@ describe('invites', () => {
 });
 
 describe('the site’s switches', () => {
-  it('hold in every room at once, whatever a room says [Q-218]', async () => {
+  it('hold in every room at once, whatever a room says [Q-123, Q-159, Q-218, Q-273]', async () => {
     const room = await ana.room();
     await ana.call(r.change, { id: room.id, rules: { calls: true, callMax: 6 } });
     const seat = await ana.enter(room.id);
@@ -204,7 +204,7 @@ describe('the site’s switches', () => {
     expect((await ana.call(r.get, { id: room.id })).site).toMatchObject({ calls: false, callMax: 4 });
   });
 
-  it('refuse what makes no sense, and keep the others', async () => {
+  it('refuse what makes no sense, and keep the others [Q-159, Q-273]', async () => {
     for (const change of [{ maxPeople: 1 }, { maxPeople: 51 }, { callMax: 9 }, { callMax: 2.5 }])
       expect(await no(olga, admin.changeSettings, change)).toMatchObject({ status: 400 });
     await Promise.all([changeSettings(db, { chat: false }), changeSettings(db, { maxPeople: 12 })]);

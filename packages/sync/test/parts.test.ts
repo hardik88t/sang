@@ -39,7 +39,7 @@ describe('what the room reads', () => {
   const cmd = (what: unknown) => ({ t: 'pb.cmd', id: 1, turn: 0, when: 0, cmd: what });
   const queue = (what: unknown) => ({ t: 'q.cmd', id: 1, turn: 0, cmd: what });
 
-  it('takes only what makes sense', () => {
+  it('takes only what makes sense [Q-142, Q-519]', () => {
     for (const bad of [
       { t: 'pb.cmd' },
       cmd({ do: 'seek', to: Number.NaN }),
@@ -71,7 +71,7 @@ describe('what the room reads', () => {
 describe('saying when it’s ready', () => {
   const ok = { canPlay: true, moreLoaded: true };
   const not = { canPlay: false, moreLoaded: true };
-  it('says so once, keeps a hiccup to itself, and tells of a stall again and again', () => {
+  it('says so once, keeps a hiccup to itself, and tells of a stall again and again [Q-345, Q-346, Q-349]', () => {
     const r = createReadiness();
     expect(r.step(1, not, 0)).toEqual({ cue: 1, ready: false, why: 'load' });
     expect(r.step(1, ok, 100)).toEqual({ cue: 1, ready: true });
@@ -84,7 +84,7 @@ describe('saying when it’s ready', () => {
     expect(r.step(1, not, 8_000)).toEqual({ cue: 1, ready: false, why: 'load' });
     expect(r.step(2, ok, 8_100)).toEqual({ cue: 2, ready: true });
   });
-  it('with nothing loaded it says so at once, and after its own jump it takes longer', () => {
+  it('with nothing loaded it says so at once, and after its own jump it takes longer [Q-347, Q-348]', () => {
     const r = createReadiness();
     r.step(1, ok, 0);
     expect(r.step(1, { canPlay: false, moreLoaded: false }, 10)).toMatchObject({ ready: false });
@@ -97,7 +97,7 @@ describe('saying when it’s ready', () => {
 });
 
 describe('YouTube, which only takes its own speeds', () => {
-  it('two that stand still never show places further apart than two that move', () => {
+  it('two that stand still never show places further apart than two that move [Q-350]', () => {
     // One a little behind the room, one a little ahead, each as far off as it may stay.
     const rest = (off: number) => {
       const player = { time: 100 + off, paused: true, seeking: false, ready: true, ended: false, length: 200, rate: 1 };

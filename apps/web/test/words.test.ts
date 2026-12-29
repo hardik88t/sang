@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ago, bytes, clock, count, left, people, span, until } from '../src/ui/words.ts';
 
 describe('how Sang says things', () => {
-  it('times', () => {
+  it('times [Q-150, Q-434]', () => {
     expect([0, 59.9, 95, 3600, 6720].map(clock)).toEqual(['0:00', '0:59', '1:35', '1:00:00', '1:52:00']);
     expect([10, 95, 3599, 3600, 6720].map(span)).toEqual(['1 min', '2 min', '1 h', '1 h', '1 h 52 min']);
     expect(left(3300, 6720)).toBe('57 min left');

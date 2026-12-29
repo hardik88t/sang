@@ -70,7 +70,7 @@ describe('copying a film', () => {
     expect(film('b')).toMatchObject({ state: 'ready', type: 'video/x-matroska', note: 'converter_off' });
   });
 
-  it('gives a link to a film that’s here already that film', async () => {
+  it('gives a link to a film that’s here already that film [Q-178]', async () => {
     await w.over(await w.start(copy()));
     const again = await w.start(copy('/film?another=address'), { film: 'b' });
     expect((await w.over(again)).state).toBe('done');
@@ -104,7 +104,7 @@ describe('copying a film', () => {
     nothingLeft();
   });
 
-  it('says there’s no room before it gets the film', async () => {
+  it('says there’s no room before it gets the film [Q-222]', async () => {
     w.most = SIZE - 1;
     expect(await w.over(await w.start(copy()))).toMatchObject({ state: 'failed', why: 'storage_full' });
     // Its start, and the few places that tell whether it's here already.
@@ -130,7 +130,7 @@ describe('copying a film', () => {
 });
 
 describe('a link that opens once', () => {
-  it('is copied over the connection that’s open, however long that takes', async () => {
+  it('is copied over the connection that’s open, however long that takes [Q-180, Q-188]', async () => {
     // At this pace it takes 25 minutes, and a job is woken every 4.
     fresh({ times: 20_000 });
     site.films.set('/film', {

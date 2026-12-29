@@ -1,38 +1,31 @@
 {
   "name": "sang",
   "private": true,
-  "description": "Watch films from your own folder together, in sync, in the browser",
+  "description": "Watch films together, in time, with the people you like",
   "type": "module",
   "license": "MIT",
+  "packageManager": "pnpm@10.28.0",
   "engines": {
-    "node": ">=20.12"
+    "node": ">=22.12"
   },
   "scripts": {
-    "start": "node server.js",
-    "dev:web": "pnpm --filter @sang/web dev",
+    "dev": "node scripts/dev.ts",
     "build": "pnpm --filter @sang/web build",
-    "typecheck": "pnpm -r typecheck",
-    "test": "node --test --test-concurrency=6 test/*.test.js",
-    "test:unit": "pnpm -r test",
-    "test:e2e": "playwright test",
-    "test:all": "pnpm build && pnpm typecheck && pnpm test:unit && pnpm test && pnpm test:e2e",
-    "worker:build": "pnpm --filter @sang/web build && node worker/build.mjs",
-    "worker:dev": "pnpm worker:build && npx --yes wrangler dev -c worker/wrangler.jsonc",
-    "worker:deploy": "SANG_VERSION=$(node worker/version.mjs) pnpm worker:build && npx --yes wrangler d1 migrations apply sang --remote -c worker/wrangler.jsonc -y && npx --yes wrangler deploy -c worker/wrangler.jsonc"
+    "typecheck": "pnpm -r --parallel typecheck",
+    "lint": "biome check . && node scripts/check-files.ts",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "test:server": "pnpm --filter @sang/server test",
+    "db:generate": "pnpm --filter @sang/server db:generate",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:server && pnpm build"
   },
   "devDependencies": {
-    "@playwright/test": "^1.52.0",
-    "typescript": "^5.8.2",
-    "vitest": "^3.1.1"
-  },
-  "dependencies": {
-    "@mediabunny/aac-encoder": "^1.66.8",
-    "@mediabunny/ac3": "^1.66.8",
-    "@mediabunny/dts": "^1.66.8",
-    "hls.js": "^1.7.5",
-    "mediabunny": "^1.66.8",
-    "varlock": "^1.26.0",
-    "ws": "^8.18.0"
+    "@biomejs/biome": "2.6.12",
+    "@fast-check/vitest": "0.6.2",
+    "@types/node": "^24.0.0",
+    "fast-check": "5.0.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
   },
   "repository": {
     "type": "git",

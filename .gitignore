@@ -1,26 +1,28 @@
 node_modules/
+dist/
+.wrangler/
+coverage/
+test-results/
+playwright-report/
+*.log
 
-# Your own values: .env.schema is the committed schema (see Varlock)
+# Your own values
 .env
 .env.*
-!.env.schema
-!.env.*.schema
+!.env.example
+.dev.vars
 
-# Films and converted copies when the defaults (inside this folder) are used
-media/
-converted/
+# Made by a deploy (apps/server/scripts/config.ts)
+apps/server/wrangler.deploy.jsonc
 
-# Hosted Sang (worker/): generated config and build output
-worker/wrangler.jsonc
-worker/.assets/
-worker/.wrangler/
+# Android
+android/.gradle/
+android/build/
+android/**/build/
+android/local.properties
+*.jks
+*.keystore
+*.apk
 
 # Local agent settings
 .claude/settings.local.json
-
-*.log
-worker/.dev.vars
-apps/web/dist/
-test-results/
-playwright-report/
-.wrangler/

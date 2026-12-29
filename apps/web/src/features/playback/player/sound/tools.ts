@@ -1,9 +1,12 @@
 // The media tools, fetched only when a film's sound tracks are asked for: they're large.
 import type * as Mediabunny from 'mediabunny';
+import { readFile } from '../pieces/blocks.ts';
 
 export type Media = typeof Mediabunny;
 export interface MediaTools {
   media(): Promise<Media>;
+  /** What hands a film over in pieces. */
+  pieces(): Promise<typeof import('../pieces/feed.ts')>;
   /** A decoder the browser may lack, or an encoder for one that has none. */
   codec(name: 'ac3' | 'dts' | 'aac'): Promise<void>;
 }
@@ -18,6 +21,7 @@ const added = (name: string, add: () => Promise<void>): Promise<void> => {
 
 export const webTools: MediaTools = {
   media: () => import('mediabunny'),
+  pieces: () => import('../pieces/feed.ts'),
   codec: (name) =>
     added(name, async () => {
       if (name === 'ac3') (await import('@mediabunny/ac3')).registerAc3Decoder();
@@ -26,13 +30,21 @@ export const webTools: MediaTools = {
     }),
 };
 
-/** Opens a film for reading: its address, or a file on this device. */
-export function openMedia(m: Media, source: string | Blob) {
+/** Where a film's file is read from: its address, or the file itself when it's on this device. */
+export type FileSource = string | Blob;
+
+/** Opens a film for reading. */
+export function openMedia(m: Media, source: FileSource) {
+  if (typeof source !== 'string') return new m.Input({ source: new m.BlobSource(source), formats: m.ALL_FORMATS });
+  const file = readFile(source);
   return new m.Input({
-    source:
-      typeof source === 'string'
-        ? new m.UrlSource(source, { getRetryDelay: (n) => (n < 4 ? 2 ** n : null), maxCacheSize: 16 * 1024 * 1024 })
-        : new m.BlobSource(source),
+    source: new m.CustomSource({
+      getSize: file.size,
+      read: file.read,
+      dispose: file.leave,
+      maxCacheSize: 1024 * 1024, // the file's own reader keeps what was fetched
+      handleUnhandledError: () => {}, // said to whoever reads that part next
+    }),
     formats: m.ALL_FORMATS,
   });
 }

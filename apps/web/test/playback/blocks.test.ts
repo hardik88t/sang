@@ -1,0 +1,135 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFile } from '../../src/features/playback/player/pieces/blocks.ts';
+import { NoFile } from '../../src/features/playback/player/pieces/no-file.ts';
+
+const KB = 1024;
+const BLOCK = 256 * KB;
+const film = Uint8Array.from({ length: 5_000 * KB + 7 }, (_, i) => (i * 31 + (i >> 9)) & 255);
+
+type Trouble = 'silent' | 'cut' | 'empty' | 'whole' | number;
+/** A site with the film on it. `trouble`: what goes wrong with the nth request. */
+function site({
+  says = true,
+  trouble = () => undefined,
+}: {
+  says?: boolean;
+  trouble?: (n: number) => Trouble | undefined;
+} = {}) {
+  const asked: [from: number, to: number | null][] = [];
+  const get = async (_: string, init: RequestInit) => {
+    const [, from = '0', to] = /bytes=(\d+)-(\d*)/.exec(new Headers(init.headers).get('Range') ?? '') ?? [];
+    const wrong = trouble(asked.length);
+    asked.push([Number(from), to ? Number(to) : null]);
+    if (typeof wrong === 'number') return new Response('No', { status: wrong });
+    if (wrong === 'whole') return new Response(film);
+    const part = film.slice(Number(from), to ? Number(to) + 1 : film.length);
+    const headers = {
+      'Content-Length': String(part.length),
+      ...(says ? { 'Content-Range': `bytes ${from}-${to}/${film.length}` } : {}),
+    };
+    if (wrong === 'empty') return new Response(new Uint8Array(0), { status: 206, headers });
+    if (!wrong) return new Response(part, { status: 206, headers });
+    const body = new ReadableStream<Uint8Array>({
+      start(to) {
+        to.enqueue(part.slice(0, 100 * KB));
+        if (wrong === 'cut') setTimeout(() => to.error(new TypeError('network')), 20);
+        init.signal?.addEventListener('abort', () => to.error(new DOMException('', 'AbortError')));
+      },
+    });
+    return new Response(body, { status: 206, headers });
+  };
+  return { asked, get };
+}
+let nth = 0;
+const open = (at: ReturnType<typeof site>, url = `https://films.example/${nth++}`) => readFile(url, at.get);
+const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+
+beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 50 }));
+afterEach(() => void vi.useRealTimers());
+
+describe('reading a film’s file', () => {
+  it('gives the bytes that were asked for, also over the edges of what it fetches', async () => {
+    const file = open(site());
+    expect(await file.size()).toBe(film.length);
+    for (const [from, to] of [
+      [0, 10],
+      [BLOCK - 3, BLOCK + 3],
+      [100, 3 * BLOCK + 9],
+      [film.length - 20, film.length],
+    ] as const)
+      expect(same(await file.read(from, to), film.subarray(from, to))).toBe(true);
+  });
+
+  it('fetches each part once when two read it side by side', async () => {
+    const at = site();
+    const url = 'https://films.example/both';
+    const [picture, sound] = [open(at, url), open(at, url)];
+    await picture.size();
+    for (let i = 0; i < film.length; i += 40 * KB) {
+      const [a, b] = [i, Math.min(film.length, i + 40 * KB)];
+      const [one, two] = await Promise.all([picture.read(a, b), sound.read(a, b)]);
+      expect(same(one, two)).toBe(true);
+      expect(same(one, film.subarray(a, b))).toBe(true);
+    }
+    const parts = at.asked.toSorted(([a], [b]) => a - b);
+    for (const [i, [from]] of parts.entries()) expect(from).toBe(i ? (parts[i - 1]?.[1] ?? 0) + 1 : 0);
+  });
+
+  it('keeps what was read for whoever comes next, and lets go of it after a while', async () => {
+    const at = site();
+    const url = 'https://films.example/next';
+    const first = open(at, url);
+    await first.read(0, 100);
+    first.leave();
+    await open(at, url).read(0, 100);
+    expect(at.asked.filter(([from]) => from === 0)).toHaveLength(1);
+    const last = open(at, url);
+    last.leave();
+    last.leave(); // twice is as good as once
+    await vi.advanceTimersByTimeAsync(30_000);
+    await open(at, url).read(0, 100);
+    expect(at.asked.filter(([from]) => from === 0)).toHaveLength(1); // the second reader never left
+  });
+
+  it('finds the size on a site that doesn’t let a page read which part it sent', async () => {
+    const file = open(site({ says: false }));
+    expect(await file.size()).toBe(film.length);
+    expect(same(await file.read(film.length - 9, film.length), film.subarray(-9))).toBe(true);
+  });
+
+  it.each(['cut', 'silent', 'empty', 503] as const)(
+    'goes on where it was after an answer that was %s',
+    async (wrong) => {
+      const at = site({ trouble: (n) => (n === 1 ? wrong : undefined) });
+      const file = open(at);
+      await file.size();
+      const read = file.read(BLOCK, 3 * BLOCK);
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(same(await read, film.subarray(BLOCK, 3 * BLOCK))).toBe(true);
+      if (wrong === 'cut' || wrong === 'silent') expect(at.asked.map(([from]) => from)).toContain(BLOCK + 100 * KB);
+    },
+  );
+
+  it('says so when the film is gone, and doesn’t ask twice', async () => {
+    const at = site({ trouble: () => 404 });
+    await expect(open(at).size()).rejects.toEqual(new NoFile(404));
+    expect(at.asked).toHaveLength(1);
+  });
+
+  it('says so when the site only sends the whole film', async () => {
+    await expect(open(site({ trouble: () => 'whole' })).size()).rejects.toThrow('doesn’t give parts');
+  });
+
+  it('gives up when nothing helps, and asks again when it’s read again', async () => {
+    let down = false;
+    const at = site({ trouble: () => (down ? 503 : undefined) });
+    const file = open(at);
+    await file.size();
+    down = true;
+    const read = file.read(4 * BLOCK, 5 * BLOCK).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await read).toEqual(new NoFile(503));
+    down = false;
+    expect(same(await file.read(4 * BLOCK, 5 * BLOCK), film.subarray(4 * BLOCK, 5 * BLOCK))).toBe(true);
+  });
+});

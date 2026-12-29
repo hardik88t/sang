@@ -96,7 +96,17 @@ function Delay({ value, onChange }: { value: number; onChange: (to: number) => v
 }
 
 /** Everything one can set for the film. `more`: rows of the page around it, such as saving the film. */
-export function FilmSettings({ playback, more }: { playback: Playback; more?: ReactNode }) {
+export function FilmSettings({
+  open,
+  onClose,
+  playback,
+  more,
+}: {
+  open: boolean;
+  onClose: () => void;
+  playback: Playback;
+  more?: ReactNode;
+}) {
   const { player, look } = playback;
   const { settings: step, captionSize, fill, zoom } = useStore(look);
   const { view } = useStore(player.room);
@@ -105,7 +115,7 @@ export function FilmSettings({ playback, more }: { playback: Playback; more?: Re
   const sounds = useStore(player.sounds.state);
   const sleep = useStore(player.sleep.state);
   const finger = useMedia('(pointer: coarse)');
-  const show = (to: SettingsStep | null) => look.set({ settings: to });
+  const show = (to: SettingsStep) => look.set({ settings: to });
   useEffect(() => {
     if (step === 'sound') player.sounds.look();
   }, [step, player]);
@@ -139,7 +149,7 @@ export function FilmSettings({ playback, more }: { playback: Playback; more?: Re
             label="Play on a TV"
             value={player.tv.state.get().name ?? undefined}
             onClick={() => {
-              show(null);
+              onClose();
               void pickTv(player);
             }}
           />
@@ -255,8 +265,9 @@ export function FilmSettings({ playback, more }: { playback: Playback; more?: Re
   const at = step ?? last.current;
   return (
     <Sheet
-      open={step !== null}
-      onClose={() => show(null)}
+      open={open}
+      onClose={onClose}
+      by={playback.corner}
       title={TITLES[at]}
       note={at === 'speed' && !playback.alone ? 'Changes for everyone.' : NOTES[at]}
       {...(at === 'all' ? {} : { onBack: () => show('all') })}

@@ -38,6 +38,8 @@ export interface Playback {
   /** Where the film's own picture is in its box, in pixels. null: none here, or it can't be known (YouTube). */
   picture: Store<Picture | null>;
   alone: boolean;
+  /** The last button under the film. A laptop shows the film's settings above it. */
+  corner: { current: HTMLButtonElement | null };
   setCaptionSize(size: CaptionSize): void;
   stop(): void;
 }
@@ -95,6 +97,7 @@ export function startPlayback(
     look,
     picture: createStore<Picture | null>(null),
     alone: o.alone ?? false,
+    corner: { current: null },
     setCaptionSize(next) {
       look.set({ captionSize: next });
       keep.set('caption-size', next === 'normal' ? null : next);

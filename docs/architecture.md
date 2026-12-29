@@ -181,7 +181,8 @@ The server makes them work with `implement(app, routes.rooms.change, async ({ db
 - **Only the server checks.** The page's scripts have the routes without their `in` and `out` (`apps/web/vite/contract.ts`),
   which is 10 kB on every page. A plain number the page needs from the room's messages goes in `room/numbers.ts`.
 - **Access**: `apps/server/src/access` decides who may do what. Nobody else looks at `visibility` or `owner_id`.
-- **Signed addresses** (`core/sign.ts`): films, the converter, a TV, the Android downloader.
+- **Signed addresses** (`core/sign.ts`): films, the converter, a TV, the Android downloader. A film's says who may see it and
+  is checked at each request: it ends with the sign-in, with the share, and for a guest with their way into the room.
 - **Outside a room**: `notify(env, userId, event)` on the server, `userEvents` in the page (`/ws/me`).
 
 ## Database

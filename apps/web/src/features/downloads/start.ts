@@ -31,7 +31,7 @@ const isListed = () => router.state.location.pathname === '/you/downloads';
 function tellOfDownloads() {
   let before: ReadonlyMap<string, Here> | null = null;
   const count = () => {
-    const theirs = (filmsHere.get() ?? []).filter(deviceFilms.isMine);
+    const theirs = deviceFilms.mine(filmsHere.get());
     comingHere.set(theirs.filter((film) => isComing(hereOf(film))).length);
   };
   // Another person may have signed in.
@@ -41,7 +41,7 @@ function tellOfDownloads() {
     const films = filmsHere.get();
     if (!films) return;
     const isSeen = document.visibilityState === 'visible' && !isWatching() && !isListed();
-    for (const film of before && isSeen ? films.filter(deviceFilms.isMine) : []) {
+    for (const film of before && isSeen ? deviceFilms.mine(films) : []) {
       // A short one is here before anyone heard that it was coming.
       const [was = 'waiting', is] = [before?.get(film.key), hereOf(film)];
       if (!isComing(was) || !film.film) continue;

@@ -1,11 +1,11 @@
 // What the rest of the app knows of the films on this device. The part that keeps them (films.ts) comes by itself: no
 // page waits for it, and a film plays without it.
 import { total, type Why } from '@sang/device-films';
-import { createStore, derive, type Readable } from '@sang/kit';
+import { createStore, type Readable } from '@sang/kit';
 import type { PlayableFilm } from '@sang/protocol';
 import { ApiError } from '@/app/api.ts';
 import { native } from '@/app/native.ts';
-import type { FilmCard, SavedFilm } from './wire.ts';
+import { type FilmCard, isOpened, type KnownFilm, type SavedFilm } from './wire.ts';
 
 export type { FilmCard, SavedFilm, Why };
 
@@ -28,18 +28,19 @@ const films = createStore<readonly SavedFilm[] | null>(null);
 export const filmsHere: Readable<readonly SavedFilm[] | null> = films;
 /** For the part that keeps them. */
 export const tellFilms = films.set;
-export const filmHere = (key: string): Readable<SavedFilm | null> =>
-  derive([films], (all) => all?.find((film) => film.key === key) ?? null);
 
 export type FilmHere = SavedFilm & {
   /** Bytes of it that are here. */
   bytes: number;
 };
+/** By the name this person gave it. */
+const named = (film: KnownFilm | null, who: string) =>
+  isOpened(film) ? { ...film, title: film.own[who]?.title ?? film.title } : film;
 /** Who may see what: on a shared device, each person their own. */
 export const mine = (all: readonly SavedFilm[], who: string): FilmHere[] =>
   all
     .filter((film) => film.who.includes(who))
-    .map((film) => ({ ...film, bytes: total(film.have) }))
+    .map((film) => ({ ...film, film: named(film.film, who), bytes: total(film.have) }))
     // One that was opened and never got anywhere isn't here.
     .filter((film) => film.bytes > 0 || film.kept);
 

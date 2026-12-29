@@ -1,8 +1,9 @@
 // The Library: how films get in, what people do with them there, and how they get from there into a room.
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { routes } from '@sang/protocol';
 import { makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
+import { hold } from '../kit/picking.ts';
 import { expect, test, type World } from '../kit/test.ts';
 
 const { library, playlists } = routes;
@@ -34,16 +35,6 @@ async function choose(page: Page, name: string, what: string | RegExp) {
     .or(page.getByRole('dialog').getByRole('button', { name: what }))
     .click();
 }
-/** A finger that stays, or a mouse held down. */
-async function hold(page: Page, on: Locator) {
-  const box = await on.boundingBox();
-  if (!box) throw new Error('Nothing there to hold');
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await expect(page.getByText('1 picked')).toBeVisible();
-  await page.mouse.up();
-}
-
 test('a pasted Drive folder becomes a playlist that keeps up with it, and opens by its address [Q-109] [Q-199] [Q-200]', async ({
   world,
   person,

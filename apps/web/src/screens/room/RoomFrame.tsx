@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo } from 'react';
 import { cx, EDGE, type MenuGroups, useSideSwipe } from '@/ui';
-import { type RoomLayout, useAppHeight, useRoomLayout } from './layout.ts';
+import { type RoomLayout, useAppHeight, useOnlyFilm, useRoomLayout } from './layout.ts';
 import { MiniFilm, useCorner } from './MiniFilm.tsx';
 import { FilmBar, type FilmHead, FilmLine, RoomBar, type RoomHead, RoomLine } from './RoomBar.tsx';
 import { SidePanel, type SideParts } from './SidePanel.tsx';
@@ -96,6 +96,7 @@ export function RoomFrame(p: RoomFrameProps) {
   // Small, one way or the other: nothing on it but what is going on.
   const small = p.mini || p.alone;
   useAppHeight(look === 'upright');
+  useOnlyFilm(look === 'side');
   const stay = !p.running || p.busy === true;
   const { awake, wake, rest } = useAwake(stay);
   const { side, setSide } = useSide(layout, p.room ? 'chat' : 'queue');

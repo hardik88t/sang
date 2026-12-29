@@ -5,15 +5,19 @@ import { appNative } from '../src/web/native.ts';
 
 function fakeApp(can: string[]) {
   const asked: string[] = [];
+  /** Whether the bars were to go, each time it was said. */
+  const bare: boolean[] = [];
   const listeners = new Map<string, (data: never) => void>();
   const values: Record<string, unknown> = {
     'app.hello': { bridge: 1, app: '2026.12.29', code: 1, webview: '143', sdk: 36, can },
     'cast.state': { state: 'available' },
+    'system.immersive': {},
     'films.open': { url: 'http://127.0.0.1:1/x/y' },
   };
   const bridge = {
-    call: (name: string) => {
+    call: (name: string, to: { on: boolean }) => {
       asked.push(name);
+      if (name === 'system.immersive') bare.push(to.on);
       return name in values ? Promise.resolve(values[name]) : Promise.reject(new Error(`no ${name}`));
     },
     on: (name: EventName, listener: (data: never) => void) => {
@@ -21,7 +25,7 @@ function fakeApp(can: string[]) {
       return () => listeners.delete(name);
     },
   } as unknown as Bridge;
-  return { bridge, asked, say: (name: EventName, data: unknown) => listeners.get(name)?.(data as never) };
+  return { bridge, asked, bare, say: (name: EventName, data: unknown) => listeners.get(name)?.(data as never) };
 }
 
 test('what the app cannot do is not there', async () => {
@@ -48,4 +52,14 @@ test('a wish that fails is noted, not thrown', async () => {
   native.keepOn(true);
   await vi.waitFor(() => expect(warned).toHaveBeenCalledOnce());
   warned.mockRestore();
+});
+
+test('the bars stay away as long as either fullscreen or a film alone on the page wants it', async () => {
+  const { bridge, bare } = fakeApp([]);
+  const { app, fullscreen } = await appNative(bridge);
+  app?.onlyFilm(true); // the phone is turned
+  await fullscreen(true);
+  await fullscreen(false);
+  app?.onlyFilm(false); // and turned back
+  expect(bare).toEqual([true, true, true, false]);
 });

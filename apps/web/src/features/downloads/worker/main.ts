@@ -1,8 +1,9 @@
 /// <reference lib="webworker" />
 // Saves films on this device, for every tab that has Sang open. Each tab starts one of these, and the one that gets the
 // lock does the work. When its tab closes, the next one goes on where it was.
-import { type Rules, Shelf } from '@sang/device-films';
+import { isDone, type Rules, Shelf } from '@sang/device-films';
 import { realTimers } from '@sang/kit';
+import { keepExtras } from '../extras.ts';
 import { addressOf, openFilm } from '../sites.ts';
 import {
   CHANNEL,
@@ -15,7 +16,6 @@ import {
   type ReadAsk,
   without,
 } from '../wire.ts';
-import { keepExtras } from './extras.ts';
 import { get } from './fetch.ts';
 import { clear, diskOf } from './folders.ts';
 import { serve } from './reads.ts';
@@ -112,7 +112,7 @@ void navigator.locks.request(OWNER, async () => {
       without,
       address: addressOf,
       get,
-      known: (row) => void keepExtras(row),
+      known: (row) => void keepExtras(row, row.kept && isDone(row)),
       news: (news) => post({ news }),
     },
     last ?? { tidy: false, sparing: false },

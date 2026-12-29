@@ -1,5 +1,6 @@
 import { createStore } from '@sang/kit';
 import { useEffect, useSyncExternalStore } from 'react';
+import { native } from '@/app/native.ts';
 
 /** How a room lies in the window.
     `upright`: a phone or a small window: film, name, chat, from top to bottom.
@@ -37,6 +38,16 @@ function listen(tell: () => void) {
   };
 }
 export const useRoomLayout = (): RoomLayout => useSyncExternalStore(listen, now);
+
+/** On a phone on its side the app's clock and battery would lie on the picture and the circles. A browser can't put them
+    away without a press. */
+export function useOnlyFilm(on: boolean) {
+  useEffect(() => {
+    const { app } = native();
+    if (on) app?.onlyFilm(true);
+    return () => void (on && app?.onlyFilm(false));
+  }, [on]);
+}
 
 /** `--app-h`: the height that is really there. A phone's keyboard lies over the page without telling CSS. */
 export function useAppHeight(on: boolean) {

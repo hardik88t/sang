@@ -4,6 +4,7 @@ import { routes } from '@sang/protocol';
 import { problemsOn } from '../kit/access.ts';
 import { hasFilm, isWhole, settles } from '../kit/device.ts';
 import { makeFilm } from '../kit/film.ts';
+import { Phone } from '../kit/phone.ts';
 import { toneOf } from '../kit/sound.ts';
 import { expect, test } from '../kit/test.ts';
 import { choose, film, plays, second, wake } from '../kit/watching.ts';
@@ -126,6 +127,27 @@ test('a downloaded film has its other languages without a connection', async ({ 
   await expect.poll(() => beside(page)).toBeGreaterThan(0);
   expect((await film(page)).silent).toBe(true);
   expect(Math.abs(((await beside(page)) ?? 0) - (await second(page)))).toBeLessThan(0.3);
+});
+
+test('in the app too: it saves the film, and the page what belongs to it', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { key } = await hasFilm(asha, world, 'Harbour');
+  const { version } = await asha.call(routes.films.open, { key });
+  const saved = { key, version, title: 'Harbour', state: 'saving', have: 0, size: 100, ranges: [] };
+  const phone = await Phone.around(page, {
+    'app.hello': { bridge: 1, app: '1', code: 1, webview: '143', sdk: 36, can: ['save-films'] },
+    'films.list': { films: [], free: 5e9 },
+    'films.save': saved,
+  });
+  await asha.open(`/video/${key}`);
+  await bring(page, wav('Hindi.wav', 30));
+  await expect(part(page).getByRole('button', { name: 'Remove the track Hindi' })).toBeVisible();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect.poll(() => phone.asked('films.save')).toMatchObject({ key, version });
+  expect(await tracks(page)).toBe(0);
+  await phone.tell('film', { ...saved, state: 'done', have: 100, ranges: [[0, 100]] });
+  await expect.poll(() => tracks(page)).toBe(1);
 });
 
 test('on a device two people share, each hears without a connection what was theirs to hear', async ({

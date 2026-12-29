@@ -28,6 +28,12 @@ function Line({ action }: { action: MenuAction }) {
   );
 }
 
+/** Whether what they picked, or pressed beside the menu, has the focus by now: a box to write in keeps it. */
+const taken = () => {
+  const now = document.activeElement;
+  return Boolean(now) && now !== document.body && !now?.closest('[role="menu"]');
+};
+
 /** What a menu shows once it's open. By itself so that a page full of closed menus doesn't have to load any of it. */
 export function MenuList({ wide, open, onClose, title, list, header, anchor }: MenuListProps) {
   if (wide)
@@ -43,7 +49,7 @@ export function MenuList({ wide, open, onClose, title, list, header, anchor }: M
           >
             <Menu.Popup
               aria-label={title}
-              finalFocus={anchor}
+              finalFocus={() => !taken() && anchor.current}
               className="max-h-(--available-height) w-68 origin-(--transform-origin) overflow-y-auto rounded-film bg-surface p-1.5 shadow-float outline-none ring-1 ring-line transition-[opacity,scale] duration-(--quick) data-starting-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:opacity-0"
             >
               {list.map((g, i) => (

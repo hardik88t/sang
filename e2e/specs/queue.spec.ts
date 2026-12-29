@@ -105,8 +105,14 @@ test('the room’s menu offers what can be done with the film just now', async (
   await expect(choice('Share link').last()).toBeVisible();
   await expect(choice('Sleep timer')).toHaveCount(0);
   await expect(choice('Save the queue as a playlist')).toHaveCount(0);
+  // The menu takes its time to leave, and doesn't take the cursor with it.
+  const leaving = (time: string) =>
+    page.evaluate((time) => document.documentElement.style.setProperty('--quick', time), time);
+  await leaving('1s');
   await choice('Play a link').click();
+  await expect(page.locator('[role=menu]')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Add videos' }).getByRole('searchbox')).toBeFocused();
+  await leaving('');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 

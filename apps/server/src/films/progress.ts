@@ -64,5 +64,5 @@ export async function markWatched(db: Db, me: Viewer, keys: readonly string[], w
 }
 
 /** Out of their history, with the place they were at. */
-export const forgetPlayed = (userId: number, key: string): SQL =>
-  sql`DELETE FROM progress WHERE user_id = ${userId} AND video_id = ${key}`;
+export const forgetPlayed = (userId: number, keys: readonly string[]): SQL =>
+  sql`DELETE FROM progress WHERE user_id = ${userId} AND video_id IN ${inList(keys)}`;

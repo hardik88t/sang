@@ -5,6 +5,7 @@ import type * as z from 'zod/mini';
 import type { VideoInfo } from '../db/schema/library.ts';
 
 export const MOST_FAILS = 2;
+export const isKey = (text: string) => /^[a-z0-9]{16}$/.test(text);
 
 /** Many values as one parameter: D1 takes a hundred at most. */
 export const each = (values: unknown): SQL => sql`json_each(${JSON.stringify(values)})`;

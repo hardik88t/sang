@@ -7,6 +7,7 @@ import { items } from '../db/schema/index.ts';
 import { forgetPlayed, markWatched } from '../films/progress.ts';
 import { addLinks } from './add.ts';
 import { libraryChanged } from './changed.ts';
+import { forHome } from './home.ts';
 import { isPlaylist, listVideos } from './lists.ts';
 import { findPlaylist } from './playlists.ts';
 import { googleOf } from './sites.ts';
@@ -31,6 +32,8 @@ export function videoRoutes(app: App) {
     }
     return listVideos(db, viewer, input);
   });
+
+  implement(app, r.home, ({ db, viewer }) => forHome(db, viewer));
 
   implement(app, r.add, async (ctx) => {
     const answer = await addLinks(ctx);
@@ -68,7 +71,7 @@ export function videoRoutes(app: App) {
   });
 
   implement(app, r.forgetPlayed, async (ctx) => {
-    await ctx.db.run(forgetPlayed(ctx.viewer.id, ctx.input.key));
+    await ctx.db.run(forgetPlayed(ctx.viewer.id, ctx.input.keys));
     libraryChanged(ctx, ctx.viewer.id);
     return undefined;
   });

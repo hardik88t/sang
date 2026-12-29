@@ -110,6 +110,24 @@ it('asks a film’s site about it the first time it’s played', async () => {
   expect(await ann.call(films.open, { key: other })).toMatchObject({ url: 'https://films.example/a.mp4', size: null });
 });
 
+it('keeps the names someone gave their videos to themselves, and finds the names of what they only watched', async () => {
+  net.files.set('seen', 7000);
+  const seen = `drive:${driveId('seen')}`;
+  const gone = `drive:${driveId('gone')}`;
+  things.progress.push(
+    { key: seen, position: 5, duration: 60, at: 9000 },
+    { key: gone, position: 5, duration: 60, at: 8000 },
+  );
+  await bring();
+  expect((await ann.call(library.videos, { in: 'history' })).videos.map((v) => v.title)).toEqual([
+    'seen',
+    'Drive video',
+    'Our holiday',
+  ]);
+  const { results } = await env.DB.prepare('SELECT title FROM videos WHERE ref = ?').bind(driveId('one')).all();
+  expect(results).toEqual([{ title: 'Drive video' }]);
+});
+
 it('leaves no lists behind that nobody follows', async () => {
   await bring();
   await env.DB.prepare('DELETE FROM users').run();

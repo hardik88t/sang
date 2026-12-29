@@ -18,7 +18,7 @@ const members = sql`(SELECT video_id, position FROM playlist_videos WHERE playli
 const shown = sql`NOT EXISTS (SELECT 1 FROM playlist_hidden h WHERE h.playlist_id = p.id AND h.video_id = inside.video_id)`;
 
 const inside = { id: sql`inside.video_id` };
-const select = (me: Viewer, where: SQL, having: readonly string[] = []): SQL =>
+export const selectPlaylists = (me: Viewer, where: SQL, having: readonly string[] = []): SQL =>
   sql`SELECT p.id, p.name, p.owner_id AS ownerId, u.username AS owner, p.visibility, p.share_key AS shareKey,
       p.created_at AS createdAt, p.source_id AS sourceId, s.kind AS follows, s.ref, s.partial,
       s.listed_at AS listedAt, s.checked_at AS checkedAt, s.problem, ${listedPlaylist(me)} AS listed,
@@ -43,7 +43,7 @@ export interface FoundPlaylist {
 
 /** One playlist, if this person may open it. */
 export async function findPlaylist(db: Db, me: Viewer, id: string): Promise<FoundPlaylist> {
-  const [row] = await db.all<PlaylistRow>(select(me, sql`p.id = ${id} AND ${openPlaylist(me)}`));
+  const [row] = await db.all<PlaylistRow>(selectPlaylists(me, sql`p.id = ${id} AND ${openPlaylist(me)}`));
   // Whoever sees it only because a room shows it is a guest, the admin too.
   const role = row?.listed ? roleOf(me, row, 'opened', false) : null;
   return row ? { row, role: role ?? 'guest' } : gone('playlist');
@@ -73,7 +73,7 @@ export async function ownList(db: Db, me: Viewer, id: string): Promise<FoundPlay
 /** Theirs, the public ones, and those whose link they opened. */
 export async function listPlaylists(db: Db, me: Viewer, having: readonly string[]): Promise<PlaylistCard[]> {
   const where = sql`p.id IN ${nearPlaylists(me)} AND ${listedPlaylist(me)} ORDER BY p.created_at DESC LIMIT ${MOST_LISTED}`;
-  return (await db.all<PlaylistRow>(select(me, where, having))).map((row) => toPlaylist(me, row));
+  return (await db.all<PlaylistRow>(selectPlaylists(me, where, having))).map((row) => toPlaylist(me, row));
 }
 
 /** What a room shows: the playlists its owner chose, or null when everyone sees their own. */
@@ -84,7 +84,7 @@ export async function roomPlaylistsOf(
 ): Promise<PlaylistCard[] | null> {
   if (!room.chosen) return null;
   const rows = await db.all<PlaylistRow>(
-    select(
+    selectPlaylists(
       me,
       sql`p.id IN (SELECT playlist_id FROM room_playlists WHERE room_id = ${room.id}) AND ${listedPlaylist({ id: room.ownerId })}
       ORDER BY (SELECT position FROM room_playlists WHERE room_id = ${room.id} AND playlist_id = p.id)`,

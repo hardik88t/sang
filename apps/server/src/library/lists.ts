@@ -4,7 +4,7 @@ import { listedPlaylist, nearPlaylists, playlistsAs } from '../access/playlists.
 import { listedItem, mayGive, nearSharedItems, notHidden, openVideo, videosAs } from '../access/videos.ts';
 import { batch, read } from '../core/batch.ts';
 import type { Db } from '../core/db.ts';
-import { toVideo, type VideoRow } from './rows.ts';
+import { inList, toVideo, type VideoRow } from './rows.ts';
 
 const PAGE = 100;
 type Asked = RouteChecked<typeof routes.library.videos>;
@@ -22,23 +22,23 @@ const mine = (me: Viewer): SQL =>
   sql`SELECT i.video_id, i.title, i.added_at AS since, NULL AS "by", ${levelOf(sql`i`)} AS level, NULL AS folder,
       0 AS hidden, 0 AS place FROM items i WHERE i.owner_id = ${me.id}`;
 
-const shared = (me: Viewer): SQL =>
-  sql`SELECT i.video_id, i.title, MAX(i.added_at) AS since, u.username AS "by", NULL AS level, NULL AS folder,
+export const shared = (me: Viewer): SQL =>
+  sql`SELECT i.video_id, i.title, MAX(i.added_at) AS since, u.username AS "by", MIN(i.visibility) AS level, NULL AS folder,
       0 AS hidden, 0 AS place
     FROM items i JOIN users u ON u.id = i.owner_id JOIN videos sv ON sv.id = i.video_id
     WHERE i.id IN ${nearSharedItems(me)} AND i.owner_id <> ${me.id} AND ${listedItem(me)}
       AND ${mayGive(sql`i.owner_id`, videosAs('sv'))}
     GROUP BY i.video_id`;
 
-const history = (me: Viewer): SQL =>
+export const history = (me: Viewer): SQL =>
   sql`SELECT h.video_id, NULL AS title, h.played_at AS since, NULL AS "by", NULL AS level, NULL AS folder,
       0 AS hidden, 0 AS place FROM progress h WHERE h.user_id = ${me.id} AND h.played_at IS NOT NULL`;
 
-const going = sql`g.position > 0 AND NOT g.watched`;
+export const going = sql`g.position > 0 AND NOT g.watched`;
 
 const isHidden = sql`EXISTS (SELECT 1 FROM playlist_hidden h WHERE h.playlist_id = p.id AND h.video_id = m.video_id)`;
 /** The names are those its owner gave. What it follows has folders. */
-const inPlaylists = (me: Viewer, which: SQL): SQL =>
+export const inPlaylists = (me: Viewer, which: SQL): SQL =>
   sql`SELECT m.video_id, oi.title, m.added_at AS since, NULL AS "by", NULL AS level, NULL AS folder,
       ${isHidden} AS hidden, m.position AS place
     FROM playlists p JOIN playlist_videos m ON m.playlist_id = p.id JOIN videos mv ON mv.id = m.video_id
@@ -62,7 +62,7 @@ const all = (me: Viewer): SQL =>
 const TITLE = sql`COALESCE(mi.title, x.title, v.title)`;
 const NAME = sql`${TITLE} COLLATE NOCASE`;
 
-const rowsOf = (me: Viewer, from: SQL, more: { closed?: boolean; where: SQL; end: SQL }): SQL =>
+export const rowsOf = (me: Viewer, from: SQL, more: { closed?: boolean; where: SQL; end: SQL }): SQL =>
   sql`SELECT v.id AS key, ${TITLE} AS title, v.kind, v.ref, v.info, v.fails, mi.id IS NOT NULL AS mine, x."by", x.level,
       x.since, NULLIF(x.folder, '') AS folder, x.hidden, x.place, g.position AS at, g.duration AS length, g.watched,
       ${more.closed ? sql`NOT ${openVideo(me)}` : sql`0`} AS closed
@@ -79,17 +79,14 @@ function fromOf(me: Viewer, where: Asked['in']): SQL {
   return inPlaylists(me, sql`p.id = ${where}`);
 }
 
-/** Every word somewhere in its name or folder. */
+/** Every word somewhere in its name or folder. Not with LIKE: D1 refuses a pattern over 50 bytes, 16 letters of Hindi. */
 const matches = (q: string): SQL[] =>
   q
     .trim()
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 6)
-    .map(
-      (word) =>
-        sql`(${TITLE} || ' ' || COALESCE(x.folder, '')) LIKE ${`%${word.replace(/[\\%_]/g, '\\$&')}%`} ESCAPE '\\'`,
-    );
+    .map((word) => sql`instr(lower(${TITLE} || ' ' || COALESCE(x.folder, '')), lower(${word})) > 0`);
 
 const inNoPlaylist = (me: Viewer): SQL =>
   sql`NOT EXISTS (SELECT 1 FROM playlist_videos nv JOIN playlists np ON np.id = nv.playlist_id
@@ -146,19 +143,25 @@ export async function listVideos(db: Db, me: Viewer, asked: Asked) {
 }
 
 /** Videos by key, in the order given, as this person sees them. Those they can't see are left out. */
-export async function videosByKey(db: Db, me: Viewer, keys: readonly string[]): Promise<VideoCard[]> {
+export async function videosByKey(
+  db: Db,
+  me: Viewer,
+  keys: readonly string[],
+  /** Those of them they may see for another reason than the Library. */
+  also: readonly string[] = [],
+): Promise<VideoCard[]> {
   if (!keys.length) return [];
-  const rows = await db.all<VideoRow>(selectByKey(me, keys));
+  const rows = await db.all<VideoRow>(selectByKey(me, keys, also));
   const found = new Map(rows.map((row) => [row.key, toVideo(row)]));
   return keys.flatMap((key) => found.get(key) ?? []);
 }
 
-export const selectByKey = (me: Viewer, keys: readonly string[]): SQL => {
+const selectByKey = (me: Viewer, keys: readonly string[], also: readonly string[]): SQL => {
   const own = sql`(SELECT ${levelOf(sql`oi`)} FROM items oi WHERE oi.owner_id = ${me.id} AND oi.video_id = k.value)`;
   const since = sql`COALESCE((SELECT oi.added_at FROM items oi WHERE oi.owner_id = ${me.id} AND oi.video_id = k.value), 0)`;
   const from = sql`SELECT k.value AS video_id, NULL AS title, ${since} AS since, NULL AS "by", ${own} AS level,
       NULL AS folder, 0 AS hidden, 0 AS place FROM json_each(${JSON.stringify([...new Set(keys)])}) k`;
-  return rowsOf(me, from, { where: openVideo(me), end: sql`` });
+  return rowsOf(me, from, { where: sql`(${openVideo(me)} OR v.id IN ${inList(also)})`, end: sql`` });
 };
 
 /** What a playlist shows to everyone, in order: what's copied when it's saved into another. */

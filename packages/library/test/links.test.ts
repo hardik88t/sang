@@ -56,7 +56,12 @@ describe('what a link is', () => {
       kind: 'youtube_playlist',
       ref: 'PLabc-123',
     });
-    expect(readLink(`https://www.youtube.com/watch?v=${YT}&list=PLabc-123`)).toEqual(youTube);
+    expect(readLink(`https://www.youtube.com/watch?v=${YT}&list=PLabc-123`)).toEqual({ ...youTube, list: 'PLabc-123' });
+    // A mix is made up for whoever looks, and Watch later is only its owner's.
+    for (const list of ['RDabcdefghijk', 'WL']) {
+      expect(readLink(`https://www.youtube.com/watch?v=${YT}&list=${list}`)).toEqual(youTube);
+      expect(readLink(`https://www.youtube.com/playlist?list=${list}`)).toMatchObject({ kind: 'link' });
+    }
   });
 
   it('a zip, and anything else is a plain link', () => {

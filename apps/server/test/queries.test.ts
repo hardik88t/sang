@@ -43,15 +43,17 @@ it('finds everything by index: no page costs what’s in all of Sang', async () 
       for (const more of [{}, { q: 'a b', sort: 'az' as const }, { loose: 'yes' as const }])
         await who.call(library.videos, { in: where, ...more });
     }
+    await who.call(library.home, {});
     await who.call(playlists.list, { with: key });
     await who.call(playlists.list, { room: room.id });
     await who.call(library.video, { key });
+    await who.call(films.cards, { keys: key });
     await who.call(films.open, { key });
     await answerRoom(env, 'film.open', { key, account: who.name });
     await who.call(films.progress, { key, at: 10, length: 60 });
     await who.call(library.watched, { keys: [key], watched: true });
     await who.call(library.watched, { keys: [key], watched: false });
-    await who.call(library.forgetPlayed, { key });
+    await who.call(library.forgetPlayed, { keys: [key] });
   }
   await answerRoom(env, 'progress.save', { accounts: ['ann', ben.name], key, at: 5, length: null });
   await ann.call(library.change, { key, title: 'Other' });

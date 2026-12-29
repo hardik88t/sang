@@ -53,8 +53,12 @@ export function Still(props: StillProps) {
         />
       ) : (
         !bare && (
-          <span aria-hidden className="absolute inset-0 p-3 font-voice text-heading text-white">
-            <span className="line-clamp-3">{title}</span>
+          <span
+            aria-hidden
+            className="absolute inset-0 overflow-hidden p-3 font-voice text-heading text-white [container-type:size]"
+          >
+            {/* Whole lines only, however small the picture is. */}
+            <span className="line-clamp-2 [@container_(min-height:72px)]:line-clamp-3">{title}</span>
           </span>
         )
       )}

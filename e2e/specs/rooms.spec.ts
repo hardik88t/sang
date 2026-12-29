@@ -68,6 +68,7 @@ test('someone added comes into a private room; nobody has a made-up name [Q-237]
   await sheet.getByRole('textbox').fill(ravi.name);
   await sheet.getByRole('button', { name: 'Add' }).click();
   await expect(sheet.getByRole('button', { name: `Remove ${ravi.name}` })).toBeVisible();
+  await expect(sheet.getByRole('textbox')).toHaveValue(''); // ready for the next one
 
   await ravi.open(`/r/${id}`);
   await expect(ravi.page.getByRole('heading', { name })).toBeVisible();

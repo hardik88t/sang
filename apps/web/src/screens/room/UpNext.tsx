@@ -22,7 +22,7 @@ export function UpNext({ films, onPlay }: { films: readonly NextFilm[]; onPlay: 
               className="flex w-full items-center gap-3 rounded-film text-left mouse:hover:bg-raised"
             >
               <span className="w-32 shrink-0">
-                <Still title={f.title} src={f.poster} />
+                <Still title={f.title} src={f.poster} bare />
               </span>
               <span className="min-w-0">
                 <span className="block text-muted text-small">{i ? 'Then' : 'Next'}</span>

@@ -6,7 +6,6 @@ import {
   ButtonLink,
   CardBones,
   cx,
-  Emblem,
   FilmCard,
   type FilmView,
   Grid,
@@ -262,7 +261,7 @@ const HomeBones = () => (
     <div className="flex gap-3 overflow-hidden">
       {['a', 'b', 'c', 'd'].map((n) => (
         <div key={n} className="flex w-60 shrink-0 items-center gap-3 p-2.5">
-          <Emblem name="" size={44} />
+          <Bone round="emblem" className="size-11" />
           <Bone className="h-3.5 w-28" />
         </div>
       ))}

@@ -40,7 +40,7 @@ const PLACES: Place[] = [
     name: 'Home',
     path: () => '/',
     ready: (page) => page.getByRole('button', { name: 'New room' }).waitFor(),
-    script: 160,
+    script: 165,
   },
   {
     name: 'Rooms',

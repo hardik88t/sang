@@ -19,6 +19,7 @@
     "@dicebear/styles": "10.6.0",
     "@sang/call": "workspace:*",
     "@sang/kit": "workspace:*",
+    "@sang/library": "workspace:*",
     "@sang/moments": "workspace:*",
     "@sang/protocol": "workspace:*",
     "@sang/room": "workspace:*",

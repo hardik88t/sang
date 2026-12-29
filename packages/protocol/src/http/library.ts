@@ -7,6 +7,8 @@ export const VideoKey = z.string().check(z.regex(/^[a-z0-9]{16}$/, 'There is no 
 const PlaylistId = z.string().check(z.regex(/^[a-z0-9]{16}$/, 'There is no such playlist'));
 /** At most this many videos in one request. */
 export const MOST_AT_ONCE = 500;
+/** A playlist holds as many. */
+export const MOST_IN_PLAYLIST = 500;
 const Keys = z.array(VideoKey).check(z.minLength(1, 'Which videos?'), z.maxLength(MOST_AT_ONCE));
 
 export const Site = z.enum(['drive', 'youtube', 'link', 'zip']);
@@ -32,7 +34,7 @@ export const VideoCard = z.object({
   mine: z.boolean(),
   /** Who shared it; null when it's in a playlist or their own. */
   by: z.nullable(z.string()),
-  /** Who can see it, for their own. In a playlist it is the playlist's. */
+  /** Who can see it, for their own (in a playlist it's the playlist's) and for what others shared by itself. */
   visibility: z.nullable(Visibility),
   /** When it was added; in the history, when it was last watched. */
   when: z.number(),
@@ -127,6 +129,16 @@ export const library = {
       total: z.nullable(z.number()),
     }),
   }),
+  /** What Home shows of it: a few of each. */
+  home: route('GET', '/api/home', {
+    out: z.object({
+      /** What they were in the middle of, the last one first. */
+      going: z.array(VideoCard),
+      /** Their own, the last used first, each with what they haven't watched of it yet. */
+      playlists: z.array(z.object({ list: PlaylistCard, videos: z.array(VideoCard) })),
+      shared: z.array(VideoCard),
+    }),
+  }),
   /** Links to films become videos; a folder, a YouTube playlist or a zip becomes a playlist that follows it. */
   add: route('POST', '/api/videos', {
     limit: 'lookup',
@@ -179,8 +191,8 @@ export const library = {
   }),
   /** Marks them by hand. Taking the mark off leaves where they were in it. */
   watched: route('POST', '/api/videos/watched', { in: z.object({ keys: Keys, watched: z.boolean() }) }),
-  /** Out of their history. The video stays. */
-  forgetPlayed: route('DELETE', '/api/history/:key'),
+  /** Out of their history, with the place they were at. The videos stay. */
+  forgetPlayed: route('POST', '/api/history/forget', { in: z.object({ keys: Keys }) }),
   /** The old link stops working. Whoever opened it before still sees it. */
   newLink: route('POST', '/api/videos/:key/link', { out: z.object({ share: z.string() }) }),
 

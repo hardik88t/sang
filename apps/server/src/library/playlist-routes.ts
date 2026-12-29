@@ -1,5 +1,5 @@
 import { randomId } from '@sang/kit';
-import { routes, type Viewer } from '@sang/protocol';
+import { MOST_IN_PLAYLIST, routes, type Viewer } from '@sang/protocol';
 import { eq } from 'drizzle-orm';
 import { may } from '../access/rules.ts';
 import type { Db } from '../core/db.ts';
@@ -22,11 +22,10 @@ import {
   roomPlaylistsOf,
   takeOut,
 } from './playlists.ts';
+import { isKey } from './rows.ts';
 import { googleOf, tell } from './sites.ts';
 import { refreshSource } from './sources.ts';
-import { MOST_IN_PLAYLIST, putIn } from './videos.ts';
-
-const isKey = (text: string) => /^[a-z0-9]{16}$/.test(text);
+import { putIn } from './videos.ts';
 
 async function ownerOnly(db: Db, viewer: Viewer, id: string, what: string) {
   const found = await findPlaylist(db, viewer, id);

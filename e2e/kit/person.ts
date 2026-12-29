@@ -36,10 +36,12 @@ export class Person {
       delete rest[name];
       return encodeURIComponent(value);
     });
+    const written = route.method !== 'GET' && route.method !== 'DELETE';
+    const more = written ? '' : new URLSearchParams(rest as Record<string, string>).toString();
     return (await this.#ask(
       route.method,
-      path,
-      route.in && route.method !== 'GET' ? rest : undefined,
+      more ? `${path}?${more}` : path,
+      route.in && written ? rest : undefined,
     )) as RouteOutput<R>;
   }
 

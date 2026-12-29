@@ -2,9 +2,7 @@ import { Dices } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import {
   Button,
-  CheckRow,
   ChoiceList,
-  count,
   Emblem,
   Field,
   IconButton,
@@ -18,6 +16,7 @@ import {
   StepperRow,
 } from '@/ui';
 import { ROOM_NAME_MAX, suggestName } from './names.ts';
+import { type PlaylistOption, PlaylistsSheet } from './PlaylistsSheet.tsx';
 
 export interface NewRoomChoice {
   name: string;
@@ -32,7 +31,7 @@ export interface NewRoomProps {
   /** "Then plays The Lantern Keeper": it was opened from a film. */
   film?: string;
   mostPeople: number;
-  playlists: ReadonlyArray<{ id: string; name: string; videos: number }>;
+  playlists: readonly PlaylistOption[];
   busy?: boolean;
   error?: string | null;
   onCreate: (room: NewRoomChoice) => void;
@@ -67,32 +66,17 @@ export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, erro
     );
   }
   if (part === 'playlists') {
+    const back = () => setPart('main');
     return (
-      <Sheet
+      <PlaylistsSheet
         open={open}
         onClose={onClose}
-        onBack={() => setPart('main')}
-        title="Playlists to share in it"
-        note="People in the room can play from these. Without any, each person sees only their own Library."
-        actions={
-          <Button look="main" onClick={() => setPart('main')}>
-            Done
-          </Button>
-        }
-      >
-        <ul className="divide-y divide-line">
-          {playlists.map((p) => (
-            <li key={p.id}>
-              <CheckRow
-                label={p.name}
-                note={count(p.videos, 'video')}
-                on={shared.includes(p.id)}
-                onChange={(on) => setShared((s) => (on ? [...s, p.id] : s.filter((id) => id !== p.id)))}
-              />
-            </li>
-          ))}
-        </ul>
-      </Sheet>
+        onBack={back}
+        onDone={back}
+        playlists={playlists}
+        shared={shared}
+        onShared={setShared}
+      />
     );
   }
   return (

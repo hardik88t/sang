@@ -53,13 +53,19 @@ test('You offers to install Sang while the browser can', async ({ person }) => {
   await expect(offer).toBeHidden();
 });
 
-test('what another app shares lands in the box where links go, and Back is Home [Q-495]', async ({ person }) => {
+test('what another app shares goes where it would if it were pasted, and Back is Home [Q-495]', async ({ person }) => {
   const asha = await person('asha');
   const link = 'https://films.test/copper-moon.mp4';
   await asha.open(`/share?title=Copper%20Moon&text=${encodeURIComponent(`Look at this ${link}`)}`);
-  const box = asha.page.getByRole('dialog', { name: 'Search' }).getByRole('searchbox');
-  await expect(box).toHaveValue(link);
+  const add = asha.page.getByRole('dialog', { name: 'Play or add' }).getByRole('textbox', { name: /^A link/ });
+  await expect(add).toHaveValue(link);
   await expect(asha.page).toHaveURL(/test\/$/);
+  await asha.page.keyboard.press('Escape');
+  await expect(add).toBeHidden();
+
+  await asha.open('/share?text=copper%20moon');
+  const box = asha.page.getByRole('dialog', { name: 'Search' }).getByRole('searchbox');
+  await expect(box).toHaveValue('copper moon');
   await asha.page.keyboard.press('Escape');
   await expect(box).toBeHidden();
   // The next time it opens it is empty again.
@@ -69,6 +75,10 @@ test('what another app shares lands in the box where links go, and Back is Home 
     .first()
     .click();
   await expect(box).toHaveValue('');
+
+  const { id } = await asha.makeRoom();
+  await asha.open(`/share?url=${encodeURIComponent(`https://sang.test/r/${id}`)}`);
+  await expect(asha.page).toHaveURL(new RegExp(`/r/${id}$`));
 });
 
 test.describe('pulling the page down to load it again', () => {

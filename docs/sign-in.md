@@ -9,7 +9,7 @@ Owner: the sign-in thread. Code: `apps/server/src/{auth,limits,access,admin,brin
   needs one.
 - **From the Sang before this one.** When the Worker has `LIVE` and `LIVE_SITE`, a name nobody has here yet is asked
   there. If the password is right there, the account is made here with the same name, password and role. That site is only
-  asked, never changed. Someone who has an account here is never asked for there again.
+  asked, never changed. Someone who has an account here is never asked for there again at a sign-in.
 - **By a sign-in link** the admin makes, `/signin#word`: once, 24 hours, never for an admin's account. For 15 minutes it
   also lets them set a new password without the old one.
 - **The first account** on a Sang without `LIVE` needs `SETUP_CODE`, and is the admin's.
@@ -17,6 +17,17 @@ Owner: the sign-in thread. Code: `apps/server/src/{auth,limits,access,admin,brin
 
 The word of a link stands after the `#`, so it is in no address a server or a log sees. The page sends it in the body of
 `POST /api/links/look`, which says what the link is for without using it up, and then to `signUp` or `signInByLink`.
+
+### Bringing their things over
+
+After that first sign-in, `bring/` reads their Library, playlists and places there, in the background, and
+`library/bring.ts` puts them here. Private things arrive private, links get new keys, and doing it again only adds what is
+missing. `users.bringing` says how it went, `users.stayed` what couldn't come: playlists of a zip (that site doesn't say
+which zip), films that are only in its own storage, folders that didn't open. The account page shows both and can do it
+again, with the password from there: `POST /api/account/bring`.
+
+`bring/things.ts` reads that site's answers as an outsider would: what doesn't look as expected is left out. Never ask it
+for `/api/rooms`: reading that list also clears old rooms away there. Rooms aren't brought.
 
 ## Sessions
 

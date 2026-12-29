@@ -2,6 +2,7 @@ import type { OwnSession } from '@sang/protocol';
 import { KeyRound, Laptop, Smartphone, Trash2, Tv } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { ago, Button, Empty, LinkRow, type Loaded, Page, PageState, RowBones, Rows, RowText, Tag } from '@/ui';
+import { Brought, type BroughtProps } from './Brought.tsx';
 
 export interface AccountProps {
   me: { name: string };
@@ -9,23 +10,27 @@ export interface AccountProps {
   now: number;
   /** They came by a sign-in link: a new password needs no old one for a while. */
   freshLink: boolean;
-  busy?: 'password' | 'delete' | null;
+  /** What they had on the Sang before this one. null: nothing. */
+  brought: Omit<BroughtProps, 'onBring'> | null;
+  busy?: 'password' | 'delete' | 'bring' | null;
   error?: { on: 'now' | 'next'; text: string } | null;
   /** Resolves true when it's done, so the sheet can close. */
   onPassword: (now: string | null, next: string) => Promise<boolean>;
   onEnd: (session: string | 'others') => void;
   onDelete: (password: string) => Promise<boolean>;
+  onBring: (password: string) => Promise<boolean>;
   /** A sheet opens: what went wrong in the last one is over. */
   onSheet: () => void;
 }
 // Few people open these, and a sheet is a fifth of what this page loads.
 const PasswordSheet = lazy(async () => ({ default: (await import('./account-sheets.tsx')).PasswordSheet }));
 const DeleteSheet = lazy(async () => ({ default: (await import('./account-sheets.tsx')).DeleteSheet }));
+const BringSheet = lazy(async () => ({ default: (await import('./account-sheets.tsx')).BringSheet }));
 
 const deviceIcon = (d: string) => (/tv/i.test(d) ? Tv : /android|iphone|ipad|phone/i.test(d) ? Smartphone : Laptop);
 
 export function Account(p: AccountProps) {
-  const [sheet, setSheet] = useState<'password' | 'delete' | null>(null);
+  const [sheet, setSheet] = useState<'password' | 'delete' | 'bring' | null>(null);
   const open = (which: typeof sheet) => {
     p.onSheet();
     setSheet(which);
@@ -76,12 +81,14 @@ export function Account(p: AccountProps) {
           </Rows>
         )}
       </PageState>
+      {p.brought && <Brought {...p.brought} onBring={() => open('bring')} />}
       <Button look="danger" icon={Trash2} onClick={() => open('delete')}>
         Delete your account
       </Button>
       <Suspense fallback={null}>
         {sheet === 'password' && <PasswordSheet {...p} onClose={close} />}
         {sheet === 'delete' && <DeleteSheet {...p} onClose={close} />}
+        {sheet === 'bring' && <BringSheet {...p} onClose={close} />}
       </Suspense>
     </Page>
   );

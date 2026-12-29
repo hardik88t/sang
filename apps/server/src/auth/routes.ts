@@ -1,11 +1,13 @@
 import { type LinkIs, type Me, routes, type Viewer } from '@sang/protocol';
 import { removeAccount } from '../admin/remove.ts';
 import { readSettings } from '../admin/settings.ts';
-import { liveSang } from '../bring/live.ts';
+import { bringThings } from '../bring/bring.ts';
+import { liveSang, type NotLet } from '../bring/live.ts';
 import type { Db } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { refuse } from '../core/errors.ts';
 import { type App, type Context, implement } from '../core/implement.ts';
+import { googleOf } from '../library/sites.ts';
 import { clientAddress } from '../limits/address.ts';
 import { sweepAttempts } from '../limits/attempts.ts';
 import { type Entry, nobodyYet, type Refusal, signUp } from './accounts.ts';
@@ -13,7 +15,7 @@ import { noCookie, readCookie, sessionCookie } from './cookie.ts';
 import { deviceName } from './device.ts';
 import { lookAtLink, sweepLinks } from './links.ts';
 import { nameProblem, passwordProblem } from './names.ts';
-import { isOwnPassword, setPassword } from './own.ts';
+import { isOwnPassword, setPassword, signInThere } from './own.ts';
 import { endOtherSessions, endSession, listSessions, readOwn, sweepSessions } from './sessions.ts';
 import { signIn, signInByLink } from './signin.ts';
 import { closeSockets } from './sockets.ts';
@@ -45,12 +47,10 @@ export function authRoutes(app: App) {
 
   implement(app, routes.auth.signIn, async (asked) => {
     const { env, db, input, request } = asked;
-    const live = env.LIVE && env.LIVE_SITE ? liveSang(env.LIVE_SITE, env.LIVE) : null;
-    const now = Date.now();
-    const got = await signIn(db, input, from(request), now, live);
-    if (!('why' in got)) return welcome(asked, got);
-    if (got.why === 'wrong') return refuse('not_allowed', 'That name and password don’t go together');
-    return got.why === 'wait' ? slowDown(got.ms) : refuse('unreachable', AWAY);
+    const got = await signIn(db, input, from(request), Date.now(), before(env));
+    if ('why' in got) return notLet(got, 'That name and password don’t go together');
+    if (got.bring) asked.later(bringThings(env, got.bring.userId, got.bring.there, googleOf(env, request)));
+    return welcome(asked, got);
   });
 
   implement(app, routes.auth.signOut, async ({ env, db, viewer, session, request, headers, later }) => {
@@ -96,6 +96,15 @@ export function authRoutes(app: App) {
     return undefined;
   });
 
+  implement(app, routes.auth.bring, async ({ env, db, input, viewer, request }) => {
+    const live = before(env);
+    if (!live) return refuse('off', 'There was no other Sang before this one');
+    const there = await signInThere(db, live, viewer.username, input.password, clientAddress(request), Date.now());
+    if ('why' in there) return notLet(there, 'That isn’t the password you had there', 'password');
+    if (await bringThings(env, viewer.id, there, googleOf(env, request))) return undefined;
+    return refuse('unreachable', 'Your things didn’t come over just now. Try again in a while');
+  });
+
   implement(app, routes.auth.remove, async ({ env, db, input, viewer, request, headers }) => {
     await mustBeOwnPassword(db, viewer, input.password, request);
     if ((await removeAccount(env, viewer)) === 'last_admin')
@@ -125,6 +134,13 @@ const from = (request: Request) => ({
   device: deviceName(request.headers.get('user-agent')),
   before: readCookie(request),
 });
+
+const before = (env: Env) => (env.LIVE && env.LIVE_SITE ? liveSang(env.LIVE_SITE, env.LIVE) : null);
+function notLet(no: NotLet, wrong: string, field?: string): never {
+  if (no.why === 'wait') slowDown(no.ms);
+  if (no.why === 'away') return refuse('unreachable', AWAY);
+  return refuse('not_allowed', wrong, field ? { field } : {});
+}
 
 /** The cookie, and who they are now. */
 async function welcome(asked: Asked, { word, session }: { word: string; session: string }): Promise<Me> {

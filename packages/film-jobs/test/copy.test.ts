@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { siteOf } from '../src/site.ts';
 import { sure } from '../src/sure.ts';
 import { Taker } from '../src/taker.ts';
-import { aLook, CHUNK } from './box.ts';
+import { aLook, audio, CHUNK } from './box.ts';
 import { sum, until } from './kit.ts';
 import {
   asMp4,
@@ -37,6 +37,22 @@ describe('copying a film', () => {
     expect(kept()).toBe(sum(mp4));
     expect(film().poster).toBeTruthy();
     expect(w.told.get(job)).toEqual(['queued', 'running', 'done']);
+    nothingLeft();
+  });
+
+  it('keeps a WebM with VP8 in it, which plays nowhere else', async () => {
+    const webm = mkv.slice();
+    webm.set(new TextEncoder().encode('webm    '), 15);
+    site.films.set('/webm', { bytes: webm });
+    const job = await w.start(copy('/webm'), {
+      setUp: (box) => {
+        const picture = { ...sure(aLook().picture), codec: 'vp8' };
+        box.look = aLook({ container: 'matroska,webm', audio: [audio('vorbis')], picture });
+      },
+    });
+    expect((await w.over(job)).state).toBe('done');
+    expect(film()).toMatchObject({ state: 'ready', type: 'video/webm', note: null });
+    expect(kept()).toBe(sum(webm));
     nothingLeft();
   });
 

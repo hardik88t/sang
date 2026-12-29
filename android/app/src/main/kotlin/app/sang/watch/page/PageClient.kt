@@ -17,8 +17,10 @@ class PageClient(private val origin: String, private val events: Events) : WebVi
     interface Events {
         fun onPageStarted()
         fun onPageShown()
+        /** To another screen of the page, or back: its history is another one now. */
+        fun onPageMoved()
         fun onPageUnreachable()
-        fun onPageCrashed()
+        fun onPageCrashed(page: WebView)
     }
 
     private var failed = false
@@ -38,6 +40,8 @@ class PageClient(private val origin: String, private val events: Events) : WebVi
         if (!failed) events.onPageShown()
     }
 
+    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = events.onPageMoved()
+
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (!request.isForMainFrame) return
         failed = true
@@ -45,7 +49,7 @@ class PageClient(private val origin: String, private val events: Events) : WebVi
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-        events.onPageCrashed()
+        events.onPageCrashed(view)
         return true
     }
 

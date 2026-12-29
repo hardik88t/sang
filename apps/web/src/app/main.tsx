@@ -15,8 +15,9 @@ watchTheme();
 installTouchHold();
 watchPage();
 watchInstall();
-const root = document.getElementById('app');
-if (root) {
+function draw() {
+  const root = document.getElementById('app');
+  if (!root) return;
   watchFirstPage(root);
   createRoot(root).render(
     <StrictMode>
@@ -27,3 +28,7 @@ if (root) {
     </StrictMode>,
   );
 }
+// In the Android app, first hear from it what it can do. A browser goes on at once, and loads that code only with a room.
+if (window.sangNative)
+  import('./native.ts').then((it) => it.startNative((path) => router.history.push(path))).finally(draw);
+else draw();

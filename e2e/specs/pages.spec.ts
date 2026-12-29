@@ -46,7 +46,7 @@ const PLACES: Place[] = [
     name: 'Rooms',
     path: async (visitor) => (await visitor.makeRoom()) && '/rooms',
     ready: (page) => page.getByRole('main').getByText('Film night').first().waitFor(),
-    script: 150,
+    script: 155,
   },
   {
     name: 'A room’s details',
@@ -64,7 +64,7 @@ const PLACES: Place[] = [
     name: 'Settings',
     path: () => '/you/settings',
     ready: (page) => page.getByRole('heading', { name: 'Settings' }).waitFor(),
-    script: 175,
+    script: 180,
   },
   {
     name: 'Library',

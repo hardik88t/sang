@@ -228,7 +228,7 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
 });
 
 describe('what a page may say', () => {
-  it('refuses what it does not know, and goes on [Q-143]', () => {
+  it('refuses what it does not know, and goes on [Q-142, Q-143]', () => {
     const room = make();
     const ann = room.join('ann');
     for (const frame of ['{', '3', '{"t":"nope"}', '{"t":"n.add","by":"x"}', JSON.stringify('x'.repeat(70_000))]) {

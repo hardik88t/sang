@@ -59,8 +59,13 @@ const permissions = Object.entries(MAY_USE)
 /** The Android app plays saved films from a small server inside itself, on this device only. */
 const APP_FILMS = 'http://127.0.0.1:*';
 
-export function contentPolicy(url: URL, userAgent: string | null): string {
-  const app = /\bSangApp\/\d/.test(userAgent ?? '') ? [APP_FILMS] : [];
+/** The app says so in its name and in a cookie: what a service worker asks for goes by the phone's own name. */
+const isApp = ({ headers }: Request) =>
+  /\bSangApp\/\d/.test(headers.get('user-agent') ?? '') || /(^|; )sang-app=\d/.test(headers.get('cookie') ?? '');
+
+export function contentPolicy(request: Request): string {
+  const url = new URL(request.url);
+  const app = isApp(request) ? [APP_FILMS] : [];
   const more: Record<string, readonly string[]> = {
     // Older Safari doesn't count a socket to the same host as 'self'.
     'connect-src': [`${url.protocol === 'http:' ? 'ws' : 'wss'}://${url.host}`, ...app],
@@ -73,7 +78,7 @@ export function contentPolicy(url: URL, userAgent: string | null): string {
 
 export const pageHeaders = (request: Request): Record<string, string> => ({
   'x-content-type-options': 'nosniff',
-  'content-security-policy': contentPolicy(new URL(request.url), request.headers.get('user-agent')),
+  'content-security-policy': contentPolicy(request),
   // YouTube and Google Drive only play for a page that says where it is. The site is enough: a whole address may hold
   // a link that someone shared, and would then stand in our own logs with every request the page makes.
   'referrer-policy': 'strict-origin',

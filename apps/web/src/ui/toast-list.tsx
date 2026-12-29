@@ -6,13 +6,17 @@ import { type Said, showWith } from './toast.tsx';
 
 const manager = Toast.createToastManager();
 
-function add({ text, action, bad }: Said): void {
-  manager.add({
+function add({ text, action, bad, stay }: Said): void {
+  const id = manager.add({
     title: text,
     priority: bad ? 'high' : 'low',
-    timeout: action || bad ? 8000 : 4000,
-    ...(action ? { actionProps: { children: action.label, onClick: action.onClick } } : {}),
+    timeout: stay ? 0 : action || bad ? 8000 : 4000,
+    ...(action ? { actionProps: { children: action.label, onClick: press } } : {}),
   });
+  function press() {
+    manager.close(id);
+    action?.onClick();
+  }
 }
 
 function List() {

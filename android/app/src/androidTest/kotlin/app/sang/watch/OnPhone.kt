@@ -1,9 +1,13 @@
 package app.sang.watch
 
+import android.Manifest.permission.CAMERA
+import android.Manifest.permission.POST_NOTIFICATIONS
+import android.Manifest.permission.RECORD_AUDIO
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build.VERSION.SDK_INT
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
 import androidx.test.uiautomator.UiDevice
@@ -13,51 +17,65 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import org.junit.After
-import org.junit.Before
+import org.junit.AssumptionViolatedException
 import org.junit.Rule
-import org.junit.rules.TestWatcher
-import org.junit.runner.Description
+import org.junit.rules.TestRule
+import org.junit.runners.model.Statement
 
-/** The app on a phone, with a test page in it, and ways to look at both. */
+/** The app on a phone, with a page in it, and ways to look at both. */
 abstract class OnPhone {
     protected val instrumentation = getInstrumentation()
     protected val context: Context = instrumentation.targetContext
     protected val device: UiDevice = UiDevice.getInstance(instrumentation)
-    protected lateinit var site: TestSite
     protected lateinit var activity: MainActivity
     private var results = 0
 
-    @get:Rule val picture = object : TestWatcher() {
-        override fun failed(e: Throwable, description: Description) = picture("failed-${description.methodName}")
+    /** Whatever has to be there before the app opens. */
+    protected open fun before() = Unit
+    protected open fun after() = Unit
+    /** Waits until the page can be asked things. */
+    protected abstract fun page()
+
+    /** Opens the app before each test and closes it after, with a picture in between when the test failed. */
+    @get:Rule val around = TestRule { test, description ->
+        object : Statement() {
+            override fun evaluate() {
+                try {
+                    open()
+                    test.evaluate()
+                } catch (e: Throwable) {
+                    if (e !is AssumptionViolatedException) picture("failed-${description.methodName}")
+                    throw e
+                } finally {
+                    close()
+                }
+            }
+        }
     }
 
-    @Before fun open() {
+    private fun open() {
         shell("input keyevent KEYCODE_WAKEUP")
         shell("wm dismiss-keyguard")
-        site = TestSite(instrumentation.context.assets)
+        before()
         activity = start(Intent(context, MainActivity::class.java))
         page()
     }
 
-    @After fun close() {
-        instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
-        until("the app is closed") { activity.isDestroyed }
-        site.close()
+    private fun close() {
+        if (::activity.isInitialized) {
+            instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
+            until("the app is closed") { activity.isDestroyed }
+        }
+        after()
     }
 
     protected fun start(intent: Intent) =
         instrumentation.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
 
+    /** As another app would, but by name: Android itself only gives us https links, and this site is http. */
     protected fun send(url: String) = context.startActivity(
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Intent.ACTION_VIEW, Uri.parse(url)).setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
-
-    /** The test page is loaded and has said hello. */
-    protected fun page() {
-        until("the page is there") { js("typeof run") == "function" }
-        ask("call('app.hello')")
-    }
 
     protected fun shell(command: String): String = device.executeShellCommand(command)
 
@@ -78,8 +96,11 @@ abstract class OnPhone {
     /** Waits for a promise in the page. */
     protected fun ask(script: String): Any? {
         val key = "r${results++}"
-        js("run('$key', async () => ($script))")
-        until("an answer to $script") { js("'$key' in results") == true }
+        js(
+            "window.results = window.results || {}; (async () => ($script))().then(" +
+                "(value) => { results.$key = { value: value ?? null } }, (error) => { results.$key = { error: String(error.message ?? error) } }); 0",
+        )
+        until("an answer to $script") { js("'$key' in (window.results ?? {})") == true }
         val result = js("results.$key") as JSONObject
         check(!result.has("error")) { "$script: ${result.getString("error")}" }
         return result.get("value").takeUnless { it == JSONObject.NULL }
@@ -98,6 +119,11 @@ abstract class OnPhone {
             if (SystemClock.elapsedRealtime() > end) throw AssertionError("Waited $seconds s until $what")
             SystemClock.sleep(100)
         }
+    }
+
+    protected fun allowCalls() {
+        listOfNotNull(RECORD_AUDIO, CAMERA, POST_NOTIFICATIONS.takeIf { SDK_INT >= 33 })
+            .forEach { instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it) }
     }
 
     protected fun playFilm(background: Boolean) {

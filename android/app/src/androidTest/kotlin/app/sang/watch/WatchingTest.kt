@@ -1,11 +1,9 @@
 package app.sang.watch
 
-import android.Manifest.permission.CAMERA
-import android.Manifest.permission.POST_NOTIFICATIONS
-import android.Manifest.permission.RECORD_AUDIO
+import android.app.Notification
+import android.app.NotificationManager
 import android.media.AudioManager
 import android.media.session.MediaController
-import android.os.Build.VERSION.SDK_INT
 import android.os.SystemClock
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -13,13 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Films and calls when nobody looks at the page, in the small window and from the lock screen. */
-class WatchingTest : OnPhone() {
+class WatchingTest : OnTestPage() {
     private val audio = context.getSystemService(AudioManager::class.java)
-
-    private fun allowCalls() {
-        listOfNotNull(RECORD_AUDIO, CAMERA, POST_NOTIFICATIONS.takeIf { SDK_INT >= 33 })
-            .forEach { instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it) }
-    }
 
     /** How far the film got in the next seconds, as a share of real time. */
     private fun pace(seconds: Long): Double {
@@ -100,8 +93,13 @@ class WatchingTest : OnPhone() {
         until("pause arrives") { heard("media.button").any { it.getString("do") == "pause" } }
         controls.transportControls.seekTo(61_500)
         until("a jump arrives") { heard("media.button").any { it.optDouble("to") == 61.5 } }
-        shell("cmd notification expand-notifications")
-        SystemClock.sleep(1500)
+        val notices = context.getSystemService(NotificationManager::class.java)
+        until("the notification is there") {
+            notices.activeNotifications.any { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == "Test film" }
+        }
+        // For a person to look at; the system takes its time to draw these on a slow phone.
+        shell("cmd statusbar expand-settings")
+        SystemClock.sleep(4000)
         picture("notification")
         shell("cmd statusbar collapse")
         note("Who holds the sound: " + shell("dumpsys audio").lineSequence().filter { "pack: " in it }.joinToString().take(600))

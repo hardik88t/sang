@@ -5,6 +5,8 @@ export interface Said {
   text: string;
   action?: { label: string; onClick: () => void };
   bad?: boolean;
+  /** Until somebody presses it or closes it. */
+  stay?: boolean;
 }
 
 // Said before the list is there: it waits here, and the list is fetched at once.

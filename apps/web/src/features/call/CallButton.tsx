@@ -4,7 +4,7 @@ import type { MouseEvent } from 'react';
 import { useStore } from '@/app/useStore.ts';
 import { FilmButton } from '@/screens/room/Controls.tsx';
 import { say, useHold } from '@/ui';
-import { lastSwitches } from './open.ts';
+import { lastSwitches } from './switches.ts';
 import './buttons.css';
 
 /** Into the call with the mic and camera as they were last left, and out of it. */

@@ -25,6 +25,7 @@
       "migrations_dir": "migrations"
     }
   ],
+  "kv_namespaces": [{ "binding": "APP", "id": "00000000000000000000000000000000" }],
   "durable_objects": {
     "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }, { "name": "USERS", "class_name": "UserChannel" }]
   },

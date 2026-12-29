@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { api, sentence } from '@/app/api.ts';
 import { useGo } from '@/app/go.ts';
+import { offerCopy } from '@/features/library/offerCopy.ts';
 import { kindOf, linksIn, momentIn } from '@/features/library/pasted.ts';
 import { playlistAt, videoAt, watchAt } from '@/features/library/places.ts';
 import { refresh } from '@/features/library/queries.ts';
@@ -43,10 +44,11 @@ export function AddHost({
       onClose();
       if (list) return go(playlistAt(list.id));
       if (!video) return;
+      const isOffered = offerCopy(got);
       if (choice.what === 'play') return go(watchAt(video.key, { at: momentIn(choice.link) }));
       if (choice.what === 'room')
         return onOpen({ is: 'intoRoom', bring: { title: video.title, what: { add: video.key } } });
-      say(told(got, to?.name), { action: { label: 'Open', onClick: () => go(videoAt(video.key)) } });
+      if (!isOffered) say(told(got, to?.name), { action: { label: 'Open', onClick: () => go(videoAt(video.key)) } });
     },
   });
   // A room, an invite, a sign-in link: they lead somewhere here, and what they say is nobody else's business.

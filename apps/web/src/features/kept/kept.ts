@@ -10,24 +10,26 @@ import { bytes, type JobView, say, span, until } from '@/ui';
 const { kept } = routes;
 
 /** How far it is comes by asking. That it's here, or failed, is told: `film.changed`. */
-const ASK_MS = 3_000;
-export const keptQuery = (key: string) =>
+export const ASK_MS = 3_000;
+export const keptQuery = (key: string, room?: string) =>
   queryOptions({
-    ...ask(kept.get, { key }),
+    ...ask(kept.get, { key, ...(room ? { room } : {}) }),
     refetchInterval: ({ state }) => (state.data?.work ? ASK_MS : false),
   });
 
-async function change(key: string, work: () => Promise<KeptFilm>) {
+async function change(key: string, work: () => Promise<KeptFilm>, room?: string) {
   try {
     const now = await work();
-    const { queryKey } = keptQuery(key);
+    const { queryKey } = keptQuery(key, room);
     await queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData(queryKey, now);
   } catch (error) {
     say(sentence(error), { bad: true });
   }
 }
-export const keepFilm = (key: string) => change(key, () => api(kept.keep, { key }));
+/** `room`: being in the room it's on in is enough to ask for it. */
+export const keepFilm = (key: string, room?: string) =>
+  change(key, () => api(kept.keep, { key, ...(room ? { room } : {}) }), room);
 /** Stops it, or deletes it. */
 export const letFilmGo = (key: string) => change(key, () => api(kept.remove, { key }));
 

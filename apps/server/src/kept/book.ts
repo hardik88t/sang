@@ -35,7 +35,7 @@ const OWN_BYTES = sql`COALESCE(file ->> '$.size', 0) + COALESCE((half ->> '$.cam
 const noted = (
   job: JobNote,
 ): SQL => sql`UPDATE film_jobs SET state = ${job.state}, step = ${job.step}, pct = ${job.pct},
-  why = ${job.why}, detail = ${job.detail}, wake_at = ${job.wakeAt}, can_go_on = ${job.canGoOn ? 1 : 0},
+  why = ${job.why}, detail = ${job.detail}, wake_at = ${job.wakeAt},
   started_at = ${job.startedAt}, ended_at = ${job.endedAt}, updated_at = ${Date.now()} WHERE id = ${job.id}`;
 
 /** The database's side of film jobs, for one job's object. `packages/film-jobs/src/book.ts` says what each does. */
@@ -67,8 +67,7 @@ export function bookOf(env: Env): Book {
         change(sql`UPDATE kept SET state = 'failed', why = ${why}, since = ${Date.now()}
           WHERE id = ${film} AND state = 'coming'`),
         forgetOnlyHere([film]),
-        // One that can go on keeps what it has made so far, and the space for it.
-        change(sql`UPDATE kept SET bytes = ${OWN_BYTES} WHERE id = ${film} AND NOT ${job.canGoOn ? 1 : 0}`),
+        change(sql`UPDATE kept SET bytes = ${OWN_BYTES} WHERE id = ${film}`),
       ]);
       await eraseLeft(env);
       await nudgeNext(env);

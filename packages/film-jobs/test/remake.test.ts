@@ -92,7 +92,7 @@ describe('making a film smaller', () => {
         box.perSecond = 200;
       },
     });
-    expect(await w.over(id)).toMatchObject({ state: 'failed', why: 'no_smaller', canGoOn: false });
+    expect(await w.over(id)).toMatchObject({ state: 'failed', why: 'no_smaller' });
     expect(pieces(job(id).box).length).toBeLessThan(5);
     expect(sum(w.bucket.whole(sure(sure(w.films.get('film')).file)))).toBe(sum(bytes));
     await settled(id);
@@ -141,7 +141,7 @@ describe('making a film smaller', () => {
     expect(box.starts).toEqual(['small', 'less', 'less']);
   });
 
-  it('counts converter time, and stops at the month’s limit with its pieces kept', async () => {
+  it('counts converter time, and leaves nothing when the month’s limit stops it', async () => {
     // It runs out while the second piece is made, however long the first took on this machine.
     const id = await w.start(shrink(), {
       setUp: (box) => {
@@ -152,16 +152,9 @@ describe('making a film smaller', () => {
         };
       },
     });
-    expect(await w.over(id)).toMatchObject({ state: 'failed', why: 'budget_spent', canGoOn: true });
+    expect(await w.over(id)).toMatchObject({ state: 'failed', why: 'budget_spent' });
     expect(pieces(job(id).box)).toHaveLength(2);
     expect(w.spent).toBeGreaterThan(0);
-    // A new month.
-    job(id).box.behave = () => undefined;
-    w.budget = 1e9;
-    expect(await job(id).runner.retry()).toBe(true);
-    await until(() => sure(w.notes.get(id)).state === 'done');
-    expect(new Set(pieces(job(id).box)).size).toBe(13);
-    expect(pieces(job(id).box).length).toBe(13);
     await settled(id);
     only();
   });
@@ -185,28 +178,19 @@ describe('making a film smaller', () => {
     expect(await w.over(id)).toMatchObject({ state: 'done' });
   });
 
-  it('can go on after it failed for good, or be given up, which leaves nothing', async () => {
-    let broken = true;
+  it('leaves nothing when the converter keeps failing', async () => {
     const id = await w.start(shrink(), {
       setUp: (box) => {
         usual(box);
-        box.behave = (t) => (broken && t.do === 'piece' && t.from >= 540 ? 'dies' : undefined);
+        box.behave = (t) => (t.do === 'piece' && t.from >= 540 ? 'dies' : undefined);
       },
     });
-    expect(await w.over(id)).toMatchObject({ state: 'failed', why: 'converter_down', canGoOn: true });
-    await settled(id);
-    expect(await job(id).runner.retry()).toBe(true);
-    await until(() => sure(w.notes.get(id)).state === 'failed');
-    broken = false;
-    await settled(id);
-    expect(await job(id).runner.cancel()).toBe(true);
-    await until(() => sure(w.notes.get(id)).state === 'cancelled');
+    expect(await w.over(id)).toMatchObject({ state: 'failed', why: 'converter_down' });
     await settled(id);
     only();
-    expect(await job(id).runner.retry()).toBe(false);
   });
 
-  it('keeps nothing of a failed one for longer than a day', async () => {
+  it('forgets a failed one soon after', async () => {
     w.stop();
     w = world({ times: 20_000_000 / 10 });
     await withFilm(w);

@@ -25,6 +25,7 @@ const isOn = (env: Env) => Boolean(env.FILMS && env.SITE_SECRET);
 /** Why this film can't be kept, whoever asks. */
 function whyNever(env: Env, { kind, info }: FilmRow): string | null {
   if (kind === 'youtube') return 'YouTube doesn’t let its videos be saved';
+  if (kind === 'sang') return 'This was a copy that only Sang had, and it’s deleted';
   // It comes in pieces, which have to be put together.
   const isStream = (JSON.parse(info) as VideoInfo).format === 'hls';
   return isStream && !CONVERTER.isOn(env) ? WORDS.converter_off : null;
@@ -98,7 +99,10 @@ export async function keepFilm(env: Env, db: Db, viewer: Viewer, film: FilmRow, 
   const source = await sourceOf(db, film);
   const half = await halfOf(db, key);
   if (half) return goOn(env, db, viewer, key, half, source, site);
-  const [id, job, now] = [randomId(16), randomId(16), Date.now()];
+  const now = Date.now();
+  // The object that has the link open does the copying.
+  const { held } = JSON.parse(film.info) as VideoInfo;
+  const [id, job] = [randomId(16), held && held.until > now ? held.job : randomId(16)];
   const trusted = viewer.trusted || viewer.role === 'admin';
   const need = Math.max(size, FIRST_BYTES);
   const put = async () => {
@@ -119,6 +123,7 @@ export async function keepFilm(env: Env, db: Db, viewer: Viewer, film: FilmRow, 
   const has = (await put()) ?? ((await makeWay(env, need, trusted)) ? await put() : null);
   if (!has) refuse('full', WORDS.storage_full);
   if (has !== id) return;
+  if (held) await db.run(sql`UPDATE videos SET info = json_remove(info, '$.held') WHERE id = ${key}`);
   try {
     await jobOf(env, job).begin({ id: job, film: id, who: String(viewer.id), ask: { kind: 'copy', source }, site });
   } catch (error) {

@@ -1,6 +1,6 @@
 import { type Copy, carry, half, hasSome, inflate, open, pull } from './copy.ts';
 import { Fail, type FailureCode, lasting, messageOf, Trouble } from './failure.ts';
-import { canGoOn, isOver, type Job, type JobNote, newJob, noteOf, type Step, type Work } from './job.ts';
+import { isOver, type Job, type JobNote, newJob, noteOf, type Step, type Work } from './job.ts';
 import { captions, film, look, poster, publish } from './make.ts';
 import { cuts, join, lookFirst, pieces, sound } from './remake.ts';
 import { typeOf } from './sniff.ts';
@@ -11,8 +11,7 @@ import { Ctx, type Held, LIMITS, type Limits, type Live, type Next, type Ports, 
 const WAITS = [2, 5, 15, 30, 60, 120, 300]; // seconds before each new try
 const BEAT_MS = 4 * 60_000; // an alarm may run for 15 minutes
 const IN_LINE_MS = 60_000; // someone waiting in line asks again this often, should nobody call
-const KEEP_MS = 24 * 60 * 60_000; // a failed job that could go on is kept this long
-const LINGER_MS = 60_000; // the others only for whoever is asking just now
+const LINGER_MS = 60_000; // it stays this long for whoever is asking just now
 
 type Do = (ctx: Ctx<never>) => Promise<Next>;
 const steps: Record<Step, Do> = {
@@ -87,17 +86,6 @@ export class JobRunner {
     return this.begin(this.job);
   }
 
-  /** Goes on with a failed job from where it stopped. False when it can't. */
-  async retry(): Promise<boolean> {
-    const job = await this.load();
-    await this.working;
-    if (!job || !canGoOn(job)) return false;
-    Object.assign(job, { state: 'queued', tries: 0, why: null, detail: null, endedAt: null, settled: false });
-    this.stop = new AbortController();
-    await this.begin(job);
-    return true;
-  }
-
   private async begin(job: Job): Promise<JobNote> {
     const { store, book, clock } = this.ports;
     await store.put('job', job);
@@ -109,8 +97,7 @@ export class JobRunner {
   /** Calls it off. False when it was over already: whichever end is written down first stands. */
   async cancel(): Promise<boolean> {
     const job = await this.load();
-    // Giving up on a failed job that's kept for going on clears it.
-    if (!job || (isOver(job.state) && !canGoOn(job))) return false;
+    if (!job || isOver(job.state)) return false;
     this.stop.abort();
     Object.assign(job, {
       state: 'cancelled',
@@ -307,12 +294,11 @@ export class JobRunner {
       return;
     }
     const { store, clock } = this.ports;
-    const until = sure(job.endedAt) + (canGoOn(job) ? KEEP_MS : LINGER_MS);
+    const until = sure(job.endedAt) + LINGER_MS;
     if (clock.now() < until) {
       await store.setAlarm(until);
       return;
     }
-    if (canGoOn(job)) await this.clear(job, await this.ports.book.uses(job.film));
     await this.forget();
   }
 
@@ -322,11 +308,11 @@ export class JobRunner {
     await store.setAlarm(clock.now() + 30_000);
     this.letGo();
     await box?.down();
-    if (!canGoOn(job)) await this.clear(job, await book.uses(job.film));
+    await this.clear(job, await book.uses(job.film));
     await book.ended(noteOf(job));
     job.settled = true;
     await store.put('job', job);
-    await store.setAlarm(sure(job.endedAt) + (canGoOn(job) ? KEEP_MS : LINGER_MS));
+    await store.setAlarm(sure(job.endedAt) + LINGER_MS);
   }
 
   private letGo(): void {

@@ -17,6 +17,8 @@ export type Trouble =
 
 export interface Asked extends Range {
   path: string;
+  /** A browser asks, and not Sang's own server. */
+  page: boolean;
 }
 
 export class FilmSite {
@@ -42,7 +44,8 @@ export class FilmSite {
     const found = this.#files.get(path);
     if (!found) return new Response('Not here', { status: 404, headers: OPEN_TO_ALL });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: OPEN_TO_ALL });
-    const asked = { path, ...(rangeOf(request) ?? { from: 0, to: null }) };
+    const page = Boolean(request.headers.get('user-agent')?.startsWith('Mozilla/'));
+    const asked = { path, page, ...(rangeOf(request) ?? { from: 0, to: null }) };
     this.asked.push(asked);
     const trouble = this.trouble(asked);
     switch (trouble?.kind) {

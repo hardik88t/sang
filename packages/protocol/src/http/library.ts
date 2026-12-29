@@ -159,6 +159,8 @@ export const library = {
       /** In the order of the links, those they had already too. */
       videos: z.array(VideoCard),
       playlists: z.array(PlaylistCard),
+      /** This one's link may open only once. Sang has it open for a few minutes: time to ask for a copy. */
+      held: z.nullable(VideoKey),
       /** New in their Library, or in the playlist when they chose one. */
       added: z.number(),
       /** They didn't fit. */

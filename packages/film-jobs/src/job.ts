@@ -4,7 +4,6 @@ import type { FailureCode } from './failure.ts';
 import type { File } from './file.ts';
 import type { Source } from './site.ts';
 import type { Format } from './sniff.ts';
-import { sure } from './sure.ts';
 
 // A job is one long piece of work on a film. It goes in small steps, and what
 // it has done is written down before the next one starts, so after a restart it
@@ -203,19 +202,6 @@ export function newJob({
   };
 }
 
-const NO_USE = new Set<FailureCode>([
-  'no_smaller',
-  'film_gone',
-  'too_long_to_fit',
-  'no_length',
-  'colours_unknown',
-  'no_picture',
-]);
-
-/** Can a failed job go on from where it stopped, rather than start over? Only one with hours of work behind it. */
-export const canGoOn = (job: Job): boolean =>
-  job.state === 'failed' && !NO_USE.has(sure(job.why)) && (job.work.remake?.pieces.length ?? 0) > 0;
-
 /** What the rest of Sang is told of a job. */
 export interface JobNote {
   id: string;
@@ -231,7 +217,6 @@ export interface JobNote {
   createdAt: number;
   startedAt: number | null;
   endedAt: number | null;
-  canGoOn: boolean;
 }
 
 export const noteOf = (job: Job): JobNote => ({
@@ -248,5 +233,4 @@ export const noteOf = (job: Job): JobNote => ({
   createdAt: job.createdAt,
   startedAt: job.startedAt,
   endedAt: job.endedAt,
-  canGoOn: canGoOn(job),
 });

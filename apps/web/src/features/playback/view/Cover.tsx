@@ -1,9 +1,11 @@
-import { CirclePlay, Library, LoaderCircle, PictureInPicture2, RotateCcw, Tv, VolumeX } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { Bookmark, CirclePlay, Library, LoaderCircle, PictureInPicture2, RotateCcw, Tv, VolumeX } from 'lucide-react';
+import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
 import { useStage } from '@/screens/room/stage.ts';
 import { Button } from '@/ui';
+import type { Copy } from '../../kept/followCopy.ts';
 import type { Playback } from '../playback.ts';
+import type { Reason } from '../player/reasons.ts';
 import type { Movie } from '../player/state.ts';
 
 /** Shows itself only when it lasts: most waits are over before anyone would read about them. */
@@ -62,15 +64,61 @@ export function Cover({ playback: { player }, said }: { playback: Playback; said
   );
 }
 
+/** On a low picture it stands between the buttons above and those below. */
 function Card({ children, title }: { children?: ReactNode; title: string }) {
   return (
     <section
       aria-label={title}
-      className="pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 p-4 pt-14 text-center [@container_(min-height:330px)]:pt-4"
+      className="pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 px-4 pt-12 pb-14 text-center [@container_(min-height:330px)]:py-4"
     >
-      <p className="words-on-film line-clamp-3 max-w-md font-semibold text-label side:text-body">{title}</p>
-      <div className="pointer-events-auto flex flex-wrap justify-center gap-2">{children}</div>
+      <p className="words-on-film line-clamp-3 max-w-md text-balance font-semibold text-label side:text-body">
+        {title}
+      </p>
+      {/* Three of them fit beside each other on an upright phone when they're only words. */}
+      <div className="pointer-events-auto flex flex-wrap justify-center gap-2 [@container_(max-width:480px)]:[&:has(>:nth-child(3))_svg]:hidden">
+        {children}
+      </div>
     </section>
+  );
+}
+
+/** The code for it comes with the first film that doesn't play: most do. */
+function useCopy(key: string | undefined, broken: Reason | undefined, here: () => void): Copy {
+  const [copy, tell] = useState<Copy>({});
+  const isHere = useEffectEvent(here);
+  useEffect(() => {
+    if (!key || !broken) return undefined;
+    const gone = new AbortController();
+    import('../../kept/followCopy.ts').then(
+      ({ followCopy }) => followCopy({ key, broken }, { tell, here: () => isHere(), signal: gone.signal }),
+      () => {}, // no connection, so no copy either
+    );
+    return () => gone.abort();
+  }, [key, broken]);
+  return copy;
+}
+
+/** It doesn't play here. Sang's own copy may: that is one tap, and when the copy is here the film goes on by itself. */
+function Failed({ movie: { film, failed }, again, onPick }: { movie: Movie; again: () => void; onPick: () => void }) {
+  const copy = useCopy(film?.key, failed?.why, again);
+  return (
+    <Card title={copy.coming ?? [failed?.text ?? 'This film didn’t load.', copy.why].filter(Boolean).join(' ')}>
+      {!copy.coming && failed?.why !== 'picture' && (
+        <Button look="main" small icon={RotateCcw} onClick={again}>
+          Try again
+        </Button>
+      )}
+      {copy.keep && (
+        <Button look="film" small icon={Bookmark} onClick={copy.keep}>
+          <span>
+            Keep a copy<span className="[@container_(max-width:480px)]:sr-only"> in Sang</span>
+          </span>
+        </Button>
+      )}
+      <Button look="film" small icon={Library} onClick={onPick}>
+        Pick another
+      </Button>
+    </Card>
   );
 }
 
@@ -84,19 +132,7 @@ export function CoverButtons({ playback: { player }, onPick }: { playback: Playb
   const movie = useStore(player.movie);
   const { view } = useStore(player.room);
   if (mini) return null;
-  if (movie.stage === 'failed')
-    return (
-      <Card title={movie.failed?.text ?? 'This film didn’t load.'}>
-        {movie.failed?.why !== 'picture' && (
-          <Button look="main" small icon={RotateCcw} onClick={player.again}>
-            Try again
-          </Button>
-        )}
-        <Button look="film" small icon={Library} onClick={onPick}>
-          Pick another
-        </Button>
-      </Card>
-    );
+  if (movie.stage === 'failed') return <Failed movie={movie} again={player.again} onPick={onPick} />;
   if (movie.tap === 'all')
     return (
       <Card title={view?.playing ? 'It’s playing. Join in' : 'Tap to start'}>

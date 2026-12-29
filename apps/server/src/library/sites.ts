@@ -2,6 +2,7 @@ import {
   driveFile,
   type FilmKind,
   type Google,
+  type LinkFilm,
   linkFilm,
   looksLikeStream,
   nameOfLink,
@@ -42,19 +43,20 @@ export async function lookUp(kind: FilmKind, ref: string, google: Google): Promi
     };
   }
   if (kind === 'youtube') return { kind, ref, title: await youTubeTitle(ref, google.fetch), info: { askedAt } };
-  const found = await linkFilm(ref, google.fetch);
-  return {
-    kind,
-    ref,
-    title: found.title,
-    info: {
-      askedAt,
-      ...(found.size ? { size: found.size } : {}),
-      ...(found.print ? { version: found.print } : {}),
-      ...(found.format ? { format: found.format } : {}),
-    },
-  };
+  return ofLink(ref, await linkFilm(ref, google.fetch));
 }
+
+export const ofLink = (ref: string, { title, size, print, format }: LinkFilm): FoundVideo => ({
+  kind: 'link',
+  ref,
+  title,
+  info: {
+    askedAt: Date.now(),
+    ...(size ? { size } : {}),
+    ...(print ? { version: print } : {}),
+    ...(format ? { format } : {}),
+  },
+});
 
 /** A link their browser may open though Sang was turned away: some sites do that to servers. */
 export function unseen(ref: string): FoundVideo {

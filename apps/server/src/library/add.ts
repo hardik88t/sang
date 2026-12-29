@@ -5,6 +5,7 @@ import { batch, change, read } from '../core/batch.ts';
 import type { Db } from '../core/db.ts';
 import { refuse } from '../core/errors.ts';
 import type { Context } from '../core/implement.ts';
+import { lookAndHold } from '../kept/hold.ts';
 import { videosByKey } from './lists.ts';
 import { listPlaylists, makePlaylist, ownList } from './playlists.ts';
 import { inList } from './rows.ts';
@@ -31,7 +32,9 @@ export async function addLinks({ env, db, viewer, input, request }: Context<Add>
 
   const film = async (pasted: Pasted & { is: 'film' }): Promise<FoundVideo> => {
     try {
-      return await lookUp(pasted.kind, pasted.ref, google);
+      // One that opens only once isn't asked twice. Of many at a time none is held.
+      const mayHold = env.FILMS && pasted.kind === 'link' && input.links.length === 1;
+      return mayHold ? await lookAndHold(env, pasted.ref) : await lookUp(pasted.kind, pasted.ref, google);
     } catch (error) {
       if (input.anyway && pasted.kind === 'link' && error instanceof Problem && error.maybe) return unseen(pasted.ref);
       throw error;
@@ -66,6 +69,7 @@ export async function addLinks({ env, db, viewer, input, request }: Context<Add>
     : await putLoose(db, viewer, keys, input, title);
   return {
     videos: await videosByKey(db, viewer, keys),
+    held: (videos[0]?.info.held && keys[0]) ?? null,
     playlists: followed.size ? (await listPlaylists(db, viewer, [])).filter((one) => followed.has(one.id)) : [],
     ...counted,
     problems: all.flatMap((one) => ('problem' in one ? [one.problem] : [])),

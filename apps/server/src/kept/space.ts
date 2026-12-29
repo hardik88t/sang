@@ -115,9 +115,14 @@ export async function makeWay(env: Env, need = 0, trusted = true, film = ''): Pr
  * Deletes kept films and all they are made of. Their videos stay, and play from their own links again, but for those
  * that have none.
  */
-export async function deleteKept(env: Env, ids: readonly string[]): Promise<void> {
-  if (!ids.length) return;
+export async function deleteKept(env: Env, gone: readonly string[]): Promise<void> {
+  if (!gone.length) return;
   const db = database(env);
+  // A smaller one that is still being made of one of them never comes now.
+  const half = await db.all<{ film: string }>(
+    sql`SELECT film FROM film_jobs WHERE of IN ${inList(gone)} AND ended_at IS NULL`,
+  );
+  const ids = [...new Set([...gone, ...half.map(({ film }) => film)])];
   const which = inList(ids);
   const [videos, own, jobs, owners] = await batch(db, [
     videosOf(ids),

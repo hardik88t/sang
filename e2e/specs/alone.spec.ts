@@ -23,9 +23,11 @@ const heading = (page: Page, name: string) => page.getByRole('heading', { level:
 const waiting = (page: Page) => page.getByRole('region', { name: 'Next' }).getByRole('listitem');
 /** The queue is under the film on a phone, and behind its button on a laptop. */
 async function openQueue(page: Page) {
-  if (await waiting(page).first().isVisible()) return;
+  const [first, button] = [waiting(page).first(), page.getByRole('button', { name: /^Queue/ })];
   await wake(page);
-  await page.getByRole('button', { name: /^Queue/ }).click();
+  // On an upright phone it lies under the film, and has no button.
+  await expect(first.or(button)).toBeVisible();
+  if (await button.isVisible()) await button.click();
 }
 
 test('plays from where they left it, and a page that loads again goes on at the same second [Q-389]', async ({

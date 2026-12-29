@@ -5,6 +5,8 @@ export interface Said {
   text: string;
   action?: { label: string; onClick: () => void };
   bad?: boolean;
+  /** Until somebody presses it or closes it. */
+  stay?: boolean;
 }
 
 const ToastList = lazy(async () => ({ default: (await import('./toast-list.tsx')).ToastList }));

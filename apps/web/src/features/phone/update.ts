@@ -23,6 +23,8 @@ export function tellAboutUpdates(phone: Native) {
     say(now.state === 'found' && !now.required ? 'There is a new version of the app' : note, {
       action: { label: press, onClick: () => pressUpdate(phone) },
       bad: now.state === 'failed',
+      // Too old to be used: nothing else helps.
+      stay: now.required,
     });
   };
   look();

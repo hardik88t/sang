@@ -16,6 +16,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import app.sang.core.bridge.CallButton
@@ -96,7 +97,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         splash.setKeepOnScreenCondition { !shown }
 
         val version = webViewVersion(this)
-        if (version.major < OLDEST_WEBVIEW) {
+        if (version.major < oldestWebView) {
             shown = true
             show(Notice(this, R.string.old_webview_title, R.string.old_webview_text, R.string.update) { openStore(version.packageName) })
             return
@@ -331,12 +332,12 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         }
     }
 
-    private companion object {
-        /** The first WebView that draws the page's styles right. */
-        const val OLDEST_WEBVIEW = 111
+    companion object {
+        /** The first WebView that draws the page's styles right. Tests with a simpler page go lower. */
+        @VisibleForTesting var oldestWebView = 111
 
         /** From here on WebView makes room for the keyboard by itself. */
-        const val KEYBOARD_WEBVIEW = 139
-        const val CRASH_PAUSE = 60_000L
+        private const val KEYBOARD_WEBVIEW = 139
+        private const val CRASH_PAUSE = 60_000L
     }
 }

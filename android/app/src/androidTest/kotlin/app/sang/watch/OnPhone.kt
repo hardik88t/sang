@@ -93,7 +93,7 @@ abstract class OnPhone {
     protected fun ask(script: String): Any? {
         val key = "r${results++}"
         js(
-            "window.results ??= {}; (async () => ($script))().then(" +
+            "window.results = window.results || {}; (async () => ($script))().then(" +
                 "(value) => { results.$key = { value: value ?? null } }, (error) => { results.$key = { error: String(error.message ?? error) } }); 0",
         )
         until("an answer to $script") { js("'$key' in (window.results ?? {})") == true }

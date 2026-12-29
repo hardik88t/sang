@@ -39,13 +39,16 @@ for scale in window_animation_scale transition_animation_scale animator_duration
 "$adb" install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > /dev/null
 runner=app.sang.watch.debug.test/androidx.test.runner.AndroidJUnitRunner
 "$adb" shell am instrument -w -r "$runner" > "$out/result.txt" || true
-# The real pages too, when they are up on this computer.
+# The real pages too, when they are up on this computer, and then the app as people get it, updating itself.
+# Older phones than Android 14 come with a WebView too old for them, and an emulator can't update it.
 real=no
-if curl -sf -o /dev/null http://localhost:5173/; then
+if [ "$api" -ge 34 ] && curl -sf -o /dev/null http://localhost:5173/; then
   real=yes
   "$adb" reverse tcp:5173 tcp:5173 > /dev/null
   "$adb" shell am instrument -w -r -e site real -e class app.sang.watch.RealSiteTest "$runner" > "$out/real.txt" || true
 fi
+update=yes
+if [ $real = yes ] && [ -s build/update/latest.json ]; then test/update.sh || update=no; fi
 
 "$adb" logcat -d > "$out/logcat.txt" || true
 "$adb" pull /sdcard/Android/data/app.sang.watch.debug/files "$out/files" > /dev/null 2>&1 || true
@@ -55,3 +58,4 @@ grep -hE '^INSTRUMENTATION_STATUS: (test|stack)=|^OK|^FAILURES|^Tests run|^INSTR
 grep -hA14 'stack=' "$out"/{result,real}.txt 2> /dev/null | grep -vE 'androidx|java\.|reflect|junit' | head -80 || true
 grep -q '^OK (' "$out/result.txt"
 [ $real = no ] || grep -q '^OK (' "$out/real.txt"
+[ $update = yes ]

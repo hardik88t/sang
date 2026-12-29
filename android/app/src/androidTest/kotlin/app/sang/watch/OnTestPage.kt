@@ -5,6 +5,7 @@ abstract class OnTestPage : OnPhone() {
     protected lateinit var site: TestSite
 
     override fun before() {
+        MainActivity.oldestWebView = 0 // the emulated Android 11 has one from 2020, and phones have newer ones
         site = TestSite(instrumentation.context.assets)
     }
 

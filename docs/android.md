@@ -15,7 +15,7 @@ cd android
 ./gradlew :core:test                                   seconds
 ./gradlew -Psang.origin=https://sang.example :app:lintDebug
 SANG_ORIGIN=https://<the site> ./gradlew :app:assembleDebug
-test/film.sh && test/site.sh && test/emulator.sh 36    needs a computer that can run an emulator
+test/film.sh && test/update.sh build && test/site.sh && test/emulator.sh 36    needs a computer that can run an emulator
 ```
 
 The site's address and the key are never in this repository. The address is `SANG_ORIGIN`; without it the app shows

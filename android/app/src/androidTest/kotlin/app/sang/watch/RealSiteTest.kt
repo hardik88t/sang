@@ -9,7 +9,10 @@ import org.junit.Test
 
 /** The real pages in the app. They come from the computer the phone hangs on: test/emulator.sh says when they do. */
 class RealSiteTest : OnPhone() {
-    override fun before() = assumeTrue(InstrumentationRegistry.getArguments().getString("site") == "real")
+    override fun before() {
+        MainActivity.oldestWebView = 111
+        assumeTrue(InstrumentationRegistry.getArguments().getString("site") == "real")
+    }
 
     override fun page() = until("the page is drawn", 60) { js("document.querySelector('#app')?.childElementCount > 0") == true }
 

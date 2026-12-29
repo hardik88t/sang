@@ -42,7 +42,7 @@ export interface SearchProps {
 const picture = (f: Found): ReactNode => {
   if (f.kind === 'room') return <Emblem name={f.title} size={40} />;
   if (f.kind === 'person') return <Face name={f.title} size={40} />;
-  if (f.kind === 'video') return <Still title={f.title} src={f.poster} bare className="w-18 shrink-0 rounded-chip" />;
+  if (f.kind === 'video') return <Still title={f.title} src={f.poster} bare size="tiny" />;
   const IconOf = f.icon ?? (f.kind === 'playlist' ? ListVideo : f.kind === 'do' ? ArrowUpRight : Film);
   return (
     <span className="grid size-10 shrink-0 place-items-center rounded-field bg-raised text-muted">
@@ -132,7 +132,7 @@ export function Search({ open, onClose, q, onQ, link, recent, of }: SearchProps)
                 </Button>
                 {link.onAdd && (
                   <Button
-                    className="bg-pressed"
+                    look="raised"
                     onClick={() => {
                       onClose();
                       link.onAdd?.();

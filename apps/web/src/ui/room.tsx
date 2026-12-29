@@ -19,7 +19,8 @@ export interface RoomView {
 }
 
 const COVER =
-  'after:absolute after:inset-0 after:rounded-film focus-visible:outline-none focus-visible:after:outline-[2.5px] focus-visible:after:outline-accent-text focus-visible:after:outline-offset-3';
+  'after:absolute after:inset-0 after:rounded-film focus-visible:outline-none focus-visible:after:outline-[2.5px] focus-visible:after:outline-offset-3';
+const PLAIN = `${COVER} focus-visible:after:outline-accent-text`;
 
 /** One line on what is going on: "41 min into Copper Moon". */
 export function happening(r: RoomView): string {
@@ -42,7 +43,7 @@ export function RoomDoor({ room, className, big }: { room: RoomView; className?:
         eager
         // The door says the names itself, where nothing lies on top of them.
         bare
-        className="rounded-film shadow-lamp transition-[scale] duration-(--quick) group-active:scale-[0.99]"
+        className="shadow-lamp transition-[scale] duration-(--quick) group-active:scale-[0.99]"
       >
         <span aria-hidden className="absolute inset-x-0 bottom-0 h-2/3 bg-linear-to-t from-black/80 to-transparent" />
         <span className="absolute top-3 left-3 flex h-7 items-center gap-1.5 rounded-full bg-film-shade pr-2.5 pl-2 font-semibold text-micro text-on-film">
@@ -85,7 +86,7 @@ export function RoomChip({ room, className }: { room: RoomView; className?: stri
       <Emblem name={room.name} size={44} />
       <div className="min-w-0">
         <h3 className="truncate font-semibold text-label">
-          <Link href={room.href} className={COVER}>
+          <Link href={room.href} className={PLAIN}>
             {room.name}
           </Link>
         </h3>
@@ -103,7 +104,7 @@ export function RoomRow({ room, children }: { room: RoomView; children?: ReactNo
       <Emblem name={room.name} size={52} />
       <div className="min-w-0 flex-1">
         <h3 className="truncate font-semibold text-body">
-          <Link href={room.href} className={COVER}>
+          <Link href={room.href} className={PLAIN}>
             {room.name}
           </Link>
         </h3>

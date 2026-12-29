@@ -16,7 +16,7 @@ export interface SidebarProps {
 }
 
 const ITEM =
-  'relative flex h-10 items-center gap-3 rounded-field px-3 text-label mouse:hover:bg-raised max-wide:mx-auto max-wide:size-12 max-wide:justify-center max-wide:px-0';
+  'relative flex items-center gap-3 rounded-field px-3 text-label mouse:hover:bg-raised max-wide:mx-auto max-wide:size-12 max-wide:justify-center max-wide:px-0';
 const WORDS = 'min-w-0 flex-1 truncate text-left max-wide:sr-only';
 
 function Item({
@@ -38,7 +38,7 @@ function Item({
         href={href}
         title={children}
         aria-current={on ? 'page' : undefined}
-        className={cx(ITEM, on ? 'bg-raised font-semibold' : 'text-muted mouse:hover:text-text')}
+        className={cx(ITEM, 'h-10', on ? 'bg-raised font-semibold' : 'text-muted mouse:hover:text-text')}
       >
         <IconOf
           size={20}
@@ -127,7 +127,7 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
                 <Link
                   href={r.href}
                   title={r.here.length ? `${r.name}: ${people(r.here)}` : r.name}
-                  className={cx(ITEM, 'text-muted mouse:hover:text-text', r.here.length > 0 && 'text-text')}
+                  className={cx(ITEM, 'h-10', r.here.length ? 'text-text' : 'text-muted mouse:hover:text-text')}
                 >
                   <Emblem name={r.name} size={24} />
                   <span className={WORDS}>{r.name}</span>

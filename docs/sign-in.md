@@ -43,6 +43,8 @@ admin), a `guest`, or nothing: then the thing isn't there for them (`gone()`), a
 - Someone who is blocked in a room sees nothing of it, the admin included.
 - The admin doesn't see private things. Their pages show what everyone's show.
 - A playlist chosen for a room counts while the room's owner may open it themselves.
+- A film that is on or next in a room is open to everyone in it, while whoever brought it there may open it themselves.
+  Keys aren't secret, so naming a film proves nothing: `filmFor` (`films/open.ts`) asks the room who brought it.
 - Ask `may(kind, role, action)` or `must(...)`. A list uses `onTheirPages(...)`, the same rule as a `WHERE`.
 - Changing the rule means changing `test/access/rules.test.ts` too: it holds the rule once more, by person.
 

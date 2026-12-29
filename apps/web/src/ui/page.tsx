@@ -248,14 +248,15 @@ export function Waiting({ children }: { children: ReactNode }) {
   );
 }
 
-export const Bone = ({ className }: { className?: string }) => (
-  <span className={cx('skeleton block rounded-chip', className)} />
+const ROUND = { chip: 'rounded-chip', field: 'rounded-field', film: 'rounded-film', full: 'rounded-full' };
+export const Bone = ({ round = 'chip', className }: { round?: keyof typeof ROUND; className?: string }) => (
+  <span className={cx('skeleton block', ROUND[round], className)} />
 );
 export const CardBones = ({ n = 6 }: { n?: number }) => (
   <>
     {Array.from({ length: n }, (_, i) => (
       <div key={i}>
-        <Bone className="aspect-video rounded-film" />
+        <Bone round="film" className="aspect-video" />
         <Bone className="mt-3 h-3.5 w-4/5" />
         <Bone className="mt-2 h-3 w-2/5" />
       </div>
@@ -266,7 +267,7 @@ export const RowBones = ({ n = 6 }: { n?: number }) => (
   <>
     {Array.from({ length: n }, (_, i) => (
       <div key={i} className="flex items-center gap-3 py-2">
-        <Bone className="aspect-video w-28 rounded-field tablet:w-36" />
+        <Bone round="field" className="aspect-video w-28 tablet:w-36" />
         <div className="flex-1">
           <Bone className="h-3.5 w-3/5" />
           <Bone className="mt-2 h-3 w-1/3" />

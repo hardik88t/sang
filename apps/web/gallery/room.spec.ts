@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { clashes } from './clashes.ts';
 
 const UPRIGHT = { width: 390, height: 844 };
 const SIDE = { width: 844, height: 390 };
@@ -7,6 +8,9 @@ const TOUCH = { viewport: UPRIGHT, isMobile: true, hasTouch: true };
 
 const stage = (page: Page) => page.locator('[data-stage]');
 const play = (page: Page) => page.getByRole('button', { name: /^(Play|Pause) for everyone$/ });
+
+// Whatever a test left open: menus, sheets, messages.
+test.afterEach(async ({ page }) => expect(await clashes(page), 'no class against another').toEqual([]));
 
 test.describe('a phone', () => {
   test.use(TOUCH);

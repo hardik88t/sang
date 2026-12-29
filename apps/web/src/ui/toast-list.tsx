@@ -1,11 +1,12 @@
 import { Toast } from '@base-ui/react/toast';
 import { X } from 'lucide-react';
+import { useEffect } from 'react';
 import { IconButton } from './button.tsx';
-import type { Said } from './toast.tsx';
+import { type Said, showWith } from './toast.tsx';
 
 const manager = Toast.createToastManager();
 
-export function add({ text, action, bad }: Said): void {
+function add({ text, action, bad }: Said): void {
   manager.add({
     title: text,
     priority: bad ? 'high' : 'low',
@@ -26,15 +27,14 @@ function List() {
       <Toast.Content className="flex min-h-12 items-center gap-2 py-1 pr-1 pl-4">
         <Toast.Title className="min-w-0 flex-1 font-medium text-label" />
         <Toast.Action className="tap h-9 rounded-full px-3 font-semibold text-label underline underline-offset-3" />
-        <Toast.Close
-          render={<IconButton label="Close" icon={X} className="text-bg mouse:hover:bg-bg/15 active:bg-bg/15" />}
-        />
+        <Toast.Close render={<IconButton label="Close" icon={X} look="toast" />} />
       </Toast.Content>
     </Toast.Root>
   ));
 }
 
 export function ToastList() {
+  useEffect(() => showWith(add), []);
   return (
     <Toast.Provider toastManager={manager} limit={1}>
       <Toast.Portal>

@@ -26,6 +26,12 @@ const signIn = createRoute({
   component: lazyRouteComponent(() => import('@/features/auth/SignInPage.tsx'), 'SignInPage'),
 });
 
+const invite = createRoute({
+  getParentRoute: () => root,
+  path: '/invite',
+  component: lazyRouteComponent(() => import('@/features/auth/InvitePage.tsx'), 'InvitePage'),
+});
+
 /** Everything below is for someone who is signed in. */
 const inside = createRoute({
   getParentRoute: () => root,
@@ -79,6 +85,7 @@ const room = createRoute({
 export const router = createRouter({
   routeTree: root.addChildren([
     signIn,
+    invite,
     inside.addChildren([framed.addChildren([home, rooms, roomDetails, you, settings]), room]),
   ]),
   context: { queryClient },

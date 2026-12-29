@@ -1,0 +1,39 @@
+import { and, eq } from 'drizzle-orm';
+import type { Db } from '../core/db.ts';
+import { links, sessions, users } from '../db/schema/index.ts';
+import { giveBackTry, takeTry } from '../limits/attempts.ts';
+import { checkPassword, hashPassword } from './password.ts';
+import { endOtherSessions } from './sessions.ts';
+
+// What people do to their own account.
+
+/**
+ * Is this their password? Counted like a sign-in: a page left open must not be a
+ * way to guess it. A number is how long to wait, in ms.
+ */
+export async function isOwnPassword(
+  db: Db,
+  who: { id: number; username: string },
+  password: string,
+  address: string,
+  now: number,
+) {
+  const wait = await takeTry(db, who.username, address, now);
+  if (wait > 0) return wait;
+  const [row] = await db.select({ passHash: users.passHash }).from(users).where(eq(users.id, who.id));
+  const right = await checkPassword(password, row?.passHash ?? null);
+  if (right) await giveBackTry(db, who.username, address, now);
+  return right;
+}
+
+/** Sets a new password and ends every other session; says which, so their sockets can be closed. */
+export async function setPassword(db: Db, userId: number, password: string, here: string): Promise<{ id: string }[]> {
+  const passHash = await hashPassword(password);
+  const [, , , ended] = await db.batch([
+    db.update(users).set({ passHash }).where(eq(users.id, userId)),
+    db.update(sessions).set({ resetUntil: 0 }).where(eq(sessions.userId, userId)),
+    db.delete(links).where(and(eq(links.userId, userId), eq(links.kind, 'signin'))),
+    endOtherSessions(db, userId, here),
+  ]);
+  return ended;
+}

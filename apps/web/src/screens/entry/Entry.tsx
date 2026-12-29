@@ -53,10 +53,12 @@ export interface SignInProps {
   /** Why they were brought here: "Sign in to open Friday night". */
   why?: string;
   signUps: boolean;
+  /** On a developer's machine a name is enough. */
+  nameIsEnough?: boolean;
   onSignUp: () => void;
   onSignIn: (name: string, password: string) => void;
 }
-export function SignIn({ busy, error, why, signUps, onSignUp, onSignIn }: SignInProps) {
+export function SignIn({ busy, error, why, signUps, nameIsEnough, onSignUp, onSignIn }: SignInProps) {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const submit = (e: FormEvent) => {
@@ -77,7 +79,7 @@ export function SignIn({ busy, error, why, signUps, onSignUp, onSignIn }: SignIn
         <PasswordField
           label="Password"
           name="password"
-          required
+          required={!nameIsEnough}
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -190,6 +192,18 @@ export function Join({ from, room, setup, busy, error, onJoin }: JoinProps) {
           {setup ? 'Make the first account' : room ? `Join ${room.name}` : 'Join'}
         </Button>
       </form>
+    </Door>
+  );
+}
+
+/** While a link is looked at, and when that didn't work. */
+export function Looking({ failed, onRetry }: { failed?: string | null; onRetry: () => void }) {
+  if (!failed) return <Door title="Opening your link">{null}</Door>;
+  return (
+    <Door title="Your link couldn’t be opened" note={failed}>
+      <Button look="main" wide onClick={onRetry}>
+        Try again
+      </Button>
     </Door>
   );
 }

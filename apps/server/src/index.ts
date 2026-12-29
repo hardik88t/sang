@@ -1,4 +1,6 @@
 import { Hono } from 'hono';
+import { adminRoutes } from './admin/routes.ts';
+import { devRoutes } from './auth/dev.ts';
 import { authRoutes } from './auth/routes.ts';
 import type { Env } from './core/env.ts';
 import { errorResponse, Refused } from './core/errors.ts';
@@ -13,6 +15,8 @@ export { UserChannel } from './users/UserChannel.ts';
 const app: App = new Hono<{ Bindings: Env }>();
 
 authRoutes(app);
+devRoutes(app);
+adminRoutes(app);
 roomRoutes(app);
 userRoutes(app);
 

@@ -14,7 +14,7 @@ The agreement everybody who works on Sang builds to. Change it in the same pull 
 | Tools | pnpm 10 workspace, Vite 8, React 19, TanStack Router + Query, Tailwind 4, Base UI, Hono 5, Drizzle on D1, zod (`zod/mini` in shared code), Vitest 5, `@cloudflare/vitest-plugin` for the Worker, Playwright, Biome for lint and format. |
 | Packages | Consumed as TypeScript source (`exports` point at `src/index.ts`), no build step. No React, DOM or Workers types in `packages/*` unless the table says so. |
 | File size | 400 lines at most, checked in CI. |
-| Addresses kept | `/r/:id`, `/invite/:code`, `/l/:key`, `/signin`, `/playlist/:id`, `/video/:id`, `/share`. |
+| Addresses kept | `/r/:id`, `/invite` (the word is after the `#` now), `/l/:key`, `/signin`, `/playlist/:id`, `/video/:id`, `/share`. |
 
 ## Folders and owners
 
@@ -28,6 +28,7 @@ packages/
   call/           calls     call part (server), CallSession, PeerLink, sound (DOM allowed under src/web)
   moments/        calls     chat part, reactions part, effects, marks, stage (DOM allowed under src/web)
   library/ film-jobs/ device-films/   library
+  safe-url/       sign-in   which links people add may be opened by our machines
   bridge/         android   the typed bridge: messages, capabilities, web side
 apps/
   web/src/
@@ -45,6 +46,7 @@ apps/
   server/src/
     index.ts core/ rooms/ db/            lead (db/schema/<area>.ts belongs to the area)
     auth/ admin/ access/ limits/         sign-in
+    bring/                               sign-in   the Sang before this one, asked at the first sign-in
     library/ films/ jobs/ cast/ audio/   library
   converter/      library   the ffmpeg container
 android/          android

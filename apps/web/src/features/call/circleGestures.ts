@@ -68,12 +68,15 @@ export function circleGestures(el: HTMLElement, moves: CircleMoves): () => void 
     if (document.hidden) end(false);
   };
   const blur = () => end(false);
+  // Its buttons come as the finger leaves, and the click after that would press the one that is under it by now.
+  const noClick = (e: TouchEvent) => e.preventDefault();
 
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointermove', move);
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', lost);
   el.addEventListener('lostpointercapture', lost);
+  el.addEventListener('touchend', noClick);
   document.addEventListener('visibilitychange', gone);
   window.addEventListener('blur', blur);
   return () => {
@@ -83,6 +86,7 @@ export function circleGestures(el: HTMLElement, moves: CircleMoves): () => void 
     el.removeEventListener('pointerup', up);
     el.removeEventListener('pointercancel', lost);
     el.removeEventListener('lostpointercapture', lost);
+    el.removeEventListener('touchend', noClick);
     document.removeEventListener('visibilitychange', gone);
     window.removeEventListener('blur', blur);
   };

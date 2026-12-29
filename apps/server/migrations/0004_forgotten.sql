@@ -1,0 +1,1 @@
+ALTER TABLE `progress` ADD `forgotten` integer DEFAULT false NOT NULL;

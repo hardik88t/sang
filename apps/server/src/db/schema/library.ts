@@ -86,6 +86,8 @@ export const progress = sqliteTable(
     watched: integer('watched', { mode: 'boolean' }).notNull().default(false),
     playedAt: at('played_at'), // NULL: only marked by hand, so not in the history
     updatedAt: at('updated_at').notNull(),
+    // Taken out of the history: it stays out, also while a room plays on, until they open it again.
+    forgotten: integer('forgotten', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.videoId] }),

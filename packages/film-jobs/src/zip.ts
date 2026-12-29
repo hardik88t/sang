@@ -127,6 +127,3 @@ export async function startOf(site: Site, film: ZipFilm, signal: AbortSignal): P
   if (head.getUint32(0, true) !== 0x04034b50) throw new Fail('link_changed', 'The zip changed since it was opened');
   return film.at + 30 + head.getUint16(26, true) + head.getUint16(28, true);
 }
-
-/** A film's name for people: its file name, without what kind of file it is. */
-export const titleOf = (name: string): string => sure(name.split('/').pop()).replace(/\.[a-z0-9]{2,4}$/i, '');

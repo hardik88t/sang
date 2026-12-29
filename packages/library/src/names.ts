@@ -11,6 +11,15 @@ const KIND = /\.(zip|mp4|m4v|webm|mov|mkv|avi|ogv|ts|m2ts|mpg|mpeg|wmv|flv|m3u8?
 /** A file's name without what kind of file it is. */
 export const withoutKind = (name: string): string => name.replace(KIND, '');
 
+/** What releases put after a film's name, from its size on. */
+const CLUTTER =
+  /[\s([-]*\b(?:2160p|1080p|720p|480p|x26[45]|h[. ]?26[45]|hevc|web-?dl|webrip|blu-?ray|brrip|aac|ac3|dts|10bit|hdr)\b.*/i;
+/** What to call a film, from the name of its file. A dot before a space was typed, as in "Mr. Nobody". */
+export function filmName(file: string): string {
+  const words = tidy(withoutKind(file).replace(/[._]+(?!\s)/g, ' '), 200);
+  return words.replace(CLUTTER, '') || words;
+}
+
 /** A name for a plain link: its file's, else its site's. */
 export function nameOfLink(link: string): string {
   try {

@@ -12,4 +12,4 @@ export { type Format, isPlain, printOf, sniff, typeOf } from './sniff.ts';
 export * from './space.ts';
 export { Taker } from './taker.ts';
 export { type Held, LIMITS, type Limits, mayReach, type Ports } from './work.ts';
-export { FILM_NAME, listZip, startOf, titleOf, type ZipFilm, type ZipList } from './zip.ts';
+export { FILM_NAME, listZip, startOf, type ZipFilm, type ZipList } from './zip.ts';

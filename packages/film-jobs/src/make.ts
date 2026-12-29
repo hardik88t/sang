@@ -38,7 +38,9 @@ export async function look(ctx: Copy): Promise<Next> {
   }
   const { picture } = work.look;
   if (!picture) throw new Fail('no_picture');
-  if (!PLAYS_PICTURE.has(picture.codec) || (picture.profile5 && work.convert)) {
+  // An MKV that has all the right things in it is still an MKV, which not every browser opens.
+  const isFine = isPlain(sure(work.format)) && playsAsIs(work.look);
+  if ((!isFine && !PLAYS_PICTURE.has(picture.codec)) || (picture.profile5 && work.convert)) {
     // No browser plays this picture, so it's made again: in H.264, which takes up to twice the space at the same quality.
     const most = Math.max(raw.size * 2, work.look.seconds * 190_000);
     await ctx.room(raw.size + most * 2);
@@ -46,8 +48,7 @@ export async function look(ctx: Copy): Promise<Next> {
     await ctx.save();
     return 'cuts';
   }
-  // An MKV that has all the right things in it is still an MKV, which not every browser opens.
-  if (!isPlain(sure(work.format)) || !playsAsIs(work.look)) {
+  if (!isFine) {
     await ctx.room(raw.size * 2);
     return 'film';
   }

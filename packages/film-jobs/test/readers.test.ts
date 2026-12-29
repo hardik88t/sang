@@ -3,7 +3,6 @@ import { countOf, evenly, keysOf, slices } from '../src/file.ts';
 import { bestOf, piecesOf, undress } from '../src/hls.ts';
 import { indexAfter, sniff } from '../src/sniff.ts';
 import { sure } from '../src/sure.ts';
-import { titleOf } from '../src/zip.ts';
 
 const text = (s: string) => new TextEncoder().encode(s.padEnd(600, ' '));
 
@@ -143,8 +142,4 @@ last.m4s
     for (let i = 70; i < 2000; i += 188) bytes[i] = 0x47;
     expect(undress(bytes).length).toBe(1930);
   });
-});
-
-it('names a film after its file', () => {
-  expect(titleOf('Season 1/The Show - 01.mkv')).toBe('The Show - 01');
 });

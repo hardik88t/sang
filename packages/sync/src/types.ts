@@ -31,7 +31,7 @@ export interface Film extends Item {
 }
 
 /** Why a device isn't ready: loading, waiting for a tap, making its own copy, or unable to play. */
-export type NotReady = 'load' | 'tap' | 'prepare';
+export type NotReady = 'load' | 'tap' | 'prepare' | 'no';
 
 export interface Waiting {
   id: string;
@@ -65,6 +65,8 @@ export interface PlaybackView extends Timeline {
   /** It reached its end and nothing came after. */
   over: boolean;
   waiting: Waiting[];
+  /** Their device can't play this film. Nobody waits for them. */
+  unable: Who[];
   hold: Who | null;
   boost: Who | null;
   /** The room stopped because this person's connection was lost. */
@@ -115,6 +117,7 @@ export type ToDevice =
   | ({ t: 'pb'; now: Ms } & PlaybackView)
   | { t: 'pb.film'; turn: number; film: Film | null }
   | ({ t: 'q' } & QueueView)
+  /** The answer to a button; `no` says why it didn't happen. id 0: a video asked for earlier didn't open. */
   | { t: 'pb.ack'; id: number; no?: string }
   | { t: 'time'; a: Ms; b: Ms };
 

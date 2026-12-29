@@ -9,6 +9,8 @@ import type { Ms, NotReady, Secs } from './types';
 export interface DriverState extends PlayerNow {
   /** There's film loaded at `at`, and a little after it. */
   loadedAt(at: Secs): boolean;
+  /** A live stream, or someone else's player: it has no place of its own to keep to. */
+  free?: boolean;
   /** Something else than loading keeps it from playing. */
   why?: NotReady;
   pct?: number;
@@ -64,13 +66,15 @@ export function createEngine({ client, local, setTimer, clearTimer, ahead = () =
     if (online && !wasOnline) { readiness.again(); lengthTold = false; }
     wasOnline = online;
 
-    if (p.length && !lengthTold) lengthTold = v.length !== null || client.tell({ t: 'pb.length', turn, secs: p.length });
+    if (p.length && !p.free && !lengthTold) lengthTold = v.length !== null || client.tell({ t: 'pb.length', turn, secs: p.length });
     if (p.ended && v.playing && !v.over && endTold !== v.cue && client.tell({ t: 'pb.ended', turn })) endTold = v.cue;
 
     const pos = client.position(now) + aheadAt(v.rate);
     // The room's next word outranks a pause made on this device.
     if (pausedHere !== null && pausedHere !== doing(v)) pausedHere = null;
-    if (pausedHere === null) {
+    if (pausedHere === null && p.free) {
+      if (p.paused === (v.running && v.at <= now)) { if (p.paused) driver.play(); else driver.pause(); }
+    } else if (pausedHere === null) {
       const orders = follower.step({ pos, running: v.running, startsIn: v.at - now, rate: v.rate, cue: v.cue }, p, local());
       for (const o of orders) {
         if (o.do === 'seek') { readiness.ownJump(local()); driver.seek(o.to); }
@@ -81,7 +85,7 @@ export function createEngine({ client, local, setTimer, clearTimer, ahead = () =
     }
 
     // Ready: it can go on from where the room is. A cue that's only guessed here has no number the room knows.
-    const near = Math.abs(p.time - pos) <= Math.max(2, driver.limits.jump) || (p.length !== null && pos >= p.length - 0.5);
+    const near = p.free || Math.abs(p.time - pos) <= Math.max(2, driver.limits.jump) || (p.length !== null && pos >= p.length - 0.5);
     const canPlay = p.ended || (p.ready && !p.seeking && near);
     if (online && Number.isInteger(v.cue)) {
       const said = readiness.step(v.cue, { canPlay, moreLoaded: p.loadedAt(p.time), ...(p.why ? { why: p.why } : {}), ...(p.pct === undefined ? {} : { pct: p.pct }) }, local());
@@ -119,7 +123,7 @@ export function createEngine({ client, local, setTimer, clearTimer, ahead = () =
     /** Where this player is, in the room's seconds. */
     time(): Secs {
       const v = client.view();
-      return driver && v ? Math.max(0, driver.read().time - aheadAt(v.rate)) : client.position();
+      return driver && v && !driver.read().free ? Math.max(0, driver.read().time - aheadAt(v.rate)) : client.position();
     },
     step,
     stop() {

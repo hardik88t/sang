@@ -145,12 +145,14 @@ export function createPlayback(saved: SavedPlayback | null = null) {
     return effects;
   }
   const say = (text: string) => { effects.push({ do: 'say', text }); };
+  const tellNo = (to: string, no: string) => { effects.push({ do: 'send', to, msg: { t: 'pb.ack', id: 0, no } }); };
   const queueMsg = (): ToDevice => ({ t: 'q', rev, ...queue });
 
   function view(now: Ms): PlaybackView {
     return {
       rev, turn, cue, ...line, playing, over,
       waiting: waiting(now),
+      unable: [...seats.values()].filter((s) => s.plays && s.gone === null && s.said?.cue === cue && s.said.why === 'no' && !s.said.ready).map(({ id, name }) => ({ id, name })),
       hold, boost: boost && { id: boost.id, name: boost.name },
       pausedFor, length,
       opening: opening && { title: opening.item.title, by: opening.by?.name ?? '' },
@@ -163,7 +165,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
   function waitsUntil(s: Seat): Ms | null {
     if (!film || !s.plays || s.skipped || s.gone !== null) return null;
     const said = s.said?.cue === cue ? s.said : null;
-    if (said?.ready) return null;
+    if (said?.ready || said?.why === 'no') return null;
     const heard = s.seen + TIMES.quiet;
     // Nothing said about this cue yet: that isn't "ready", but it isn't waited for without end.
     return Math.min(heard, said ? said.at + TIMES.stillNotReady : Math.max(cueAt, s.joined) + TIMES.unknown);
@@ -491,6 +493,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
         const o = opening;
         if (o?.id !== id) return;
         opening = null;
+        if (o.by) tellNo(o.by.id, why);
         if (o.how.from !== 'queue' || o.by) return;
         // The queue moved on by itself: this one goes, and the one after it is tried.
         queue = remove(queue, o.how.id);
@@ -536,7 +539,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
         }
         if (opening && now - opening.since >= TIMES.open) {
           const o = opening;
-          effects.push(...(o.by ? [{ do: 'say' as const, text: `${o.item.title} took too long to open` }] : []));
+          if (o.by) tellNo(o.by.id, `${o.item.title} took too long to open.`);
           opening = null;
           if (o.how.from === 'queue' && !o.by) {
             queue = remove(queue, o.how.id);
@@ -573,6 +576,8 @@ export function createPlayback(saved: SavedPlayback | null = null) {
     position,
     film: () => film,
     queue: () => queue,
+    /** This video is on, queued, or was on earlier: whoever is here may open it. */
+    has: (key: string): boolean => [film, opening?.item, queue.now, ...queue.items, ...queue.earlier].some((x) => x?.key === key),
     seats: (): ReadonlyArray<SeatInfo & { gone: boolean }> => [...seats.values()].map(({ id, name, person, plays, gone }) => ({ id, name, person, plays, gone: gone !== null })),
     saved(): SavedPlayback {
       return { v: 1, film, turn, cue, rev, line, playing, over, hold, boost, pausedFor, length, queue, nextItem, seats: [...seats.values()].map((s) => ({ ...s })) };

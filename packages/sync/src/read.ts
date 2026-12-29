@@ -76,7 +76,7 @@ function readQueue(v: unknown): QueueCommand | null {
   }
 }
 
-const WHY: readonly NotReady[] = ['load', 'tap', 'prepare'];
+const WHY: readonly NotReady[] = ['load', 'tap', 'prepare', 'no'];
 
 /** A message about playback, checked. null when it isn't one, or makes no sense. */
 export function readToRoom(v: unknown): ToRoom | null {

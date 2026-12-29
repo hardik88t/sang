@@ -52,7 +52,7 @@ export function createReadiness() {
       const patience = !told?.ready || s.why || !s.moreLoaded ? 0 : now - ownJumpAt < OWN_JUMP_MS ? OWN_JUMP_MS : HICCUP_MS;
       if (now - stoppedAt < patience) return null;
       const known = told && !told.ready && told.why === why && told.pct === s.pct;
-      if (known && now - toldAt < AGAIN_MS) return null;
+      if (known && (why === 'no' || now - toldAt < AGAIN_MS)) return null;
       toldAt = now;
       return (told = { cue, ready: false, why, ...(s.pct === undefined ? {} : { pct: s.pct }) });
     },

@@ -8,3 +8,4 @@ export * from './ready';
 export * from './client';
 export * from './link';
 export * from './engine';
+export * from './alone';

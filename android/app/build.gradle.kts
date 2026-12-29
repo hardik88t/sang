@@ -26,6 +26,8 @@ android {
         buildConfigField("String", "ORIGIN", "\"$origin\"")
         manifestPlaceholders["siteHost"] = uri(origin).host
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Phones. The film decoders come once for each kind of processor, and weigh the most in the app.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // The real key comes from the environment and is never in this repository.
@@ -46,6 +48,8 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["appName"] = "Sang (test)"
+            // Emulators.
+            ndk { abiFilters += "x86_64" }
         }
         release {
             manifestPlaceholders["appName"] = "Sang"
@@ -68,8 +72,12 @@ android {
         warningsAsErrors = true
         abortOnError = true
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+        // Made for phones; Chromebooks have the site.
+        disable += "ChromeOsAbiSupport"
     }
 
+    // Zipped in the APK, because people fetch it as it is: no store makes it smaller for their phone.
+    packaging.jniLibs.useLegacyPackaging = true
     packaging.resources.excludes += setOf("META-INF/*.version", "META-INF/**/LICENSE*", "kotlin/**", "DebugProbesKt.bin")
 }
 
@@ -82,6 +90,9 @@ dependencies {
     implementation(libs.androidx.splashscreen)
     implementation(libs.mediarouter)
     implementation(libs.cast.framework)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
+    implementation(libs.nextlib)
     constraints {
         implementation(libs.androidx.fragment) { because("Cast brings one so old that asking for permissions can fail") }
     }

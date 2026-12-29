@@ -8,14 +8,14 @@ reactions are the same code as on the web, and it adds what a page can't do for 
 | `packages/bridge` | The contract and the page's side. `openNative()` gives the page a `Native`: the app's version of everything, or a browser's |
 | `packages/bridge/contract` | Examples of every call and event. The TypeScript and the Kotlin tests both read them, so a change on one side alone turns red |
 | `android/core` | Everything that needs no Android: the contract in Kotlin, saved films, the rules for updates. Tested on a plain JVM |
-| `android/app` | The app: window, page, calls, media buttons, small window, TV, updates |
+| `android/app` | The app: window, page, calls, media buttons, small window, TV, updates, a player for films the page can't play |
 
 ```
 cd android
 ./gradlew :core:test                                   seconds
 ./gradlew -Psang.origin=https://sang.example :app:lintDebug
 SANG_ORIGIN=https://<the site> ./gradlew :app:assembleDebug
-test/film.sh && test/update.sh build && test/site.sh && test/emulator.sh 36    needs a computer that can run an emulator
+test/films.sh && test/update.sh build && test/site.sh && test/emulator.sh 36    needs a computer that can run an emulator
 ```
 
 The site's address and the key are never in this repository. The address is `SANG_ORIGIN`; without it the app shows
@@ -44,6 +44,7 @@ app has is `null` in a browser, so there is nothing to ask about "is this the ap
 | Full screen, turning, a lit screen | `native().fullscreen(on)`, `.orientation(to)`, `.keepOn(on)` |
 | Sharing a link | `native().share({ title, url })` |
 | Saving a film for offline | `native().films?.save(…)`, `.onChange(…)`, `.open(…)`: when `films` is there, the page's own saver stays out of it |
+| A film the page can't play | `native().player`: `look` says what's in the file and what this phone can do with it, `open` loads it. See "The app's own player" |
 | Sending to a TV | `native().cast?`: a page inside the app has no Chromecast of its own |
 | The edges of the screen | nothing: `--safe-t`, `--safe-r`, `--safe-b` and `--safe-l` are right in both |
 | The phone's back button | nothing: it follows the page's history, and a sheet that uses `useBackLayer` closes first |
@@ -52,6 +53,27 @@ With the screen off the page still says it is visible while a call or a film goe
 `document.visibilityState` is only `hidden` when nothing is going on. The service worker must leave `http://127.0.0.1` alone: that
 is the phone handing over a saved film. The site only lets a page load from there when it hears that it is the app: from the name
 `SangApp/<number>`, or from the cookie `sang-app`, because what a service worker asks for goes by the phone's own name.
+
+## The app's own player
+
+WebView plays no AC-3, E-AC-3, DTS or TrueHD, doesn't open AVI or MPEG-TS, shows no captions from inside a file, and
+switches no sound tracks. Android's own player (Media3, `android/app/.../player`) does. It has the phone's decoders, and
+decoders of its own for what a phone lacks. Films the page plays well stay in the page.
+
+Its picture lies **under** the page (`Under.kt`). The page is clear there and draws everything else over it as always:
+circles, reactions, lights, controls, words. So the page says where the picture is (`player.place`) each time it moves.
+
+- The page follows the room and says play, pause, jump and how fast. The player only does it, and tells which second is on the
+  screen at which moment. It never starts by itself.
+- Words from the file come to the page ahead of their time (`player.words`). Pictures of words (PGS, VobSub, DVB) are drawn by the app.
+- A jump lands on the very picture, not on the nearest key picture.
+- When the phone's decoder gives up on a film, it's opened once more with the app's own.
+
+`FormatsTest.kt` tries every kind from `test/films.sh`, in the page and in the player, and writes what it measured into the notes.
+
+**Licence.** The extra decoders are [nextlib](https://github.com/anilbeesetti/nextlib) with FFmpeg, under the GPL 3.0. Sang's own
+code stays MIT, but the app as a whole is given out under the GPL: its source, this repository, has to stay open to everyone
+who gets the app. Without that one dependency the app is MIT again, and plays what the phone alone can.
 
 ## Why it is like this
 
@@ -63,6 +85,8 @@ is the phone handing over a saved film. The site only lets a page load from ther
   film should play on, and `KeepAliveService` tells Android why the app is still busy.
 - **Saved films** are files the app gives to the page from `http://127.0.0.1`, behind a secret made at each start. WebView
   can't take files over 2 GB from an app in another way. One loader per film: what the player waits for comes first.
+- **Older phones** can have a WebView years behind their browser. What it lacks of JavaScript the app adds (`page/Older.kt`), so
+  that the site doesn't carry it for everyone.
 - **An address that ran out**: the film's state becomes `failed` with `expired`. Call `films.save` again with a new address;
   it carries on from where it was, even while it plays.
 

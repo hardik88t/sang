@@ -19,6 +19,14 @@ import type {
   PhoneFilm,
   PipConfigure,
   PipState,
+  PlayerCaptions,
+  PlayerFilm,
+  PlayerLook,
+  PlayerOpen,
+  PlayerPlace,
+  PlayerSound,
+  PlayerState,
+  PlayerWords,
   Share,
   UpdateState,
 } from '../contract.ts';
@@ -59,6 +67,7 @@ export interface Native {
   pip: NativePip | null;
   films: NativeFilms | null;
   cast: NativeCast | null;
+  player: NativePlayer | null;
   update: NativeUpdate | null;
 }
 
@@ -100,6 +109,23 @@ export interface NativeCast {
   stop(): Promise<void>;
   load(film: CastLoad): Promise<void>;
   control(what: CastControl): Promise<void>;
+}
+
+/** The phone's own player, for films a page can't play. Its picture lies under the page. One film at a time. */
+export interface NativePlayer {
+  /** What's in the file. The film stays half open, so `open` or `close` comes next. */
+  look(film: PlayerFilm): Promise<PlayerLook>;
+  open(film: PlayerOpen): void;
+  play(): void;
+  pause(): void;
+  seek(to: number): void;
+  rate(rate: number): void;
+  sound(sound: PlayerSound): void;
+  captions(which: PlayerCaptions): void;
+  place(where: PlayerPlace): void;
+  close(): void;
+  onState(listener: (state: PlayerState) => void): () => void;
+  onWords(listener: (words: PlayerWords) => void): () => void;
 }
 
 export interface NativeUpdate {
@@ -188,6 +214,22 @@ export async function appNative(bridge: Bridge): Promise<Native> {
           stop: async () => cast.set(await bridge.call('cast.stop', {})),
           load: async (film) => cast.set(await bridge.call('cast.load', film)),
           control: async (what) => void (await bridge.call('cast.control', what)),
+        }
+      : null,
+    player: can('player')
+      ? {
+          look: (film) => bridge.call('player.look', film),
+          open: (film) => wish(bridge.call('player.open', film)),
+          play: () => wish(bridge.call('player.play', {})),
+          pause: () => wish(bridge.call('player.pause', {})),
+          seek: (to) => wish(bridge.call('player.seek', { to })),
+          rate: (rate) => wish(bridge.call('player.rate', { rate })),
+          sound: (sound) => wish(bridge.call('player.sound', sound)),
+          captions: (which) => wish(bridge.call('player.captions', which)),
+          place: (where) => wish(bridge.call('player.place', where)),
+          close: () => wish(bridge.call('player.close', {})),
+          onState: (listener) => bridge.on('player', listener),
+          onWords: (listener) => bridge.on('player.words', listener),
         }
       : null,
     update: can('update')

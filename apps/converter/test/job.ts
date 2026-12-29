@@ -40,7 +40,6 @@ export function shrink({ bucket }: Lab, box: Container, film: Input, goal: Goal,
     merge: async () => {},
     film: async (_id, more) => Boolean(Object.assign(facts, more)),
     uses: async () => (facts.file ? [facts.file.base] : []),
-    jobs: async () => new Map(),
   };
   const oops: unknown[] = [];
   const runner = new JobRunner(

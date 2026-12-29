@@ -29,6 +29,8 @@ export function NewRoomHost({
         name,
         visibility: level,
         maxPeople: people,
+        // Made to see one film together: it goes when that's over, unless someone keeps it on its page.
+        kept: !bring,
         ...(playlists.length ? { playlists } : {}),
       }),
     onSuccess: (room) => {

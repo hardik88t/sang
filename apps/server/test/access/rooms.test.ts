@@ -101,13 +101,54 @@ describe('every route of a room', () => {
   it('keeps the owner in, whoever asks [Q-241]', async () => {
     const { id, owner } = await roomWith('owner', 'public', false);
     const boss = await new Visitor().signIn(undefined, 'admin');
-    for (const route of [r.kick, r.block]) expect(await status(boss, route, { id, name: owner.name })).toBe(400);
+    for (const who of [owner, boss]) {
+      for (const route of [r.kick, r.block]) {
+        expect(await status(who, route, { id, name: owner.name })).toBe(400);
+        expect(await status(who, route, { id, name: 'nobody-at-all' })).toBe(404);
+      }
+    }
+    await (await owner.enter(id)).wait('welcome');
   });
 
   it('does not change the level of a room by the way', async () => {
     const { id, who } = await roomWith('stranger', 'public', true);
     expect(await status(who, r.change, { id, name: 'Mine', visibility: 'private' })).toBe(403);
     expect(await who.call(r.get, { id })).toMatchObject({ name: 'Film night', visibility: 'public' });
+  });
+});
+
+describe('someone who was added', () => {
+  it('stays when the room is made private, and is out at once when they are taken off it [Q-236] [Q-239]', async () => {
+    const { id, who: ana, owner } = await roomWith('added', 'unlisted', false);
+    const ben = await new Visitor().signIn();
+    const boss = await new Visitor().signIn(undefined, 'admin');
+    const everyone = [owner, ana, ben, boss];
+    const seats = await Promise.all(everyone.map((one) => one.enter(id)));
+    await Promise.all(seats.map((seat) => seat.wait('welcome')));
+    const [hers, anas, bens, admins] = seats;
+
+    await owner.call(r.change, { id, visibility: 'private' });
+    await eventually(() => bens?.closed === CLOSE.removed && admins?.closed === CLOSE.removed);
+    await hers?.wait('room.people', (m) => m.people.length === 2);
+    expect([hers?.closed, anas?.closed]).toEqual([null, null]);
+
+    await owner.call(r.removePerson, { id, name: ana.name });
+    await eventually(() => anas?.closed === CLOSE.removed);
+    const homeOf = async (one: Visitor) => (await one.call(r.list, {})).rooms.length;
+    expect([await homeOf(ana), await status(ana, r.get, { id })]).toEqual([0, 404]);
+    // Open again, it's back on the pages of those who came by its link, and not on hers until she does.
+    await owner.call(r.change, { id, visibility: 'unlisted' });
+    expect([await homeOf(ben), await homeOf(ana)]).toEqual([1, 0]);
+  });
+
+  it('is a visitor like the others again when they are taken off an open one', async () => {
+    const { id, who: ana, owner } = await roomWith('visitor', 'unlisted', false);
+    const seat = await ana.enter(id);
+    await seat.wait('welcome');
+    await owner.call(r.addPerson, { id, name: ana.name });
+    expect(await owner.call(r.removePerson, { id, name: ana.name })).toEqual({ added: [] });
+    expect((await ana.call(r.list, {})).rooms).toHaveLength(1);
+    expect(seat.closed).toBeNull();
   });
 });
 

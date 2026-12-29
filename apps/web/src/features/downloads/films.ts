@@ -74,7 +74,10 @@ export const deviceFilms = {
   keep(key: string, { card, room }: { card?: FilmCard; room?: string } = {}) {
     // The browser may clear what nobody asked it to keep. Its answer changes nothing for us.
     void navigator.storage?.persist?.().catch(() => {});
-    keeper()?.keep({ key, film: card ?? null, room: room ?? null, who: me() });
+    const who = me();
+    const { title, ...about } = card ?? { title: '', length: null, poster: null };
+    const film = card ? { ...about, own: { [who]: { title } } } : null;
+    keeper()?.keep({ key, film, room: room ?? null, who });
   },
   pause: (key: string) => keeper()?.pause(key),
   remove: async (key: string) => keeper()?.remove(key, me()),

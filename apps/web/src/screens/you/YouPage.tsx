@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useNavigate, useRouteContext } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, sentence } from '@/app/api.ts';
-import { forgetEverything } from '@/app/queries.ts';
+import { forgetEverything, LEAVING } from '@/app/whoIsHere.ts';
 import { device, looked } from '@/features/downloads/device.ts';
 import { hereOf, isComing } from '@/features/downloads/here.ts';
 import { useFilmsHere } from '@/features/downloads/useDevice.ts';
@@ -24,10 +24,10 @@ export function YouPage() {
     running: films.filter((film) => isComing(hereOf(film))).length,
   };
   const signOut = useMutation({
+    mutationKey: LEAVING,
     mutationFn: (_: { deleteFilms: boolean }) => api(routes.auth.signOut, {}),
     onSuccess: async (_, { deleteFilms }) => {
-      // Before this page forgets whose they are.
-      if (deleteFilms) await Promise.all(films.map(({ key }) => device.remove(key)));
+      if (deleteFilms) await device.removeAll(viewer.username);
       forgetEverything();
       await navigate({ to: '/signin' });
     },

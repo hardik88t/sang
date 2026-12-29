@@ -7,7 +7,7 @@ import { kept } from '../db/schema/index.ts';
 import { inList } from '../library/rows.ts';
 import { keep } from '../library/videos.ts';
 import { count, HOURS, usedThisMonth } from './hours.ts';
-import { jobOf, report } from './jobs.ts';
+import { report } from './jobs.ts';
 import { forgetOnlyHere, onlyHere } from './libraries.ts';
 import { nudgeNext, takePlace } from './line.ts';
 import { eraseLeft, REPLACED_MS, takeSpace } from './space.ts';
@@ -72,7 +72,6 @@ export function bookOf(env: Env): Book {
       ]);
       await eraseLeft(env);
       await nudgeNext(env);
-      if (job.parent) await jobOf(env, job.parent).nudge().catch(report('nudge'));
       await tellPeople(env, videos, [Number(job.who)]);
     },
 
@@ -139,15 +138,6 @@ export function bookOf(env: Env): Book {
     async uses(film) {
       const [row] = await db.select().from(kept).where(eq(kept.id, film));
       return row ? [...filesOf(row).keys()] : [];
-    },
-
-    unpack: () => Promise.resolve(null),
-
-    async jobs(ids) {
-      const rows = await db.all<Pick<JobNote, 'id' | 'state' | 'step'>>(
-        sql`SELECT id, state, step FROM film_jobs WHERE id IN ${inList(ids)}`,
-      );
-      return new Map(rows.map(({ id, state, step }) => [id, { state, step }]));
     },
   };
 

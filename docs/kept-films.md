@@ -21,6 +21,9 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
 | `kept/clean.ts` | cleaning up: what goes, and files in the bucket that nobody knows |
 | `films/address.ts` | the address of a kept film, checked at every request |
 
+A playlist's **Keep copies in Sang** asks for each of its films in turn (`kept/keepAll.ts`). A zip is a playlist too: each
+of its films is copied straight out of it, and nothing copies the zip itself. From then on they play without it.
+
 ## Tables
 
 - `kept`: a film Sang has, or is getting. `videos.kept_id` points to it, so two links to one film share it.

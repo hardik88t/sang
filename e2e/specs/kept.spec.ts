@@ -5,7 +5,7 @@ import { ownFilm } from '../kit/film.ts';
 import { expect, test, type World } from '../kit/test.ts';
 import { second } from '../kit/watching.ts';
 
-const { kept, library, storage } = routes;
+const { kept, library, playlists, storage } = routes;
 
 /** A film of theirs, at an address no other test has. */
 const filmOf = (world: World, name: string) =>
@@ -43,6 +43,20 @@ test('kept in Sang with one tap, a film plays for a whole room when its link is 
   await asha.open(`/video/${key}`);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Keep a copy' })).toBeVisible();
+});
+
+test('all films of a playlist are kept with one tap', async ({ world, person }) => {
+  const asha = await person('asha');
+  const links = ['one', 'two'].map((n) => filmOf(world, `${asha.name}-${n}`));
+  const keys = (await asha.call(library.add, { links })).videos.map((video) => video.key);
+  const { id } = await asha.call(playlists.create, { name: 'By the sea', keys });
+  const { page } = asha;
+  await asha.open(`/playlist/${id}`);
+  await page.getByRole('button', { name: 'More for By the sea' }).click();
+  const action = { name: /^Keep copies in Sang/ };
+  await page.getByRole('menuitem', action).or(page.getByRole('dialog').getByRole('button', action)).click();
+  await expect(page.getByText('Sang has all 2, or is getting them')).toBeVisible();
+  for (const key of keys) await expect.poll(async () => (await asha.call(kept.get, { key })).state).toBe('ready');
 });
 
 test('goes on by itself when the address of a kept film has ended', async ({ world, person }) => {

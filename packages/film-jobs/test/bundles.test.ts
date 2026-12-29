@@ -126,75 +126,23 @@ describe('a zip', () => {
     await expect(list()).rejects.toMatchObject({ code });
   });
 
-  it('gives its films one by one, the first long before the last [Q-264]', async () => {
+  it('has each of its films copied straight out of it, the squeezed one too [Q-264]', async () => {
     site.films.set('/show.zip', { bytes: zip(show()) });
-    const id = await w.start({ kind: 'zip', url: site.url('/show.zip'), films: await list() }, { film: 'zip' });
-    expect(await w.over(id)).toMatchObject({ state: 'done', pct: 100 });
-    for (const [n, at] of [
-      [1, 3],
-      [2, 2],
-      [10, 1],
-    ] as const)
-      expect(sum(w.bucket.whole(sure(sure(w.films.get(`zip/${at}`)).file))), `episode ${n}`).toBe(sum(episode(n)));
-    // While one is made into an MP4 the next comes in, so the second and third may end in any order.
-    const [first, ...later] = ['zip/3', 'zip/2', 'zip/1'].map((film) =>
-      sure(sure([...w.notes.values()].find((j) => j.film === film)).endedAt),
+    const films = await list();
+    const url = site.url('/show.zip');
+    const jobs = await Promise.all(
+      films.map((film) =>
+        w.start({ kind: 'copy', source: { kind: 'entry', url, film } }, { film: film.name, job: film.name }),
+      ),
     );
-    expect(first).toBeLessThan(Math.max(...later));
-    await settled(id);
+    for (const job of jobs) expect((await w.over(job)).state).toBe('done');
+    for (const n of [1, 2, 10])
+      expect(sum(w.bucket.whole(sure(sure(w.films.get(`Show/Episode ${n}.mp4`)).file))), `episode ${n}`).toBe(
+        sum(episode(n)),
+      );
+    await Promise.all(jobs.map((job) => settled(job)));
     expect(w.bucket.rows().filter((k) => k.startsWith('work/'))).toEqual([]);
   });
-
-  it('leaves the films that came when its link stops', async () => {
-    const bytes = zip(show());
-    site.films.set('/show.zip', { bytes });
-    const films = await list();
-    site.films.set('/show.zip', {
-      bytes,
-      behave: ({ from }) => (from >= sure(films[0]).at || from < 4 ? {} : { status: 410 }),
-    });
-    const id = await w.start({ kind: 'zip', url: site.url('/show.zip'), films }, { film: 'zip' });
-    expect((await w.over(id)).state).toBe('done');
-    expect(sure(w.films.get('zip/3')).state).toBe('ready');
-    expect(sure(w.films.get('zip/1')).state).toBeUndefined();
-    expect([...w.notes.values()].filter((n) => n.parent === id).map((n) => n.why)).toEqual([
-      null,
-      'link_gone',
-      'link_gone',
-    ]);
-  });
-
-  it('takes its films with it when it’s called off', async () => {
-    site.films.set('/show.zip', { bytes: zip(show()) });
-    const films = await list();
-    site.films.set('/show.zip', { bytes: zip(show()), behave: () => ({ bytesPerMs: 2000 }) });
-    const id = await w.start({ kind: 'zip', url: site.url('/show.zip'), films }, { film: 'zip' });
-    await until(() => [...w.notes.values()].some((n) => n.parent === id && n.state === 'running'));
-    await sure(w.places.get(id)).runner.cancel();
-    await w.over(id);
-    await until(() => [...w.notes.values()].every((n) => ['cancelled', 'done'].includes(n.state)));
-    for (const n of w.notes.keys()) await settled(n);
-    expect(w.bucket.rows()).toEqual([]);
-  });
-
-  it('starts no film twice, whenever a restart happens', async () => {
-    site.films.set('/show.zip', { bytes: zip(show()) });
-    const films = await list();
-    await Promise.all(
-      Array.from({ length: 14 }, async (_x, i) => {
-        const one = world({ times: 1500 });
-        const when = `restart after write ${i + 1}`;
-        one.restartAt = (job, n) => job === 'job1' && n === i + 1;
-        void one.start({ kind: 'zip', url: site.url('/show.zip'), films }, { film: 'zip' });
-        await until(() => one.notes.has('job1'));
-        expect((await one.over('job1')).state, when).toBe('done');
-        const sizes = ['zip/3', 'zip/2', 'zip/1'].map((f) => one.films.get(f)?.file?.size);
-        expect(one.notes.size, when).toBe(4);
-        expect(sizes, when).toEqual([episode(1).length, episode(2).length, episode(10).length]);
-        one.stop();
-      }),
-    );
-  }, 20_000);
 });
 
 // ---------- Streams ----------

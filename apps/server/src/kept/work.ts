@@ -25,7 +25,6 @@ const DOING: Partial<Record<Step, FilmWork['doing']>> = {
   pull: 'copy',
   inflate: 'copy',
   stream: 'copy',
-  unpack: 'unpack',
 };
 
 /** What is being done to a film now. A copy that's here only has to tidy up after itself. */

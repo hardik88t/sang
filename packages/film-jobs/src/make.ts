@@ -137,7 +137,7 @@ export async function publish(
   { state = 'ready', file, type, look: about, seconds, captions: some = [], half = null, note = null }: Published,
 ): Promise<void> {
   const { work } = ctx;
-  if (work.kind !== 'zip') work.final = file;
+  work.final = file;
   await facts(ctx, {
     state,
     file,

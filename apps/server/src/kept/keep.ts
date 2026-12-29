@@ -16,7 +16,7 @@ import { WORDS } from './words.ts';
 import { lastJob, readWork, whyItStopped } from './work.ts';
 
 /** Someone may have this many on their way, those that wait for their turn too. */
-const MOST_COMING = 20;
+const MOST_COMING = 50;
 /** Promised to a film whose size nobody knows yet: what arrives before it asks for more. */
 const FIRST_BYTES = 16 * 1024 * 1024;
 

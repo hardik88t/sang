@@ -45,11 +45,10 @@ export const filmJobs = sqliteTable(
   'film_jobs',
   {
     id: text('id').primaryKey(), // also the name of its object
-    film: text('film').notNull(), // in `kept`, or a zip's own id
+    film: text('film').notNull(), // in `kept`
     of: text('of'), // the film it's made from, when that's another one
     kind: text('kind').$type<JobKind>().notNull(),
     userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
-    parent: text('parent'), // the zip it's part of
     state: text('state').$type<JobState>().notNull(),
     step: text('step').$type<Step>().notNull(),
     pct: integer('pct').notNull().default(0),
@@ -66,7 +65,6 @@ export const filmJobs = sqliteTable(
   (t) => [
     index('film_jobs_film').on(t.film, t.createdAt),
     index('film_jobs_of').on(t.of),
-    index('film_jobs_parent').on(t.parent),
     index('film_jobs_going').on(t.endedAt, t.userId),
   ],
 );

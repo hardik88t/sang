@@ -35,7 +35,6 @@ const DOING: Record<FilmWork['doing'], string> = {
   copy: 'Copying',
   convert: 'Making it play everywhere',
   shrink: 'Making it smaller',
-  unpack: 'Unpacking',
 };
 
 /** What is being done to a film, as every page shows it. */

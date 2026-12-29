@@ -3,6 +3,8 @@
 // iteration count kept per row so it can rise later. Sessions are a random
 // 32-byte token in an HttpOnly cookie; only its SHA-256 is stored.
 
+import { addressKey } from '../../address.js';
+
 export const ITERATIONS = 100_000;          // Workers' PBKDF2 limit
 export const SESSION_DAYS = 30;
 export const COOKIE = 'sang_session';
@@ -75,14 +77,17 @@ export async function useLoginLink(env, token, now = Date.now()) {
 }
 
 // Sign-in attempts are counted per (username, address) and, more loosely, per
-// address, in fixed 15-minute windows. Each attempt is reserved with one
-// atomic upsert *before* the slow password hash, so parallel tries can't slip
-// past the limit, and a window that has run out starts again from 1. A
-// success releases its own reservation: it clears the (username, address)
-// row and gives back one try on the address.
+// address and per username from anywhere, in fixed 15-minute windows. Each
+// attempt is reserved with atomic upserts *before* the slow password hash, so
+// parallel tries can't slip past the limit, and a window that has run out
+// starts again from 1. A success releases its own reservation: it clears the
+// (username, address) row and gives back one try on the other two.
 export const LOGIN_WINDOW_MS = 15 * 60_000;
-const LOGIN_LIMITS = { pair: 5, addr: 30 };
-const loginKeys = (username, ip) => ({ pair: `ua:${username}|${ip}`, addr: `a:${ip}` });
+const LOGIN_LIMITS = { pair: 5, addr: 30, name: 30 };
+const loginKeys = (username, ip) => {
+  const from = addressKey(ip);
+  return { pair: `ua:${username}|${from}`, addr: `a:${from}`, name: `u:${username}` };
+};
 
 const bumpLogin = (env, key, now) => env.DB.prepare(
   'INSERT INTO login_fails (key, count, until) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET '
@@ -103,13 +108,16 @@ export async function reserveLogin(env, username, ip, now = Date.now()) {
     wait = Math.max(wait, Math.min(pair.until - now, 30_000 * 2 ** Math.min(pair.count - LOGIN_LIMITS.pair - 1, 10)));
   }
   if (addr && addr.count > LOGIN_LIMITS.addr) wait = Math.max(wait, addr.until - now);
-  return wait;
+  if (wait > 0) return wait;
+  // Counted only for a try that goes ahead, so one address can't use up a name's tries for everyone.
+  const name = await bumpLogin(env, k.name, now);
+  return name && name.count > LOGIN_LIMITS.name ? name.until - now : 0;
 }
 export function loginSucceeded(env, username, ip) {
   const k = loginKeys(username, ip);
   return env.DB.batch([
     env.DB.prepare('DELETE FROM login_fails WHERE key = ?').bind(k.pair),
-    env.DB.prepare('UPDATE login_fails SET count = MAX(count - 1, 0) WHERE key = ?').bind(k.addr),
+    env.DB.prepare('UPDATE login_fails SET count = MAX(count - 1, 0) WHERE key IN (?, ?)').bind(k.addr, k.name),
   ]);
 }
 

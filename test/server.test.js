@@ -144,6 +144,21 @@ test('a dropped connection pauses the room only if they stay gone', async () => 
   a.close();
 });
 
+test('a message that is far too long closes that connection and nothing else', async () => {
+  const other = await client('Zara');
+  // One let in, and one that is being turned away.
+  for (const options of [{}, { origin: 'https://elsewhere.example' }]) {
+    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?room=movie-night`, options);
+    ws.on('error', () => {});
+    ws.on('open', () => ws.send('x'.repeat(20_000)));
+    await new Promise((r) => { ws.on('close', r); });
+  }
+  other.send({ type: 'chat', text: 'still here' });
+  assert.equal((await other.next((m) => m.type === 'chat')).text, 'still here');
+  assert.equal(proc.exitCode, null);
+  other.close();
+});
+
 test('refuses paths outside the movies folder', async () => {
   for (const p of ['/media/..%2f..%2fetc%2fpasswd', '/media/%2e%2e/%2e%2e/etc/passwd', '/..%2fserver.js']) {
     const res = await fetch(base + p);

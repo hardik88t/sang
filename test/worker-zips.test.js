@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 import { sang, makeFilms, skip } from './copies-kit.js';
 import { parseMediaLink, parseZipEntry, zipEntryRef } from '../sources.js';
+import { encodeVideoKey } from '../audio-format.js';
 import { readZip, ZipError } from '../worker/src/zips.js';
 
 const crc = (buf) => zlib.crc32(buf);
@@ -193,6 +194,37 @@ test('whoever may see the playlist may play from it, and a pasted zip is no film
   await s.json(asha, 'POST', `/api/libraries/${lib.id}`, { visibility: 'private' });
 });
 
+test('a video’s address alone opens nothing: it plays for those who may see its zip, wherever it was put', skip, async () => {
+  const lib = (await s.json(asha, 'GET', '/api/libraries')).body.libraries[0];
+  const [ep2, ep10] = await entries(asha, lib.id);
+  const at = parseZipEntry(ep10.link);
+  const url = `/api/zip/${at.id}/${at.n}/x.mp4`;
+  const plays = async (who) => (await get(who, url, 'bytes=0-9')).status;
+  const share = (visibility) => s.json(asha, 'POST', `/api/libraries/${lib.id}`, { visibility });
+  // Someone who isn't let in, and the admin, put the address in their own Library.
+  for (const who of [ben, admin]) {
+    await add(who, ep10.link);
+    assert.equal(await plays(who), 404, who.username);
+    assert.equal((await s.json(who, 'POST', '/api/play', { link: ep10.link })).status, 400);
+  }
+  // Its owner puts it in a second playlist, a public one: it plays from there, and only it does.
+  const second = (await s.json(asha, 'POST', '/api/libraries', { name: 'Best of' })).body.made;
+  assert.equal((await s.json(asha, 'POST', `/api/libraries/${second}`, { add: { link: ep10.link } })).status, 200);
+  assert.equal(await plays(ben), 404, 'still private');
+  await s.json(asha, 'POST', `/api/libraries/${second}`, { visibility: 'public' });
+  for (const who of [ben, admin]) assert.equal(await plays(who), 206, who.username);
+  assert.equal((await s.json(ben, 'POST', '/api/play', { link: ep2.link })).status, 400, 'the zip’s other videos stay private');
+  await s.json(asha, 'POST', `/api/libraries/${second}/delete`, {});
+  assert.equal(await plays(ben), 404);
+  // What someone kept while the zip was public is theirs to play while it stays public.
+  await share('public');
+  assert.equal(await plays(ben), 206);
+  await share('private');
+  assert.equal(await plays(ben), 404);
+  assert.equal(await plays(asha), 206);
+  s.db.prepare("DELETE FROM media WHERE kind = 'link' AND ref = ?").run(ep10.link);
+});
+
 test('a zip of real films is unpacked into a copy of each, and the zip goes', skip, async () => {
   const bytes = [film['start.mp4'], film['end.mp4']];
   serve('films.zip', zip([{ name: 'Part 1.mp4', data: bytes[0] }, { name: 'Part 2.mp4', data: bytes[1], squeeze: true }]));
@@ -213,6 +245,20 @@ test('a zip of real films is unpacked into a copy of each, and the zip goes', sk
     assert.ok(Buffer.compare(s.env.FILMS.files.get(r.file).bytes, bytes[i]) === 0, `video ${i + 1}`);
   });
   assert.equal([...s.env.FILMS.files.keys()].filter((k) => k.startsWith(`films/${zipCopy.id}/`)).length, 0, 'the zip’s file is deleted from storage');
+  // Where a copy is, is told only to those who may play it: not to someone who wrote the address down, or the admin.
+  const copyIn = async (who) => {
+    const { libraries, media } = (await s.json(who, 'GET', '/api/libraries')).body;
+    return [...libraries.flatMap((l) => l.items), ...media].find((m) => m.ref === one.link)?.copy;
+  };
+  const copyOn = async (who) => (await s.json(who, 'GET', `/api/video?id=${encodeVideoKey(`url:${one.link}`)}`)).body.copy;
+  for (const who of [asha, admin]) {
+    await add(who, one.link);
+    assert.deepEqual([await copyIn(who), await copyOn(who)], [undefined, undefined], who.username);
+  }
+  assert.ok(await copyOn(ben), 'its owner is told');
+  await s.json(ben, 'POST', `/api/libraries/${lib.id}`, { visibility: 'public' });
+  for (const who of [asha, admin]) assert.ok(await copyIn(who) && await copyOn(who), who.username);
+  await s.json(ben, 'POST', `/api/libraries/${lib.id}`, { visibility: 'private' });
   // They play from their copies now, and the link can go.
   s.films['films.zip'].refuse = 410;
   const played = (await s.json(ben, 'POST', '/api/play', { link: one.link })).body.media;

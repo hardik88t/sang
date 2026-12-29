@@ -20,7 +20,7 @@
 // copier reads it from here too (`openEntry`). Opening, listing or queueing a
 // video copies nothing; adding the zip copies the zip.
 import { DRIVE_PLAYABLE, parseZipEntry, zipEntryRef, ZIP_HOST } from '../../sources.js';
-import { isAdded, isBlocked, listedFor } from './access.js';
+import { mediaVisibleFor } from './access.js';
 import { askForCopy, CopyError, copiesOn, copyFor, rangeOf, removeCopy } from './copies.js';
 
 export class ZipError extends Error {}
@@ -242,7 +242,7 @@ export async function entryLink(env, userId, ref) {
   const found = await entryOf(env, ref);
   if (!found) return null;
   const { zip, file } = found;
-  if (!userId || !(await canSeeZipFilm(env, { id: userId }, zip.id, ref))) throw new ZipError(GONE);
+  if (!userId || !(await canSeeZipFilm(env, { id: userId }, ref))) throw new ZipError(GONE);
   return { kind: 'direct', title: titleOf(file.name).slice(0, 120), url: srcOf(zip, file), size: file.size, ...(DRIVE_PLAYABLE.test(file.name) ? {} : { prepare: true, version: `zip:${zip.id}:${file.n}`, type: 'video/x-matroska' }) };
 }
 
@@ -315,30 +315,33 @@ export async function openEntry(env, ref, offset, signal) {
 
 // ---------- Who may play it ----------
 
-// May this account play a video of this zip? One it can see somewhere (a
-// playlist, an item, or a playlist shared in a room it has been in), or a video
-// link of its own. Same as for a Drive video (libraries.js canSeeDriveFilm).
+// Which of these videos may this account play? Those of a zip it can see
+// somewhere (a playlist, an item, or a playlist shared in a room it has been
+// in), and those someone who can see the zip put where this account sees them.
+// A video's address alone proves nothing: anyone can write one down.
 export const GONE = 'That video isn’t in a zip you can see any more, or it’s private';
-export async function canSeeZipFilm(env, user, id, ref) {
-  const row = await env.DB.prepare(`SELECT 1 FROM media m
-    WHERE ((m.kind = 'link' AND m.ref = ?2)
-      OR (m.kind = 'zip' AND EXISTS (SELECT 1 FROM zips z WHERE z.url = m.ref AND z.id = ?3)))
-    AND (${listedFor('m', 'media')} OR EXISTS (
-      SELECT 1 FROM library_items li JOIN libraries l ON l.id = li.library_id
-      WHERE li.media_id = m.id AND (${listedFor('l', 'library')} OR EXISTS (
-        SELECT 1 FROM rooms r JOIN opened o ON o.kind = 'room' AND o.item_id = r.id AND o.user_id = ?1
-        WHERE (r.visibility <> 'private' OR ${isAdded('r')}) AND NOT ${isBlocked('r')} AND (l.visibility <> 'private' OR l.owner_id = r.owner_id)
-          AND l.id IN (SELECT value FROM json_each(r.libraries))))))
-    LIMIT 1`).bind(user.id, ref, id).first();
-  return Boolean(row);
+export async function zipFilmsFor(env, user, refs) {
+  const asked = [...new Set(refs)].flatMap((ref) => { const at = parseZipEntry(ref); return at ? [{ ref, zip: at.id }] : []; });
+  if (!asked.length) return new Set();
+  const { results } = await env.DB.prepare(`
+    WITH asked AS MATERIALIZED (SELECT value ->> 'ref' AS ref, value ->> 'zip' AS zip FROM json_each(?2)),
+      packs AS MATERIALIZED (SELECT m.id, m.owner_id, m.visibility, z.id AS zip FROM media m JOIN zips z ON z.url = m.ref
+        WHERE m.kind = 'zip' AND z.id IN (SELECT zip FROM asked))
+    SELECT a.ref FROM asked a JOIN packs m ON m.zip = a.zip WHERE ${mediaVisibleFor('m')}
+    UNION
+    SELECT a.ref FROM media i JOIN asked a ON a.ref = i.ref JOIN packs m ON m.zip = a.zip
+    WHERE i.kind = 'link' AND ${mediaVisibleFor('i')} AND ${mediaVisibleFor('m', 'i.owner_id')}`)
+    .bind(user.id, JSON.stringify(asked)).all();
+  return new Set(results.map((r) => r.ref));
 }
+export const canSeeZipFilm = async (env, user, ref) => (await zipFilmsFor(env, user, [ref])).has(ref);
 
 //   GET /api/zip/<id>/<n>/<name>      a video out of a zip, for those who may play it
 export async function serveZip(env, req, user, [id, n]) {
   if (!user) return new Response('Sign in first', { status: 401 });
   if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Not allowed', { status: 405 });
   const found = /^[a-f0-9]{16}$/.test(id || '') && /^\d{1,5}$/.test(n || '') ? await entryAt(env, id, Number(n)) : null;
-  if (!found || !(await canSeeZipFilm(env, user, id, refOf(found.zip, found.file)))) {
+  if (!found || !(await canSeeZipFilm(env, user, refOf(found.zip, found.file)))) {
     return new Response(GONE, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
   const range = rangeOf(req.headers.get('Range'), found.file.size);

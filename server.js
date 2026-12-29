@@ -22,6 +22,7 @@ import { DRIVE_PLAYABLE, driveThumb, parseMediaLink, linkTitle, linkOfKey } from
 import { createGate, visitorKind, LOGIN_PAGE, CLOSED_PAGE } from './gate.js';
 import { createSettings, LIBRARY_ID, MAX_ITEMS, sourceKey, cleanSource, isFolderSource, followed } from './settings.js';
 import { createRoomEngine, keepTrail, makeRoom, people, headcount, cleanMax, newMax, cleanRules, readRules, siteRules, BAD_RULES, running, position, cleanName, text, num, SPEEDS, TIMING } from './room.js';
+import { addressKey } from './address.js';
 import { loadSecret, hashPassword, checkPassword, cookieName, signRoom, verifyRoom, parseCookies, setCookie, createLimiter, clientAddress, COOKIE_DAYS, isAdmin } from './auth.js';
 import { AUDIO_FORMATS, AUDIO_TRACK_ID, MAX_PC_AUDIO_BYTES, MAX_AUDIO_TRACKS, cleanAudioLabel, resolveAudioFormat, looksUnsafeAudio, decodeVideoKey } from './audio-format.js';
 
@@ -453,7 +454,7 @@ async function siteLogin(req, res) {
   if (typeof body.password !== 'string') return sendJson(res, 400, { error: 'Type the password' });
   if (!gate.locked) return sendJson(res, 200, { ok: true });
   // The try is counted before the password is checked (auth.js).
-  const tryIt = limiter.attempt(`${clientAddress(req)}|site`);
+  const tryIt = limiter.attempt(`${addressKey(clientAddress(req))}|site`);
   if (tryIt.wait > 0) {
     return sendJson(res, 429, { error: `Too many wrong tries: wait ${Math.ceil(tryIt.wait / 1000)} s` }, { 'Retry-After': String(Math.ceil(tryIt.wait / 1000)) });
   }
@@ -1637,7 +1638,8 @@ async function roomsApi(req, res, url) {
     if (!room.pass) return sendJson(res, 200, { ok: true });
     if (typeof body.password !== 'string') return sendJson(res, 400, { error: 'Type the room’s password' });
     // The try is counted before the password is checked (auth.js).
-    const tryIt = limiter.attempt([`${clientAddress(req)}|${room.id}`, `${clientAddress(req)}|*`]);
+    const from = addressKey(clientAddress(req));
+    const tryIt = limiter.attempt([`${from}|${room.id}`, `${from}|*`]);
     if (tryIt.wait > 0) {
       const secs = Math.ceil(tryIt.wait / 1000);
       return sendJson(res, 429, { error: `Too many wrong tries: wait ${secs} s`, retryAfter: secs }, { 'Retry-After': String(secs) });
@@ -1993,6 +1995,9 @@ const unnamedFrom = (address) => {
 };
 
 wss.on('connection', (ws, req) => {
+  // First of all, for those turned away below too: ws closes the socket itself
+  // after a bad or too long message, and an error nobody listens to ends the server.
+  ws.on('error', () => {});
   // H2 fix: refuse cross-origin browser WebSocket upgrades
   if (req.headers.origin) {
     try {

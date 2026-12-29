@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { parseCookies, createLimiter } from '../auth.js';
+import { addressKey } from '../address.js';
 import { createRoomEngine, makeRoom, cleanName, text, num, FLOOD } from '../room.js';
 import { addLink, serveLink } from '../links.js';
 
@@ -30,6 +31,15 @@ test('limiter counts a try before it is checked, so a burst is held back', () =>
   d.done(true);
   assert.equal(limiter.wait('x', now), 0);
   assert.equal(limiter.attempt(['x', 'k'], now).wait > 0, true, 'refused when any key waits');
+});
+
+test('an address, as wrong passwords are counted: IPv4 as it is, IPv6 by its home', () => {
+  const same = (...list) => assert.equal(new Set(list.map(addressKey)).size, 1, list.join(' '));
+  same('2001:db8:0:7::1', '2001:DB8:0:7:ffff:1:2:3', '2001:0db8:0000:0007::', '2001:db8::7:0:0:0:1');
+  same('192.0.2.1', '::ffff:192.0.2.1');
+  assert.notEqual(addressKey('192.0.2.1'), addressKey('192.0.2.2'));
+  assert.notEqual(addressKey('2001:db8:0:7::1'), addressKey('2001:db8:0:8::1'));
+  assert.equal(addressKey(undefined), '');
 });
 
 test('names and numbers from messages: only real strings and numbers', () => {

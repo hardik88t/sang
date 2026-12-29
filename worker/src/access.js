@@ -22,26 +22,28 @@ export const isLevel = (v) => LEVELS.includes(v);
 export const canOpen = (user, row) => Boolean(user && row && row.blocked !== 1
   && (row.owner_id === user.id || row.visibility === 'public' || row.visibility === 'unlisted' || row.added === 1));
 
-// Did a room's owner add this account? An SQL condition on rooms alias `r`,
-// with the account's id as parameter number `n`.
-export const isAdded = (r, n = 1) => `EXISTS (SELECT 1 FROM room_people rp WHERE rp.room_id = ${r}.id AND rp.user_id = ?${n})`;
+// The account a condition below asks about: its id is parameter number `n`, or
+// `n` is the column that has it.
+const idOf = (n) => (typeof n === 'number' ? `?${n}` : n);
+
+// Did a room's owner add this account? An SQL condition on rooms alias `r`.
+export const isAdded = (r, n = 1) => `EXISTS (SELECT 1 FROM room_people rp WHERE rp.room_id = ${r}.id AND rp.user_id = ${idOf(n)})`;
 
 // Is this account blocked from the room? The same kind of condition.
-export const isBlocked = (r, n = 1) => `EXISTS (SELECT 1 FROM room_blocks rb WHERE rb.room_id = ${r}.id AND rb.user_id = ?${n})`;
+export const isBlocked = (r, n = 1) => `EXISTS (SELECT 1 FROM room_blocks rb WHERE rb.room_id = ${r}.id AND rb.user_id = ${idOf(n)})`;
 
-// The same question for a list: an SQL condition on table alias `t`, with the
-// account's id as parameter number `n`. An unlisted thing is listed only for
-// those who have opened it, a room also for the people added to it and never for
-// someone blocked from it.
-export const listedFor = (t, kind, n = 1) => `(${kind === 'room' ? `NOT ${isBlocked(t, n)} AND ` : ''}(${t}.owner_id = ?${n} OR ${t}.visibility = 'public' OR (${t}.visibility = 'unlisted'`
-  + ` AND EXISTS (SELECT 1 FROM opened op WHERE op.user_id = ?${n} AND op.kind = '${kind}' AND op.item_id = ${t}.id))${kind === 'room' ? ` OR ${isAdded(t, n)}` : ''}))`;
+// The same question for a list: an SQL condition on table alias `t`. An unlisted
+// thing is listed only for those who have opened it, a room also for the people
+// added to it and never for someone blocked from it.
+export const listedFor = (t, kind, n = 1) => `(${kind === 'room' ? `NOT ${isBlocked(t, n)} AND ` : ''}(${t}.owner_id = ${idOf(n)} OR ${t}.visibility = 'public' OR (${t}.visibility = 'unlisted'`
+  + ` AND EXISTS (SELECT 1 FROM opened op WHERE op.user_id = ${idOf(n)} AND op.kind = '${kind}' AND op.item_id = ${t}.id))${kind === 'room' ? ` OR ${isAdded(t, n)}` : ''}))`;
 
 // Can this account see a media item directly, through a playlist it can see,
 // or through a playlist shared in a room it has opened (and isn't blocked from)?
 export const mediaVisibleFor = (m, n = 1) => `(${listedFor(m, 'media', n)} OR EXISTS (`
   + `SELECT 1 FROM library_items li JOIN libraries l ON l.id = li.library_id `
   + `WHERE li.media_id = ${m}.id AND (${listedFor('l', 'library', n)} OR EXISTS (`
-  + `SELECT 1 FROM rooms r JOIN opened o ON o.kind = 'room' AND o.item_id = r.id AND o.user_id = ?${n} `
+  + `SELECT 1 FROM rooms r JOIN opened o ON o.kind = 'room' AND o.item_id = r.id AND o.user_id = ${idOf(n)} `
   + `WHERE (r.visibility <> 'private' OR ${isAdded('r', n)}) AND NOT ${isBlocked('r', n)} `
   + `AND (l.visibility <> 'private' OR l.owner_id = r.owner_id) `
   + `AND l.id IN (SELECT value FROM json_each(r.libraries))))))`;

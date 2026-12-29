@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { VideoKey } from './library.ts';
+import { VideoCard, VideoKey } from './library.ts';
 import { route } from './route.ts';
 
 /** Everything a player needs. */
@@ -42,6 +42,16 @@ export const PlayableFilm = z.object({
 export type PlayableFilm = z.infer<typeof PlayableFilm>;
 
 export const films = {
+  /** What a queue or a list of keys shows. Those this person may not see are left out. */
+  cards: route('GET', '/api/films', {
+    in: z.object({
+      /** Up to 100, with commas between. */
+      keys: z.string().check(z.minLength(1), z.maxLength(1700)),
+      /** The room they're on or next in. */
+      room: z.optional(z.string()),
+    }),
+    out: z.object({ videos: z.array(VideoCard) }),
+  }),
   /**
    * Answers at once from what Sang knows. When the player then can't open it, ask with `again`: the film's
    * site is asked too, and the answer is a fresh film or an error that says in words what's wrong.

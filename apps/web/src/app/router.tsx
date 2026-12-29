@@ -7,6 +7,7 @@ import {
   notFound,
   redirect,
 } from '@tanstack/react-router';
+import { readView } from '@/features/library/address.ts';
 import { NotFound } from '@/screens/NotFound.tsx';
 import { Trouble } from '@/screens/Trouble.tsx';
 import { fetched } from '@/ui';
@@ -37,6 +38,11 @@ const invite = createRoute({
   component: page(() => import('@/features/auth/InvitePage.tsx'), 'InvitePage'),
 });
 
+/** Asks for what a page shows beside its code. The page doesn't wait for this: it asks for the same itself. */
+function ahead(what: (ask: typeof import('@/features/library/ahead.ts')) => void) {
+  import('@/features/library/ahead.ts').then(what, () => {});
+}
+
 /** Everything below is for someone who is signed in. */
 const inside = createRoute({
   getParentRoute: () => root,
@@ -57,6 +63,7 @@ const framed = createRoute({
 const home = createRoute({
   getParentRoute: () => framed,
   path: '/',
+  loader: () => ahead((ask) => ask.home()),
   component: page(() => import('@/screens/home/HomePage.tsx'), 'HomePage'),
 });
 
@@ -89,6 +96,32 @@ const settings = createRoute({
   component: page(() => import('@/screens/you/SettingsPage.tsx'), 'SettingsPage'),
 });
 
+const library = createRoute({
+  getParentRoute: () => framed,
+  path: '/library',
+  validateSearch: readView,
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => ahead((ask) => ask.library(deps)),
+  component: page(() => import('@/screens/library/LibraryPage.tsx'), 'LibraryPage'),
+});
+const playlist = createRoute({
+  getParentRoute: () => framed,
+  path: '/playlist/$id',
+  loader: ({ params }) => ahead((ask) => ask.playlist(params.id)),
+  component: page(() => import('@/screens/playlist/PlaylistPage.tsx'), 'PlaylistPage'),
+});
+const video = createRoute({
+  getParentRoute: () => framed,
+  path: '/video/$key',
+  loader: ({ params }) => ahead((ask) => ask.video(params.key)),
+  component: page(() => import('@/screens/video/VideoPage.tsx'), 'VideoPage'),
+});
+/** A link someone sent. */
+const shared = createRoute({
+  getParentRoute: () => framed,
+  path: '/l/$share',
+  component: page(() => import('@/screens/shared/SharedPage.tsx'), 'SharedPage'),
+});
 const account = createRoute({
   getParentRoute: () => framed,
   path: '/you/account',
@@ -135,9 +168,13 @@ export const router = createRouter({
         home,
         rooms,
         roomDetails,
+        library,
+        playlist,
+        video,
+        shared,
+        share,
         you,
         settings,
-        share,
         account,
         admins.addChildren([admin, adminLog]),
       ]),

@@ -1,0 +1,111 @@
+import { type PlaylistDetails, routes } from '@sang/protocol';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useParams } from '@tanstack/react-router';
+import { api, sentence } from '@/app/api.ts';
+import { orNone, shown } from '@/app/loaded.ts';
+import { queryClient } from '@/app/queries.ts';
+import { shareLink } from '@/app/share.ts';
+import { markWatched, moveVideo, takeOffPlaylist, takeOut } from '@/features/library/changes.ts';
+import { filmMenu, playlistMenu } from '@/features/library/menus.ts';
+import { libraryAt, sharedAt, watchAt } from '@/features/library/places.ts';
+import { playlistQuery, refresh } from '@/features/library/queries.ts';
+import { useAround } from '@/features/library/useAround.ts';
+import { useVideos, type Videos } from '@/features/library/useVideos.ts';
+import { FOLLOWS, filmView, PARTLY, playlistView } from '@/features/library/view.ts';
+import { count, type Loaded, say } from '@/ui';
+import { Playlist, type PlaylistData } from './Playlist.tsx';
+
+const { playlists } = routes;
+
+export function PlaylistPage() {
+  const { id } = useParams({ from: '/inside/framed/playlist/$id' });
+  const around = useAround();
+  const { go, sheets } = around;
+  const { queryKey } = playlistQuery(id);
+  const details = orNone(useQuery(playlistQuery(id)));
+  const videos = useVideos({ in: id as Parameters<typeof useVideos>[0]['in'] });
+  const list = details.state === 'ready' ? details.data : null;
+  const cards = videos.state === 'ready' ? videos.data.videos : [];
+  const manages = Boolean(list) && list?.role !== 'guest';
+
+  const look = useMutation({
+    mutationFn: () => api(playlists.refresh, { id }),
+    onSuccess: (now) => {
+      const more = now.videos - (list?.videos ?? now.videos);
+      queryClient.setQueryData(queryKey, now);
+      refresh();
+      if (now.source?.problem) say(now.source.problem, { bad: true });
+      else say(more > 0 ? `${count(more, 'new video')}` : 'Nothing new');
+    },
+    onError: (error) => say(sentence(error), { bad: true }),
+  });
+  const newLink = useMutation({
+    mutationFn: () => api(playlists.newLink, { id }),
+    onSuccess: ({ share }) => {
+      queryClient.setQueryData(queryKey, (was) => was && { ...was, share });
+      void shareLink(list?.name ?? 'A playlist', sharedAt(share), 'New link copied. The old one no longer works');
+    },
+    onError: (error) => say(sentence(error), { bad: true }),
+  });
+  const leave = () => {
+    refresh();
+    go(libraryAt({}), { replace: true });
+  };
+
+  const play = (how: 'all' | 'shuffle') => {
+    const some = cards.filter((video) => !video.hidden && !video.closed);
+    // From the first they haven't seen, or from the top when they have seen them all.
+    const first = some.find((video) => !video.watched) ?? some[0];
+    const any = some[Math.floor(Math.random() * some.length)];
+    const start = how === 'all' ? first : any;
+    if (start) go(watchAt(start.key, { list: id, shuffle: how === 'shuffle' }));
+  };
+  const onMany = (what: 'watched' | 'playlist' | 'remove', ids: readonly string[]) => {
+    if (what === 'watched') void markWatched(ids, true);
+    else if (what === 'remove') list && void takeOut(list, ids);
+    else sheets.open({ is: 'save', saving: { title: count(ids.length, 'video'), keys: ids } });
+  };
+  return (
+    <Playlist
+      of={together(details, videos, look.isPending)}
+      menu={
+        list
+          ? playlistMenu(list, around, {
+              onNewLink: () => newLink.mutate(),
+              onForget: () => void takeOffPlaylist(list).then((done) => done && leave()),
+              onDeleted: leave,
+            })
+          : []
+      }
+      menuOf={filmMenu(cards, { ...around, ...(manages && list ? { playlist: list } : {}) })}
+      onPlay={play}
+      onAdd={() => list && sheets.open({ is: 'add', to: { id, name: list.name } })}
+      onRefresh={() => look.mutate()}
+      {...(list?.role === 'owner' ? { onLevel: () => sheets.open({ is: 'playlistLevel', list }) } : {})}
+      onMove={(from, to) => moveVideo(id, from, to)}
+      onMany={onMany}
+    />
+  );
+}
+
+/** The playlist and its videos come in two answers, and the page waits for both. */
+function together(
+  details: Loaded<PlaylistDetails | null>,
+  videos: Loaded<Videos>,
+  checking: boolean,
+): Loaded<PlaylistData | null> {
+  if (details.state !== 'ready' || !details.data) return details as Loaded<null>;
+  const list = details.data;
+  const { follows, source } = list;
+  const note = source?.problem ?? (source?.partial ? PARTLY[source.partial] : undefined);
+  return shown(videos, ({ videos: cards, total: _, ...rest }) => ({
+    ...playlistView(list),
+    ...rest,
+    films: cards.map((video) => filmView(video, { list: list.id })),
+    mine: list.role !== 'guest',
+    level: list.visibility,
+    length: list.length,
+    ...(list.by ? { by: list.by } : {}),
+    ...(follows ? { follows: { what: FOLLOWS[follows], checking, ...(note ? { note } : {}) } } : {}),
+  }));
+}

@@ -123,7 +123,7 @@ describe('where someone is', () => {
     expect((await history(ann))[0]?.when).toBeLessThanOrEqual(Date.now());
     expect((await history(ann, 'going')).map((v) => v.key)).toEqual([song]);
     expect((await ann.call(films.open, { key: one })).at).toBe(0);
-    await ann.call(library.forgetPlayed, { key: one });
+    await ann.call(library.forgetPlayed, { keys: [one] });
     expect((await history(ann)).map((v) => v.key)).toEqual([song]);
     expect((await ann.call(library.videos, { in: 'mine' })).videos).toHaveLength(2);
   });
@@ -165,6 +165,26 @@ describe('where someone is', () => {
     const { n } = (await env.DB.prepare('SELECT count(*) AS n FROM progress').first<{ n: number }>()) ?? { n: -1 };
     expect(n).toBe(0);
   });
+});
+
+it('a film that’s next in a room is open to whoever is in it, there and while they are', async () => {
+  net.links.set('https://films.example/one.mp4', 200);
+  const key = await add('https://films.example/one.mp4');
+  const other = await add(driveLink('two'));
+  const room = await ann.room('Film night');
+  const ben = await new Visitor().signIn('ben');
+  const seats = [await ann.enter(room.id), await ben.enter(room.id)] as const;
+  await seats[0].wait('welcome');
+  await seats[1].wait('welcome');
+  const cards = async () =>
+    (await ben.call(films.cards, { keys: `${other},${key},nothing`, room: room.id })).videos.map((v) => v.title);
+  expect(await cards()).toEqual([]);
+  expect((await ben.raw(films.open, { key, room: room.id })).status).toBe(404);
+  seats[0].say({ t: 'q.cmd', id: 1, turn: 0, cmd: { do: 'put', item: { key, title: 'one' } } });
+  await eventually(async () => (await cards()).length === 1);
+  expect(await cards()).toEqual(['one']);
+  expect(await ben.call(films.open, { key, room: room.id })).toMatchObject({ title: 'one', kind: 'file' });
+  expect((await ben.raw(films.open, { key })).status).toBe(404);
 });
 
 it('a list that’s getting old is asked for again in the background, by one of its visitors', async () => {

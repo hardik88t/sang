@@ -1,6 +1,7 @@
 import { randomId } from '@sang/kit';
 import {
   type Google,
+  inTurns,
   isDriveId,
   isYouTubeId,
   nameOfLink,
@@ -16,7 +17,9 @@ import { type Db, database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { WATCHED } from '../films/progress.ts';
 import { each } from './rows.ts';
+import { lookUp } from './sites.ts';
 import { openSource } from './sources.ts';
+import { saveAndName } from './videos.ts';
 
 /** What someone brings along from today's Sang. A key is `drive:<id>`, `yt:<id>` or `url:<link>`. */
 export interface Things {
@@ -34,6 +37,7 @@ export interface Things {
 }
 
 const MOST_IN_ONE = 1000;
+const MOST_NAMED = 20;
 
 interface Ref {
   kind: 'drive' | 'youtube' | 'link';
@@ -72,9 +76,10 @@ export async function putThings(env: Env, userId: number, things: Things, google
     ...things.playlists.flatMap((list) => [...list.videos, ...list.hidden]),
     ...things.progress.map(({ key }) => key),
   ]);
+  // What someone calls a video is only theirs. Everyone else who has it sees the site's own name.
   const known = [...keys].flatMap((key) => {
     const at = refOf(key);
-    return at ? [{ ...at, id: randomId(16), title: titles.get(key) || nameFor(at) }] : [];
+    return at ? [{ ...at, id: randomId(16), title: nameFor(at) }] : [];
   });
   for (const part of inParts(known))
     await db.run(sql`INSERT INTO videos (id, kind, ref, title, created_at)
@@ -87,7 +92,7 @@ export async function putThings(env: Env, userId: number, things: Things, google
   });
   for (const part of inParts(items))
     await db.run(sql`INSERT INTO items (id, owner_id, video_id, title, visibility, share_key, added_at)
-      SELECT k.value ->> 'id', ${userId}, v.id, NULLIF(NULLIF(k.value ->> 'title', v.title), ''),
+      SELECT k.value ->> 'id', ${userId}, v.id, NULLIF(k.value ->> 'title', ''),
         k.value ->> 'level', k.value ->> 'share', MIN(${now}, k.value ->> 'addedAt') FROM ${withVideos(part)} WHERE true
       ON CONFLICT (owner_id, video_id) DO NOTHING`);
 
@@ -115,7 +120,34 @@ export async function putThings(env: Env, userId: number, things: Things, google
       ON CONFLICT (user_id, video_id) DO UPDATE SET position = excluded.position, duration = excluded.duration,
         watched = excluded.watched, played_at = excluded.played_at, updated_at = excluded.updated_at
       WHERE excluded.updated_at > progress.updated_at`);
+  const unnamed = things.progress
+    .filter(({ key, at }) => at && !titles.get(key))
+    .toSorted((a, b) => b.at - a.at)
+    .slice(0, MOST_NAMED);
+  await nameThem(
+    db,
+    unnamed.flatMap(({ key }) => refOf(key) ?? []),
+    google,
+  );
   return { failed };
+}
+
+/** The names of what they watched and never kept, so that their history doesn't say "Drive video" twenty times. */
+async function nameThem(db: Db, refs: Ref[], google: Google) {
+  const some = refs.filter(({ kind }) => kind !== 'link');
+  if (!some.length) return;
+  const known = await db.all<Ref>(
+    sql`SELECT v.kind, v.ref FROM ${withVideos(some)} WHERE v.info ->> 'askedAt' IS NULL`,
+  );
+  const found = await inTurns(known, 6, async ({ kind, ref }) => {
+    try {
+      return [await lookUp(kind, ref, google)];
+    } catch (error) {
+      if (error instanceof Problem) return []; // it's asked again when it's played
+      throw error;
+    }
+  });
+  await saveAndName(db, found.flat());
 }
 
 type Brought = Things['playlists'][number] & { id: string; createdAt: number };

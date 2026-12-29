@@ -1,8 +1,8 @@
 import type { Account, AdminRoom, NewLink } from '@sang/protocol';
 import { type FormEvent, useId, useState } from 'react';
 import type { ApiError } from '@/app/api.ts';
+import { canSend, copyLink, sendLink } from '@/app/share.ts';
 import { LinkOnce, roomName } from '@/screens/admin/Admin.tsx';
-import { canSend, copyLink, sendLink } from '@/screens/rooms/share.ts';
 import { Button, Confirm, Field, PasswordField, Sheet, until } from '@/ui';
 
 export interface MadeLink extends NewLink {

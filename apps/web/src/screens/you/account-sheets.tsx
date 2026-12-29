@@ -1,0 +1,88 @@
+import { type FormEvent, useId, useState } from 'react';
+import { Button, PasswordField, Sheet } from '@/ui';
+import type { AccountProps } from './Account.tsx';
+
+type SheetProps = AccountProps & { onClose: () => void };
+
+export function PasswordSheet({ freshLink, busy, error, onPassword, onClose }: SheetProps) {
+  const form = useId();
+  const [now, setNow] = useState('');
+  const [next, setNext] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await onPassword(freshLink ? null : now, next)) onClose();
+  };
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Change password"
+      actions={
+        <Button
+          look="main"
+          type="submit"
+          form={form}
+          busy={busy === 'password'}
+          disabled={next.length < 8 || (!freshLink && !now)}
+        >
+          Change it
+        </Button>
+      }
+    >
+      <form id={form} onSubmit={submit} className="space-y-4">
+        {!freshLink && (
+          <PasswordField
+            label="Password now"
+            autoComplete="current-password"
+            value={now}
+            onChange={(e) => setNow(e.target.value)}
+            error={error?.on === 'now' ? error.text : null}
+          />
+        )}
+        <PasswordField
+          label="New password"
+          autoComplete="new-password"
+          hint="At least 8 characters. A few words are easier to remember than signs."
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+          error={freshLink || error?.on === 'next' ? error?.text : null}
+        />
+      </form>
+    </Sheet>
+  );
+}
+
+export function DeleteSheet({ busy, error, onDelete, onClose }: SheetProps) {
+  const form = useId();
+  const [password, setPassword] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await onDelete(password)) onClose();
+  };
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Delete your account?"
+      note="Your Library, playlists, rooms and history go with it, for everyone. This can’t be undone."
+      actions={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button look="danger" type="submit" form={form} busy={busy === 'delete'} disabled={!password}>
+            Delete account
+          </Button>
+        </>
+      }
+    >
+      <form id={form} onSubmit={submit}>
+        <PasswordField
+          label="Your password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={error?.text}
+        />
+      </form>
+    </Sheet>
+  );
+}

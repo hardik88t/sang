@@ -1,4 +1,5 @@
 // How Sang says times, sizes and names, so every screen says them the same way.
+import type { RoomView } from './room.tsx';
 
 /** 6720 -> "1:52:00", 95 -> "1:35". */
 export function clock(seconds: number): string {
@@ -62,4 +63,12 @@ export function hue(name: string): number {
   let h = 0;
   for (const c of name.trim().toLowerCase()) h = (h * 31 + (c.codePointAt(0) ?? 0)) >>> 0;
   return h % 360;
+}
+
+/** One line on what is going on: "41 min into Copper Moon". */
+export function happening(r: RoomView): string {
+  if (!r.here.length) return r.last ? `Last watched ${r.last}` : 'Nobody here yet';
+  if (!r.film) return 'Choosing what to watch';
+  if (!r.film.playing) return `Paused on ${r.film.title}`;
+  return r.film.at && r.film.at >= 60 ? `${span(r.film.at)} into ${r.film.title}` : `Watching ${r.film.title}`;
 }

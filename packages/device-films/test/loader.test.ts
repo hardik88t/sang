@@ -183,6 +183,21 @@ describe('a site', () => {
     expect(loader.done).toBe(true);
   });
 
+  it('that Sang takes over from with a copy of its own gives nothing up, though the copy has another tag', async () => {
+    const world = new World(SIZE);
+    world.addresses = ['https://films.test/a', '/media/token'];
+    world.fault = ({ url }, n) => {
+      world.etag = url.startsWith('/media') ? '"sang"' : '"one"';
+      return n === 1 ? { breaks: 3 * MB } : url.startsWith('/media') ? undefined : { status: 410 };
+    };
+    const loader = world.loader();
+    loader.start('whole');
+    await world.pass(60_000, () => loader.done);
+    expect(loader.done).toBe(true);
+    expect(world.asked.at(-1)).toMatchObject({ url: '/media/token', from: 3 * MB });
+    expect(loader.known).toMatchObject({ etag: '"sang"', site: '' });
+  });
+
   it('that says no is not asked again, until someone does', async () => {
     const world = new World(SIZE);
     let status = 403;

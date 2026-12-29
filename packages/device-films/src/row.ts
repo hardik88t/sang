@@ -11,6 +11,8 @@ export interface Row<Film = unknown> {
   film: Film | null;
   size: number | null;
   etag: string | null;
+  /** Where that tag is from. */
+  site: string | null;
   /** Its site gives another tag for the same file each time, so tags say nothing. */
   loose: boolean;
   have: Runs;

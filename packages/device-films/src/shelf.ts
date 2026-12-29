@@ -1,7 +1,7 @@
 import { Trouble, type Why } from './answer.ts';
 import { Ledger } from './ledger.ts';
-import { Loader, type Sink } from './loader.ts';
-import type { FilmDisk, Play, Rules, Saved, ShelfPorts } from './ports.ts';
+import { Loader } from './loader.ts';
+import type { FilmDisk, Play, Rules, Saved, ShelfPorts, Sink } from './ports.ts';
 import { isDone, isStuck, type Row, spare, stale, stateOf } from './row.ts';
 import { total } from './runs.ts';
 
@@ -195,8 +195,17 @@ export class Shelf<Film> {
   #add(key: string, from: Partial<Row<Film>> = {}): Row<Film> {
     return this.#set(
       {
-        ...{ id: this.#ports.newId(), key, version: null, film: null, size: null, etag: null, loose: false, have: [] },
-        ...{ used: this.#ports.timers.now(), kept: false, queued: null, paused: false, why: null, room: null, who: [] },
+        ...{ id: this.#ports.newId(), key, version: null, film: null, size: null, etag: null, site: null, have: [] },
+        ...{
+          loose: false,
+          used: this.#ports.timers.now(),
+          kept: false,
+          queued: null,
+          paused: false,
+          why: null,
+          room: null,
+          who: [],
+        },
       },
       from,
     );
@@ -230,9 +239,9 @@ export class Shelf<Film> {
     const found = this.#open.get(row.id);
     if (found) return found;
     const disk = this.#ports.disk(row.id);
-    const { size, etag, have } = row;
+    const { size, etag, site, have } = row;
     const loader = new Loader(
-      { size, etag, have },
+      { size, etag, site, have },
       {
         timers: this.#ports.timers,
         disk,

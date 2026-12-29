@@ -119,8 +119,6 @@ jobs:
 
   # What people get, got the way they get it.
   live:
-    needs: release
-    if: needs.release.outputs.out
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -128,5 +126,5 @@ jobs:
       - uses: ./.github/actions/setup
       - run: test/live.sh 36
         env:
-          SANG_APP_FINGERPRINT: ${{ needs.release.outputs.print }}
+          SANG_APP_FINGERPRINT: B0:F4:67:E0:6D:1E:26:5E:77:22:6C:33:7E:76:86:6A:A8:6E:01:90:16:A6:FC:7D:E8:3E:67:51:22:FD:46:AA
           SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}

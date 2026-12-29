@@ -280,6 +280,16 @@ importers:
         specifier: ^8.18.0
         version: 8.23.1
 
+  packages/device-films:
+    dependencies:
+      '@sang/kit':
+        specifier: workspace:*
+        version: link:../kit
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+
   packages/film-jobs:
     dependencies:
       '@sang/safe-url':

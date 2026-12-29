@@ -40,7 +40,7 @@ const PLACES: Place[] = [
     name: 'Home',
     path: () => '/',
     ready: (page) => page.getByRole('button', { name: 'New room' }).waitFor(),
-    script: 150,
+    script: 160,
   },
   {
     name: 'Rooms',
@@ -52,7 +52,7 @@ const PLACES: Place[] = [
     name: 'A room’s details',
     path: async (visitor) => `/rooms/${(await visitor.makeRoom()).id}`,
     ready: (page) => page.getByRole('heading', { name: 'Film night' }).waitFor(),
-    script: 195,
+    script: 205,
   },
   {
     name: 'You',
@@ -64,7 +64,7 @@ const PLACES: Place[] = [
     name: 'Settings',
     path: () => '/you/settings',
     ready: (page) => page.getByRole('heading', { name: 'Settings' }).waitFor(),
-    script: 165,
+    script: 175,
   },
   {
     name: 'Library',

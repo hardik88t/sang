@@ -156,6 +156,19 @@ describe('where someone is', () => {
     expect(await history(ben, 'going')).toEqual([]);
   });
 
+  it('stays out of the history once taken off, also while a room plays on, until they open it again [Q-114] [Q-366]', async () => {
+    const key = await add(driveLink('one'));
+    const room = () => answerRoom(env, 'progress.save', { accounts: ['ann'], key, at: 30, length: 60 });
+    await room();
+    await ann.call(library.forgetPlayed, { keys: [key] });
+    await room();
+    expect(await history(ann)).toEqual([]);
+    expect(await history(ann, 'going')).toEqual([]);
+    expect((await ann.call(films.open, { key })).at).toBe(0);
+    await room();
+    expect(await history(ann)).toMatchObject([{ key, at: 30 }]);
+  });
+
   it('isn’t kept for a film they can’t see', async () => {
     const key = await add(driveLink('one'));
     const ben = await new Visitor().signIn('ben');

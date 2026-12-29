@@ -60,7 +60,6 @@ const all = (me: Viewer): SQL =>
     GROUP BY video_id`;
 
 const TITLE = sql`COALESCE(mi.title, x.title, v.title)`;
-const NAME = sql`${TITLE} COLLATE NOCASE`;
 
 export const rowsOf = (me: Viewer, from: SQL, more: { closed?: boolean; where: SQL; end: SQL }): SQL =>
   sql`SELECT v.id AS key, ${TITLE} AS title, v.kind, v.ref, v.info, v.fails, mi.id IS NOT NULL AS mine, x."by", x.level,
@@ -97,12 +96,11 @@ export const isPlaylist = (where: Asked['in']): boolean => !VideoList.safeParse(
 /** A page of videos. Whether they may see a playlist has been asked before this. */
 export async function listVideos(db: Db, me: Viewer, asked: Asked) {
   const played = asked.in === 'history' || asked.in === 'going';
-  const order = isPlaylist(asked.in) ? 'place' : played ? 'new' : (asked.sort ?? 'new');
+  const order = isPlaylist(asked.in) ? 'place' : 'new';
+
   const [value, up] = {
     place: [sql`x.place`, true] as const,
     new: [sql`x.since`, false] as const,
-    az: [NAME, true] as const,
-    za: [NAME, false] as const,
   }[order];
   const direction = sql.raw(up ? 'ASC' : 'DESC');
   const wanted: SQL[] = [
@@ -115,6 +113,8 @@ export async function listVideos(db: Db, me: Viewer, asked: Asked) {
   const from = fromOf(me, asked.in);
   const after = readCursor(asked.cursor);
   const past = sql.raw(up ? '>' : '<');
+  if (order === 'new' && !played && asked.sort && asked.sort !== 'new')
+    return byName(db, me, { from, where: sql.join(wanted, sql` AND `), up: asked.sort === 'az', after });
   const page = rowsOf(me, from, {
     closed: asked.in === 'history',
     where: sql.join(
@@ -134,12 +134,46 @@ export async function listVideos(db: Db, me: Viewer, asked: Asked) {
     : await batch(db, [read<VideoRow>(page), read<{ n: number }>(count)]);
   const shown = rows.slice(0, PAGE);
   const last = rows.length > PAGE ? shown.at(-1) : undefined;
-  const key = { place: last?.place, new: last?.since, az: last?.title, za: last?.title }[order];
+  const key = { place: last?.place, new: last?.since }[order];
   return {
     videos: shown.map(toVideo),
     next: last && key !== undefined ? writeCursor([key, last.key]) : null,
     total: counted?.[0]?.n ?? null,
   };
+}
+
+/** As people sort: "Clip 2" before "Clip 10", and É with E. The database can only go by bytes. */
+const NAMES = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+/** A page of `from` by name. Their names are read each time, and only this page's videos with all there is to them. */
+async function byName(db: Db, me: Viewer, { from, where, up, after }: Named) {
+  const all = await db.all<Name>(sql`SELECT key, title FROM (${rowsOf(me, from, { where, end: sql`` })})`);
+  const compare = (a: Name, b: Name) =>
+    (NAMES.compare(a.title, b.title) || (a.key < b.key ? -1 : Number(a.key > b.key))) * (up ? 1 : -1);
+  all.sort(compare);
+  const last = after && { title: String(after[0]), key: after[1] };
+  const start = last ? all.findIndex((name) => compare(name, last) > 0) : 0;
+  const page = start < 0 ? [] : all.slice(start, start + PAGE);
+  const rows = await db.all<VideoRow>(
+    rowsOf(me, from, { where: sql`v.id IN ${inList(page.map(({ key }) => key))}`, end: sql`` }),
+  );
+  const found = new Map(rows.map((row) => [row.key, toVideo(row)]));
+  const end = page.at(-1);
+  return {
+    videos: page.flatMap(({ key }) => found.get(key) ?? []),
+    next: end && start + PAGE < all.length ? writeCursor([end.title, end.key]) : null,
+    total: after ? null : all.length,
+  };
+}
+interface Name {
+  key: string;
+  title: string;
+}
+interface Named {
+  from: SQL;
+  where: SQL;
+  up: boolean;
+  after: ReturnType<typeof readCursor>;
 }
 
 /** Videos by key, in the order given, as this person sees them. Those they can't see are left out. */

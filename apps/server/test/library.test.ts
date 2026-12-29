@@ -109,6 +109,18 @@ describe('lists', () => {
     }
   });
 
+  it('by name go as people sort: numbers as numbers, and accents and capitals don’t matter [Q-356]', async () => {
+    const names = ['Clip 10', 'élan', 'Clip 2', 'Eve', 'clip 1', 'Zoo'];
+    const files = names.map((_, i) => `file-${i}`);
+    for (const file of files) net.files.set(file, 1);
+    const { videos } = await add(ann, files);
+    for (const [i, title] of names.entries()) await ann.call(library.change, { key: videos[i]?.key ?? '', title });
+    const order = ['clip 1', 'Clip 2', 'Clip 10', 'élan', 'Eve', 'Zoo'];
+    expect(await titles(ann, 'mine', { sort: 'az' })).toEqual(order);
+    expect(await titles(ann, 'mine', { sort: 'za' })).toEqual(order.toReversed());
+    expect(await titles(ann, 'mine', { sort: 'az', q: 'clip' })).toEqual(order.slice(0, 3));
+  });
+
   it('can be searched by the words of a name or a folder, and narrowed', async () => {
     const { videos } = await add(ann, ['one', 'two', 'three']);
     const [one, two] = videos;

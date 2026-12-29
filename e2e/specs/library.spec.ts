@@ -6,7 +6,7 @@ import type { Person } from '../kit/person.ts';
 import { expect, test, type World } from '../kit/test.ts';
 
 const { library, playlists } = routes;
-const film = () => makeFilm({ seconds: 60 });
+const film = () => makeFilm('one minute');
 const videos = (page: Page) => page.getByRole('main').getByRole('listitem');
 /** What the page lists, in this order. */
 const lists = (page: Page, names: string[]) => expect(videos(page).getByRole('heading')).toHaveText(names);

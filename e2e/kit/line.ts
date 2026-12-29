@@ -4,11 +4,12 @@
 // person behind it feels the line. Every address leads to the test's own `Internet`. Bytes keep
 // their order, as on a real connection: a late piece holds up the ones behind it.
 import http from 'node:http';
-import net, { type AddressInfo, type Socket } from 'node:net';
-import { Transform } from 'node:stream';
+import type { AddressInfo, Socket } from 'node:net';
+import { type Duplex, Transform } from 'node:stream';
 
-/** How much one connection may have on its way, as a real one's window does. */
+/** How much one connection may have on its way, as a real one's window does: half a second of a slow line. */
 const HOLD = 1_000_000;
+const HOLD_MS = 500;
 
 export interface Way {
   /** Milliseconds every piece takes. */
@@ -48,11 +49,11 @@ export class Line {
   /** Until when each direction is still sending, on a line with a speed. */
   readonly #busy = { up: 0, down: 0 };
 
-  /** @param to the port of the test's `Internet` */
-  constructor(to: number, shape: LineShape = GOOD) {
+  /** @param connect a new connection to the test's `Internet` */
+  constructor(connect: () => Duplex, shape: LineShape = GOOD) {
     this.shape = shape;
     this.#server.on('connection', (socket) => this.#keep(socket));
-    this.#server.on('connect', (_req, socket, head) => this.#tunnel(to, socket as Socket, head));
+    this.#server.on('connect', (_req, socket, head) => this.#tunnel(connect(), socket as Socket, head));
     // Everything in a test is https. Anything else would be blocked on the live site too.
     this.#server.on('request', (_req, res) => res.writeHead(502).end());
   }
@@ -99,14 +100,11 @@ export class Line {
     socket.on('close', () => this.#sockets.delete(socket));
   }
 
-  #tunnel(port: number, client: Socket, head: Buffer): void {
-    const server = net.connect(port, '127.0.0.1', () => {
-      client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-      if (head.length > 0) server.write(head);
-      client.pipe(this.#way('up')).pipe(server);
-      server.pipe(this.#way('down')).pipe(client);
-    });
-    this.#keep(server);
+  #tunnel(server: Duplex, client: Socket, head: Buffer): void {
+    client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    if (head.length > 0) server.write(head);
+    client.pipe(this.#way('up')).pipe(server);
+    server.pipe(this.#way('down')).pipe(client);
     client.on('close', () => server.destroy());
     // An ordinary end follows the bytes still on their way; only a break is passed on at once.
     server.on('error', () => client.destroy());
@@ -120,6 +118,7 @@ export class Line {
   /** One direction of one connection. */
   #way(which: 'up' | 'down'): Transform {
     const pieces: { bytes: Buffer; at: number }[] = [];
+    const room = () => held < Math.min(HOLD, ((this.shape[which].kbps ?? Infinity) / 8) * HOLD_MS);
     let held = 0;
     let last = 0;
     let more: (() => void) | undefined;
@@ -136,7 +135,7 @@ export class Line {
         held -= next.bytes.length;
         way.push(next.bytes);
       }
-      if (more && held < HOLD) {
+      if (more && room()) {
         const go = more;
         more = undefined;
         go();
@@ -158,7 +157,7 @@ export class Line {
         pieces.push({ bytes, at: last });
         held += bytes.length;
         timer ??= setTimeout(deliver, last - now);
-        if (held < HOLD) done();
+        if (room()) done();
         else more = done;
       },
       flush: (done) => {

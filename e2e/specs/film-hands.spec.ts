@@ -1,8 +1,9 @@
 // Hands on the film: what a finger and what the keys do.
 import type { Page } from '@playwright/test';
+import { hasFilm, isWhole, settles } from '../kit/device.ts';
 import { type FilmName, makeFilm } from '../kit/film.ts';
 import { expect, test, type World } from '../kit/test.ts';
-import { addToQueue, film, plays, pressLine, putOn, second, shows } from '../kit/watching.ts';
+import { addToQueue, film, line, plays, pointAtLine, pressLine, putOn, second, shows, wake } from '../kit/watching.ts';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('main').getByRole('button', { name });
 const link = (world: World, name: string, film: FilmName = 'one minute') => world.films.add(name, makeFilm(film).file);
@@ -45,6 +46,59 @@ test.describe('with a finger', () => {
     expect(await pressable()).toBe(true);
     await page.touchscreen.tap(at.x, at.y);
     await expect(page.getByRole('dialog')).toBeVisible();
+  });
+});
+
+test.describe('with a mouse', () => {
+  test.skip(({ isMobile }) => isMobile, 'A laptop only');
+
+  for (const [which, late, early] of [
+    ['two minutes', '1:30', '0:30'],
+    ['MKV with AC-3', '0:45', '0:15'],
+  ] as const)
+    test(`the film’s line shows the picture there, once it’s on this device: ${which}`, async ({ world, person }) => {
+      const asha = await person('asha');
+      const { page } = asha;
+      const { key } = await hasFilm(asha, world, 'Harbour', which);
+      await asha.open('/library');
+      await settles(asha);
+      await asha.open(`/watch/${key}`);
+      await expect.poll(() => isWhole(page), { timeout: 20_000 }).toBe(true);
+      await wake(page);
+      const picture = line(page).locator('video');
+      const shown = () => picture.evaluate((el: HTMLVideoElement) => (el.seeking ? -1 : el.currentTime / el.duration));
+      for (const [part, time] of [
+        [0.752, late],
+        [0.252, early],
+      ] as const) {
+        await pointAtLine(page, part);
+        await expect(line(page)).toContainText(time);
+        await expect(picture).toBeVisible();
+        await expect.poll(shown).toBeCloseTo(part, 1);
+      }
+      // Pointing at it moves nobody.
+      expect(await second(page)).toBeLessThan(15);
+      await wake(page);
+      await expect(picture).toHaveCount(0);
+    });
+
+  test('of a film that isn’t whole on this device the line says the time alone', async ({ world, person }) => {
+    const asha = await person('asha');
+    const { page } = asha;
+    world.films.trouble = () => ({ kind: 'stops', after: 1_500_000 });
+    const { key } = await hasFilm(asha, world, 'Tightrope', 'two minutes');
+    await asha.open('/library');
+    await settles(asha);
+    await asha.open(`/watch/${key}`);
+    await expect.poll(() => second(page)).toBeGreaterThan(1);
+    await wake(page);
+    // What would show it has come, and shows nothing.
+    const come = page.waitForResponse(/SeekPicture/);
+    await pointAtLine(page, 0.5);
+    await (await come).finished();
+    await pointAtLine(page, 0.6);
+    await expect(line(page)).toContainText('1:12');
+    await expect(line(page).locator('video')).toHaveCount(0);
   });
 });
 

@@ -85,8 +85,8 @@ who gets the app. Without that one dependency the app is MIT again, and plays wh
   film should play on, and `KeepAliveService` tells Android why the app is still busy.
 - **Saved films** are files the app gives to the page from `http://127.0.0.1`, behind a secret made at each start. WebView
   can't take files over 2 GB from an app in another way. One loader per film: what the player waits for comes first.
-- **Older phones** can have a WebView years behind their browser. What it lacks of JavaScript the app adds (`page/Older.kt`), so
-  that the site doesn't carry it for everyone.
+- **Older phones** can have a WebView years behind their browser. The app asks for version 111 or newer
+  (`MainActivity.oldestWebView`), and the site's build stops at a function such a WebView lacks (`apps/web/vite/oldPhones.ts`).
 - **An address that ran out**: the film's state becomes `failed` with `expired`. Call `films.save` again with a new address;
   it carries on from where it was, even while it plays.
 

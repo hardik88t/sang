@@ -45,6 +45,5 @@ fun newPage(context: Context, origin: String, version: Int): SangWebView = SangW
         // A service worker asks without our mark: it has the phone's own name.
         setCookie(origin, "sang-app=$version; Path=/; Max-Age=31536000; SameSite=Lax" + if (origin.startsWith("https")) "; Secure" else "")
     }
-    fillIn(this, origin)
     WebView.setWebContentsDebuggingEnabled(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
 }

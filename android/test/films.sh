@@ -41,9 +41,9 @@ film mpeg4.mp3.avi -c:v mpeg4 -vtag XVID -q:v 8 "${eight[@]}" -- "${stereo[@]}" 
 film mpeg2.ac3.ts -c:v mpeg2video -q:v 8 "${eight[@]}" -- -c:a ac3
 film h264.dts.ts "${h264[@]}" "${eight[@]}" -- -c:a dca -strict -2
 
-# Two sounds and four kinds of captions in one file.
+# Two sounds and four kinds of captions in one file. Those of a DVD say themselves when they end.
 [ -s films/tracks.mkv ] || ffmpeg -v error -y -i films/h264.ac3.mkv -i films/h264.aac.mkv -i "$words/one.srt" -i "$words/one.ass" -itsoffset 1 -i "$words/one.sup" \
-  -map 0 -map 1:a -map 2 -map 3 -map 4 -map 4 -c copy -c:s:3 dvdsub \
+  -itsoffset 1 -fix_sub_duration -i "$words/one.sup" -map 0 -map 1:a -map 2 -map 3 -map 4 -map 5 -c copy -c:s:3 dvdsub \
   -metadata:s:a:0 language=eng -metadata:s:a:0 title=Surround -metadata:s:a:1 language=hin \
   -metadata:s:s:0 language=eng -metadata:s:s:1 language=hin -metadata:s:s:2 language=eng -metadata:s:s:3 language=fra \
   -disposition:a:0 default -disposition:s:0 0 -disposition:s:2 forced films/tracks.mkv

@@ -123,7 +123,7 @@ describe('where someone is', () => {
     expect((await history(ann))[0]?.when).toBeLessThanOrEqual(Date.now());
     expect((await history(ann, 'going')).map((v) => v.key)).toEqual([song]);
     expect((await ann.call(films.open, { key: one })).at).toBe(0);
-    await ann.call(library.forgetPlayed, { key: one });
+    await ann.call(library.forgetPlayed, { keys: [one] });
     expect((await history(ann)).map((v) => v.key)).toEqual([song]);
     expect((await ann.call(library.videos, { in: 'mine' })).videos).toHaveLength(2);
   });

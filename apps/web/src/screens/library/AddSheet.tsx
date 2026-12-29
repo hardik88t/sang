@@ -1,19 +1,23 @@
 import {
   ClipboardPaste,
   FileArchive,
+  Files,
   Folder,
   Link2,
   ListVideo,
   type LucideIcon,
   MonitorPlay,
   Play,
+  Plus,
   Sofa,
 } from 'lucide-react';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import { Button, Field, IconButton, LinkRow, Rows, Segments, Sheet } from '@/ui';
 
-export type LinkKind = 'drive-folder' | 'drive-video' | 'youtube' | 'youtube-list' | 'youtube-both' | 'zip' | 'link';
-const KIND: Record<LinkKind, { label: string; icon: LucideIcon; list?: string }> = {
+export type LinkKind =
+  'drive-folder' | 'drive-video' | 'youtube' | 'youtube-list' | 'youtube-both' | 'zip' | 'link' | 'many';
+/** `list`: there is nothing to play at once, and what happens instead. */
+export const KIND: Record<LinkKind, { label: string; icon: LucideIcon; list?: string }> = {
   'drive-folder': {
     label: 'Google Drive folder',
     icon: Folder,
@@ -30,9 +34,10 @@ const KIND: Record<LinkKind, { label: string; icon: LucideIcon; list?: string }>
   zip: {
     label: 'Zip file',
     icon: FileArchive,
-    list: 'It becomes a playlist of the videos inside. Sang copies the zip once to open it.',
+    list: 'It becomes a playlist of the videos inside. They play straight from the zip.',
   },
   link: { label: 'Link to a video', icon: Link2 },
+  many: { label: 'Several links', icon: Files, list: 'Each of them is added.' },
 };
 export interface AddChoice {
   link: string;
@@ -47,14 +52,29 @@ export interface AddSheetProps {
   /** What the link is, or null when it isn't one. Pure, so it answers while they type. */
   kindOf: (text: string) => LinkKind | null;
   start?: string;
+  /** The playlist it goes into: then it's only added, not played. */
+  to?: string;
   busy?: AddChoice['what'] | null;
   error?: string | null;
+  /** Sang couldn't open the link, but their browser may. */
+  onAnyway?: () => void;
   onAdd: (choice: AddChoice) => void;
   onNewRoom: () => void;
 }
 
 /** The + on every screen. One box takes anything; what can be done with it appears once it's known. */
-export function AddSheet({ open, onClose, kindOf, start = '', busy, error, onAdd, onNewRoom }: AddSheetProps) {
+export function AddSheet({
+  open,
+  onClose,
+  kindOf,
+  start = '',
+  to,
+  busy,
+  error,
+  onAnyway,
+  onAdd,
+  onNewRoom,
+}: AddSheetProps) {
   const form = useId();
   const box = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(start);
@@ -63,7 +83,7 @@ export function AddSheet({ open, onClose, kindOf, start = '', busy, error, onAdd
   const [hint, setHint] = useState<string | null>(null);
   const link = text.trim();
   const kind = link ? kindOf(link) : null;
-  const list = kind && (KIND[kind].list || (kind === 'youtube-both' && whole));
+  const list = kind && (to || KIND[kind].list || (kind === 'youtube-both' && whole));
   const send = (what: AddChoice['what']) => onAdd({ link, name: name.trim(), what, whole });
   const paste = async () => {
     try {
@@ -84,7 +104,7 @@ export function AddSheet({ open, onClose, kindOf, start = '', busy, error, onAdd
     <Sheet
       open={open}
       onClose={onClose}
-      title="Play or add"
+      title={to ? `Add to ${to}` : 'Play or add'}
       actions={
         kind ? (
           <>
@@ -95,7 +115,7 @@ export function AddSheet({ open, onClose, kindOf, start = '', busy, error, onAdd
               busy={busy === 'add'}
               onClick={list ? undefined : () => send('add')}
             >
-              Add to Library
+              {to ? 'Add' : 'Add to Library'}
             </Button>
             {!list && (
               <Button look="main" type="submit" form={form} icon={Play} busy={busy === 'play'}>
@@ -132,10 +152,10 @@ export function AddSheet({ open, onClose, kindOf, start = '', busy, error, onAdd
               </span>
               <span>
                 <span className="block font-semibold">{Kind.label}</span>
-                {Kind.list && <span className="block text-muted">{Kind.list}</span>}
+                {Kind.list && !to && <span className="block text-muted">{Kind.list}</span>}
               </span>
             </p>
-            {kind === 'youtube-both' && (
+            {kind === 'youtube-both' && !to && (
               <Segments
                 label="Which"
                 value={whole ? 'all' : 'one'}
@@ -146,19 +166,26 @@ export function AddSheet({ open, onClose, kindOf, start = '', busy, error, onAdd
                 ]}
               />
             )}
-            <Field
-              label="Name (optional)"
-              hint="Only its name in Sang. Without one it keeps its own."
-              value={name}
-              maxLength={120}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="off"
-            />
+            {onAnyway && (
+              <Button small icon={Plus} onClick={onAnyway}>
+                Add it anyway
+              </Button>
+            )}
+            {kind !== 'many' && (
+              <Field
+                label="Name (optional)"
+                hint="Only its name in Sang. Without one it keeps its own."
+                value={name}
+                maxLength={120}
+                onChange={(e) => setName(e.target.value)}
+                autoComplete="off"
+              />
+            )}
             {!list && <LinkRowButton onClick={() => send('room')} />}
           </div>
         )}
       </form>
-      {!link && (
+      {!link && !to && (
         <div className="mt-4">
           <Rows>
             <LinkRow

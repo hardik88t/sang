@@ -53,7 +53,7 @@ it('finds everything by index: no page costs what’s in all of Sang', async () 
     await who.call(films.progress, { key, at: 10, length: 60 });
     await who.call(library.watched, { keys: [key], watched: true });
     await who.call(library.watched, { keys: [key], watched: false });
-    await who.call(library.forgetPlayed, { key });
+    await who.call(library.forgetPlayed, { keys: [key] });
   }
   await answerRoom(env, 'progress.save', { accounts: ['ann', ben.name], key, at: 5, length: null });
   await ann.call(library.change, { key, title: 'Other' });

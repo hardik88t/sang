@@ -191,8 +191,8 @@ export const library = {
   }),
   /** Marks them by hand. Taking the mark off leaves where they were in it. */
   watched: route('POST', '/api/videos/watched', { in: z.object({ keys: Keys, watched: z.boolean() }) }),
-  /** Out of their history. The video stays. */
-  forgetPlayed: route('DELETE', '/api/history/:key'),
+  /** Out of their history, with the place they were at. The videos stay. */
+  forgetPlayed: route('POST', '/api/history/forget', { in: z.object({ keys: Keys }) }),
   /** The old link stops working. Whoever opened it before still sees it. */
   newLink: route('POST', '/api/videos/:key/link', { out: z.object({ share: z.string() }) }),
 

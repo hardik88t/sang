@@ -17,6 +17,7 @@
     "@dicebear/core": "10.7.2",
     "@dicebear/styles": "10.6.0",
     "@sang/kit": "workspace:*",
+    "@sang/library": "workspace:*",
     "@sang/protocol": "workspace:*",
     "@sang/room": "workspace:*",
     "@sang/room-client": "workspace:*",

@@ -71,7 +71,7 @@ export function videoRoutes(app: App) {
   });
 
   implement(app, r.forgetPlayed, async (ctx) => {
-    await ctx.db.run(forgetPlayed(ctx.viewer.id, ctx.input.key));
+    await ctx.db.run(forgetPlayed(ctx.viewer.id, ctx.input.keys));
     libraryChanged(ctx, ctx.viewer.id);
     return undefined;
   });

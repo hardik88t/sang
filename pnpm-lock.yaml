@@ -111,6 +111,9 @@ importers:
       '@sang/kit':
         specifier: workspace:*
         version: link:../../packages/kit
+      '@sang/library':
+        specifier: workspace:*
+        version: link:../../packages/library
       '@sang/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

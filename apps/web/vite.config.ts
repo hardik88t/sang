@@ -19,7 +19,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: Object.fromEntries(
-      ['/api', '/ws', '/app', '/version.json'].map((path) => [path, { target: worker, ws: path === '/ws' }]),
+      ['/api', '/ws', '/app', '/media', '/version.json'].map((path) => [path, { target: worker, ws: path === '/ws' }]),
     ),
   },
 });

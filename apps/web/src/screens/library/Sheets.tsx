@@ -83,6 +83,7 @@ export function LevelSheet({
   level,
   link,
   note,
+  error,
   onLevel,
   onCopy,
 }: Base & {
@@ -101,9 +102,9 @@ export function LevelSheet({
       actions={link && level !== 'private' ? <Button onClick={onCopy}>Copy link</Button> : undefined}
     >
       <ChoiceList label="Who can see it" value={level} options={levelOptions(of)} onChange={onLevel} />
-      {note && (
-        <Notice tone="warn" className="mt-4">
-          {note}
+      {(error || note) && (
+        <Notice tone={error ? 'bad' : 'warn'} className="mt-4">
+          {error ?? note}
         </Notice>
       )}
     </Sheet>

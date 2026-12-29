@@ -1,15 +1,29 @@
 import { routes } from '@sang/protocol';
-import { useMutation } from '@tanstack/react-query';
-import { useNavigate, useRouteContext } from '@tanstack/react-router';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useRouteContext } from '@tanstack/react-router';
 import { api, sentence } from '@/app/api.ts';
+import { useGo } from '@/app/go.ts';
 import { queryClient } from '@/app/queries.ts';
+import { roomWith } from '@/features/library/places.ts';
+import { playlistsQuery } from '@/features/library/queries.ts';
 import { NewRoom, type NewRoomProps } from '@/screens/rooms/NewRoom.tsx';
 import { roomsQuery } from '@/screens/rooms/useRooms.ts';
+import type { IntoRoom } from './sheets.ts';
 
 /** Makes the room and goes straight into it. */
-export function NewRoomHost({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NewRoomHost({
+  bring,
+  open,
+  onClose,
+}: {
+  /** What it opens with. */
+  bring?: IntoRoom | undefined;
+  open: boolean;
+  onClose: () => void;
+}) {
   const { me } = useRouteContext({ from: '/inside' });
-  const navigate = useNavigate();
+  const go = useGo();
+  const { data } = useQuery({ ...playlistsQuery, enabled: open });
   const create = useMutation({
     mutationFn: ({ name, level, people, playlists }: Parameters<NewRoomProps['onCreate']>[0]) =>
       api(routes.rooms.create, {
@@ -18,10 +32,10 @@ export function NewRoomHost({ open, onClose }: { open: boolean; onClose: () => v
         maxPeople: people,
         ...(playlists.length ? { playlists } : {}),
       }),
-    onSuccess: async (room) => {
+    onSuccess: (room) => {
       void queryClient.invalidateQueries({ queryKey: roomsQuery.queryKey });
       onClose();
-      await navigate({ to: '/r/$id', params: { id: room.id } });
+      go(bring ? roomWith(room.id, bring.what) : `/r/${room.id}`);
     },
   });
   return (
@@ -32,7 +46,8 @@ export function NewRoomHost({ open, onClose }: { open: boolean; onClose: () => v
         onClose();
       }}
       mostPeople={me.site.maxPeople}
-      playlists={[]}
+      playlists={data?.playlists ?? []}
+      {...(bring ? { film: bring.title } : {})}
       busy={create.isPending}
       error={create.error ? sentence(create.error) : null}
       onCreate={(room) => create.mutate(room)}

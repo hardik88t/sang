@@ -23,8 +23,13 @@ execFileSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'sang-beta', '--lo
 });
 
 const running: ChildProcess[] = [];
-const start = (cwd: string, args: string[]) => {
-  const child = spawn('npx', args, { cwd, stdio: 'inherit', env: { ...process.env, WORKER_PORT: port } });
+// The program itself, not npx, which would end and leave it running.
+const start = (cwd: string, name: string, args: string[] = []) => {
+  const child = spawn(`${cwd}/node_modules/.bin/${name}`, args, {
+    cwd,
+    stdio: 'inherit',
+    env: { ...process.env, WORKER_PORT: port },
+  });
   child.on('exit', (code) => stop(code ?? 0));
   running.push(child);
 };
@@ -35,8 +40,7 @@ const stop = (code: number) => {
 process.on('SIGINT', () => stop(0));
 process.on('SIGTERM', () => stop(0));
 
-start(server, [
-  'wrangler',
+start(server, 'wrangler', [
   'dev',
   '--port',
   port,
@@ -45,4 +49,4 @@ start(server, [
   '--var',
   'SITE_SECRET:only-for-development',
 ]);
-start(web, ['vite']);
+start(web, 'vite');

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_target">Play in Sang</string>
+
+    <string name="channel_watching">Watching and calls</string>
+    <string name="channel_films">Saving films</string>
+    <string name="in_call">In a call</string>
+    <string name="in_call_in">In a call in %1$s</string>
+    <string name="playing">Playing</string>
+    <string name="mic_on">Turn mic on</string>
+    <string name="mic_off">Turn mic off</string>
+    <string name="camera_on">Turn camera on</string>
+    <string name="camera_off">Turn camera off</string>
+    <string name="leave">Leave call</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <plurals name="saving_films">
+        <item quantity="one">Saving %1$d film</item>
+        <item quantity="other">Saving %1$d films</item>
+    </plurals>
+    <string name="percent">%1$d%%</string>
+
+    <string name="offline_title">Can\'t reach Sang</string>
+    <string name="offline_text">Check your internet connection, then try again.</string>
+    <string name="try_again">Try again</string>
+    <string name="old_webview_title">One update needed</string>
+    <string name="old_webview_text">Sang uses Android System WebView to show its pages, and the one on this phone is too old. Update it, then open Sang again.</string>
+    <string name="update">Update</string>
+    <string name="crashed_title">Something stopped working</string>
+    <string name="crashed_text">The page closed twice in a short time.</string>
+    <string name="no_app">No app can open this link</string>
+</resources>

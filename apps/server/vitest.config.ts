@@ -11,8 +11,16 @@ export default defineConfig({
           DEV_SIGN_IN: 'yes',
           SITE_SECRET: 'only for tests',
           DRIVE_KEY: 'a key',
+          SETUP_CODE: 'the setup code',
           TEST_MIGRATIONS: await readD1Migrations(`${import.meta.dirname}/migrations`),
         },
+        // One file of tests makes more changes a minute than a person does.
+        ratelimits: Object.fromEntries(
+          ['SIGN_IN', 'DOOR', 'WRITE', 'LOOKUP', 'RELAY'].map((name, i) => [
+            `LIMIT_${name}`,
+            { namespace_id: `${i + 1}`, simple: { limit: 100_000, period: 60 as const } },
+          ]),
+        ),
       },
     })),
   ],

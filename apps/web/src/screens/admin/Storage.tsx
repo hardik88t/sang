@@ -1,0 +1,254 @@
+import { Brush, CalendarDays, Infinity as Forever, Pin, Play, Shrink, Square, Trash2, UserRound } from 'lucide-react';
+import {
+  ago,
+  Button,
+  bytes,
+  count,
+  Empty,
+  JobLine,
+  type JobView,
+  type Loaded,
+  type MenuGroups,
+  Meter,
+  MoreMenu,
+  Notice,
+  Page,
+  PageState,
+  Pick,
+  RowBones,
+  Still,
+  until,
+} from '@/ui';
+
+export interface CopyView {
+  id: string;
+  title: string;
+  poster?: string | null;
+  length?: number | null;
+  bytes: number;
+  addedAt: number;
+  /** Null: for good. */
+  goesAt: number | null;
+  keep: 'auto' | 'week' | 'month' | 'forever';
+  by: string;
+  libraries: number;
+  playing: boolean;
+  hidden: boolean;
+  zip?: string;
+  job?: JobView;
+  canShrink: boolean;
+}
+export type StorageSort = 'new' | 'old' | 'large' | 'small' | 'who';
+export interface StorageView {
+  sort: StorageSort;
+  by: string;
+  pinned: boolean;
+}
+export interface StorageProps {
+  of: Loaded<{
+    copies: readonly CopyView[];
+    total: number;
+    used: number;
+    limit: number;
+    people: ReadonlyArray<{ name: string; bytes: number }>;
+  }>;
+  view: StorageView;
+  onView: (change: Partial<StorageView>) => void;
+  now: number;
+  onPlay: (id: string) => void;
+  onShrink: (id: string) => void;
+  onStopShrink: (id: string) => void;
+  onKeep: (id: string, keep: 'week' | 'month' | 'forever') => void;
+  onOnlyMine: (id: string) => void;
+  onDelete: (id: string) => void;
+  onCleanUp: () => void;
+}
+
+export function Storage({ of, view, onView, now, ...act }: StorageProps) {
+  const menu = (c: CopyView): MenuGroups => [
+    [
+      !c.hidden && { label: 'Play', icon: Play, onSelect: () => act.onPlay(c.id) },
+      c.job?.state === 'running' && !c.canShrink
+        ? {
+            label: 'Stop making it smaller',
+            icon: Square,
+            note: 'The film stays as it is',
+            onSelect: () => act.onStopShrink(c.id),
+          }
+        : c.canShrink && {
+            label: 'Shrink',
+            icon: Shrink,
+            note: 'Make it take less space',
+            onSelect: () => act.onShrink(c.id),
+          },
+    ],
+    [
+      {
+        label: 'Keep a week from now',
+        icon: CalendarDays,
+        note: 'Can go sooner if space runs low',
+        onSelect: () => act.onKeep(c.id, 'week'),
+      },
+      {
+        label: 'Keep 30 days from now',
+        icon: Pin,
+        note: 'Never cleared to make room',
+        onSelect: () => act.onKeep(c.id, 'month'),
+      },
+      c.keep !== 'forever' && {
+        label: 'Keep for good',
+        icon: Forever,
+        note: 'Until you delete it',
+        onSelect: () => act.onKeep(c.id, 'forever'),
+      },
+    ],
+    [
+      c.libraries > 1 && {
+        label: 'Only in my Library',
+        icon: UserRound,
+        note: 'Out of everyone else’s Library and playlists',
+        onSelect: () => act.onOnlyMine(c.id),
+      },
+      {
+        label: 'Delete',
+        icon: Trash2,
+        danger: true,
+        note: 'The copy, and the film from every Library',
+        onSelect: () => act.onDelete(c.id),
+      },
+    ],
+  ];
+  return (
+    <Page
+      title="Storage"
+      back={{ href: '/you', label: 'You' }}
+      note="Films play from their own links. Sang keeps a copy only when a link won’t play, or when someone asks."
+      width="detail"
+    >
+      <PageState of={of} skeleton={<RowBones n={8} />}>
+        {(d) => {
+          const part = d.used / d.limit;
+          return (
+            <>
+              <section className="mb-6 rounded-film bg-surface p-5">
+                <div className="mb-3 flex flex-wrap items-center gap-3">
+                  <p className="numbers min-w-0 flex-1">
+                    <span className="font-voice text-title">{bytes(d.used)}</span>{' '}
+                    <span className="text-label text-muted">
+                      of {bytes(d.limit)} · {count(d.total, 'copy', 'copies')}
+                    </span>
+                  </p>
+                  <Button small icon={Brush} onClick={act.onCleanUp}>
+                    Clean up
+                  </Button>
+                </div>
+                <Meter
+                  value={d.used}
+                  max={d.limit}
+                  label="Storage used"
+                  tone={part > 0.8 ? 'warn' : undefined}
+                  className="h-2"
+                />
+                {part > 0.8 && (
+                  <p className="mt-2.5 text-small text-warn">
+                    {part >= 1 ? 'It’s full, so no new copies are made.' : 'Nearly full. The oldest copies go first.'}{' '}
+                    What you keep for 30 days or for good stays.
+                  </p>
+                )}
+                <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-small">
+                  {d.people.map((p) => (
+                    <li key={p.name}>
+                      <span className="text-muted">{p.name}</span> <span className="numbers">{bytes(p.bytes)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              <div className="mb-2 flex flex-wrap gap-2">
+                <Pick label="Order" value={view.sort} onChange={(e) => onView({ sort: e.target.value as StorageSort })}>
+                  <option value="new">Newest</option>
+                  <option value="old">Oldest</option>
+                  <option value="large">Largest</option>
+                  <option value="small">Smallest</option>
+                  <option value="who">By who added it</option>
+                </Pick>
+                <Pick label="Added by" value={view.by} onChange={(e) => onView({ by: e.target.value })}>
+                  <option value="">Added by anyone</option>
+                  {d.people.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Pick>
+                <Button
+                  small
+                  icon={Pin}
+                  aria-pressed={view.pinned}
+                  onClick={() => onView({ pinned: !view.pinned })}
+                  className={view.pinned ? 'bg-text text-bg mouse:hover:bg-text' : undefined}
+                >
+                  Pinned
+                </Button>
+              </div>
+              {!d.copies.length ? (
+                view.by || view.pinned ? (
+                  <Empty
+                    title="Nothing here like that"
+                    action={<Button onClick={() => onView({ by: '', pinned: false })}>Show everything</Button>}
+                  />
+                ) : (
+                  <Empty title="No copies">Films play straight from their links. That costs no storage.</Empty>
+                )
+              ) : (
+                <ul className="divide-y divide-line">
+                  {d.copies.map((c) => (
+                    <li key={c.id} className="flex items-start gap-3 py-3 tablet:gap-4">
+                      <Still
+                        title={c.title}
+                        src={c.poster}
+                        length={c.length}
+                        bare
+                        className="w-28 shrink-0 rounded-field tablet:w-36"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 font-semibold text-label tablet:text-body">
+                          {c.hidden ? `Private to ${c.by}` : c.title}
+                        </p>
+                        <p className="numbers text-muted text-small">
+                          {c.bytes ? `${bytes(c.bytes)} · ` : ''}
+                          {c.by}, {ago(c.addedAt, now)}
+                          {c.playing && ' · Playing lately'}
+                          {c.zip && ` · From ${c.zip}`}
+                        </p>
+                        {c.job ? (
+                          <JobLine job={c.job} className="mt-1.5 max-w-md" />
+                        ) : (
+                          <p className="flex items-center gap-1.5 text-small">
+                            {c.goesAt === null ? (
+                              <>
+                                <Forever size={15} aria-hidden /> Kept for good
+                              </>
+                            ) : (
+                              <span className={c.goesAt - now < 86_400_000 ? 'text-warn' : 'text-muted'}>
+                                Goes {until(c.goesAt, now)}
+                              </span>
+                            )}
+                          </p>
+                        )}
+                      </div>
+                      <MoreMenu name={c.title} groups={menu(c)} className="-mt-1.5 -mr-2" />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {part >= 1 && (
+                <Notice tone="warn" className="mt-6">
+                  New copies wait until there is space.
+                </Notice>
+              )}
+            </>
+          );
+        }}
+      </PageState>
+    </Page>
+  );
+}

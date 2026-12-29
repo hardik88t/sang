@@ -6,8 +6,10 @@ it('puts the beta beside the live address, never on it', () => {
   expect(() => betaDomain('example.com')).toThrow();
 });
 
+const beta = { domain: 'sang-beta.example.com', databaseId: 'id', version: 'v1' };
+
 it('fills in what must not be in the repository, and shares nothing with the live Sang', () => {
-  const config = configFor(readBase(), { domain: 'sang-beta.example.com', databaseId: 'id', version: 'v1' });
+  const config = configFor(readBase(), { ...beta, live: null });
   expect(config).toMatchObject({
     name: 'sang-beta',
     routes: [{ pattern: 'sang-beta.example.com', custom_domain: true }],
@@ -16,4 +18,13 @@ it('fills in what must not be in the repository, and shares nothing with the liv
   });
   const text = JSON.stringify(config);
   for (const live of ['sang-films', '"sang"', 'DEV_SIGN_IN']) expect(text).not.toContain(live);
+});
+
+it('can ask the live Sang who someone is, and nothing else there', () => {
+  const config = configFor(readBase(), { ...beta, live: { domain: 'sang.example.com', worker: 'today' } });
+  expect(config).toMatchObject({
+    services: [{ binding: 'LIVE', service: 'today' }],
+    vars: { LIVE_SITE: 'https://sang.example.com' },
+  });
+  expect(JSON.stringify(config).split('today')).toHaveLength(2);
 });

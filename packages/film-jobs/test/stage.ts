@@ -23,10 +23,7 @@ beforeAll(async () => {
   site = await filmSite();
 });
 afterAll(() => site.stop());
-beforeEach(async () => {
-  await new Promise((r) => {
-    setTimeout(r, 20);
-  });
+beforeEach(() => {
   site.reset();
   site.films.set('/film', { bytes: mp4 });
   site.films.set('/other', { bytes: mkv });

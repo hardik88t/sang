@@ -180,9 +180,16 @@ export async function filmSite(): Promise<FilmSite> {
   const asked: Asked[] = [];
   const count = new Map<string, number>();
   let now = 0;
+  let round = 0;
   const server = http.createServer(async (req, res) => {
     res.setMaxListeners(50);
-    const path = decodeURIComponent(new URL(sure(req.url), 'http://x').pathname);
+    const [, asker, path = ''] =
+      /^\/(\d+)(\/.*)$/.exec(decodeURIComponent(new URL(sure(req.url), 'http://x').pathname)) ?? [];
+    // Called off by the test before this one, and only here now: it isn't this test's.
+    if (Number(asker) !== round) {
+      res.destroy();
+      return;
+    }
     const film = films.get(path);
     if (!film) {
       res.writeHead(404).end();
@@ -194,8 +201,9 @@ export async function filmSite(): Promise<FilmSite> {
     asked.push({ path, from, to });
     count.set(path, (count.get(path) ?? 0) + 1);
     site.busiest = Math.max(site.busiest, ++now);
+    const mine = round;
     res.on('close', () => {
-      now--;
+      if (mine === round) now--;
     });
     const how = film.behave?.({ path, from, to }, sure(count.get(path))) ?? {};
     if (how.status) {
@@ -247,12 +255,14 @@ export async function filmSite(): Promise<FilmSite> {
     asked,
     busiest: 0,
     reset: () => {
+      round++;
+      now = 0;
       films.clear();
       asked.length = 0;
       count.clear();
       site.busiest = 0;
     },
-    url: (path) => `http://127.0.0.1:${port}${path}`,
+    url: (path) => `http://127.0.0.1:${port}/${round}${path}`,
     stop: () =>
       new Promise((r) => {
         server.closeAllConnections();

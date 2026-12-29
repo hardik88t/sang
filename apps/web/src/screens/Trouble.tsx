@@ -1,6 +1,7 @@
-import type { ErrorComponentProps } from '@tanstack/react-router';
-import { useRouter } from '@tanstack/react-router';
-import { ApiError } from '../app/api.ts';
+import { type ErrorComponentProps, useRouter } from '@tanstack/react-router';
+import { RefreshCw } from 'lucide-react';
+import { ApiError } from '@/app/api.ts';
+import { Button, Empty, Page } from '@/ui';
 import { NotFound } from './NotFound.tsx';
 
 /** A page that couldn't be shown. An outage says so: it never looks like an empty page. */
@@ -12,12 +13,18 @@ export function Trouble({ error, reset }: ErrorComponentProps) {
     void router.invalidate();
   };
   return (
-    <main className="grid min-h-dvh place-content-center gap-2 p-6 text-center">
-      <h1 className="font-semibold text-xl">This page couldn’t be shown</h1>
-      <p className="text-soft">{error instanceof ApiError ? error.message : 'Something went wrong in Sang'}</p>
-      <button className="min-h-11 cursor-pointer underline" type="button" onClick={again}>
-        Try again
-      </button>
-    </main>
+    <Page title="This page couldn’t be shown" hero>
+      <Empty
+        icon={RefreshCw}
+        title="This page couldn’t be shown"
+        action={
+          <Button look="main" onClick={again}>
+            Try again
+          </Button>
+        }
+      >
+        {error instanceof ApiError ? error.message : 'Something went wrong in Sang.'}
+      </Empty>
+    </Page>
   );
 }

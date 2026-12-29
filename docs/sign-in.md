@@ -1,0 +1,51 @@
+# Sign-in, limits and links
+
+Owner: the sign-in thread. Code: `apps/server/src/{auth,limits,access,admin,bring}`, `packages/safe-url`,
+`packages/protocol/src/http/{auth,admin}.ts`.
+
+## Who gets in
+
+- **By invite.** The admin makes a link, `/invite#word`. It works once, for 24 hours.
+- **From the Sang before this one.** When the Worker has `LIVE` and `LIVE_SITE`, a name nobody has here yet is asked
+  there. If the password is right there, the account is made here with the same name, password and role. That site is only
+  asked, never changed. Someone who has an account here is never asked for there again.
+- **By a sign-in link** the admin makes, `/signin#word`: once, 24 hours, never for an admin's account. For 15 minutes it
+  also lets them set a new password without the old one.
+- **The first account** on a Sang without `LIVE` needs `SETUP_CODE`, and is the admin's.
+- `DEV_SIGN_IN=yes` lets a name in without a password, on a developer's machine and in tests. The live site never has it.
+
+The word of a link stands after the `#`, so it is in no address a server or a log sees. The page sends it in the body of
+`POST /api/links/look`, which says what the link is for without using it up, and then to `signUp` or `signInByLink`.
+
+## Sessions
+
+The cookie is `__Host-sang` (`sang` on plain http at home). The database has only its SHA-256. A session ends 60 days after
+it was last used, and a year after it began. Its `id` is not a secret: sockets carry it, and people see their own list.
+
+To end one: take it out of the database, then `closeSockets(env, who, session)` closes what it has open, in rooms too.
+
+The pages are in `apps/web/src/features/auth`: `/signin`, `/invite`. On a developer's machine a name without a password is
+enough.
+
+## Limits
+
+- `limit` in the contract is counted by Cloudflare, per minute and roughly (`limits/index.ts`, numbers also in
+  `wrangler.jsonc`). One call that does the work of many says so: `checkLimit(env, 'lookup', request, viewer, links.length)`.
+- Password tries are counted exactly, in the database (`limits/attempts.ts`): five per name and address, then a wait that
+  doubles and really ends when it says. A whole IPv6 `/64` counts as one address.
+
+## Links people add
+
+`@sang/safe-url` says which links our machines may open. `checkLink(text)` before the first request, `checkRedirect(from,
+location)` for each redirect (follow them by hand, at most `MAX_REDIRECTS`). Where our own code looks a name up (the
+converter), also connect only to one of `publicAddresses(found)`.
+
+## Secrets
+
+| Name | What for |
+| --- | --- |
+| `SITE_SECRET` | signs addresses and tokens (`core/sign.ts`); the first deploy makes it |
+| `SETUP_CODE` | lets the first account in; only a Sang without `LIVE` needs it |
+
+`LIVE` (a service binding) and `LIVE_SITE` (its address) aren't secrets, but aren't in the repository either: the deploy
+looks them up and adds them. Nothing here logs a password, a word, an address or a query's values: use `forLog(error)` from `core/errors.ts`.

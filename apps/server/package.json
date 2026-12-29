@@ -9,11 +9,15 @@
     "config": "node scripts/config.ts"
   },
   "dependencies": {
+    "@sang/call": "workspace:*",
     "@sang/film-jobs": "workspace:*",
     "@sang/kit": "workspace:*",
     "@sang/library": "workspace:*",
+    "@sang/moments": "workspace:*",
     "@sang/protocol": "workspace:*",
     "@sang/room": "workspace:*",
+    "@sang/safe-url": "workspace:*",
+    "@sang/sync": "workspace:*",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.6",
     "zod": "catalog:"

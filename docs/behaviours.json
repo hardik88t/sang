@@ -1,0 +1,1225 @@
+[
+  {
+    "id": "Q-100",
+    "area": "call",
+    "does": "anyone in the call mutes someone, for everyone, and that person is told (message `call-mute`; the person gets who did it)"
+  },
+  { "id": "Q-101", "area": "call", "does": "nobody turns another person’s mic on; their own press does" },
+  { "id": "Q-102", "area": "call", "does": "only from inside the call, only someone in it, and not yourself" },
+  { "id": "Q-103", "area": "call", "does": "the same for a camera: off for everyone, back only by their own press" },
+  { "id": "Q-104", "area": "companion", "does": "a companion is told apart in the room, and is the same person" },
+  {
+    "id": "Q-105",
+    "area": "companion",
+    "does": "the room never waits for a companion, and a companion can’t make it wait (its buffering is ignored)"
+  },
+  { "id": "Q-106", "area": "companion", "does": "a companion can play, pause and seek, but not share a file" },
+  { "id": "Q-107", "area": "companion", "does": "the film’s length comes from a device that plays it, once" },
+  {
+    "id": "Q-108",
+    "area": "playback",
+    "does": "a stuck player saying it’s loading again doesn’t stop the room a second time"
+  },
+  { "id": "Q-109", "area": "queue", "does": "the page’s addresses all open it" },
+  {
+    "id": "Q-110",
+    "area": "queue",
+    "does": "Play all puts a playlist’s videos ahead of what’s waiting, in order, with one line in the chat"
+  },
+  {
+    "id": "Q-111",
+    "area": "queue",
+    "does": "a playlist started in a room takes the queue over, and a single video goes to its end"
+  },
+  {
+    "id": "Q-112",
+    "area": "queue",
+    "does": "a playlist opened at episode 3 is kept whole, so the earlier ones can be shown"
+  },
+  { "id": "Q-113", "area": "queue", "does": "a film that is watched stays in the list when the queue moves on" },
+  {
+    "id": "Q-114",
+    "area": "queue",
+    "does": "a film taken off Continue watching stays off while a room goes on playing it, until it’s watched again"
+  },
+  {
+    "id": "Q-115",
+    "area": "moments",
+    "does": "a reaction carries its size, and only 1, 2 or 3 (anything else becomes 1)"
+  },
+  {
+    "id": "Q-116",
+    "area": "moments",
+    "does": "reactions stay on the film’s timeline for whoever joins later, and go with the film (grouped per 5 s)"
+  },
+  { "id": "Q-117", "area": "moments", "does": "the timeline keeps only so many marks, dropping the smallest (300)" },
+  { "id": "Q-118", "area": "moments", "does": "one reaction each on a chat message, and the same again takes it back" },
+  { "id": "Q-119", "area": "moments", "does": "typing is told to the others only, and to nobody when chat is off" },
+  {
+    "id": "Q-120",
+    "area": "moments",
+    "does": "\".\" in the chat becomes this moment of the film, with any words after it (`1:23`, or `1:01:23` past an hour)"
+  },
+  { "id": "Q-121", "area": "room", "does": "rules are read and changed only as what they are" },
+  { "id": "Q-122", "area": "room", "does": "chat and calls off in one room are refused there" },
+  { "id": "Q-123", "area": "room", "does": "a room can’t do more than the site" },
+  { "id": "Q-124", "area": "room", "does": "turning calls off ends the call at once; a smaller call sends nobody out" },
+  {
+    "id": "Q-126",
+    "area": "room",
+    "does": "hosted: its maker and the admin set a room’s rules, nobody else sees or changes them"
+  },
+  {
+    "id": "Q-127",
+    "area": "room",
+    "does": "hosted: the room keeps its rules through hibernation, within the admin’s switches"
+  },
+  {
+    "id": "Q-128",
+    "area": "room",
+    "does": "a limit is a whole number from 2 to the site’s most, or none (site 2 to 50, default 8)"
+  },
+  { "id": "Q-129", "area": "room", "does": "a room for two never holds a third person" },
+  { "id": "Q-130", "area": "room", "does": "the same person’s second tab or phone isn’t a third person" },
+  { "id": "Q-131", "area": "room", "does": "a dropped phone keeps its place for a while, and gets back in (30 s)" },
+  { "id": "Q-132", "area": "room", "does": "leaving on purpose frees the place at once" },
+  { "id": "Q-133", "area": "room", "does": "the site’s limit still counts, whatever the room says" },
+  {
+    "id": "Q-134",
+    "area": "room",
+    "does": "a lower limit sends nobody out, and everyone sees the new name and limit at once"
+  },
+  {
+    "id": "Q-135",
+    "area": "room",
+    "does": "a new room holds four, unless it says or the site allows no more (`NEW_ROOM_MAX` 4; no limit of its own where the site allows 4 or fewer)"
+  },
+  {
+    "id": "Q-138",
+    "area": "room",
+    "does": "hosted: its maker changes a room, the admin only one they can open, others not"
+  },
+  {
+    "id": "Q-139",
+    "area": "room",
+    "does": "hosted: the room keeps its name and limit through hibernation, and tells the people inside"
+  },
+  { "id": "Q-142", "area": "room", "does": "names and numbers from messages: only real strings and numbers" },
+  { "id": "Q-143", "area": "room", "does": "room messages with objects where text or numbers go never throw" },
+  {
+    "id": "Q-144",
+    "area": "room",
+    "does": "a deliberate leave (1000, 4000) is not a dropped connection (1000, 1001 and 4000 free the seat; any other close keeps it for 30 s)"
+  },
+  { "id": "Q-145", "area": "room", "does": "p2p-rtc passes only between the sharer and a viewer" },
+  {
+    "id": "Q-146",
+    "area": "room",
+    "does": "flood limit: a burst is allowed, the rest dropped, sustained abuse closed with 4008 (20 messages a second, burst 200, 200 dropped in a row closes with 4008)"
+  },
+  { "id": "Q-148", "area": "library", "does": "film names lose their release clutter" },
+  { "id": "Q-149", "area": "library", "does": "episodes are read from their names" },
+  { "id": "Q-150", "area": "library", "does": "durations read like a video site’s" },
+  { "id": "Q-151", "area": "library", "does": "Google Drive links of every shape" },
+  { "id": "Q-152", "area": "library", "does": "not a Drive file link" },
+  { "id": "Q-153", "area": "library", "does": "YouTube links of every shape" },
+  { "id": "Q-154", "area": "library", "does": "not YouTube, or not a video" },
+  {
+    "id": "Q-155",
+    "area": "sign-in",
+    "does": "account-only enforcement: signed-out requests cannot open rooms, ws, or APIs"
+  },
+  { "id": "Q-156", "area": "sign-in", "does": "1-time invite links: works with signups closed, fails on reuse" },
+  {
+    "id": "Q-157",
+    "area": "sign-in",
+    "does": "admin API: non-admin forbidden, admin manages users, switches & live rooms"
+  },
+  {
+    "id": "Q-158",
+    "area": "sign-in",
+    "does": "ephemeral watches, pin toggle, zero-DO home rooms & cross-device watch_progress"
+  },
+  {
+    "id": "Q-159",
+    "area": "sign-in",
+    "does": "admin number switches: limits in overview, checked on the server, pushed to rooms people are in"
+  },
+  {
+    "id": "Q-160",
+    "area": "sign-in",
+    "does": "call relay: only signed-in people get servers, with the relay when it is set up"
+  },
+  {
+    "id": "Q-161",
+    "area": "sign-in",
+    "does": "sign-in links: the admin makes one, it signs that account in once, and never an admin"
+  },
+  {
+    "id": "Q-162",
+    "area": "cast",
+    "does": "a TV plays a Drive film through Sang, in parts, without signing in (`/api/cast/<64 hex>/film`, `HEAD` ok, `POST` 405, CORS `*`)"
+  },
+  { "id": "Q-163", "area": "cast", "does": "a copy plays by its link, and only with its key" },
+  {
+    "id": "Q-164",
+    "area": "cast",
+    "does": "a film in a zip: not for someone who can’t see the zip, the admin included, and it stops when they no longer can"
+  },
+  {
+    "id": "Q-165",
+    "area": "cast",
+    "does": "nothing else gets a link: signed out, another address, a made-up or old one"
+  },
+  { "id": "Q-166", "area": "cast", "does": "signed out everywhere by the admin, their TV stops too" },
+  {
+    "id": "Q-167",
+    "area": "films",
+    "does": "a long film, whose index is bigger than a part, becomes an MP4 too (index over 5 MB)"
+  },
+  {
+    "id": "Q-168",
+    "area": "films",
+    "does": "the admin makes a finished film smaller: it plays meanwhile, keeps every language, and the big file goes"
+  },
+  {
+    "id": "Q-169",
+    "area": "films",
+    "does": "making a film smaller that’s stopped, or doesn’t work, leaves it as it was"
+  },
+  {
+    "id": "Q-170",
+    "area": "films",
+    "does": "a smaller second copy: the big one stays, and the new one is the admin’s and plays from their Library"
+  },
+  {
+    "id": "Q-171",
+    "area": "films",
+    "does": "a film of any size, at a lower height: as small as it goes, or for every device (heights 480 and 720)"
+  },
+  { "id": "Q-172", "area": "films", "does": "stopped before ten minutes: cleared, with a plain reason" },
+  {
+    "id": "Q-173",
+    "area": "films",
+    "does": "stopped after ten minutes (for each kind of film): that much plays, and a new link to the same film finishes it"
+  },
+  {
+    "id": "Q-174",
+    "area": "films",
+    "does": "a stream in pieces is saved only when someone asks, as one MP4 of its best picture"
+  },
+  { "id": "Q-175", "area": "films", "does": "an MKV becomes one MP4 with every language, and the MKV goes" },
+  {
+    "id": "Q-176",
+    "area": "films",
+    "does": "only signed-in people with its key get a copy, any part of it, or as a file"
+  },
+  {
+    "id": "Q-177",
+    "area": "films",
+    "does": "copies stay a day, or a week for trusted people, and trust counts at once (1 day; 7 days for trusted people)"
+  },
+  { "id": "Q-178", "area": "films", "does": "the same film by two links is one copy" },
+  { "id": "Q-179", "area": "films", "does": "a link that plays is never copied, however many watch, queue or list it" },
+  {
+    "id": "Q-180",
+    "area": "films",
+    "does": "a link that opens only once is held, and the copy comes from that one opening"
+  },
+  { "id": "Q-181", "area": "films", "does": "watching solo, a link that opens only once is copied the same way" },
+  {
+    "id": "Q-182",
+    "area": "films",
+    "does": "once a link plays for everyone, or something else is on, Sang lets go of it"
+  },
+  {
+    "id": "Q-183",
+    "area": "films",
+    "does": "a player that gives up later in the film gets a copy too: the link is opened again"
+  },
+  {
+    "id": "Q-184",
+    "area": "films",
+    "does": "a Drive film plays from Drive for any number of people, and a device that errors changes nothing"
+  },
+  { "id": "Q-185", "area": "films", "does": "a device that can’t play the film gets a copy it can" },
+  { "id": "Q-186", "area": "films", "does": "a copy still plays when its link is dead" },
+  { "id": "Q-187", "area": "films", "does": "a dropped connection carries on from where it was" },
+  { "id": "Q-188", "area": "films", "does": "a site that can’t start partway is copied too" },
+  { "id": "Q-189", "area": "films", "does": "YouTube, folders and web pages can’t be copied" },
+  { "id": "Q-190", "area": "films", "does": "a Drive film is saved when someone in the room asks" },
+  {
+    "id": "Q-191",
+    "area": "library",
+    "does": "the second failure in a row puts a note on it, for everyone who has it, and playing takes it off (429 answers don't count)"
+  },
+  { "id": "Q-192", "area": "library", "does": "a player giving up counts only when the link really doesn’t open" },
+  { "id": "Q-193", "area": "library", "does": "being asked too often isn’t an expired link" },
+  { "id": "Q-194", "area": "library", "does": "a link that fails in a room counts too" },
+  { "id": "Q-195", "area": "library", "does": "YouTube playlist links, alone and on a video’s link" },
+  {
+    "id": "Q-196",
+    "area": "library",
+    "does": "a YouTube playlist is read whole with a key, in order, without the videos nobody can play (up to 500 items)"
+  },
+  {
+    "id": "Q-197",
+    "area": "library",
+    "does": "without the API it reads YouTube’s feed, and says why only 15 are there (15 is all the feed holds)"
+  },
+  { "id": "Q-198", "area": "library", "does": "playlists YouTube doesn’t open to others say so" },
+  {
+    "id": "Q-199",
+    "area": "library",
+    "does": "a folder or a YouTube playlist becomes a playlist that shows what its source holds"
+  },
+  {
+    "id": "Q-200",
+    "area": "library",
+    "does": "an imported playlist refuses to be added to, moved or taken from; it can be renamed, shared and deleted"
+  },
+  { "id": "Q-201", "area": "library", "does": "someone’s own playlist holds videos only, from anywhere" },
+  {
+    "id": "Q-202",
+    "area": "library",
+    "does": "adding a playlist to another copies its videos, once each and up to the limit (500 videos in one playlist)"
+  },
+  { "id": "Q-203", "area": "library", "does": "nobody copies or opens a playlist they can’t see, not even the admin" },
+  {
+    "id": "Q-204",
+    "area": "library",
+    "does": "a playlist that’s gone private on YouTube doesn’t open for a new person from our copy"
+  },
+  {
+    "id": "Q-205",
+    "area": "library",
+    "does": "a video watched from an imported playlist isn’t added to the Library again"
+  },
+  {
+    "id": "Q-206",
+    "area": "library",
+    "does": "migration 0009: folders outside a playlist become playlists for the same people, and nothing else changes"
+  },
+  { "id": "Q-207", "area": "library", "does": "hosted libraries: Drive folders, each room its own" },
+  {
+    "id": "Q-208",
+    "area": "library",
+    "does": "hosted media: a playlist mixes videos, and every one is in its owner’s Library"
+  },
+  {
+    "id": "Q-209",
+    "area": "library",
+    "does": "hosted media: your own video’s name, and many deleted or marked at once"
+  },
+  { "id": "Q-210", "area": "library", "does": "migration 0005 turns each library’s Drive folders into media items" },
+  {
+    "id": "Q-211",
+    "area": "library",
+    "does": "a link played in a room becomes a media item of whoever played it, and of nobody else"
+  },
+  { "id": "Q-212", "area": "library", "does": "the same link again is the same item, and keeps its name" },
+  {
+    "id": "Q-213",
+    "area": "library",
+    "does": "a video watched for the first time goes in the watcher’s Library, unless a Drive folder of theirs has it"
+  },
+  {
+    "id": "Q-214",
+    "area": "library",
+    "does": "removing an item takes it out of the Library, its playlists and Continue watching, for that person only"
+  },
+  {
+    "id": "Q-215",
+    "area": "library",
+    "does": "taking a video off Continue watching leaves the item, and everyone else’s place"
+  },
+  {
+    "id": "Q-216",
+    "area": "library",
+    "does": "a playlist can be made from items picked in the Library, only one’s own"
+  },
+  {
+    "id": "Q-217",
+    "area": "library",
+    "does": "migration 0007 adds what people had watched to their Library, and changes nothing else"
+  },
+  {
+    "id": "Q-218",
+    "area": "room",
+    "does": "room switches: a push applies to people in the room and is kept for a woken room"
+  },
+  {
+    "id": "Q-219",
+    "area": "films",
+    "does": "under half full, only copies past their time go (half = 50 GB of the 100 GB limit)"
+  },
+  { "id": "Q-220", "area": "films", "does": "from half full the oldest untrusted go, and trusted ones stay" },
+  {
+    "id": "Q-221",
+    "area": "films",
+    "does": "from 80 GB the oldest trusted go too, but never a pinned one or one being watched"
+  },
+  {
+    "id": "Q-222",
+    "area": "films",
+    "does": "a full storage takes no new copies, and clears nothing for one that wouldn’t fit"
+  },
+  {
+    "id": "Q-223",
+    "area": "films",
+    "does": "clean up now says what goes and how much comes back, and then takes just that"
+  },
+  {
+    "id": "Q-224",
+    "area": "films",
+    "does": "the nightly sweep does the same by itself; the hourly one only makes room (cron `0 * * * *`, the nightly part in one of the hours)"
+  },
+  { "id": "Q-225", "area": "films", "does": "only the admin opens the storage page or changes a copy" },
+  {
+    "id": "Q-226",
+    "area": "films",
+    "does": "someone’s private film is named for the admin, but has no address and can’t be taken"
+  },
+  { "id": "Q-227", "area": "films", "does": "an episode says which zip it came from and its real size" },
+  { "id": "Q-228", "area": "films", "does": "the admin keeps a copy a week, 30 days or for good" },
+  { "id": "Q-229", "area": "films", "does": "only in my Library: out of everyone else’s, and the copy is the admin’s" },
+  { "id": "Q-230", "area": "films", "does": "delete takes the copy, its files, and the film from every Library" },
+  {
+    "id": "Q-231",
+    "area": "access",
+    "does": "a new room is unlisted: on nobody else’s Home, open by its link, then kept on the Home of who came"
+  },
+  { "id": "Q-232", "area": "access", "does": "a Watch made by pressing Play is unlisted too, while people are in it" },
+  { "id": "Q-233", "area": "access", "does": "a public room is on everyone’s Home" },
+  {
+    "id": "Q-234",
+    "area": "access",
+    "does": "a private room opens for its owner only, and looks the same as one that isn’t there"
+  },
+  {
+    "id": "Q-235",
+    "area": "access",
+    "does": "making a room private sends everyone else out and off their Home; unlisted again brings it back"
+  },
+  {
+    "id": "Q-236",
+    "area": "access",
+    "does": "the room itself: /only closes every connection but the owner’s and the added people’s"
+  },
+  {
+    "id": "Q-237",
+    "area": "access",
+    "does": "someone added by username opens a private room and has it on their Home; nobody else does, the admin included"
+  },
+  {
+    "id": "Q-238",
+    "area": "access",
+    "does": "adding someone: a plain answer for a name nobody has, for yourself and for nothing typed"
+  },
+  {
+    "id": "Q-239",
+    "area": "access",
+    "does": "taken off a private room: out at once and off their Home; making it private keeps the added people in"
+  },
+  {
+    "id": "Q-240",
+    "area": "access",
+    "does": "blocked from a room: out at once, and it’s gone for them at every level, by link, list, socket and playlist"
+  },
+  { "id": "Q-241", "area": "access", "does": "who may block: the room’s owner and the admin, and never the owner" },
+  {
+    "id": "Q-242",
+    "area": "access",
+    "does": "a private room with people added: they see its playlists there only, and its list goes with it"
+  },
+  {
+    "id": "Q-243",
+    "area": "access",
+    "does": "a new library is private: nobody else sees it, its films or its name, the admin included"
+  },
+  {
+    "id": "Q-244",
+    "area": "access",
+    "does": "an unlisted library opens by its link, stays until taken off or made private"
+  },
+  {
+    "id": "Q-245",
+    "area": "access",
+    "does": "a public library is listed for everyone; hidden films only for whoever manages it"
+  },
+  { "id": "Q-246", "area": "access", "does": "a room shares a private library only when its owner put it there" },
+  { "id": "Q-247", "area": "access", "does": "a room in use hears when a library in it changes hands or goes" },
+  {
+    "id": "Q-248",
+    "area": "access",
+    "does": "your media: private, then unlisted by link, then public; in a library it follows the library"
+  },
+  { "id": "Q-249", "area": "access", "does": "nobody can put someone else’s item in a library, not even the admin" },
+  { "id": "Q-250", "area": "access", "does": "a Drive video is looked up only for someone who can see it somewhere" },
+  {
+    "id": "Q-251",
+    "area": "access",
+    "does": "a folder no longer shared on Drive doesn’t open for a new person from our copy"
+  },
+  { "id": "Q-252", "area": "access", "does": "Continue watching is each person’s own" },
+  {
+    "id": "Q-253",
+    "area": "access",
+    "does": "the admin page: other people’s unlisted and private rooms show no name, link, people or film, and can still be closed"
+  },
+  {
+    "id": "Q-254",
+    "area": "access",
+    "does": "if the database can’t answer, Home fails: it never falls back to every room"
+  },
+  {
+    "id": "Q-255",
+    "area": "access",
+    "does": "migration 0006: everything that exists comes through, owned by who made it"
+  },
+  {
+    "id": "Q-256",
+    "area": "access",
+    "does": "video details and audio tracks: private item is 404 for both another person and the admin"
+  },
+  {
+    "id": "Q-257",
+    "area": "access",
+    "does": "video details and audio tracks: unlisted and public visibility enforced for Ben and admin"
+  },
+  {
+    "id": "Q-258",
+    "area": "access",
+    "does": "video details and audio tracks follow playlist visibility and room streaming checks"
+  },
+  {
+    "id": "Q-259",
+    "area": "library",
+    "does": "a link ending in .zip is a zip, and a video in one has an address only Sang answers (`https://zip.sang.invalid/<16 hex>/<n>/<name>`)"
+  },
+  {
+    "id": "Q-260",
+    "area": "library",
+    "does": "a zip is read from its end: its videos, in order, without folders, hidden files or other files"
+  },
+  {
+    "id": "Q-261",
+    "area": "library",
+    "does": "adding a zip makes a playlist of its videos, in episode order, and keeps the zip in storage"
+  },
+  {
+    "id": "Q-262",
+    "area": "library",
+    "does": "a video plays out of the zip: any part of a stored one, all of a squeezed one, for those who may see it"
+  },
+  {
+    "id": "Q-263",
+    "area": "library",
+    "does": "whoever may see the playlist may play from it, and a pasted zip is no film"
+  },
+  { "id": "Q-264", "area": "library", "does": "a zip of real films is unpacked into a copy of each, and the zip goes" },
+  { "id": "Q-265", "area": "library", "does": "a zip link that stops opening says so, and a playlist keeps its list" },
+  {
+    "id": "Q-266",
+    "area": "library",
+    "does": "once the zip is in storage its videos play from there, and the link can go"
+  },
+  {
+    "id": "Q-267",
+    "area": "library",
+    "does": "a zip over the limit is refused, and so is one that’s no zip (`SANG_ZIP_GB`)"
+  },
+  {
+    "id": "Q-268",
+    "area": "library",
+    "does": "a zip comes in short requests, and a request that crawls is dropped and asked again"
+  },
+  {
+    "id": "Q-269",
+    "area": "library",
+    "does": "a host that says slow down is left alone for a while, and not asked again at once"
+  },
+  {
+    "id": "Q-270",
+    "area": "library",
+    "does": "a copy the old code began, one long stream, carries on from the parts it finished"
+  },
+  {
+    "id": "Q-271",
+    "area": "library",
+    "does": "a video in a zip that isn’t an MP4 is marked to be made playable on the device, so its sound isn’t lost"
+  },
+  {
+    "id": "Q-272",
+    "area": "sign-in",
+    "does": "passwords: PBKDF2 with a salt per user, checked in constant time (100,000 rounds, SHA-256)"
+  },
+  {
+    "id": "Q-273",
+    "area": "sign-in",
+    "does": "the site's switches: defaults, overrides, never uploads (calls, voice, chat, guests on; `maxPeople` 8, `callMax` 4; `uploads` can't be turned on)"
+  },
+  {
+    "id": "Q-274",
+    "area": "library",
+    "does": "hosted: YouTube item accepts all 7 audio formats, streams with Range, deletes cleanly, and cleans up R2 on media delete"
+  },
+  {
+    "id": "Q-275",
+    "area": "library",
+    "does": "hosted: audio upload validation and graceful unconfigured R2 handling (503 with words when R2 isn't set up)"
+  },
+  {
+    "id": "Q-276",
+    "area": "library",
+    "does": "hosted: video inside owned followed playlist materializes media row on upload, and /api/play + Room DO carry audioTracks"
+  },
+  {
+    "id": "Q-279",
+    "area": "sound",
+    "does": "names for audio tracks: uses the language, and the file’s own name when it says more"
+  },
+  {
+    "id": "Q-280",
+    "area": "sound",
+    "does": "names for audio tracks: numbers tracks the file says nothing about, and ones that read the same"
+  },
+  { "id": "Q-281", "area": "sound", "does": "which track plays: the usual one is the first this browser can play" },
+  {
+    "id": "Q-282",
+    "area": "sound",
+    "does": "which track plays: an earlier language carries over only when this film has it"
+  },
+  {
+    "id": "Q-283",
+    "area": "sound",
+    "does": "which track plays: switches in the video itself only when its list matches the file"
+  },
+  {
+    "id": "Q-284",
+    "area": "sound",
+    "does": "keeping the separate sound on the film’s second: jumps when far off, and eases when near"
+  },
+  {
+    "id": "Q-285",
+    "area": "sound",
+    "does": "keeping the separate sound on the film’s second: waits when the film waits"
+  },
+  { "id": "Q-286", "area": "sound", "does": "followClock: does nothing when no audio src is attached" },
+  {
+    "id": "Q-287",
+    "area": "sound",
+    "does": "followClock: plays paused audio when clock is playing, and leaves playing audio alone"
+  },
+  {
+    "id": "Q-288",
+    "area": "sound",
+    "does": "followClock: pauses and resets rate when clock is paused, buffering, or seeking"
+  },
+  {
+    "id": "Q-289",
+    "area": "sound",
+    "does": "followClock: hard jumps when drift exceeds 0.3s and resets rate to base rate"
+  },
+  {
+    "id": "Q-290",
+    "area": "sound",
+    "does": "followClock: nudges playbackRate smoothly for drift between 0.03s and 0.3s"
+  },
+  { "id": "Q-291", "area": "sound", "does": "followClock: holds base playbackRate inside the <0.03s deadband" },
+  {
+    "id": "Q-292",
+    "area": "sound",
+    "does": "followClock: applies positive and negative offsetMs relative to the clock"
+  },
+  {
+    "id": "Q-293",
+    "area": "sound",
+    "does": "followClock: scales deadband, nudges, and jump resets by non-1x base playbackRate"
+  },
+  { "id": "Q-294", "area": "sound", "does": "followClock: pauses and parks at 0 when targetTime is negative" },
+  { "id": "Q-295", "area": "sound", "does": "followClock: pauses when targetTime is past audio duration" },
+  { "id": "Q-296", "area": "call", "does": "a new pair on a call: only one side offers: the one who was here first" },
+  {
+    "id": "Q-297",
+    "area": "call",
+    "does": "a new pair on a call: the other side offers after all when nothing comes (waits 4 s, tries again after 8 s)"
+  },
+  { "id": "Q-298", "area": "call", "does": "a new pair on a call: answers an offer, and adds none of its own" },
+  { "id": "Q-299", "area": "call", "does": "a new pair on a call: a pair that gets nowhere is tried again" },
+  {
+    "id": "Q-300",
+    "area": "call",
+    "does": "in the call until they leave: mic and camera go on and off by themselves; both off stays in"
+  },
+  {
+    "id": "Q-301",
+    "area": "call",
+    "does": "in the call until they leave: joins with the camera only: no sound is taken or sent"
+  },
+  {
+    "id": "Q-302",
+    "area": "call",
+    "does": "in the call until they leave: joins with both off, and still offers a way to hear the others"
+  },
+  {
+    "id": "Q-303",
+    "area": "call",
+    "does": "in the call until they leave: a mic that can’t be had: in the call without it, saying so"
+  },
+  {
+    "id": "Q-304",
+    "area": "call",
+    "does": "in the call until they leave: leaving while the browser still asks for the mic"
+  },
+  {
+    "id": "Q-305",
+    "area": "call",
+    "does": "in the call until they leave: remembers how they left their mic and camera; the first time, mic on and camera off"
+  },
+  {
+    "id": "Q-306",
+    "area": "call",
+    "does": "muting someone for everyone: asks the server, and changes nothing here by itself"
+  },
+  {
+    "id": "Q-307",
+    "area": "call",
+    "does": "muting someone for everyone: muted by someone: the mic closes, they stay, and only their own press ends it"
+  },
+  {
+    "id": "Q-308",
+    "area": "call",
+    "does": "muting someone for everyone: someone whose mic is off never shows as talking"
+  },
+  {
+    "id": "Q-309",
+    "area": "call",
+    "does": "turning someone’s camera off for everyone: asks the server; here, only their own press turns it back on"
+  },
+  { "id": "Q-310", "area": "call", "does": "hold to talk: on while held, off after, and not how they left their mic" },
+  { "id": "Q-311", "area": "call", "does": "hold to talk: let go before the mic was there: nothing goes out" },
+  { "id": "Q-312", "area": "call", "does": "hold to talk: does nothing with the mic already on, or outside the call" },
+  {
+    "id": "Q-313",
+    "area": "call",
+    "does": "hold to talk: muted by someone while holding: off at once, and letting go is quiet"
+  },
+  {
+    "id": "Q-314",
+    "area": "call",
+    "does": "the headphones and Bluetooth settings during a call: an open mic takes them on at once, and nobody is told anything"
+  },
+  {
+    "id": "Q-315",
+    "area": "call",
+    "does": "the headphones and Bluetooth settings during a call: a muted mic stays muted, and has them when it’s next on"
+  },
+  {
+    "id": "Q-316",
+    "area": "call",
+    "does": "the headphones and Bluetooth settings during a call: muted by someone while it changes: it stays off"
+  },
+  {
+    "id": "Q-317",
+    "area": "call",
+    "does": "the headphones and Bluetooth settings during a call: a mic that won’t open again is off, and the others are told"
+  },
+  {
+    "id": "Q-318",
+    "area": "call",
+    "does": "the headphones and Bluetooth settings during a call: asks the browser for its own effects only with Standard, and for none with headphones on the others"
+  },
+  {
+    "id": "Q-319",
+    "area": "call",
+    "does": "the headphones and Bluetooth settings during a call: without Sang’s own (it can’t load here), uses the browser’s and keeps the mic"
+  },
+  {
+    "id": "Q-320",
+    "area": "call",
+    "does": "a device too busy for the film: asks for fewer pictures a second, two steps at most, and tells newcomers"
+  },
+  { "id": "Q-321", "area": "call", "does": "a device too busy for the film: does nothing in a call without pictures" },
+  {
+    "id": "Q-322",
+    "area": "cast",
+    "does": "a TV follows the room: starts, says it is ready once, and stays without a jump"
+  },
+  {
+    "id": "Q-323",
+    "area": "cast",
+    "does": "a TV follows the room: goes where the room goes, and learns how late the TV is"
+  },
+  {
+    "id": "Q-324",
+    "area": "cast",
+    "does": "a TV follows the room: pauses and plays with the room, on the same second"
+  },
+  {
+    "id": "Q-325",
+    "area": "cast",
+    "does": "a TV follows the room: has the room wait when it runs out of film, not for its own jump"
+  },
+  { "id": "Q-326", "area": "cast", "does": "a TV follows the room: passes on the TV’s own remote" },
+  {
+    "id": "Q-327",
+    "area": "cast",
+    "does": "a TV follows the room: takes the room’s speed, and stops asking a TV that can’t"
+  },
+  {
+    "id": "Q-328",
+    "area": "cast",
+    "does": "a TV follows the room: says once that the film ended, was stopped or can’t play"
+  },
+  { "id": "Q-329", "area": "cast", "does": "what a TV can be given: asks Sang for a link to what only Sang can open" },
+  { "id": "Q-330", "area": "cast", "does": "what a TV can be given: gives a plain link as it is" },
+  { "id": "Q-331", "area": "cast", "does": "what a TV can be given: says why YouTube and a shared file can’t go" },
+  { "id": "Q-332", "area": "cast", "does": "what a TV can be given: has an MKV tried as an MP4" },
+  {
+    "id": "Q-333",
+    "area": "downloads",
+    "does": "download jobs: downloads films and playable Drive films by their key"
+  },
+  {
+    "id": "Q-334",
+    "area": "downloads",
+    "does": "download jobs: uses the converted copy of a film that needs converting, and nothing without one"
+  },
+  {
+    "id": "Q-335",
+    "area": "downloads",
+    "does": "download jobs: never offers YouTube, links, live streams or Drive videos a room remuxes"
+  },
+  { "id": "Q-336", "area": "downloads", "does": "download jobs: adds up sizes for Download all" },
+  { "id": "Q-337", "area": "moments", "does": "special effects: one tap, or slow ones, set off nothing" },
+  {
+    "id": "Q-338",
+    "area": "moments",
+    "does": "special effects: collects fast hearts from the fifth, with the ones before it, until they stop (5 fast ones)"
+  },
+  { "id": "Q-339", "area": "moments", "does": "special effects: shakes for two people laughing a lot, not for one" },
+  {
+    "id": "Q-340",
+    "area": "moments",
+    "does": "special effects: keeps the flame going with every fast 🔥, and claps in waves"
+  },
+  {
+    "id": "Q-341",
+    "area": "moments",
+    "does": "special effects: bursts once when everyone sends the same one within a second or so"
+  },
+  {
+    "id": "Q-342",
+    "area": "moments",
+    "does": "special effects: dims for a second crying or shocked one, once in a while"
+  },
+  {
+    "id": "Q-343",
+    "area": "moments",
+    "does": "special effects: pops, throws confetti, kisses and haunts from the third fast one"
+  },
+  {
+    "id": "Q-344",
+    "area": "moments",
+    "does": "special effects: a huge one, held down, sets off its effect by itself; a big one does not"
+  },
+  { "id": "Q-345", "area": "playback", "does": "a hiccup with plenty loaded never reaches the room" },
+  { "id": "Q-346", "area": "playback", "does": "a stall that lasts does, once (1 s to recover)" },
+  { "id": "Q-347", "area": "playback", "does": "nothing loaded, or a film that never started, is said at once" },
+  { "id": "Q-348", "area": "playback", "does": "Sang's own small jump isn't loading, unless it hangs" },
+  { "id": "Q-349", "area": "playback", "does": "another film drops what was pending" },
+  {
+    "id": "Q-350",
+    "area": "playback",
+    "does": "no small jump while the room only waits for someone; a real pause lines up exactly"
+  },
+  { "id": "Q-351", "area": "playback", "does": "strain: only when many frames are dropped twice in a row" },
+  { "id": "Q-352", "area": "moments", "does": "marks: adds reactions by place, and starts over with another film" },
+  {
+    "id": "Q-353",
+    "area": "moments",
+    "does": "marks: shows the top emoji of each piece of the bar, and only the busiest pieces"
+  },
+  { "id": "Q-354", "area": "playback", "does": "media items: go from the key a room plays to an item and back" },
+  { "id": "Q-356", "area": "playback", "does": "media items: sort by name, and keep the newest-first order otherwise" },
+  {
+    "id": "Q-357",
+    "area": "playback",
+    "does": "imported playlists: are the ones that hold one source and nothing else"
+  },
+  {
+    "id": "Q-358",
+    "area": "playback",
+    "does": "imported playlists: keep YouTube’s order, and a playlist lists each video once"
+  },
+  {
+    "id": "Q-359",
+    "area": "playback",
+    "does": "imported playlists: put their videos in the Library’s list too, once, with every playlist each is in"
+  },
+  { "id": "Q-360", "area": "playback", "does": "pasted links: say what they are" },
+  {
+    "id": "Q-361",
+    "area": "playback",
+    "does": "pasted links: offer the playlist a video was opened from, unless YouTube keeps it to itself"
+  },
+  {
+    "id": "Q-362",
+    "area": "playback",
+    "does": "Play all: opening episode 3 queues the later ones and sends the whole playlist along"
+  },
+  {
+    "id": "Q-363",
+    "area": "playback",
+    "does": "Play all: plays a playlist in order, with a folder’s films in episode order and hidden ones left out"
+  },
+  {
+    "id": "Q-364",
+    "area": "playback",
+    "does": "Play all: hands the rest to the room once, only for the video it was started with"
+  },
+  {
+    "id": "Q-365",
+    "area": "playback",
+    "does": "Play all: shuffles without losing any, and moves one video to its new place"
+  },
+  {
+    "id": "Q-366",
+    "area": "playback",
+    "does": "a video taken off Continue watching while it plays here: isn’t saved again until it’s opened again"
+  },
+  {
+    "id": "Q-367",
+    "area": "downloads",
+    "does": "pausing a download: stops where it is, lets the next one go, and carries on after it"
+  },
+  {
+    "id": "Q-368",
+    "area": "downloads",
+    "does": "pausing a download: paused and carried on at once, before the film’s address was known: one download"
+  },
+  {
+    "id": "Q-369",
+    "area": "downloads",
+    "does": "pausing a download: stays paused after a reload, and stopping it forgets it"
+  },
+  { "id": "Q-370", "area": "pages", "does": "downloads prefs: has the 7-day cleanup on" },
+  { "id": "Q-371", "area": "pages", "does": "emoji bar prefs: defaults the on-screen bar to the more opaque setting" },
+  { "id": "Q-372", "area": "pages", "does": "emoji bar prefs: keeps what was picked when the bar had two parts" },
+  { "id": "Q-373", "area": "pages", "does": "emoji bar prefs: takes a bar of any length, each emoji once" },
+  {
+    "id": "Q-374",
+    "area": "pages",
+    "does": "emoji bar prefs: goes back to the built-in ones when what was saved isn’t emojis, or is nothing"
+  },
+  { "id": "Q-375", "area": "queue", "does": "the room’s queue: knows a video by its key, however its link is written" },
+  { "id": "Q-376", "area": "queue", "does": "the room’s queue: moves one video to its new place" },
+  {
+    "id": "Q-377",
+    "area": "queue",
+    "does": "the room’s queue: saves what plays, then the queue, each once, and says how many can’t be saved"
+  },
+  {
+    "id": "Q-378",
+    "area": "queue",
+    "does": "what a room can pick from: groups them by playlist, folders in episode order"
+  },
+  { "id": "Q-379", "area": "queue", "does": "what a room can pick from: offers the next episode only within a folder" },
+  { "id": "Q-380", "area": "pages", "does": "pull to reload: stays where loading again loses nothing" },
+  {
+    "id": "Q-381",
+    "area": "pages",
+    "does": "pull to reload: is off in a room, the solo player and sign-in, and while a room plays in the mini player"
+  },
+  { "id": "Q-382", "area": "pages", "does": "pull to reload: finds the link in pasted text" },
+  {
+    "id": "Q-383",
+    "area": "downloads",
+    "does": "saved parts of a film: joins neighbouring pieces and keeps the gaps after a skip"
+  },
+  {
+    "id": "Q-384",
+    "area": "downloads",
+    "does": "saved parts of a film: paints each stretch into the seek bar track, and nothing when there are none"
+  },
+  {
+    "id": "Q-385",
+    "area": "downloads",
+    "does": "the saver keeps the whole film coming: saves all of it while the player sits near the start, however slowly it plays"
+  },
+  {
+    "id": "Q-386",
+    "area": "downloads",
+    "does": "the saver keeps the whole film coming: saves the whole film even when Data Saver is on"
+  },
+  {
+    "id": "Q-387",
+    "area": "downloads",
+    "does": "the saver keeps the whole film coming: carries on after a skip, then fills in what is behind"
+  },
+  {
+    "id": "Q-388",
+    "area": "downloads",
+    "does": "the saver keeps the whole film coming: lets go of a piece when the connection goes silent, and asks again"
+  },
+  { "id": "Q-389", "area": "playback", "does": "watching solo: plays a pick from its second and counts nobody else" },
+  { "id": "Q-390", "area": "playback", "does": "watching solo: goes through its queue, once per ended film" },
+  { "id": "Q-391", "area": "playback", "does": "watching solo: a slow film never replaces a newer pick" },
+  { "id": "Q-392", "area": "playback", "does": "watching solo: is gone once closed" },
+  {
+    "id": "Q-393",
+    "area": "playback",
+    "does": "carrying on in a room: takes the second, paused or playing, the speed and the queue"
+  },
+  { "id": "Q-394", "area": "playback", "does": "carrying on in a room: is for that room only, once" },
+  { "id": "Q-395", "area": "downloads", "does": "site switches: shows a tap before it’s saved" },
+  {
+    "id": "Q-396",
+    "area": "downloads",
+    "does": "site switches: ends on the last of several quick taps, one save at a time"
+  },
+  { "id": "Q-397", "area": "downloads", "does": "site switches: goes back when a save fails, and works again after" },
+  { "id": "Q-398", "area": "downloads", "does": "the 7-day cleanup: deletes only what nobody watched for 7 days" },
+  {
+    "id": "Q-399",
+    "area": "downloads",
+    "does": "the 7-day cleanup: never deletes a film downloaded by hand, also after the film’s file changed"
+  },
+  {
+    "id": "Q-400",
+    "area": "downloads",
+    "does": "the 7-day cleanup: gives films from before it a week from its first run"
+  },
+  {
+    "id": "Q-401",
+    "area": "downloads",
+    "does": "the 7-day cleanup: deletes nothing where it can’t keep when it first ran"
+  },
+  {
+    "id": "Q-402",
+    "area": "downloads",
+    "does": "the 7-day cleanup: leaves a film that’s playing or being saved, in any tab"
+  },
+  {
+    "id": "Q-403",
+    "area": "downloads",
+    "does": "the 7-day cleanup: counts a film opened in the offline player as watched"
+  },
+  {
+    "id": "Q-404",
+    "area": "downloads",
+    "does": "the 7-day cleanup: leaves one waiting or paused in the download queue"
+  },
+  {
+    "id": "Q-405",
+    "area": "downloads",
+    "does": "the 7-day cleanup: treats converted films the same, and Keep keeps them"
+  },
+  {
+    "id": "Q-406",
+    "area": "downloads",
+    "does": "room for a film: says no only when the browser says there isn’t enough"
+  },
+  {
+    "id": "Q-407",
+    "area": "pages",
+    "does": "holding a finger on something: never opens the browser popup on the film, cards, buttons or links inside Sang"
+  },
+  { "id": "Q-408", "area": "pages", "does": "holding a finger on something: leaves a mouse’s right-click alone" },
+  {
+    "id": "Q-409",
+    "area": "pages",
+    "does": "holding a finger on something: keeps it for typing boxes, chat text and links that leave Sang"
+  },
+  {
+    "id": "Q-410",
+    "area": "pages",
+    "does": "holding a finger on something: goes by the last touch in a browser that doesn’t say what opened the menu"
+  },
+  { "id": "Q-411", "area": "pages", "does": "holding a finger on something: works on text inside an element" },
+  {
+    "id": "Q-412",
+    "area": "pages",
+    "does": "holding a finger on something: stops only the popup: Sang’s own holds still get the event"
+  },
+  { "id": "Q-413", "area": "library", "does": "watched: counts 90% and more as watched" },
+  { "id": "Q-414", "area": "library", "does": "watched: reads how far you got from the server list" },
+  {
+    "id": "Q-415",
+    "area": "library",
+    "does": "watched: starts again a video watched to its end, and carries on any other"
+  },
+  { "id": "Q-416", "area": "lights", "does": "the blank bars beside a fitted video" },
+  {
+    "id": "Q-417",
+    "area": "pages",
+    "does": "the keyboard guide: shows the four steps in order, each with its own picture"
+  },
+  { "id": "Q-418", "area": "pages", "does": "the keyboard guide: can be closed, and can mark the spot on the chat" },
+  {
+    "id": "Q-419",
+    "area": "pages",
+    "does": "the keyboard guide: lets taps through the marked spot, all but its own button"
+  },
+  {
+    "id": "Q-420",
+    "area": "library",
+    "does": "encodeVideoKey / decodeVideoKey: round-trips plain keys, URLs with query strings, and Unicode paths"
+  },
+  { "id": "Q-421", "area": "library", "does": "encodeVideoKey / decodeVideoKey: rejects malformed keys" },
+  {
+    "id": "Q-422",
+    "area": "library",
+    "does": "video addresses: prefers the item’s own id, and the encoded key when there is none"
+  },
+  {
+    "id": "Q-423",
+    "area": "library",
+    "does": "MediaRow chevron details link: renders chevron link normally and hides it in multi-select picking mode"
+  },
+  {
+    "id": "Q-424",
+    "area": "library",
+    "does": "VideoPage: renders hosted YouTube page with audio upload enabled and no video copy button"
+  },
+  {
+    "id": "Q-425",
+    "area": "library",
+    "does": "VideoPage: shows graceful message when hosted R2 audio storage is not configured"
+  },
+  {
+    "id": "Q-426",
+    "area": "library",
+    "does": "VideoPage: renders PC Sang video page without visibility controls and with sidecar + uploaded tracks",
+    "dropped": "Only for the PC’s Sang, which has no accounts. The new Sang doesn’t run there."
+  },
+  {
+    "id": "Q-427",
+    "area": "access",
+    "does": "who can see it: offers the three levels, marks the one in force, and says what each means"
+  },
+  {
+    "id": "Q-428",
+    "area": "access",
+    "does": "who can see it: in the Library: each playlist says its level and whose it is, each video its playlist or its level"
+  },
+  {
+    "id": "Q-429",
+    "area": "access",
+    "does": "who can see it: a video is as open as the most open of your playlists it’s in; in none, its own level"
+  },
+  {
+    "id": "Q-430",
+    "area": "access",
+    "does": "who can see it: on a playlist: a control on your own, none on other people’s"
+  },
+  {
+    "id": "Q-431",
+    "area": "access",
+    "does": "who can see it: on the PC’s Sang, which has no accounts, shows none of it",
+    "dropped": "Only for the PC’s Sang, which has no accounts. The new Sang doesn’t run there."
+  },
+  { "id": "Q-432", "area": "access", "does": "who can see it: on Home: each room says its level, and whose it is" },
+  { "id": "Q-433", "area": "library", "does": "@sang/core: parses series/episodes and movie titles cleanly" },
+  { "id": "Q-434", "area": "library", "does": "@sang/core: formats playback timestamps accurately" },
+  {
+    "id": "Q-435",
+    "area": "library",
+    "does": "@sang/core: generates deterministic offline SVG avatars for users and rooms"
+  },
+  { "id": "Q-436", "area": "library", "does": "@sang/core: validates single emojis and special FX mapping" },
+  { "id": "Q-437", "area": "library", "does": "@sang/core: parses /api/me responses safely" },
+  {
+    "id": "Q-438",
+    "area": "cast",
+    "does": "the film plays on the TV, in time with the room, and comes back (TV within 1.7 s of the room; no local player at the same time; volume isn't raised)"
+  },
+  {
+    "id": "Q-439",
+    "area": "playback",
+    "does": "a hiccup stops nobody, a real stall stops everybody until it is over (six 0.4 s hiccups: 0 stops, more than 5 s played)"
+  },
+  {
+    "id": "Q-440",
+    "area": "sign-in",
+    "does": "Hosted Worker: Account-only login, Admin Console, 1-time invite & live MP4 playback in DO room"
+  },
+  {
+    "id": "Q-441",
+    "area": "lights",
+    "does": "soft light: 480×360 and 960×400 films: light in the 2 blank bars; 640×360: a glow around the film; none in the light theme"
+  },
+  {
+    "id": "Q-442",
+    "area": "room",
+    "does": "a guest with no saved name gets the name form, not an error",
+    "dropped": "Everybody has an account now, so nobody comes in without a name."
+  },
+  {
+    "id": "Q-443",
+    "area": "room",
+    "does": "Home, Room creation, real MP4 video playback, 2-browser sync, chat, emoji FX & zero horizontal overflow"
+  },
+  {
+    "id": "Q-444",
+    "area": "library",
+    "does": "hold one, tap the others: watched, a playlist, taken out, deleted; and a new name"
+  },
+  {
+    "id": "Q-445",
+    "area": "downloads",
+    "does": "a connection that goes silent doesn’t stop the film for good (given up after 15 s without a byte; both within 2 s after)"
+  },
+  {
+    "id": "Q-446",
+    "area": "downloads",
+    "does": "a device with no space left plays from one long request (fewer than 12 requests for 30 s of film)"
+  },
+  {
+    "id": "Q-447",
+    "area": "moments",
+    "does": "big reactions, marks on the seek bar, reactions in the chat and typing"
+  },
+  { "id": "Q-457", "area": "delivery", "does": "every page and address the Worker answers reaches it" },
+  { "id": "Q-482", "area": "library", "does": "Drive folder links of every shape" },
+  { "id": "Q-488", "area": "library", "does": "a Drive MKV is marked for each device to get ready; an MP4 is not" },
+  { "id": "Q-489", "area": "library", "does": "the remuxer is served for the page, its add-ons pointed at it" },
+  { "id": "Q-495", "area": "pages", "does": "the share target hands shared text to the page" },
+  { "id": "Q-498", "area": "room", "does": "rooms are separate: their own movie and chat" },
+  {
+    "id": "Q-505",
+    "area": "room",
+    "does": "hold for 2×: everyone speeds up, and it goes back when they let go or leave"
+  },
+  { "id": "Q-507", "area": "room", "does": "room engine kick closes the socket with 4003 and blocks the account (H3)" },
+  { "id": "Q-512", "area": "playback", "does": "one click in the Library opens and plays" },
+  {
+    "id": "Q-513",
+    "area": "playback",
+    "does": "a dropped connection pauses the room only if they stay gone (pause after 30 s gone)"
+  },
+  { "id": "Q-516", "area": "playback", "does": "play, pause, seek, hold and waiting stay in sync" },
+  { "id": "Q-517", "area": "playback", "does": "chat and reactions reach everyone" },
+  {
+    "id": "Q-519",
+    "area": "playback",
+    "does": "speed is the same for everyone and moves the clock (0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)"
+  },
+  {
+    "id": "Q-521",
+    "area": "playback",
+    "does": "voice: who has their mic on, and setup messages passed between two people"
+  },
+  {
+    "id": "Q-522",
+    "area": "playback",
+    "does": "video call: at most four people, and setup messages only between people in it (`callMax` 2 to 8, default 4)"
+  },
+  { "id": "Q-531", "area": "playback", "does": "the link of a film’s key" },
+  {
+    "id": "Q-532",
+    "area": "playback",
+    "does": "hosted: only signed in, any link a room would play, kept in that account’s own Library"
+  }
+]

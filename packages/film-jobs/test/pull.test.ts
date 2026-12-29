@@ -3,7 +3,7 @@ import { Fail, Trouble } from '../src/failure.ts';
 import { partsIn, pullLanes, pullThrough } from '../src/pull.ts';
 import { siteOf, webAddress } from '../src/site.ts';
 import { Taker } from '../src/taker.ts';
-import { bytesOf, type Film, type FilmSite, filmSite, hurried, sum } from './kit.ts';
+import { bytesOf, type Film, type FilmSite, filmSite, hurried, sum, until } from './kit.ts';
 
 const PART = 256 * 1024;
 let site: FilmSite;
@@ -11,12 +11,7 @@ beforeAll(async () => {
   site = await filmSite();
 });
 afterAll(() => site.stop());
-beforeEach(async () => {
-  await new Promise((r) => {
-    setTimeout(r, 20);
-  }); // the last test's requests that were called off
-  site.reset();
-});
+beforeEach(() => site.reset());
 
 const never = () => new AbortController().signal;
 const open = (path: string, answerMs = 2000) =>
@@ -39,9 +34,10 @@ function setUp(film: Partial<Film> & { size?: number } = {}) {
       got.set(n, b.slice());
     },
     signal: never(),
-    clock: hurried(50),
+    // Any faster, and on a busy machine a good connection looks like one that crawls.
+    clock: hurried(5),
     part: PART,
-    stallMs: 300,
+    stallMs: 4000,
   };
   return { bytes, got, file, pull };
 }
@@ -67,7 +63,7 @@ describe('parts in lanes', () => {
     const { bytes, file, pull } = setUp({
       behave: (_, n) => (n === 2 ? { cutAfter: 70_000 } : n === 3 ? { silentAfter: 70_000 } : undefined),
     });
-    await pullLanes(pull);
+    await pullLanes({ ...pull, stallMs: 1000 });
     expect(sum(file())).toBe(sum(bytes));
     expect(site.asked).toHaveLength(partsIn(bytes.length, PART) + 2);
   });
@@ -78,13 +74,13 @@ describe('parts in lanes', () => {
     const { bytes, file, pull } = setUp({
       behave: (a) => (a.from === 4 * PART && crawled++ < 1 ? { bytesPerMs: 500 } : undefined),
     });
-    await pullLanes({ ...pull, lanes: 1 });
+    await pullLanes({ ...pull, clock: hurried(50), lanes: 1 });
     expect(sum(file())).toBe(sum(bytes));
     expect(site.asked.filter((a) => a.from === 4 * PART)).toHaveLength(2);
 
     site.reset();
     const slow = setUp({ size: 3 * PART, behave: () => ({ bytesPerMs: 1500 }) });
-    await pullLanes({ ...slow.pull, lanes: 1 });
+    await pullLanes({ ...slow.pull, clock: hurried(50), lanes: 1 });
     expect(sum(slow.file())).toBe(sum(slow.bytes));
     expect(site.asked.length).toBeLessThanOrEqual(3 + 2); // only the first part has nothing to be compared with
   });
@@ -98,7 +94,7 @@ describe('parts in lanes', () => {
         return { status: 429 };
       },
     });
-    await pullLanes(pull);
+    await pullLanes({ ...pull, clock: hurried(50) });
     expect(sum(file())).toBe(sum(bytes));
     expect(refused).toBeGreaterThan(3);
   });
@@ -121,18 +117,23 @@ describe('parts in lanes', () => {
 
   it('stops at once when told to, and asks for nothing more', async () => {
     const stop = new AbortController();
-    const { pull, got } = setUp({ behave: () => ({ bytesPerMs: 2000 }) });
-    const going = pullLanes({ ...pull, signal: stop.signal });
-    setTimeout(() => stop.abort(), 60);
+    // Each part takes 5 seconds, so what ends sooner didn't wait for one.
+    const { pull, got } = setUp({ behave: () => ({ bytesPerMs: 50 }) });
+    let asks = 0;
+    const counted: typeof pull.site = {
+      ask: (...how) => {
+        asks++;
+        return pull.site.ask(...how);
+      },
+    };
     const began = performance.now();
+    const going = pullLanes({ ...pull, site: counted, signal: stop.signal });
+    await until(() => site.asked.length > 0);
+    stop.abort();
     await expect(going).rejects.toBeInstanceOf(Trouble);
-    expect(performance.now() - began).toBeLessThan(200);
-    const { length } = site.asked;
-    await new Promise((r) => {
-      setTimeout(r, 80);
-    });
-    expect(site.asked).toHaveLength(length);
-    expect(got.size).toBeLessThan(11);
+    expect(performance.now() - began).toBeLessThan(4000);
+    expect(asks).toBeLessThanOrEqual(5); // one for each lane, and none after
+    expect(got.size).toBe(0);
   });
 
   it('passes on a storage that keeps failing', async () => {
@@ -151,7 +152,7 @@ describe('parts in lanes', () => {
 describe('one long request', () => {
   const through = async (setup: ReturnType<typeof setUp>, next = 1, size = setup.bytes.length) => {
     const answer = await setup.pull.site.ask((next - 1) * PART, null, setup.pull.signal);
-    const taker = new Taker(answer.body, 300);
+    const taker = new Taker(answer.body, setup.pull.stallMs);
     if (answer.whole) await taker.skip((next - 1) * PART);
     return pullThrough({ ...setup.pull, size, taker, next });
   };

@@ -1,0 +1,253 @@
+import { CheckCheck, Film, ListPlus, Plus, Trash2 } from 'lucide-react';
+import { type ReactNode, useDeferredValue, useMemo } from 'react';
+import {
+  Button,
+  CardBones,
+  count,
+  Empty,
+  FilmRow,
+  type FilmView,
+  Grid,
+  Heading,
+  IconButton,
+  type Loaded,
+  type MenuGroups,
+  Page,
+  PageState,
+  Pick,
+  PickBar,
+  PlaylistCard,
+  type PlaylistView,
+  RowBones,
+  SearchField,
+  TabLinks,
+  Tick,
+  usePicking,
+} from '@/ui';
+
+export type LibraryTab = 'playlists' | 'videos' | 'history' | 'shared';
+export type LibrarySort = 'new' | 'az' | 'za';
+/** All of it is in the address, so Back, reload and a shared link show the same thing. */
+export interface LibraryView {
+  tab: LibraryTab;
+  sort: LibrarySort;
+  level: 'any' | 'private' | 'unlisted' | 'public';
+  /** Videos: only the ones in no playlist. */
+  loose: boolean;
+  q: string;
+}
+export interface LibraryData {
+  playlists: readonly PlaylistView[];
+  /** The page of videos, history or shared ones that the address asks for. */
+  films: readonly FilmView[];
+  total: number;
+  more?: () => void;
+  loadingMore?: boolean;
+}
+export interface LibraryProps {
+  view: LibraryView;
+  hrefFor: (change: Partial<LibraryView>) => string;
+  onView: (change: Partial<LibraryView>) => void;
+  of: Loaded<LibraryData>;
+  menuOf: (film: FilmView) => MenuGroups;
+  onAdd: () => void;
+  onNewPlaylist: () => void;
+  /** With many at once. */
+  onMany: (what: 'watched' | 'playlist' | 'remove', ids: readonly string[]) => void;
+}
+const TABS: ReadonlyArray<{ id: LibraryTab; label: string }> = [
+  { id: 'playlists', label: 'Playlists' },
+  { id: 'videos', label: 'Videos' },
+  { id: 'history', label: 'History' },
+  { id: 'shared', label: 'Shared with you' },
+];
+const NONE: Record<LibraryTab, [string, string]> = {
+  playlists: ['No playlists yet', 'Put films in order, or let a playlist follow a Drive folder or a YouTube playlist.'],
+  videos: ['No videos yet', 'Every link you play shows up here. You can also add a link yourself.'],
+  history: ['Nothing watched yet', 'What you watch is listed here, only for you.'],
+  shared: [
+    'Nothing shared with you',
+    'Playlists and videos that others make public, or send you a link to, are listed here.',
+  ],
+};
+
+export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylist, onMany }: LibraryProps) {
+  const films = of.state === 'ready' ? of.data.films : [];
+  const picking = usePicking(useMemo(() => films.map((f) => f.id), [films]));
+  const q = useDeferredValue(view.q);
+  const narrowed = Boolean(q) || view.level !== 'any' || view.loose;
+  const many = (what: 'watched' | 'playlist' | 'remove') => () => {
+    onMany(what, [...picking.ids]);
+    picking.stop();
+  };
+  const [title, text] = NONE[view.tab];
+  const nothing: ReactNode = narrowed ? (
+    <Empty
+      icon={Film}
+      title={q ? `Nothing matches “${q}”` : 'Nothing here like that'}
+      action={<Button onClick={() => onView({ q: '', level: 'any', loose: false })}>Show everything</Button>}
+    />
+  ) : (
+    <Empty
+      icon={Film}
+      title={title}
+      action={
+        view.tab === 'playlists' ? (
+          <Button look="main" onClick={onNewPlaylist}>
+            New playlist
+          </Button>
+        ) : view.tab === 'videos' ? (
+          <Button look="main" onClick={onAdd}>
+            Add a link
+          </Button>
+        ) : undefined
+      }
+    >
+      {text}
+    </Empty>
+  );
+  return (
+    <Page
+      title="Library"
+      actions={
+        <>
+          <Button
+            icon={Plus}
+            onClick={view.tab === 'playlists' ? onNewPlaylist : onAdd}
+            className="hidden side:inline-flex"
+          >
+            {view.tab === 'playlists' ? 'New playlist' : 'Add a link'}
+          </Button>
+          <IconButton
+            label={view.tab === 'playlists' ? 'New playlist' : 'Add a link'}
+            icon={Plus}
+            onClick={view.tab === 'playlists' ? onNewPlaylist : onAdd}
+            className="side:hidden"
+          />
+        </>
+      }
+    >
+      <TabLinks label="Library" current={view.tab} tabs={TABS.map((t) => ({ ...t, href: hrefFor({ tab: t.id }) }))} />
+      <div className="mt-4 mb-5 flex flex-wrap items-center gap-2">
+        <SearchField
+          className="min-w-52 flex-1 side:max-w-80"
+          label="Search your Library"
+          value={view.q}
+          onValue={(v) => onView({ q: v })}
+        />
+        {view.tab !== 'history' && (
+          <Pick label="Order" value={view.sort} onChange={(e) => onView({ sort: e.target.value as LibrarySort })}>
+            <option value="new">Newest</option>
+            <option value="az">A to Z</option>
+            <option value="za">Z to A</option>
+          </Pick>
+        )}
+        {(view.tab === 'videos' || view.tab === 'playlists') && (
+          <Pick
+            label="Who can see it"
+            value={view.level}
+            onChange={(e) => onView({ level: e.target.value as LibraryView['level'] })}
+          >
+            <option value="any">Any level</option>
+            <option value="private">Private</option>
+            <option value="unlisted">Unlisted</option>
+            <option value="public">Public</option>
+          </Pick>
+        )}
+        {view.tab === 'videos' && (
+          <Button
+            small
+            aria-pressed={view.loose}
+            onClick={() => onView({ loose: !view.loose })}
+            className={view.loose ? 'bg-text text-bg mouse:hover:bg-text' : undefined}
+          >
+            Not in a playlist
+          </Button>
+        )}
+      </div>
+      <PageState
+        of={of}
+        skeleton={
+          view.tab === 'playlists' ? (
+            <Grid>
+              <CardBones n={8} />
+            </Grid>
+          ) : (
+            <RowBones n={8} />
+          )
+        }
+      >
+        {(d) => {
+          if (view.tab === 'playlists') {
+            return d.playlists.length ? (
+              <>
+                <h2 className="sr-only">Playlists</h2>
+                <Grid>
+                  {d.playlists.map((l) => (
+                    <PlaylistCard key={l.id} list={l} />
+                  ))}
+                </Grid>
+              </>
+            ) : (
+              nothing
+            );
+          }
+          return (
+            <>
+              {view.tab === 'shared' && d.playlists.length > 0 && (
+                <section className="mb-8">
+                  <Heading>Playlists</Heading>
+                  <Grid>
+                    {d.playlists.map((l) => (
+                      <PlaylistCard key={l.id} list={l} />
+                    ))}
+                  </Grid>
+                </section>
+              )}
+              {d.films.length > 0 ? (
+                <>
+                  {view.tab === 'shared' && d.playlists.length > 0 ? (
+                    <Heading>Videos</Heading>
+                  ) : (
+                    <h2 className="sr-only">Videos</h2>
+                  )}
+                  <p className="numbers mb-2 text-muted text-small">{count(d.total, 'video')}</p>
+                  <ul className="grid gap-x-8 laptop:grid-cols-2">
+                    {d.films.map((f) => (
+                      <FilmRow
+                        key={f.id}
+                        film={f}
+                        menu={menuOf(f)}
+                        picked={picking.has(f.id)}
+                        lead={picking.on ? <Tick on={picking.has(f.id)} /> : undefined}
+                        onPick={picking.on ? () => picking.toggle(f.id) : undefined}
+                        onHold={() => picking.toggle(f.id)}
+                      />
+                    ))}
+                  </ul>
+                  {d.more && (
+                    <div className="mt-6 flex justify-center">
+                      <Button busy={d.loadingMore} onClick={d.more}>
+                        Show more
+                      </Button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                !(view.tab === 'shared' && d.playlists.length) && nothing
+              )}
+            </>
+          );
+        }}
+      </PageState>
+      <PickBar
+        picking={picking}
+        actions={[
+          { label: 'Watched', icon: CheckCheck, onClick: many('watched') },
+          { label: 'Playlist', icon: ListPlus, onClick: many('playlist') },
+          { label: 'Remove', icon: Trash2, danger: true, onClick: many('remove') },
+        ]}
+      />
+    </Page>
+  );
+}

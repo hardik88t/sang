@@ -6,7 +6,7 @@ import { saveRoomProgress } from '../films/progress.ts';
 type Answers = { [K in keyof Asks]: (env: Env, input: Asks[K]['in']) => Promise<Asks[K]['out']> };
 
 /** What the server answers when a part of a room asks (`ctx.ask`). */
-const answers: Answers = {
+export const answers: Answers = {
   'film.open': openForRoom,
   'progress.save': saveRoomProgress,
 };

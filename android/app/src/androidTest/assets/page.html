@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Test page</title>
+<style>
+  body { margin: 0; background: #111015; color: #f4f2f7; font: 16px system-ui; }
+  video { width: 100%; display: block; }
+  i { position: fixed; top: 40px; right: 12px; width: 72px; height: 72px; border-radius: 50%; background: #f5a524; }
+</style>
+<video id="film" playsinline crossorigin src="/film.mp4"></video>
+<i></i>
+<p id="p">Test page</p>
+<script>
+  // The bridge by hand, so that these tests show what the app does and not what the page's own code does.
+  window.heard = [];
+  window.results = {};
+  const waiting = new Map();
+  let last = 0;
+  if (window.sangNative) {
+    sangNative.onmessage = ({ data }) => {
+      const message = JSON.parse(data);
+      if (message.event) heard.push(message);
+      else waiting.get(message.id)(message);
+    };
+  }
+  window.call = (call, args = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++last;
+      waiting.set(id, (m) => (m.ok ? resolve(m.value) : reject(new Error(m.error.code))));
+      sangNative.postMessage(JSON.stringify({ v: 1, id, call, args }));
+    });
+  window.run = (key, what) => {
+    what().then(
+      (value) => { results[key] = { value: value ?? null }; },
+      (error) => { results[key] = { error: String(error.message ?? error) }; },
+    );
+  };
+  window.film = document.getElementById('film');
+</script>

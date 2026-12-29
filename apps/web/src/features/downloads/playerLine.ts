@@ -1,7 +1,7 @@
 import { derive } from '@sang/kit';
 import type { MenuAction } from '@/ui';
 import type { Player } from '../playback/player/player.ts';
-import { canKeep, filmHere, filmsHere } from './device.ts';
+import { canKeep, filmsHere } from './device.ts';
 import { deviceFilms } from './films.ts';
 import { hereOf } from './here.ts';
 import { downloadLine } from './menu.ts';
@@ -10,8 +10,8 @@ import { downloadLine } from './menu.ts';
 export function followLine(player: Player, room: string | undefined, tell: (line: MenuAction | false) => void) {
   const now = derive([player.room, filmsHere], ({ film }) => {
     if (!canKeep() || film?.kind !== 'film') return null;
-    const saved = filmHere(film.key).get();
-    return { film, here: saved && deviceFilms.isMine(saved) ? hereOf(saved) : undefined };
+    const saved = deviceFilms.mine(filmsHere.get()).find(({ key }) => key === film.key);
+    return { film, here: saved && hereOf(saved) };
   });
   let last: string | null = null;
   const look = () => {

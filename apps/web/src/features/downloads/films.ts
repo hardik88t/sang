@@ -7,7 +7,7 @@ import { prefs } from '@/app/prefs.ts';
 import { meQuery, queryClient } from '@/app/queries.ts';
 import { say } from '@/ui';
 import { browserKeeper } from './browser.ts';
-import { canKeep, cannotKeep, looked, tellFilms } from './device.ts';
+import { canKeep, cannotKeep, looked, mine, tellFilms } from './device.ts';
 import type { Keeper, KeepRules, Playing, SavedFilm } from './keeper.ts';
 import { phoneKeeper } from './phone.ts';
 import { addressOf, infoOf, openFilm, whyNot } from './sites.ts';
@@ -41,7 +41,7 @@ function keeper(): Keeper | null {
 const me = () => queryClient.getQueryData(meQuery.queryKey)?.viewer?.username ?? '';
 
 export const deviceFilms = {
-  isMine: ({ who }: SavedFilm) => who.includes(me()),
+  mine: (all: readonly SavedFilm[] | null) => mine(all ?? [], me()),
   start: () => keeper()?.start(),
   /** Someone looks at what's here: what waits after a trouble tries again. */
   look() {
@@ -68,7 +68,7 @@ export const deviceFilms = {
     if (!found || (whole && found.state !== 'done') || !isOpened(found.film)) return null;
     const { own, ...film } = found.film;
     const who = me();
-    return { ...film, audio: [], at: 0, ...own[who], who, url: '', expires: null };
+    return { ...film, called: film.title, audio: [], at: 0, ...own[who], who, url: '', expires: null };
   },
 
   keep(key: string, { card, room }: { card?: FilmCard; room?: string } = {}) {

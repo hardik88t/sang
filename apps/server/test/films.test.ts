@@ -118,6 +118,17 @@ describe('opening a film', () => {
     expect((await tv('GET')).status).toBe(404);
   });
 
+  it('has the name someone gave it for them alone, and says what it’s called for everybody else', async () => {
+    const link = 'https://films.example/a.mp4';
+    const key = await add(link);
+    const { title } = await ann.call(films.open, { key });
+    await ann.call(library.change, { key, title: 'Our holiday' });
+    const ben = await new Visitor().signIn('ben');
+    await add(link, ben);
+    expect(await ann.call(films.open, { key })).toMatchObject({ who: 'ann', title: 'Our holiday', called: title });
+    expect(await ben.call(films.open, { key })).toMatchObject({ who: 'ben', title, called: title });
+  });
+
   it('gives a TV the link of a film anyone may ask for [Q-330]', async () => {
     const link = 'https://films.example/a.mp4';
     const key = await add(link);

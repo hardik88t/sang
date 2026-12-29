@@ -26,6 +26,8 @@ export interface FilmRow {
   kind: VideoKind;
   ref: string;
   title: string;
+  /** For everybody else. */
+  called: string;
   info: string;
   /** Sang's own copy, when it can be played: `readKept`. */
   kept: string | null;
@@ -42,7 +44,8 @@ export interface FilmRow {
 
 /** A film as one person sees it: under their own name for it, from where they left it. */
 export async function readFilm(db: Db, me: Pick<Viewer, 'id' | 'role'>, key: string): Promise<FilmRow | null> {
-  const [row] = await db.all<FilmRow>(sql`SELECT v.id AS key, v.kind, v.ref, COALESCE(i.title, v.title) AS title,
+  const [row] =
+    await db.all<FilmRow>(sql`SELECT v.id AS key, v.kind, v.ref, COALESCE(i.title, v.title) AS title, v.title AS called,
       v.info, ${keptFile} AS kept, v.fails, g.position AS at, g.watched, g.forgotten, ${openVideo(me)} AS open,
       EXISTS (SELECT 1 FROM items si JOIN sounds s ON s.item_id = si.id AND s.ready WHERE si.video_id = v.id) AS sounded
     FROM videos v LEFT JOIN kept c ON c.id = v.kept_id LEFT JOIN items i ON i.owner_id = ${me.id} AND i.video_id = v.id
@@ -190,6 +193,7 @@ export async function playable(
     key: film.key,
     version: versionOf(film),
     title: film.title,
+    called: film.called,
     length: info.duration ?? known.duration ?? null,
     kind: film.kind === 'youtube' ? 'youtube' : isStream ? 'hls' : 'file',
     url,

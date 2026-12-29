@@ -36,7 +36,7 @@ function tooSmall(thumb: number): string[] {
     control.scrollIntoView({ block: 'center', inline: 'center' });
     const { left, top, width, height } = control.getBoundingClientRect();
     if (width === 0 || height === 0) continue;
-    // Its label works as well as the control: tapping the row flips the switch in it.
+    // A press anywhere on a control's label is a press on the control.
     const label = control.closest('label') ?? (control instanceof HTMLInputElement ? control.labels?.[0] : undefined);
     const mine = (x: number, y: number) => {
       const hit = document.elementFromPoint(x, y);

@@ -214,14 +214,9 @@ export class RoomObject extends DurableObject<Env> {
     }
   }
 
-  /** Is this person here, and is this film played or queued here? */
-  holds(account: string, film: string): boolean {
-    return this.#with((core) => core.holds(account, film)) ?? false;
-  }
-
-  /** The same for many at once: those of them that they may. */
-  holding(account: string, films: readonly string[]): string[] {
-    return this.#with((core) => films.filter((film) => core.holds(account, film))) ?? [];
+  /** Who put each of these films on or in the queue here? Nobody, to someone who isn't in the room. */
+  broughtBy(account: string, films: readonly string[]): string[][] {
+    return this.#with((core) => films.map((film) => core.broughtBy(account, film))) ?? [];
   }
 
   /** A film has a new version, such as a finished copy: if it is on here, everyone goes on with that one. */

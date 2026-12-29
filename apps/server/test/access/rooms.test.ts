@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { database } from '../../src/core/db.ts';
 import { playlistOpeners, playlists, rooms, users } from '../../src/db/schema/index.ts';
 import { chosenPlaylists } from '../../src/rooms/repo.ts';
-import { eventually, objectOf, reset, Visitor } from '../helpers.ts';
+import { eventually, reset, Visitor } from '../helpers.ts';
 
 afterEach(() => reset());
 
@@ -139,12 +139,8 @@ describe('the door', () => {
       await env.DB.prepare(change).bind(user?.id).run();
       const seat = await entering.catch(() => null);
       if (seat) await eventually(() => seat.closed !== null, 'them to be sent out');
-      const people = await eventually(async () => {
-        const summary = await (await objectOf(id)).holds(who.name, 'any');
-        return summary === false && 'gone';
-      });
-      expect(people).toBe('gone');
-      expect((await owner.call(r.get, { id })).name).toBe('Film night');
+      const inside = (await owner.enter(id)).wait('welcome');
+      expect((await inside).people.map((p) => p.account)).toEqual([owner.name]);
     },
   );
 });

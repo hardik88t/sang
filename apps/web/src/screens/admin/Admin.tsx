@@ -1,3 +1,4 @@
+import type { Account, AdminRoom, OpenInvite, SiteSettings } from '@sang/protocol';
 import {
   Copy,
   DoorClosed,
@@ -24,7 +25,6 @@ import {
   count,
   Emblem,
   Face,
-  happening,
   IconButton,
   LinkRow,
   type Loaded,
@@ -32,7 +32,6 @@ import {
   Page,
   PageState,
   people,
-  type RoomView,
   RowBones,
   Rows,
   RowText,
@@ -43,47 +42,43 @@ import {
   until,
 } from '@/ui';
 
-export interface PersonView {
-  id: string;
-  name: string;
-  admin: boolean;
-  trusted: boolean;
-  devices: number;
-  seenAt: number | null;
-  you: boolean;
-}
-export interface SiteSettings {
-  signUps: boolean;
-  calls: boolean;
-  chat: boolean;
-  people: number;
-  cameras: number;
-}
 export interface AdminData {
-  people: readonly PersonView[];
+  people: readonly Account[];
   peopleTotal: number;
   morePeople?: () => void;
-  invites: ReadonlyArray<{ id: string; note?: string; expiresAt: number }>;
-  /** A hidden one has no name: only who owns it and how many are in it. */
-  rooms: ReadonlyArray<RoomView & { owner: string; hidden: boolean }>;
+  loadingMore?: boolean;
+  invites: readonly OpenInvite[];
+  rooms: readonly AdminRoom[];
   settings: SiteSettings;
-  storage: string;
+  /** What the storage page is about, when there is one. */
+  storage?: string;
 }
 export type PersonDo = 'trust' | 'untrust' | 'link' | 'signOut' | 'admin' | 'unadmin' | 'delete';
 export interface AdminProps {
   of: Loaded<AdminData>;
+  /** Your own username: some things nobody does to their own account here. */
+  me: string;
   now: number;
   q: string;
   onQ: (q: string) => void;
   onInvite: () => void;
   onEndInvite: (id: string) => void;
   onNewPerson: () => void;
-  onPerson: (id: string, what: PersonDo) => void;
-  onCloseRoom: (id: string) => void;
+  onPerson: (person: Account, what: PersonDo) => void;
+  onCloseRoom: (room: AdminRoom) => void;
   onSettings: (change: Partial<SiteSettings>) => void;
 }
 
-const menuFor = (p: PersonView, run: (w: PersonDo) => void) => [
+/** One that isn't on this admin's own pages has no name here. */
+export const roomName = ({ shown, visibility }: AdminRoom) =>
+  shown?.name ?? (visibility === 'private' ? 'Private room' : 'Unlisted room');
+const goingOn = ({ shown, inside }: AdminRoom) => {
+  if (!inside) return 'nobody inside';
+  const who = shown?.people.length ? people(shown.people) : count(inside, 'person inside', 'people inside');
+  return shown?.film ? `${who} · ${shown.film}` : who;
+};
+
+const menuFor = (p: Account, you: boolean, run: (w: PersonDo) => void) => [
   [
     p.trusted
       ? {
@@ -98,17 +93,17 @@ const menuFor = (p: PersonView, run: (w: PersonDo) => void) => [
           note: 'Films copied for them stay a week, not a day',
           onSelect: () => run('trust'),
         },
-    !p.admin && {
-      label: 'Copy a sign-in link',
+    p.role !== 'admin' && {
+      label: 'Make a sign-in link',
       icon: Link2,
-      note: `Whoever opens it is signed in as ${p.name}. Works once, for a day`,
+      note: `Whoever opens it is signed in as ${p.username}. Works once, for a day`,
       onSelect: () => run('link'),
     },
     { label: 'Sign out everywhere', icon: LogOut, onSelect: () => run('signOut') },
   ],
   [
-    !p.you &&
-      (p.admin
+    !you &&
+      (p.role === 'admin'
         ? { label: 'Not an admin any more', icon: ShieldMinus, onSelect: () => run('unadmin') }
         : {
             label: 'Make an admin',
@@ -116,12 +111,13 @@ const menuFor = (p: PersonView, run: (w: PersonDo) => void) => [
             note: 'They can do everything on these pages',
             onSelect: () => run('admin'),
           }),
-    !p.you && { label: 'Delete account', icon: Trash2, danger: true, onSelect: () => run('delete') },
+    !you && { label: 'Delete account', icon: Trash2, danger: true, onSelect: () => run('delete') },
   ],
 ];
 
 export function Admin({
   of,
+  me,
   now,
   q,
   onQ,
@@ -158,47 +154,50 @@ export function Admin({
                   )}
                   {d.people.map((p) => (
                     <div key={p.id} className="flex min-h-15 items-center gap-3 py-1.5">
-                      <Face name={p.name} size={38} />
+                      <Face name={p.username} size={38} />
                       <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-2">
-                          <span className="truncate">{p.you ? `${p.name} (you)` : p.name}</span>
-                          {p.admin ? <Tag>Admin</Tag> : p.trusted && <Tag>Trusted</Tag>}
+                          <span className="truncate">{p.username === me ? `${me} (you)` : p.username}</span>
+                          {p.role === 'admin' ? <Tag>Admin</Tag> : p.trusted && <Tag>Trusted</Tag>}
                         </p>
                         <p className="truncate text-muted text-small">
                           {p.seenAt ? `Here ${ago(p.seenAt, now)}` : 'Not here yet'} ·{' '}
                           {p.devices ? count(p.devices, 'device') : 'signed out'}
                         </p>
                       </div>
-                      <MoreMenu name={p.name} groups={menuFor(p, (w) => onPerson(p.id, w))} className="-mr-2" />
+                      <MoreMenu
+                        name={p.username}
+                        groups={menuFor(p, p.username === me, (w) => onPerson(p, w))}
+                        className="-mr-2"
+                      />
                     </div>
                   ))}
                   {!d.people.length && <p className="py-4 text-label text-muted">Nobody called “{q}”.</p>}
-                  {d.morePeople && <LinkRow label={`Show more of ${d.peopleTotal}`} onClick={d.morePeople} />}
+                  {d.morePeople && (
+                    <Button look="quiet" busy={d.loadingMore} onClick={d.morePeople} className="my-2">
+                      {`Show more of ${d.peopleTotal}`}
+                    </Button>
+                  )}
                 </Rows>
                 <Rows title="Rooms">
                   {rooms.map((r) => (
                     <div key={r.id} className="flex min-h-15 items-center gap-3 py-1.5">
-                      <Emblem name={r.name} size={38} />
+                      <Emblem name={roomName(r)} size={38} />
                       <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-2">
-                          {r.here.length > 0 && <span aria-hidden className="live-dot shrink-0" />}
-                          <span className="truncate">{r.hidden ? 'Private room' : r.name}</span>
+                          {r.inside > 0 && <span aria-hidden className="live-dot shrink-0" />}
+                          <span className="truncate">{roomName(r)}</span>
                         </p>
                         <p className="truncate text-muted text-small">
-                          by {r.owner} ·{' '}
-                          {r.hidden
-                            ? count(r.here.length, 'person inside', 'people inside')
-                            : r.here.length
-                              ? `${people(r.here)} · ${happening(r)}`
-                              : happening(r)}
+                          by {r.owner} · {goingOn(r)}
                         </p>
                       </div>
                       <Button
                         small
                         look="quiet"
                         icon={DoorClosed}
-                        onClick={() => onCloseRoom(r.id)}
-                        aria-label={`Close ${r.hidden ? `the private room of ${r.owner}` : r.name}`}
+                        onClick={() => onCloseRoom(r)}
+                        aria-label={`Close ${r.shown ? r.shown.name : `the ${r.visibility} room of ${r.owner}`}`}
                       >
                         Close
                       </Button>
@@ -222,7 +221,7 @@ export function Admin({
                     <div key={i.id} className="flex min-h-14 items-center gap-3 py-2">
                       <RowText
                         icon={Link2}
-                        label={i.note ? `Invite for ${i.note}` : 'Invite link'}
+                        label={i.by === me ? 'Your invite link' : `Invite link from ${i.by}`}
                         note={`Not used yet. Ends ${until(i.expiresAt, now)}`}
                       />
                       <Button small look="quiet" onClick={() => onEndInvite(i.id)}>
@@ -242,23 +241,23 @@ export function Admin({
                   <StepperRow
                     icon={Users}
                     label="People in a room"
-                    value={s.people}
+                    value={s.maxPeople}
                     min={2}
                     max={50}
-                    onChange={(n) => onSettings({ people: n })}
+                    onChange={(n) => onSettings({ maxPeople: n })}
                   />
                   <StepperRow
                     icon={Video}
                     label="Cameras in a call"
-                    value={s.cameras}
+                    value={s.callMax}
                     min={2}
                     max={8}
                     disabled={!s.calls}
-                    onChange={(cameras) => onSettings({ cameras })}
+                    onChange={(callMax) => onSettings({ callMax })}
                   />
                 </Rows>
                 <Rows title="Sang itself">
-                  <LinkRow icon={HardDrive} label="Storage" note={d.storage} href="/admin/storage" />
+                  {d.storage && <LinkRow icon={HardDrive} label="Storage" note={d.storage} href="/admin/storage" />}
                   <LinkRow icon={ScrollText} label="What admins did" note="The last 90 days" href="/admin/log" />
                 </Rows>
               </div>

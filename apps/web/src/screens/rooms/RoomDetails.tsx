@@ -57,7 +57,14 @@ export function RoomDetails({ of, ...act }: RoomDetailsProps) {
   );
 }
 
-function Details({ room, me, onShare, onBlock, onDelete, ...act }: Omit<RoomDetailsProps, 'of'> & { room: Room }) {
+function Details({
+  room,
+  me,
+  onShare,
+  onBlock,
+  onDelete,
+  ...act
+}: Omit<RoomDetailsProps, 'of'> & { room: Room & { inside?: boolean } }) {
   const [asking, setAsking] = useState(false);
   const { role, site, rules, people: inside } = room;
   const r = roomView(room, me);

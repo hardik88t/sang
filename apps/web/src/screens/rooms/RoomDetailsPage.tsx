@@ -4,7 +4,7 @@ import { useNavigate, useParams, useRouteContext } from '@tanstack/react-router'
 import { useState } from 'react';
 import { ApiError, api, ask, sentence } from '@/app/api.ts';
 import { loaded } from '@/app/loaded.ts';
-import { queryClient } from '@/app/queries.ts';
+import { queryClient, roomsQuery } from '@/app/queries.ts';
 import { playlistsQuery } from '@/features/library/queries.ts';
 import { say } from '@/ui';
 import { LevelSheet, RenameSheet } from '../library/Sheets.tsx';
@@ -13,7 +13,8 @@ import { PeopleSheet } from './PeopleSheet.tsx';
 import { PlaylistsSheet } from './PlaylistsSheet.tsx';
 import { RoomDetails } from './RoomDetails.tsx';
 import { shareRoom } from './share.ts';
-import { roomsQuery } from './useRooms.ts';
+import { useInside } from './useRooms.ts';
+import { known } from './view.ts';
 
 const r = routes.rooms;
 type Change = Omit<RouteInput<typeof r.change>, 'id'>;
@@ -25,7 +26,8 @@ export function RoomDetailsPage() {
   const [sheet, setSheet] = useState<'name' | 'level' | 'added' | 'blocked' | 'playlists' | null>(null);
   const lists = useQuery({ ...playlistsQuery, enabled: sheet === 'playlists' }).data?.playlists;
   const query = ask(r.get, { id });
-  const room = useQuery({ ...query, refetchInterval: 15_000 });
+  const inside = useInside();
+  const room = useQuery({ ...query, refetchInterval: 15_000, select: (data) => known(data, inside) });
   const again = () => queryClient.invalidateQueries({ queryKey: roomsQuery.queryKey });
   const change = useMutation({
     mutationFn: (what: Change) => api(r.change, { id, ...what }),

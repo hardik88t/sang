@@ -3,11 +3,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRouteContext } from '@tanstack/react-router';
 import { api, sentence } from '@/app/api.ts';
 import { useGo } from '@/app/go.ts';
-import { queryClient } from '@/app/queries.ts';
+import { queryClient, roomsQuery } from '@/app/queries.ts';
 import { roomWith } from '@/features/library/places.ts';
 import { playlistsQuery } from '@/features/library/queries.ts';
 import { NewRoom, type NewRoomProps } from '@/screens/rooms/NewRoom.tsx';
-import { roomsQuery } from '@/screens/rooms/useRooms.ts';
 import type { IntoRoom } from './sheets.ts';
 
 /** Makes the room and goes straight into it. */

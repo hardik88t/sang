@@ -1,6 +1,6 @@
 // Made-up films, rooms and people. Nothing here is anybody's.
 
-import type { RoomDetails } from '@sang/protocol';
+import type { Account, AdminRoom, RoomDetails } from '@sang/protocol';
 import type { CopyView } from '@/screens/admin/Storage.tsx';
 import type { FilmView, PlaylistView, RoomView } from '@/ui';
 
@@ -91,15 +91,27 @@ export const SHARED: FilmView[] = [
 ];
 export const NOW = Date.UTC(2026, 11, 29, 18, 0);
 export const DAY = 86_400_000;
-export const PEOPLE = ['asha', 'mira', 'leo', 'noor', 'sam', 'theo'].map((name, i) => ({
-  id: name,
-  name,
-  admin: i === 0,
-  trusted: i === 1 || i === 2,
-  devices: [3, 2, 1, 1, 0, 1][i] ?? 1,
-  seenAt: i === 4 ? null : NOW - i * i * 3_600_000 * 5,
-  you: i === 0,
-}));
+export const PEOPLE = ['asha', 'mira', 'leo', 'noor', 'sam', 'theo'].map(
+  (username, i): Account => ({
+    id: i + 1,
+    username,
+    role: i === 0 ? 'admin' : 'user',
+    trusted: i === 1 || i === 2,
+    createdAt: NOW - DAY * 40,
+    devices: [3, 2, 1, 1, 0, 1][i] ?? 1,
+    seenAt: i === 4 ? null : NOW - i * i * 3_600_000 * 5,
+  }),
+);
+export const EVERY_ROOM = ROOMS.map(
+  (r, i): AdminRoom => ({
+    id: r.id,
+    owner: 'mira',
+    visibility: i === 1 ? 'private' : 'public',
+    inside: r.here.length,
+    usedAt: NOW - i * DAY,
+    shown: i === 1 ? null : { link: r.id, name: r.name, people: [...r.here], film: r.film?.title ?? null },
+  }),
+);
 const copy = (id: keyof typeof FILMS, bytes: number, i: number, more: Partial<CopyView> = {}): CopyView => ({
   id,
   title: FILMS[id].title,

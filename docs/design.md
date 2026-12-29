@@ -33,6 +33,10 @@ A new page: draw the view in the gallery in all its states, then write the `…P
 What Home doesn't show at first isn't in its first download: sheets, menus and messages arrive when the page is quiet
 (`whenQuiet`). Keep it so: `lazy` for anything behind a tap that brings a library with it.
 
+Until the app's code is there, `index.html` shows the mark, and after twelve seconds a sentence and Try again. A page's code
+and who is signed in are fetched side by side (`app/firstPage.ts`); what a page needs at once is asked for in its route's
+`loader`, not first when it is drawn.
+
 ## Tokens
 
 `tokens.css` holds every colour, time and size; `theme.css` gives Tailwind their names (`bg-surface`, `text-muted`,

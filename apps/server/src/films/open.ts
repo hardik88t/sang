@@ -7,6 +7,7 @@ import type { Env } from '../core/env.ts';
 import { gone, Refused, refuse } from '../core/errors.ts';
 import { sign } from '../core/sign.ts';
 import type { VideoInfo } from '../db/schema/library.ts';
+import { inList } from '../library/rows.ts';
 import { googleOf, lookUp, tell } from '../library/sites.ts';
 import { refreshSource } from '../library/sources.ts';
 import { saveVideos } from '../library/videos.ts';
@@ -47,15 +48,43 @@ export async function readFilm(db: Db, me: Pick<Viewer, 'id' | 'role'>, key: str
   return row ?? null;
 }
 
-/** The film, for someone who may see it: it's shared with them, or it's on or next in a room they're in now. */
+type Person = Pick<Viewer, 'id' | 'role'>;
+const personOf = async (db: Db, username: string): Promise<Person | null> =>
+  (await db.all<Person>(sql`SELECT id, role FROM users WHERE username = ${username}`))[0] ?? null;
+
+/** The same for the account of this name, if they may see it by themselves. */
+export async function filmOf(db: Db, username: string, key: string): Promise<FilmRow | null> {
+  const person = await personOf(db, username);
+  const film = person ? await readFilm(db, person, key) : null;
+  return film?.open ? film : null;
+}
+
+/**
+ * The film, for someone who may see it: it's shared with them, or it's on or next in a room they're in now, brought
+ * there by someone who may see it. Without that last part, naming a film in a room of one's own would open it.
+ */
 export async function filmFor(env: Env, db: Db, me: Viewer, key: string, room?: string): Promise<FilmRow> {
   const film = await readFilm(db, me, key);
   if (film?.open) return film;
-  if (film && room) {
-    const { room: found } = await findRoom(db, me, room);
-    if (await env.ROOMS.get(env.ROOMS.idFromName(found.id)).holds(me.username, key)) return film;
-  }
+  if (film && room && (await openInRoom(env, db, me, [key], room)).length) return film;
   return gone('video');
+}
+
+/** Which of these are on or next in this room, where they are now, and may be opened by someone who brought them. */
+export async function openInRoom(env: Env, db: Db, me: Viewer, keys: string[], room: string): Promise<string[]> {
+  const { room: found } = await findRoom(db, me, room);
+  const brought = await env.ROOMS.get(env.ROOMS.idFromName(found.id)).broughtBy(me.username, keys);
+  const open = new Set<string>();
+  for (const account of new Set(brought.flat())) {
+    const theirs = keys.filter((key, i) => !open.has(key) && brought[i]?.includes(account));
+    const person = theirs.length ? await personOf(db, account) : null;
+    if (!person) continue;
+    const rows = await db.all<{ id: string }>(
+      sql`SELECT v.id FROM videos v WHERE v.id IN ${inList(theirs)} AND ${openVideo(person)}`,
+    );
+    for (const { id } of rows) open.add(id);
+  }
+  return [...open];
 }
 
 /**

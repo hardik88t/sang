@@ -6,8 +6,17 @@ import { readSigned } from '../core/sign.ts';
 import { videosByKey } from '../library/lists.ts';
 import { isKey } from '../library/rows.ts';
 import { keepPlayed } from '../library/videos.ts';
-import { findRoom } from '../rooms/repo.ts';
-import { addressOf, filmFor, lookAgain, lookOnce, MEDIA, type MediaToken, playable, versionOf } from './open.ts';
+import {
+  addressOf,
+  filmFor,
+  lookAgain,
+  lookOnce,
+  MEDIA,
+  type MediaToken,
+  openInRoom,
+  playable,
+  versionOf,
+} from './open.ts';
 import { saveOwnProgress } from './progress.ts';
 import { sendZipped } from './zipped.ts';
 
@@ -27,11 +36,7 @@ export function filmRoutes(app: App) {
 
   implement(app, r.cards, async ({ env, db, viewer, input }) => {
     const keys = input.keys.split(',').filter(isKey);
-    let there: string[] = [];
-    if (input.room) {
-      const { room } = await findRoom(db, viewer, input.room);
-      there = await env.ROOMS.get(env.ROOMS.idFromName(room.id)).holding(viewer.username, keys);
-    }
+    const there = input.room ? await openInRoom(env, db, viewer, keys, input.room) : [];
     return { videos: await videosByKey(db, viewer, keys, there) };
   });
 

@@ -1,6 +1,5 @@
 import { MOST_IN_PLAYLIST, routes } from '@sang/protocol';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRouteContext } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, ask as query, sentence } from '@/app/api.ts';
 import { useGo } from '@/app/go.ts';
@@ -13,7 +12,6 @@ import { FOLLOWS } from '@/features/library/view.ts';
 import { RoomSheet } from '@/screens/library/RoomSheet.tsx';
 import { LevelSheet, NewPlaylistSheet, RenameSheet, SaveToSheet } from '@/screens/library/Sheets.tsx';
 import { useRooms } from '@/screens/rooms/useRooms.ts';
-import { roomView } from '@/screens/rooms/view.ts';
 import { ButtonLink, Confirm, count, type Level, Sheet, say } from '@/ui';
 import type { LibraryAsk, Saving, SheetAsk } from './sheets.ts';
 
@@ -53,14 +51,13 @@ export function LibrarySheets(host: Host) {
 }
 
 function IntoRoom({ ask: { bring }, open, onClose, onOpen }: Host<'intoRoom'>) {
-  const { viewer } = useRouteContext({ from: '/inside' });
   const rooms = useRooms().data ?? [];
   return (
     <RoomSheet
       open={open}
       onClose={onClose}
       what={bring.title}
-      rooms={rooms.map((room) => ({ ...roomView(room, viewer.username), href: roomWith(room.id, bring.what) }))}
+      rooms={rooms.map((room) => ({ ...room, href: roomWith(room.id, bring.what) }))}
       onNew={() => onOpen({ is: 'newRoom', bring })}
     />
   );

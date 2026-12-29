@@ -4,7 +4,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { followLibrary, playlistsQuery } from '@/features/library/queries.ts';
 import { playlistView } from '@/features/library/view.ts';
 import { useRooms } from '@/screens/rooms/useRooms.ts';
-import { roomView } from '@/screens/rooms/view.ts';
 import { useMedia, whenQuiet } from '@/ui';
 import { Frame } from './Frame.tsx';
 import { type SheetAsk, type Sheets, SheetsContext } from './sheets.ts';
@@ -26,10 +25,7 @@ export function Shell() {
   const { viewer } = useRouteContext({ from: '/inside' });
   const path = useLocation({ select: (l) => l.pathname });
   const rooms = useRooms();
-  const views = useMemo(
-    () => (rooms.data ?? []).map((r) => roomView(r, viewer.username)),
-    [rooms.data, viewer.username],
-  );
+  const views = rooms.data ?? [];
   // Only a wide window has room for their names.
   const named = useMedia('(min-width: 1200px)');
   const { data: lists } = useQuery({ ...playlistsQuery, enabled: named });

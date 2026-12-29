@@ -5,6 +5,7 @@ let up = false;
 export function pageIsUp(): void {
   if (up) return;
   up = true;
+  performance.mark('up'); // e2e/measure/load.ts counts what was asked for before it
   // Its pictures are only being asked for now, and they come first.
   setTimeout(() => {
     for (const run of waiting) idle(run);

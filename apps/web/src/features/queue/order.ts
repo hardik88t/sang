@@ -1,5 +1,5 @@
 // What the queue's list shows and what it asks for.
-import type { QueueItem } from '@sang/protocol';
+import { type QueueItem, type QueueState, SHARED } from '@sang/protocol';
 
 /** The rows with one moved, as it will be once the room agrees. */
 export function moved<T>(rows: readonly T[], from: number, to: number): T[] {
@@ -22,3 +22,10 @@ export const byWhom = (item: QueueItem, me: string): string =>
 /** How far a row pulled aside has to go, or how quickly, to be taken out. */
 export const goesOut = (dx: number, ms: number, width: number): boolean =>
   Math.abs(dx) > width * 0.38 || (Math.abs(dx) > 40 && Math.abs(dx) / Math.max(1, ms) > 0.6);
+
+/** What a playlist can keep of it: what plays, then what waits, each once. Not what comes from someone's device. */
+export function keepable({ now, items }: Pick<QueueState, 'now' | 'items'>): { keys: string[]; left: number } {
+  const all = [...new Set([now, ...items].flatMap((item) => item?.key ?? []))];
+  const keys = all.filter((key) => !key.startsWith(SHARED));
+  return { keys, left: all.length - keys.length };
+}

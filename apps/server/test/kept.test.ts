@@ -3,7 +3,7 @@ import { routes } from '@sang/protocol';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { doChores } from '../src/kept/chores.ts';
 import { SPACE } from '../src/kept/space.ts';
-import { eventually, reset, Visitor } from './helpers.ts';
+import { eventually, pathOf, reset, Visitor } from './helpers.ts';
 import { driveLink, filmOf, Internet, youTubeLink, zipOf } from './internet.ts';
 import { add, files, keep, MB, putOn, rows, until } from './keeping.ts';
 
@@ -33,7 +33,7 @@ afterEach(async () => {
 });
 
 const get = async (url: string, headers: Record<string, string> = {}) => {
-  const answer = await new Visitor().fetch('GET', new URL(url).pathname, undefined, headers);
+  const answer = await new Visitor().fetch('GET', pathOf(url), undefined, headers);
   return { status: answer.status, headers: answer.headers, bytes: new Uint8Array(await answer.arrayBuffer()) };
 };
 /** Two films in one line each: comparing them byte by byte takes seconds. */

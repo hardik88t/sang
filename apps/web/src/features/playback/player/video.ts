@@ -2,12 +2,14 @@
 // straight from someone's device. It mends what it can by itself (a broken
 // connection, an address that ran out) and says plainly when it can't.
 
+import { realTimers } from '@sang/kit';
 import { type DriverState, type Secs, VIDEO } from '@sang/sync';
 import type HlsType from 'hls.js';
 import type { Feed } from './inside/suit.ts';
+import { createMending } from './mend.ts';
 import { namedTimers } from './named.ts';
 import { NoFile } from './pieces/no-file.ts';
-import { type Asking, NETWORK, newAddressHelps, passes, type Reason, whyItBroke } from './reasons.ts';
+import { type Asking, NETWORK, type Reason, webAsk, whyItBroke } from './reasons.ts';
 import type { Range, Screen, ScreenHooks } from './types.ts';
 
 export type VideoFilm =
@@ -19,14 +21,8 @@ export interface VideoTools {
   ask?: Asking;
 }
 
-/** Tries again after these, while the room hears that this device is loading. */
-const AGAIN_MS = [1_000, 3_000, 8_000, 15_000];
-/** Playing well for this long: the next trouble is a new one. */
-const WELL_MS = 20_000;
 /** Nothing at all came in for this long while the player waits: the connection is dead. */
 const SILENT_MS = 12_000;
-/** The same address isn't replaced twice in a row. */
-const RENEW_MS = 60_000;
 
 const HAVE_FUTURE_DATA = 3;
 const NETWORK_IDLE = 1;
@@ -36,7 +32,6 @@ export interface Quality {
   bitrate: number;
 }
 
-const webAsk: Asking = { fetch: (url, init) => fetch(url, init), online: () => navigator.onLine };
 const loadHlsJs = () => import('hls.js').then((m) => m.default);
 
 export function createVideoScreen(
@@ -54,11 +49,17 @@ export function createVideoScreen(
   let hls: HlsType | null = null;
   let fed: (() => void) | null = null; // stops the pieces
   let broken: Reason | null = null;
-  let mending = false;
-  let tries = 0;
-  let renewedAt = -Infinity;
   let place = 0; // where it was, for a load that has to carry on there
-  const timers = namedTimers<'again' | 'well' | 'silent'>();
+  const timers = namedTimers<'silent'>();
+  const mending = createMending({
+    again(url) {
+      if (url && film && !('stream' in film)) film = { ...film, url };
+      void start(place);
+    },
+    giveUp: (why) => giveUp(why),
+    renew: hooks.renew,
+    timers: realTimers,
+  });
 
   const applySound = () => {
     el.volume = volume;
@@ -70,7 +71,7 @@ export function createVideoScreen(
   function empty() {
     run += 1;
     starting = false;
-    mending = false;
+    mending.over();
     timers.stopAll();
     hls?.destroy();
     hls = null;
@@ -95,7 +96,7 @@ export function createVideoScreen(
       try {
         Hls = await loadHls();
       } catch {
-        if (me === run) void broke(NETWORK);
+        if (me === run) broke(NETWORK);
         return;
       }
       if (me !== run || !film || 'stream' in film) return;
@@ -113,10 +114,7 @@ export function createVideoScreen(
           if (mended++ < 2) h.recoverMediaError();
           else giveUp('format');
         } else if (e.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          void broke(
-            NETWORK,
-            code === 404 || code === 410 ? 'gone' : code === 401 || code === 403 ? 'refused' : undefined,
-          );
+          broke(NETWORK, code === 404 || code === 410 ? 'gone' : code === 401 || code === 403 ? 'refused' : undefined);
         } else giveUp('format');
       });
       h.on(Hls.Events.MANIFEST_PARSED, () => hooks.changed());
@@ -135,7 +133,7 @@ export function createVideoScreen(
           if (me !== run) return;
           console.warn('Film:', error);
           // Its site or the way there, or else what's in the file.
-          void broke(error instanceof NoFile ? NETWORK : undefined);
+          broke(error instanceof NoFile ? NETWORK : undefined);
         },
       }) ?? null;
   }
@@ -148,31 +146,10 @@ export function createVideoScreen(
   };
 
   /** Something went wrong: mend it if that can be done, or say what it is. */
-  async function broke(code: number | undefined, known?: Reason) {
-    if (!film || 'stream' in film || mending || broken) return;
-    mending = true;
-    const me = run;
-    const url = film.url;
+  function broke(code: number | undefined, known?: Reason) {
+    if (!film || 'stream' in film || mending.on() || broken) return;
+    void mending.broke(known ?? whyItBroke(film.url, code, ask));
     hooks.changed();
-    const why = known ?? (await whyItBroke(url, code, ask));
-    if (me !== run) return;
-    if (newAddressHelps(why) && hooks.renew && performance.now() - renewedAt > RENEW_MS) {
-      renewedAt = performance.now();
-      const next = await hooks.renew().catch(() => null);
-      if (me !== run || !film || 'stream' in film) return;
-      if (next) {
-        film = { ...film, url: next };
-        void start(place);
-        return;
-      }
-    }
-    const wait = AGAIN_MS[tries];
-    if (passes(why) && wait !== undefined) {
-      tries += 1;
-      timers.start('again', wait, () => void start(place));
-      return;
-    }
-    giveUp(why);
   }
 
   // ---------- What the <video> says ----------
@@ -181,14 +158,14 @@ export function createVideoScreen(
     [
       'error',
       () => {
-        if (el.error && !hls) void broke(el.error.code);
+        if (el.error && !hls) broke(el.error.code);
       },
     ],
     [
       'pause',
       () => {
         // Not told to: a phone call, a headset, the system. A new load pauses too, but isn't that.
-        if (wants && el.paused && !starting && !el.ended && el.readyState > 0 && !mending) hooks.outside('pause');
+        if (wants && el.paused && !starting && !el.ended && el.readyState > 0 && !mending.on()) hooks.outside('pause');
         hooks.changed();
       },
     ],
@@ -203,10 +180,7 @@ export function createVideoScreen(
       'playing',
       () => {
         timers.stop('silent');
-        if (tries && !timers.runs('well'))
-          timers.start('well', WELL_MS, () => {
-            tries = 0;
-          });
+        mending.plays();
         hooks.changed();
       },
     ],
@@ -239,10 +213,10 @@ export function createVideoScreen(
 
   /** From now on something has to come in, or the connection is taken for dead. */
   function listen() {
-    if (!film || 'stream' in film || hls || fed || broken || mending || el.readyState >= HAVE_FUTURE_DATA) return;
+    if (!film || 'stream' in film || hls || fed || broken || mending.on() || el.readyState >= HAVE_FUTURE_DATA) return;
     if (!/^(https?:|\/)/.test(film.url)) return;
     timers.start('silent', SILENT_MS, () => {
-      if (el.readyState < HAVE_FUTURE_DATA && !mending) void broke(NETWORK, 'server');
+      if (el.readyState < HAVE_FUTURE_DATA && !mending.on()) broke(NETWORK, 'server');
     });
   }
 
@@ -280,30 +254,28 @@ export function createVideoScreen(
     limits: hooks.limits ?? VIDEO,
     load(next: VideoFilm) {
       film = next;
-      tries = 0;
-      renewedAt = -Infinity;
+      mending.fresh();
       void start('at' in next ? next.at : 0);
       hooks.changed();
     },
     /** Try again after giving up. */
     again() {
-      tries = 0;
-      renewedAt = -Infinity;
+      mending.fresh();
       if (film) void start(place);
       hooks.changed();
     },
     read(): DriverState {
       const free = Boolean(film && 'stream' in film) || el.duration === Infinity;
-      if (!mending && !broken && el.readyState > 0) place = el.currentTime;
+      if (!mending.on() && !broken && el.readyState > 0) place = el.currentTime;
       // A browser that saves data loads no more until it plays: that's as ready as it gets.
       const enough =
         el.readyState >= HAVE_FUTURE_DATA ||
         (el.paused && el.readyState > 0 && el.networkState === NETWORK_IDLE && !hls && !fed && !free);
       return {
-        time: mending || broken ? place : el.currentTime,
+        time: mending.on() || broken ? place : el.currentTime,
         paused: el.paused,
         seeking: el.seeking,
-        ready: enough && !mending && !broken,
+        ready: enough && !mending.on() && !broken,
         ended: el.ended,
         length: Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null,
         rate: el.playbackRate,
@@ -315,7 +287,7 @@ export function createVideoScreen(
     },
     play() {
       wants = true;
-      if (tap === 'all' || starting || !el.paused || broken || mending || !film) return;
+      if (tap === 'all' || starting || !el.paused || broken || mending.on() || !film) return;
       tryPlay();
     },
     pause() {
@@ -324,7 +296,7 @@ export function createVideoScreen(
     },
     seek(to: Secs) {
       place = to;
-      if (mending || broken) return;
+      if (mending.on() || broken) return;
       el.currentTime = to;
     },
     setRate(rate: number) {

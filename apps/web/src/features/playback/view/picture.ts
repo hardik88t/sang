@@ -16,7 +16,7 @@ export function usePicture(place: RefObject<HTMLElement | null>, { player, look,
     let asked = 0;
     const measure = () => {
       asked = 0;
-      const on = player.movie.get().on === 'video' ? player.picture() : null;
+      const on = player.movie.get().on === 'youtube' ? null : player.picture();
       const from = box.getBoundingClientRect();
       const next = on && { x: on.x - from.x, y: on.y - from.y, w: on.width, h: on.height };
       const now = picture.get();

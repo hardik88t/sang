@@ -1,5 +1,3 @@
-import type { VideoScreen } from './video.ts';
-
 /** What the film is shown in. The page puts `box` where it likes, and moves it without a cut in picture or sound. */
 export function createBox() {
   const box = document.createElement('div');
@@ -7,10 +5,11 @@ export function createBox() {
   const youtube = document.createElement('div');
   /** Makes only sound: a track the browser can't pick by itself. */
   const sound = document.createElement('audio');
-  // `data-on` says which of them is seen, `data-fill` that the picture reaches every edge.
+  // `data-on` says which of them is seen, `data-fill` that the picture reaches every edge. The app's own picture is none
+  // of them: it lies under the page, which is clear there.
   box.className = 'group/box absolute inset-0';
   video.className =
-    'absolute inset-0 size-full object-contain group-data-[on=youtube]/box:invisible group-data-fill/box:object-cover';
+    'absolute inset-0 size-full object-contain group-data-[on=app]/box:invisible group-data-[on=youtube]/box:invisible group-data-fill/box:object-cover';
   youtube.className = 'pointer-events-none invisible absolute inset-0 *:size-full group-data-[on=youtube]/box:visible';
   video.playsInline = true;
   video.preload = 'auto';
@@ -27,16 +26,25 @@ export interface Rect {
   height: number;
 }
 
-/** The film's own picture on the page, without the bars beside it. null: it isn't known. */
-export function pictureOnPage(on: string, parts: Box, screen: VideoScreen): Rect | null {
-  if (on !== 'video' && on !== 'youtube') return null;
-  const el = on === 'video' ? parts.video : parts.youtube;
-  const r = el.getBoundingClientRect();
-  const own = on === 'video' ? screen.picture() : { width: 16, height: 9 };
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/** The whole picture on the page. It's bigger than its box when it reaches every edge. null: its size isn't known. */
+export function wholePicture(box: HTMLElement, own: Size | null, fill: boolean): Rect | null {
+  const r = box.getBoundingClientRect();
   if (!own || !r.width || !r.height) return null;
-  const fill = on === 'video' && getComputedStyle(el).objectFit === 'cover';
   const scale = (fill ? Math.max : Math.min)(r.width / own.width, r.height / own.height);
-  const width = Math.min(r.width, own.width * scale);
-  const height = Math.min(r.height, own.height * scale);
+  const [width, height] = [own.width * scale, own.height * scale];
   return { x: r.x + (r.width - width) / 2, y: r.y + (r.height - height) / 2, width, height };
+}
+
+/** What of it is seen in its box, without the bars beside it. */
+export function seenPicture(box: HTMLElement, own: Size | null, fill: boolean): Rect | null {
+  const all = wholePicture(box, own, fill);
+  if (!all) return null;
+  const r = box.getBoundingClientRect();
+  const [x, y] = [Math.max(r.x, all.x), Math.max(r.y, all.y)];
+  return { x, y, width: Math.min(r.width, all.width), height: Math.min(r.height, all.height) };
 }

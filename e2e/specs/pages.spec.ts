@@ -5,6 +5,7 @@ import { problemsOn } from '../kit/access.ts';
 import { SLOW_4G } from '../kit/line.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test } from '../kit/test.ts';
+import { settled } from '../kit/watching.ts';
 import { measureLoad } from '../measure/load.ts';
 
 interface Place {
@@ -146,15 +147,20 @@ const PLACES: Place[] = [
 ];
 
 for (const { name, signedOut, role, path, ready, script } of PLACES) {
-  for (const colorScheme of ['dark', 'light'] as const) {
-    test(`${name}, ${colorScheme}: everybody can use it`, async ({ person }) => {
-      const asha = await person('asha', { signedOut, ...(role && { role }) });
-      await asha.page.emulateMedia({ colorScheme });
-      await asha.open(await path(asha));
-      await ready(asha.page);
-      expect(await problemsOn(asha.page)).toEqual([]);
-    });
-  }
+  test(`${name}: everybody can use it, in the light and in the dark`, async ({ person }) => {
+    const asha = await person('asha', { signedOut, ...(role && { role }) });
+    const { page } = asha;
+    await page.emulateMedia({ colorScheme: 'light' });
+    await asha.open(await path(asha));
+    await ready(page);
+    for (const colorScheme of ['light', 'dark'] as const) {
+      // The page follows the device while it's open.
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator(`html[data-theme=${colorScheme}]`)).toBeAttached();
+      await settled(page);
+      expect(await problemsOn(page), `in the ${colorScheme}`).toEqual([]);
+    }
+  });
 
   test(`${name}: comes up fast on a slow phone`, async ({ person, isMobile }, info) => {
     test.skip(!isMobile, 'Phones are where it hurts');

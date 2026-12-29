@@ -2,7 +2,7 @@ import { type Answer, askJson, type Google, listOf, Problem, record, textOf } fr
 import { isDriveId } from './links.ts';
 import { byPath, filmName, tidy } from './names.ts';
 
-const API = 'https://www.googleapis.com/drive/v3';
+export const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
 const FILM_NAME = /\.(mp4|m4v|webm|mov|mkv|avi|ogv|ts|m2ts|mpg|mpeg|wmv|flv)$/i;
 const FIELDS = 'id,name,mimeType,size,md5Checksum,modifiedTime,videoMediaMetadata(durationMillis)';
@@ -71,7 +71,7 @@ const isFilm = (f: Record<string, unknown>) => /^video\//.test(textOf(f.mimeType
 
 /** What a file is. Asked the way a viewer's browser asks for it, so what's refused here is refused there. */
 export async function driveFile(id: string, google: Google): Promise<DriveFilm> {
-  const url = `${API}/files/${id}?fields=${encodeURIComponent(FIELDS)}&supportsAllDrives=true&key=${keyOf(google)}`;
+  const url = `${DRIVE_API}/files/${id}?fields=${encodeURIComponent(FIELDS)}&supportsAllDrives=true&key=${keyOf(google)}`;
   const answer = await askJson(google, url, 'Google Drive');
   if (!answer.ok) throw refused(answer, 'file');
   const type = textOf(answer.data.mimeType);
@@ -99,7 +99,7 @@ export async function driveFolder(
     if (!answer.ok) throw refused(answer, 'folder');
     return answer.data;
   };
-  const top = await get(`${API}/files/${id}?fields=name,mimeType`);
+  const top = await get(`${DRIVE_API}/files/${id}?fields=name,mimeType`);
   if (top.mimeType !== FOLDER) throw new Problem('wrong', 'That’s a file, not a folder: play it as a link instead.');
 
   const films = new Map<string, DriveFilm & { path: string }>();
@@ -110,7 +110,7 @@ export async function driveFolder(
     do {
       const q = encodeURIComponent(`'${folder}' in parents and trashed = false`);
       const page = await get(
-        `${API}/files?q=${q}&fields=${encodeURIComponent(`nextPageToken,files(${FIELDS})`)}&pageSize=1000&includeItemsFromAllDrives=true${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`,
+        `${DRIVE_API}/files?q=${q}&fields=${encodeURIComponent(`nextPageToken,files(${FIELDS})`)}&pageSize=1000&includeItemsFromAllDrives=true${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`,
       );
       for (const f of listOf(page.files)) {
         if (!isDriveId(f.id)) continue;
@@ -148,4 +148,4 @@ export async function inTurns<T, R>(all: readonly T[], atOnce: number, what: (on
 
 /** Where a browser gets the film from: Google itself. The key in it only works on Sang's own pages. */
 export const driveAddress = (id: string, key: string): string =>
-  `${API}/files/${id}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(key)}`;
+  `${DRIVE_API}/files/${id}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(key)}`;

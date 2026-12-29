@@ -1,6 +1,6 @@
 import { routes } from '@sang/protocol';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { reset, Visitor } from './helpers.ts';
+import { pathOf, reset, Visitor } from './helpers.ts';
 import { Internet, zipOf } from './internet.ts';
 
 const { films, library, playlists } = routes;
@@ -34,7 +34,7 @@ const follow = async () => {
 };
 const get = async (url: string, headers: Record<string, string> = {}, method = 'GET') => {
   // A player asks without a cookie: the address is enough.
-  const answer = await new Visitor().fetch(method, new URL(url).pathname, undefined, headers);
+  const answer = await new Visitor().fetch(method, pathOf(url), undefined, headers);
   return { answer, bytes: new Uint8Array(await answer.arrayBuffer()) };
 };
 

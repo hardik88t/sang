@@ -3,7 +3,7 @@ import { Ledger } from './ledger.ts';
 import { Loader } from './loader.ts';
 import { patient } from './patient.ts';
 import type { FilmDisk, Play, Rules, Saved, ShelfPorts, Sink } from './ports.ts';
-import { isDone, isForGood, isStuck, type Row, spare, stale, stateOf } from './row.ts';
+import { isDone, isForGood, isStuck, type Row, spare, stale, stateOf, withName } from './row.ts';
 import { total } from './runs.ts';
 
 /** How often what is here gets written down. More is lost only when the browser is killed. */
@@ -396,5 +396,3 @@ export class Shelf<Film> {
     });
   }
 }
-
-const withName = (who: readonly string[], name: string) => (who.includes(name) ? who : [...who, name]);

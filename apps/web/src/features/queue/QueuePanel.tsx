@@ -6,20 +6,16 @@ import { useStage } from '@/screens/room/stage.ts';
 import { Button, count, cx, type MenuGroups, MoreMenu, type RowHandle, Still, useRowDrag } from '@/ui';
 import type { Player } from '../playback/player/player.ts';
 import { beforeOf, byWhom, moved, sameEntries } from './order.ts';
+import type { FilmCard } from './useCards.ts';
 import { useSwipeOut } from './useSwipeOut.ts';
 
-/** What the Library knows of a film in the queue. */
-export interface FilmCard {
-  thumb: string | null;
-  length: number | null;
-}
 export interface QueuePanelProps {
   player: Player;
   /** This account, to know what they added themselves. */
   me: string;
   /** Without a room: nobody else is told or moved by anything here. */
   alone?: boolean;
-  cards?: ReadonlyMap<string, FilmCard>;
+  cards: ReadonlyMap<string, FilmCard>;
   onAdd: () => void;
   /** Keeps what's on and what waits as a playlist. */
   onSave?: (() => void) | undefined;
@@ -81,7 +77,7 @@ export function QueuePanel({ player, me, alone, cards, onAdd, onSave }: QueuePan
             <Row
               key={item.id}
               item={item}
-              card={cards?.get(item.key)}
+              card={cards.get(item.key)}
               sub="Play it again"
               does={does}
               onPlay={() => jump(item)}
@@ -93,7 +89,7 @@ export function QueuePanel({ player, me, alone, cards, onAdd, onSave }: QueuePan
         <section aria-label="Playing now" className="mt-2">
           <h3 className="mb-1 font-semibold text-muted text-small">Playing now</h3>
           <ul>
-            <Row item={now} card={cards?.get(now.key)} sub={added(now)} on />
+            <Row item={now} card={cards.get(now.key)} sub={added(now)} on />
           </ul>
         </section>
       )}
@@ -117,7 +113,7 @@ export function QueuePanel({ player, me, alone, cards, onAdd, onSave }: QueuePan
               <Row
                 key={item.id}
                 item={item}
-                card={cards?.get(item.key)}
+                card={cards.get(item.key)}
                 sub={added(item)}
                 does={does}
                 onPlay={() => jump(item)}

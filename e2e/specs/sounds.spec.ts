@@ -94,7 +94,7 @@ test('says why a file isn’t taken, and goes on by itself where the connection 
   let cut = true;
   await page.route('**/api/sounds/*/pieces/1', (route) => (cut ? route.abort() : route.continue()));
   await bring(page, wav('Tamil.wav', 100));
-  await expect(part(page)).toContainText('Sending · 66%');
+  await expect(part(page)).toContainText(/Sending.*66%/);
   cut = false;
   await expect(part(page).getByRole('button', { name: 'Remove the track Tamil' })).toBeVisible();
   const { sounds: there } = await asha.call(sounds.get, { key });

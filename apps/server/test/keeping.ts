@@ -23,6 +23,9 @@ export const keep = async (who: Visitor, key: string) => {
   await who.call(kept.keep, { key });
   return until(who, key, 'ready');
 };
+/** Until its job has tidied up too, a film takes all it was promised. */
+export const settled = () =>
+  eventually(async () => !(await rows('SELECT id FROM film_jobs WHERE ended_at IS NULL')).length);
 /** Puts a film on in a room. The lobby knows of it a few seconds later, and here at once. */
 export async function putOn(room: string, seat: Seat, key: string, title = 'Harbour') {
   const { turn } = await seat.wait('pb.state');

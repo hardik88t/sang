@@ -15,6 +15,9 @@ fun mayAsk(url: String, origin: String): Boolean = try {
 @Suppress("DEPRECATION")
 internal fun address(url: String) = URL(url)
 
+/** `https://example.com`: who answers there. */
+internal fun siteOf(url: String) = address(url).run { "$protocol://$authority" }
+
 /** `Content-Range: bytes 0-99/1000`. */
 data class ContentRange(val first: Long, val last: Long, val size: Long?) {
     companion object {

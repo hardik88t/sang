@@ -1,4 +1,5 @@
-import { driveAddress, languageIn, pageOf } from '@sang/library';
+import { siteOf } from '@sang/film-jobs';
+import { DRIVE_API, driveAddress, languageIn, pageOf } from '@sang/library';
 import type { Viewer } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
 import { openVideo } from '../access/videos.ts';
@@ -7,12 +8,15 @@ import type { Db } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { refuse } from '../core/errors.ts';
 import { readSigned, sign } from '../core/sign.ts';
+import type { VideoInfo } from '../db/schema/library.ts';
 import { captionsOf, type Extra, sendExtra } from '../kept/extras.ts';
 import { keptFile, readKept, sendKept, sendObjects } from '../kept/files.ts';
+import { googleOf } from '../library/sites.ts';
 import { type SoundRow, soundFile, soundsFor } from '../library/sounds.ts';
-import { versionOf } from './mime.ts';
+import { mimeOf, versionOf } from './mime.ts';
 import type { OpenFilm } from './open.ts';
-import { sendZipped, zipRow } from './zipped.ts';
+import { type Passing, passOn } from './passing.ts';
+import { fromZip, zipRow } from './zipped.ts';
 
 /** What signed addresses are for, and how long they last. Longer than a film, shorter than a day. */
 const MEDIA = 'media';
@@ -39,23 +43,25 @@ interface MediaToken {
 export interface Asker {
   session: string | null;
   request: Request;
+  /** It's for a TV, which is no page of Sang. */
+  tv?: boolean | undefined;
 }
 
 /**
  * Where a film's bytes are. One that Sang keeps comes from its own storage, whatever became of its link. Else Google
- * sends a Drive film itself, with a key that only works on Sang's pages, and a film in a zip comes through Sang.
+ * sends a Drive film itself, with a key that only works on Sang's pages: to a TV it comes through Sang, as a film in
+ * a zip always does.
  */
 export async function addressOf(
   env: Env,
   film: OpenFilm,
-  { session, request }: Asker,
+  { session, request, tv }: Asker,
 ): Promise<{ url: string; expires: number | null }> {
   const { kind, ref, kept } = film;
   if (!kept && kind === 'drive') {
     if (!env.DRIVE_KEY) refuse('off', 'Drive links aren’t set up on this Sang (it needs a Drive API key).');
-    return { url: driveAddress(ref, env.DRIVE_KEY ?? ''), expires: null };
-  }
-  if (!kept && kind !== 'zip') return { url: pageOf(kind, ref) ?? '', expires: null };
+    if (!tv) return { url: driveAddress(ref, env.DRIVE_KEY ?? ''), expires: null };
+  } else if (!kept && kind !== 'zip') return { url: pageOf(kind, ref) ?? '', expires: null };
   return { url: await signed(env, film, { session, request }), expires: Date.now() + ADDRESS_SECONDS * 1000 };
 }
 
@@ -129,23 +135,39 @@ export async function sendMedia(
   const says = await readSigned<MediaToken>(env, MEDIA, token);
   if (!says) return ended();
   const { key, version, session, by, extra, sound } = says;
-  const [[holds], [zip], own] = await batch(db, [
+  const [[film], [zip], own] = await batch(db, [
     read<{
       holds: number;
+      kind: string;
+      ref: string;
       info: string;
       kept: string | null;
-    }>(sql`SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ${session} AND expires_at > ${Date.now()})
-        AND EXISTS (SELECT 1 FROM users WHERE id = ${by.id} AND role = ${by.role}) AND ${openVideo(by)} AS holds, v.info, ${keptFile} AS kept
+    }>(sql`SELECT v.kind, v.ref, v.info, ${keptFile} AS kept,
+        EXISTS (SELECT 1 FROM sessions WHERE id = ${session} AND expires_at > ${Date.now()})
+        AND EXISTS (SELECT 1 FROM users WHERE id = ${by.id} AND role = ${by.role}) AND ${openVideo(by)} AS holds
       FROM videos v LEFT JOIN kept c ON c.id = v.kept_id WHERE v.id = ${key}`),
     zipRow(key),
     soundFile(by, key, sound ?? ''),
   ]);
-  if (!holds?.holds) return ended();
+  if (!film?.holds) return ended();
   // It's the same whatever becomes of the film's own file.
   if (sound) return own && env.FILMS ? sendObjects(env.FILMS, own, request, later) : ended();
-  if (versionOf(holds) !== version) return ended();
-  const kept = readKept(holds.kept);
+  if (versionOf(film) !== version) return ended();
+  const kept = readKept(film.kept);
   if (extra !== undefined) return (kept && env.FILMS && (await sendExtra(env.FILMS, kept, extra))) || ended();
   if (kept && env.FILMS) return sendKept(env.FILMS, db, kept, request, later);
-  return zip ? sendZipped(db, key, zip, request, later) : ended();
+  if (film.kind === 'drive') return passOn(fromDrive(env, film, request), request);
+  return zip ? passOn(fromZip(db, key, zip, later), request) : ended();
+}
+
+function fromDrive(env: Env, { ref, info }: { ref: string; info: string }, request: Request): Passing {
+  const { fetch, key, referer } = googleOf(env, request);
+  const about = JSON.parse(info) as VideoInfo;
+  const site = siteOf({ kind: 'drive', id: ref }, { fetch, drive: { api: DRIVE_API, key: key ?? '', referer } });
+  return {
+    size: about.size ?? 0,
+    type: mimeOf(about) ?? 'video/mp4',
+    tag: versionOf({ info }),
+    bytes: async (from, to, signal) => (await site.ask(from, to, signal)).body,
+  };
 }

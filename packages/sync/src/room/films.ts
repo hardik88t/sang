@@ -118,16 +118,13 @@ export function opened(d: Step, id: number, got: Extract<OpenedFilm, { ok: true 
   const item = { ...(known ?? newItem(d, o.item, by)), title: got.title };
   putOn(d, { ...film, key: o.item.key }, { pos: o.pos, play: o.play });
   s.queue = line.goTo(s.queue, item, o.how);
-  if (o.queue) {
-    const make = (x: Item) => newItem(d, x, by);
-    s.queue = line.replace(
-      s.queue,
-      o.queue.items.slice(0, QUEUE_MAX).map(make),
-      o.queue.earlier.slice(-QUEUE_MAX).map(make),
-    );
-    if (s.queue.items.length && o.by) d.say(`${o.by.name} queued ${many(s.queue.items.length, o.queue.name)}`);
-  }
   d.say(o.by ? `${o.by.name} put on ${item.title}` : `Next: ${item.title}`);
+  if (!o.queue) return;
+  const make = (x: Item) => newItem(d, x, by);
+  const items = o.queue.items.map(make);
+  s.queue = line.around(s.queue, items, o.queue.earlier.map(make));
+  const n = s.queue.items.filter((x) => items.includes(x)).length;
+  if (n && o.by) d.say(`${o.by.name} queued ${many(n, o.queue.name)}`);
 }
 const itemId = (o: Opening) => (o.how.from === 'new' ? '' : o.how.id);
 

@@ -23,7 +23,9 @@ data class FilmRecord(
     val referer: String? = null,
     val mime: String? = null,
     val size: Long? = null,
+    /** It only says something on the site that gave it: Sang's own copy of a film has another one than the link's. */
     val etag: String? = null,
+    val etagSite: String? = null,
     val wifiOnly: Boolean = false,
     val whole: Boolean = true,
     val paused: Boolean = false,
@@ -81,12 +83,12 @@ class FilmFile private constructor(private val dir: File, record: FilmRecord) {
     }
 
     /** The film at the address isn't the one we had: start again. */
-    fun startAgain(size: Long?, etag: String?) = lock.withLock {
+    fun startAgain(size: Long?, etag: String?, site: String?) = lock.withLock {
         here.clear()
         writer?.close()
         writer = null
         bytes.delete()
-        record = record.copy(size = size, etag = etag)
+        record = record.copy(size = size, etag = etag, etagSite = site)
         saveIndex()
     }
 

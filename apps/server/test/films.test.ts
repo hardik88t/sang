@@ -2,8 +2,8 @@ import { env } from 'cloudflare:workers';
 import { routes } from '@sang/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answerRoom } from '../src/rooms/asks.ts';
-import { eventually, reset, Visitor } from './helpers.ts';
-import { driveId, driveLink, folderLink, Internet, youTubeId, youTubeLink } from './internet.ts';
+import { eventually, pathOf, reset, Visitor } from './helpers.ts';
+import { driveId, driveLink, filmOf, folderLink, Internet, youTubeId, youTubeLink } from './internet.ts';
 
 const { films, library, playlists } = routes;
 let net: Internet;
@@ -97,6 +97,34 @@ describe('opening a film', () => {
     expect(await failing()).toBe(false);
   });
 
+  it('goes to a TV through Sang when only Sang’s pages may ask for it, in parts, without signing in [Q-162, Q-329]', async () => {
+    const key = await add(driveLink('one'));
+    const { version, url: own } = await ann.call(films.open, { key });
+    const { url } = await ann.call(films.address, { key, version, tv: true });
+    expect([new URL(own).host, new URL(url).host]).toEqual(['www.googleapis.com', 'sang.test']);
+    net.zips.set('one', filmOf(5000));
+    const tv = (method: string, range?: string) =>
+      new Visitor().fetch(method, pathOf(url), undefined, range ? { range } : {});
+
+    const some = await tv('GET', 'bytes=100-199');
+    expect([some.status, some.headers.get('content-range')]).toEqual([206, 'bytes 100-199/5000']);
+    expect(some.headers.get('access-control-allow-origin')).toBe('*');
+    expect((await some.arrayBuffer()).byteLength).toBe(100);
+    const head = await tv('HEAD');
+    expect([head.status, head.headers.get('content-length')]).toEqual([200, '5000']);
+    expect((await tv('POST')).status).toBe(404);
+    net.zips.delete('one');
+    net.files.set('one', false);
+    expect((await tv('GET')).status).toBe(404);
+  });
+
+  it('gives a TV the link of a film anyone may ask for [Q-330]', async () => {
+    const link = 'https://films.example/a.mp4';
+    const key = await add(link);
+    const { version } = await ann.call(films.open, { key });
+    expect(await ann.call(films.address, { key, version, tv: true })).toEqual({ url: link, expires: null });
+  });
+
   it('counts against a link only when it’s the link: not a busy site, and for all who have it [Q-191, Q-193]', async () => {
     const link = 'https://films.example/a.mp4';
     const key = await add(link);
@@ -117,11 +145,12 @@ describe('opening a film', () => {
     expect([await failing(ann), await failing(ben)]).toEqual([true, true]);
   });
 
-  it('puts what someone plays in their Library, once, unless they have it in something they follow [Q-205, Q-213]', async () => {
+  it('puts what someone plays in their Library, once, unless they have it in something they follow [Q-205, Q-213, Q-532]', async () => {
     const key = await add(driveLink('one'));
     await ann.call(library.change, { key, visibility: 'public' });
     const ben = await new Visitor().signIn('ben');
     await ben.call(films.open, { key });
+    expect((await new Visitor().raw(films.open, { key })).status).toBe(401);
     const mine = async () =>
       (await ben.call(library.videos, { in: 'mine' })).videos.map((v) => [v.title, v.visibility]);
     expect(await eventually(async () => ((await mine()).length ? await mine() : null))).toEqual([['one', 'private']]);

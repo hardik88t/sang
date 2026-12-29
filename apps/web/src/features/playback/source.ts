@@ -46,8 +46,9 @@ export function serverFilms({ room, ask }: { room?: string; ask?: Ask } = {}): F
   const within = room ? { room } : {};
   const open: Ask =
     ask ?? ((key, again, signal) => api(routes.films.open, { key, ...within, ...(again ? { again } : {}) }, signal));
-  const address = async (film: Opened) => {
-    const { url, expires } = await api(routes.films.address, { key: film.key, version: film.version ?? '', ...within });
+  const address = async (film: Opened, tv = false) => {
+    const asked = { key: film.key, version: film.version ?? '', ...within, ...(tv ? { tv } : {}) };
+    const { url, expires } = await api(routes.films.address, asked);
     return { url, ...(expires ? { expires } : {}) };
   };
   return {
@@ -68,13 +69,11 @@ export function serverFilms({ room, ask }: { room?: string; ask?: Ask } = {}): F
       if (!here && !found.url) throw new CannotOpen('offline');
       return openedOf(here ? { ...found, url: here.url, expires: null } : found);
     },
-    renew: address,
+    renew: (film) => address(film),
     unable: (film) => void failed.add(film.key),
     async forTv(film) {
       if (film.kind === 'youtube') throw new CannotOpen('tv');
-      // One that plays from this device has an address only this device knows.
-      const { url } = /^https?:|^\/(?!film\/)/.test(film.url) ? film : await address(film);
-      return { url: new URL(url, location.href).href, type: film.mime ?? TYPES[film.kind] };
+      return { url: (await address(film, true)).url, type: film.mime ?? TYPES[film.kind] };
     },
   };
 }

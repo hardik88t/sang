@@ -92,7 +92,12 @@ export const films = {
   /** A new address for the same file. `gone` when the file has changed. */
   address: route('POST', '/api/films/:key/address', {
     limit: 'lookup',
-    in: z.object({ version: z.string(), room: z.optional(z.string()) }),
+    in: z.object({
+      version: z.string(),
+      room: z.optional(z.string()),
+      /** For a TV. It fetches the film by itself, and what only opens on Sang's pages then comes through Sang. */
+      tv: z.optional(z.boolean()),
+    }),
     out: z.object({ url: z.string(), expires: z.nullable(z.number()) }),
   }),
 };

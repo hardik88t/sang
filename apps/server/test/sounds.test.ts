@@ -5,9 +5,9 @@ import { doChores } from '../src/kept/chores.ts';
 import { clear } from '../src/kept/clean.ts';
 import { SPACE } from '../src/kept/space.ts';
 import { MOST } from '../src/library/sounds.ts';
-import { eventually, reset, Visitor } from './helpers.ts';
+import { eventually, pathOf, reset, Visitor } from './helpers.ts';
 import { folderLink, Internet, youTubeLink } from './internet.ts';
-import { add, files, keep, putOn, rows } from './keeping.ts';
+import { add, files, keep, putOn, rows, settled } from './keeping.ts';
 
 const { admin, films, library, playlists, sounds, storage } = routes;
 const PIECE = 4 * 1024 * 1024;
@@ -59,7 +59,7 @@ const audio = async (who: Visitor, more: object = {}): Promise<PlayableFilm['aud
   (await who.call(films.open, { key, ...more })).audio;
 const urlOf = async (who: Visitor, more: object = {}) => (await audio(who, more))[0]?.url ?? expect.unreachable();
 const get = async (url: string, headers: Record<string, string> = {}) => {
-  const answer = await new Visitor().fetch('GET', new URL(url).pathname, undefined, headers);
+  const answer = await new Visitor().fetch('GET', pathOf(url), undefined, headers);
   return { status: answer.status, headers: answer.headers, bytes: new Uint8Array(await answer.arrayBuffer()) };
 };
 
@@ -181,6 +181,7 @@ describe('how much there may be', () => {
     const link = 'https://films.example/harbour.mp4';
     net.zips.set(link, soundOf(3e6, [0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]));
     await keep(ann, await add(ann, link));
+    await settled();
     SPACE.most = 10e6;
     await bring(ann, key, 'a.mp3', soundOf(2e6));
     // Four fifths is for those the admin doesn't trust.

@@ -79,16 +79,18 @@ describe('choosing captions', () => {
     const states: CaptionState[] = [];
     const failed: string[] = [];
     const yt: Array<string | null> = [];
+    const app: Array<[number | null, number]> = [];
     const c = createCaptions({
       changed: (s) => states.push(s),
       failed: (l) => failed.push(l),
       youtube: (l) => yt.push(l),
+      app: (track, delay) => app.push([track, delay]),
       load: async (url) => {
         if (!(url in files)) throw new Error('404');
         return bytes(files[url] ?? '');
       },
     });
-    return { c, states, failed, yt };
+    return { c, states, failed, yt, app };
   }
   const srt = '1\n00:00:01,000 --> 00:00:02,000\nHi\n';
 
@@ -130,6 +132,28 @@ describe('choosing captions', () => {
     await c.pick('yt-hi');
     await c.pick(null);
     expect(yt).toEqual([null, 'hi', null]);
+  });
+  it('shows words the app reads from the film’s file, ahead of their time and in any order', async () => {
+    const { c, app } = setup();
+    c.reset([]);
+    c.found('app', [{ label: 'Hindi', language: 'hi', app: 2 }]);
+    await c.pick('app-2');
+    c.setDelay(1);
+    expect(app.slice(1)).toEqual([
+      [2, 0],
+      [2, 1],
+    ]);
+    c.setDelay(0);
+    c.heard({ track: 2, from: 10, to: 12, text: '<i>Later</i>' });
+    c.heard({ track: 2, from: 1, text: 'Until the next' });
+    c.heard({ track: 2, from: 4, to: 5, text: 'Then' });
+    c.heard({ track: 2, from: 4, to: 5, text: 'Then' }); // again, after a jump back
+    c.heard({ track: 1, from: 1, to: 9, text: 'Another track' });
+    const seen = [0, 1.5, 3.9, 4.5, 6, 11].map((at) => {
+      c.tick(at);
+      return c.state().lines;
+    });
+    expect(seen).toEqual([[], ['Until the next'], ['Until the next'], ['Then'], [], ['Later']]);
   });
   it('refuses a file that holds no captions', () => {
     expect(setup().c.addOwn('photo.jpg', new Uint8Array([1, 2, 3, 255]))).toBe(false);

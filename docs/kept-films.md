@@ -45,6 +45,18 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
   changed one gets a new version, and rooms go on with it at the same second.
 - An address that is out of date gets 410, and the page asks for a new one.
 
+## Sound tracks people bring
+
+Another language for a video, also for a YouTube one, whose picture is never copied. The file comes from someone's device in
+pieces, `library/sounds.ts` has the rules, and the player plays it beside the muted film.
+
+- They take of the same space and never push it over its limit: up to 300 MB each, 20 for a video and 2 GB for a person.
+- A track belongs to a video in someone's Library and goes with it. Whoever they share the video with hears it, and so does
+  a room they put it on in.
+- What a file is goes by its first bytes, never by its name, and it's sent as that and as nothing else.
+- One that nothing more came of for half an hour goes. Until then, sending goes on where it stopped.
+- Its address says the same name each time, so a device that saves the film with its tracks loads each of them once.
+
 ## Converting
 
 A film that not every browser plays, such as an MKV, one with DTS or AC-3 sound, or a stream in pieces, becomes one MP4

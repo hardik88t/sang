@@ -5,7 +5,7 @@ import { routes } from '@sang/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Converter } from '../src/kept/converter.ts';
 import { HOURS } from '../src/kept/hours.ts';
-import { reset, Visitor } from './helpers.ts';
+import { pathOf, reset, Visitor } from './helpers.ts';
 import { filmOf, Internet } from './internet.ts';
 import { add, files, keep, MB, rows, withConverter } from './keeping.ts';
 
@@ -75,7 +75,7 @@ describe('a film that not every browser plays', () => {
       { label: 'French, Pour tous', language: 'fr', chosen: false },
       { label: 'Captions 3', language: null, chosen: false },
     ]);
-    const get = async (url = '') => new Visitor().fetch('GET', new URL(url).pathname);
+    const get = async (url = '') => new Visitor().fetch('GET', pathOf(url));
     const second = await get(film.captions[1]?.url);
     expect([second.status, second.headers.get('content-type')]).toEqual([200, 'text/vtt; charset=utf-8']);
     expect(await second.text()).toBe('WEBVTT 1');

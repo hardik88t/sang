@@ -14,18 +14,31 @@ import org.junit.Test
 class FormatsTest : WithPlayer() {
     private val films = checkNotNull(instrumentation.context.assets.list("films")).sorted()
 
-    @Test fun theAppPlaysThemAll() {
-        val wrong = films.filterNot { film ->
-            open("films/$film", at = 0.0, ready = false)
-            ask("call('player.play')")
-            val done = runCatching { until("$film plays", 15) { state().run { getDouble("at") > 1.5 || getString("state") == "failed" } } }.isSuccess
-            val (sound, picture) = onMain { player.inside.let { (it?.audioDecoderCounters?.renderedOutputBufferCount ?: 0) to (it?.videoDecoderCounters?.renderedOutputBufferCount ?: 0) } }
-            val dropped = onMain { player.inside?.videoDecoderCounters?.droppedBufferCount }
-            val green = isGreen(MIDDLE)
-            note("App, $film: ${state().getString("state")} ${state().optString("why")}, at ${state().getDouble("at")}, $picture pictures, $dropped dropped, $sound sounds, green $green, ${decoders()}")
-            done && state().getString("state") != "failed" && sound > 0 && picture > 10 && green
-        }
-        assertEquals("these don't play", emptyList<String>(), wrong)
+    @Test fun theAppPlaysThemAll() = assertEquals("these don't play", emptyList<String>(), films.filterNot(::plays))
+
+    /** On a phone that has no decoder for them. VP9 is left to the phone: every one has it. */
+    @Test fun theAppsOwnDecodersPlayThem() {
+        onMain { player.alwaysByItself = true }
+        assertEquals("these don't play", emptyList<String>(), films.filterNot { "vp9" in it }.filterNot(::plays))
+    }
+
+    @Test fun thePhonesDecoderGetsTheScreenAfterTheAppsOwn() {
+        onMain { player.alwaysByItself = true }
+        assertTrue("its own", plays("mpeg2.ac3.ts"))
+        onMain { player.alwaysByItself = false }
+        assertTrue("the phone's", plays("vp9.flac.mkv"))
+    }
+
+    private fun plays(film: String): Boolean {
+        open("films/$film", at = 0.0, ready = false)
+        ask("call('player.play')")
+        val done = runCatching { until("$film plays", 15) { state().run { getDouble("at") > 1.5 || getString("state") == "failed" } } }.isSuccess
+        val (sound, picture) = onMain { player.inside.let { (it?.audioDecoderCounters?.renderedOutputBufferCount ?: 0) to (it?.videoDecoderCounters?.renderedOutputBufferCount ?: 0) } }
+        val dropped = onMain { player.inside?.videoDecoderCounters?.droppedBufferCount }
+        val green = isGreen(MIDDLE)
+        val whose = if (onMain { player.alwaysByItself }) "Its own" else "App"
+        note("$whose, $film: ${state().getString("state")} ${state().optString("why")}, at ${state().getDouble("at")}, $picture pictures, $dropped dropped, $sound sounds, green $green, ${decoders()}")
+        return done && state().getString("state") != "failed" && sound > 0 && picture > 10 && green
     }
 
     /** Not right or wrong: what the WebView of this phone does with each. The page goes by it. */

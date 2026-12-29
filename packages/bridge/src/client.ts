@@ -26,8 +26,8 @@ export class NativeFailure extends Error {
   }
 }
 
-/** Calls that wait for a person: a question about the mic, a copy of a large film. */
-const PATIENT: ReadonlySet<CallName> = new Set(['call.start', 'call.update', 'films.export']);
+/** Calls that wait for a person: a question about the mic, a copy of a large film, a film that stands still. */
+const PATIENT: ReadonlySet<CallName> = new Set(['call.start', 'call.update', 'films.export', 'player.picture']);
 const PATIENCE = 10_000;
 
 export interface Bridge {

@@ -2,9 +2,9 @@ import { env } from 'cloudflare:workers';
 import { routes, type Storage, type StoredFilm } from '@sang/protocol';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { doChores } from '../src/kept/chores.ts';
-import { eventually, reset, Visitor } from './helpers.ts';
+import { reset, Visitor } from './helpers.ts';
 import { filmOf, Internet, zipOf } from './internet.ts';
-import { add, files, keep as keepIt, MB, putOn, rows } from './keeping.ts';
+import { add, files, keep as keepIt, MB, putOn, rows, settled } from './keeping.ts';
 
 const { admin, kept, library, playlists, storage } = routes;
 const DAY = 24 * 3600_000;
@@ -31,10 +31,9 @@ afterEach(async () => {
   await reset();
 });
 
-/** Until its job has tidied up too, a film takes what it was promised. */
 async function keep(who: Visitor, key: string) {
   await keepIt(who, key);
-  await eventually(async () => !(await rows('SELECT id FROM film_jobs WHERE ended_at IS NULL')).length);
+  await settled();
 }
 const PUBLIC = { visibility: 'public' };
 const look = (more: object = {}): Promise<Storage> => boss.call(storage.look, more);

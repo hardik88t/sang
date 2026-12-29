@@ -39,6 +39,8 @@ export const isStuck = (why: Why | null) => why !== null && why !== 'network';
 /** Only a tap tries this one again. */
 export const isForGood = (why: Why | null) => why === 'gone' || why === 'closed';
 
+export const withName = (who: readonly string[], name: string) => (who.includes(name) ? who : [...who, name]);
+
 export function stateOf(row: Row, running: boolean): State {
   if (isDone(row)) return 'done';
   if (row.paused) return 'paused';

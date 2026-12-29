@@ -25,12 +25,12 @@ export interface JobView {
 }
 
 // Rounded down: 100% is when all of it is there.
-const percent = ({ part }: JobView) => (part === undefined ? '' : ` · ${Math.floor(part * 100)}%`);
+const percent = ({ part }: JobView) => part !== undefined && `${Math.floor(part * 100)}%`;
 const WORDS = {
   queued: (j: JobView) => (j.place && j.place > 1 ? `Waiting its turn, number ${j.place}` : 'Next in line'),
-  running: (j: JobView) => `${j.doing}${percent(j)}`,
+  running: (j: JobView) => j.doing,
   waiting: () => 'Trying again soon',
-  paused: (j: JobView) => `${j.doing}${percent(j)}`,
+  paused: (j: JobView) => j.doing,
   done: (j: JobView) => j.doing,
   failed: () => 'It stopped',
   cancelled: () => 'Cancelled',
@@ -55,6 +55,8 @@ export function JobLine({ job, className }: { job: JobView; className?: string }
       : job.onRetry
         ? { label: 'Try again', run: job.onRetry, icon: RotateCcw }
         : null;
+  // Under the bar: beside the words they take up to three lines on a phone, and read out loud they never stop.
+  const far = [(job.state === 'running' || job.state === 'paused') && percent(job), job.partly].filter(Boolean);
   return (
     <div className={cx('min-w-0', className)}>
       <div className="flex items-center gap-2 text-small">
@@ -69,7 +71,6 @@ export function JobLine({ job, className }: { job: JobView; className?: string }
         />
         <p role="status" className="numbers min-w-0 flex-1 text-pretty">
           {WORDS[job.state](job)}
-          {job.partly && <span className="text-muted"> · {job.partly}</span>}
         </p>
         {going && job.onPause && (
           <IconButton
@@ -91,6 +92,7 @@ export function JobLine({ job, className }: { job: JobView; className?: string }
       {(going || job.state === 'paused') && (
         <Meter value={job.part ?? 0} label={job.doing || 'Waiting'} className="mt-1.5" />
       )}
+      {far.length > 0 && <p className="numbers mt-1 text-muted text-small">{far.join(' · ')}</p>}
       {job.why && (
         <p className={cx('mt-0.5 text-small', job.state === 'failed' ? 'text-bad' : 'text-muted')}>{job.why}</p>
       )}

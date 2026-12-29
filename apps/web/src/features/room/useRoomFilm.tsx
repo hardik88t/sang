@@ -27,7 +27,7 @@ export function useRoomFilm(session: RoomSession, o: { me: string; name: string;
     room: id,
     me: o.me,
     onSmall: o.onSmall,
-    empty: (add) => <NoFilm room={o.name} onPick={add} onLink={add} />,
+    empty: (add, paste) => <NoFilm room={o.name} onPick={add} onLink={paste} />,
     buttons: <RoomButtons session={session} />,
     // The same one between renders, or the button would lose a finger that holds it.
     soundButton: useMemo((): SoundButton => {

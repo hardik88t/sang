@@ -12,6 +12,7 @@ import app.sang.core.bridge.CaptionTrack
 import app.sang.core.bridge.PictureTrack
 import app.sang.core.bridge.PlayerLook
 import app.sang.core.bridge.SoundTrack
+import kotlin.math.roundToInt
 
 /** The tracks of one kind, in the order of the file. Android has them by which decoder takes them; their names are numbers. */
 @OptIn(UnstableApi::class)
@@ -32,7 +33,7 @@ fun lookOf(tracks: Tracks, length: Double?): PlayerLook {
             val format = it.getTrackFormat(0)
             PictureTrack(
                 codec = format.sampleMimeType.orEmpty(),
-                w = format.width.coerceAtLeast(0),
+                w = (format.width.coerceAtLeast(0) * format.pixelWidthHeightRatio).roundToInt(),
                 h = format.height.coerceAtLeast(0),
                 hdr = ColorInfo.isTransferHdr(format.colorInfo),
                 plays = it.isTrackSupported(0),

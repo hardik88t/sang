@@ -75,8 +75,17 @@ data class CaptionTrack(
 
 @Serializable data class Box(val x: Double, val y: Double, val w: Double, val h: Double)
 
-/** In CSS pixels: the clear place in the page, and the picture in it, which may be bigger. Nothing: out of sight. */
-@Serializable data class PlayerPlace(val stage: Box? = null, val picture: Box? = null)
+/**
+ * In CSS pixels: the black place in the page, and the picture in it, which may be bigger. Nothing: out of sight.
+ * `behind`: the colour of the page around it, #rrggbb, or black. The whole page is clear, so that nothing gapes while they move.
+ */
+@Serializable data class PlayerPlace(val stage: Box? = null, val picture: Box? = null, val behind: String? = null)
+
+/** The picture after the `after`th, so many pixels big: for a place that can't be clear, since other things move behind it. */
+@Serializable data class PlayerGlance(val w: Int, val h: Int, val after: Int? = null)
+
+/** A JPEG, in base64. */
+@Serializable data class PlayerPicture(val n: Int, val jpeg: String)
 
 @Serializable
 enum class PlayerPhase {

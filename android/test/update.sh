@@ -24,8 +24,8 @@ if [ "${1:-}" = build ]; then
   # As if older versions couldn't be used any more, so that the question stays on the screen until it is pressed.
   echo "{\"code\":$next,\"version\":\"$next\",\"minCode\":$next,\"bytes\":$bytes,\"sha256\":\"$(sha256sum "$apks/$next.apk" | cut -d' ' -f1)\",\"url\":\"/app/$next.apk\"}" > "$apks/latest.json"
   cd ../apps/server
-  npx wrangler kv key put --local --binding APP "$next.apk" --path "$apks/$next.apk" --metadata "{\"bytes\":$bytes}" > /dev/null
-  npx wrangler kv key put --local --binding APP latest.json --path "$apks/latest.json" > /dev/null
+  npx wrangler r2 object put --local "sang-beta-app/$next.apk" --file "$apks/$next.apk" > /dev/null
+  npx wrangler r2 object put --local sang-beta-app/latest.json --file "$apks/latest.json" > /dev/null
   exit 0
 fi
 

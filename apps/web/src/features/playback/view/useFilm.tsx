@@ -7,7 +7,8 @@ import type { RoomFrameProps } from '@/screens/room/RoomFrame.tsx';
 import { useStage } from '@/screens/room/stage.ts';
 import { UpNext } from '@/screens/room/UpNext.tsx';
 import { later, span, useBackLayer } from '@/ui';
-import { type FilmCard, QueuePanel } from '../../queue/QueuePanel.tsx';
+import type { QueuePanelProps } from '../../queue/QueuePanel.tsx';
+import { useCards } from '../../queue/useCards.ts';
 import type { Playback } from '../playback.ts';
 import { FilmControls } from './FilmControls.tsx';
 import { useFilmNotice } from './FilmNotice.tsx';
@@ -20,6 +21,9 @@ import { useKeys } from './useKeys.ts';
 // Behind a tap, so not in the way of the film's first second.
 const FilmSettings = later(async () => (await import('./FilmSettings.tsx')).FilmSettings);
 const KeysSheet = later(async () => (await import('./Keys.tsx')).KeysSheet);
+const QueuePanel = later<QueuePanelProps & { open?: true }>(
+  async () => (await import('../../queue/QueuePanel.tsx')).QueuePanel,
+);
 const AddVideos = later(async () => (await import('../../queue/AddVideos.tsx')).AddVideos);
 
 export interface FilmOptions {
@@ -29,9 +33,8 @@ export interface FilmOptions {
   room?: string | undefined;
   /** This account. */
   me: string;
-  /** What stands there while nothing is on. `add` opens Add videos. */
-  empty: (add: () => void) => ReactNode;
-  cards?: ReadonlyMap<string, FilmCard>;
+  /** What stands there while nothing is on. `add` opens Add videos, `paste` with the cursor in its box. */
+  empty: (add: () => void, paste: () => void) => ReactNode;
   onSmall: () => void;
   onSaveQueue?: (() => void) | undefined;
   /** What a room adds: its buttons, reactions along the line. */
@@ -66,8 +69,9 @@ export function useFilm(o: FilmOptions): {
   const busy = useSelect(look, (l) => l.settings !== null || l.keys || l.finding !== null);
   const pausedHere = useSelect(player.movie, (m) => m.pausedHere || m.stage === 'failed');
   const notice = useFilmNotice(playback);
-  const [adding, setAdding] = useState(false);
-  const add = () => setAdding(true);
+  const cards = useCards(queue, o.room);
+  const [adding, setAdding] = useState<'look' | 'paste' | null>(null);
+  const add = () => setAdding('look');
   const full = (on: boolean) => {
     const picture = player.picture();
     void setFull(native, on, picture && picture.height > picture.width ? 'portrait' : 'landscape');
@@ -87,7 +91,7 @@ export function useFilm(o: FilmOptions): {
     slots: {
       film: head,
       running: Boolean(view?.running) && !pausedHere,
-      busy: busy || adding,
+      busy: busy || adding !== null,
       queued: queue?.items.length ?? 0,
       stage:
         (film || opening) && o.instead ? (
@@ -95,7 +99,8 @@ export function useFilm(o: FilmOptions): {
         ) : (
           <FilmStage
             playback={playback}
-            empty={o.empty(add)}
+            empty={o.empty(add, () => setAdding('paste'))}
+            said={notice !== null}
             onFull={full}
             onSmall={o.onSmall}
             onPick={add}
@@ -118,23 +123,14 @@ export function useFilm(o: FilmOptions): {
           films={queue.items.slice(0, 3).map((i) => ({
             id: i.id,
             title: i.title,
-            poster: o.cards?.get(i.key)?.thumb ?? null,
+            poster: cards.get(i.key)?.thumb ?? null,
           }))}
           onPlay={(id) => player.ask({ do: 'jump', item: id })}
         />
       ),
       onToggle: () => player.do({ do: 'toggle' }),
     },
-    queue: (
-      <QueuePanel
-        player={player}
-        me={o.me}
-        alone={alone}
-        {...(o.cards ? { cards: o.cards } : {})}
-        onAdd={add}
-        onSave={o.onSaveQueue}
-      />
-    ),
+    queue: <QueuePanel player={player} me={o.me} alone={alone} cards={cards} onAdd={add} onSave={o.onSaveQueue} />,
     over: film && <Seam playback={playback} marks={o.marks} />,
     sheets: (
       <>
@@ -145,7 +141,14 @@ export function useFilm(o: FilmOptions): {
           more={o.settings}
         />
         <KeysSheet open={useSelect(look, (l) => l.keys)} onClose={() => look.set({ keys: false })} />
-        <AddVideos open={adding} onClose={() => setAdding(false)} player={player} room={o.room} alone={alone} />
+        <AddVideos
+          open={adding !== null}
+          paste={adding === 'paste'}
+          onClose={() => setAdding(null)}
+          player={player}
+          room={o.room}
+          alone={alone}
+        />
       </>
     ),
     addVideos: add,

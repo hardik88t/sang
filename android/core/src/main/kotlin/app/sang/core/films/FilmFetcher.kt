@@ -4,7 +4,6 @@ import app.sang.core.bridge.ErrorCode
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
-import java.net.URISyntaxException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -43,6 +42,7 @@ class FilmFetcher(private val film: FilmFile, private val host: FetchHost, priva
 
     /** This site only gives whole films, from the start. */
     @Volatile private var wholeOnly = false
+    private var askedLast: String? = null
 
     /** The player needs the bytes from here on. */
     fun want(at: Long) {
@@ -127,13 +127,14 @@ class FilmFetcher(private val film: FilmFile, private val host: FetchHost, priva
     }
 
     private suspend fun load(gap: LongRange): Result {
-        val connection = try {
-            address(film.record.url).openConnection() as HttpURLConnection
-        } catch (_: URISyntaxException) {
-            return Result.Stop(ErrorCode.FAILED)
+        val url = film.record.url
+        val (connection, site) = try {
+            address(url).openConnection() as HttpURLConnection to siteOf(url)
         } catch (_: IOException) {
             return Result.Stop(ErrorCode.FAILED)
         }
+        if (site != askedLast) wholeOnly = false
+        askedLast = site
         letGo.tryReceive()
         loadingAt = gap.first
         film.busy = true
@@ -148,8 +149,8 @@ class FilmFetcher(private val film: FilmFile, private val host: FetchHost, priva
                 }
             }
             try {
-                ask(connection, gap)
-                take(connection, gap)
+                ask(connection, gap, site)
+                take(connection, gap, site)
             } catch (_: IOException) {
                 currentCoroutineContext().ensureActive()
                 when {
@@ -164,7 +165,7 @@ class FilmFetcher(private val film: FilmFile, private val host: FetchHost, priva
         }
     }
 
-    private fun ask(connection: HttpURLConnection, gap: LongRange) {
+    private fun ask(connection: HttpURLConnection, gap: LongRange, site: String) {
         val record = film.record
         connection.connectTimeout = times.connect
         connection.readTimeout = times.silence
@@ -173,30 +174,30 @@ class FilmFetcher(private val film: FilmFile, private val host: FetchHost, priva
         val end = if (gap.last >= Long.MAX_VALUE - 1) "" else gap.last.toString()
         connection.setRequestProperty("Range", "bytes=${gap.first}-$end")
         record.referer?.let { connection.setRequestProperty("Referer", it) }
-        record.etag?.takeUnless { it.startsWith("W/") }?.let { connection.setRequestProperty("If-Range", it) }
+        tagOn(site)?.takeUnless { it.startsWith("W/") }?.let { connection.setRequestProperty("If-Range", it) }
         connection.responseCode
     }
 
-    private suspend fun take(connection: HttpURLConnection, gap: LongRange): Result {
+    private suspend fun take(connection: HttpURLConnection, gap: LongRange, site: String): Result {
         val etag = connection.getHeaderField("ETag")
         var at = gap.first
         when (val code = connection.responseCode) {
             206 -> {
                 val answer = ContentRange.parse(connection.getHeaderField("Content-Range")) ?: return Result.Again()
                 if (answer.first != gap.first) return Result.Again()
-                if (!sameFilm(answer.size, etag)) return Result.More
+                if (!sameFilm(answer.size, etag, site)) return Result.More
             }
             200 -> {
                 // The whole film from its start: it changed, or the site can't give a part.
                 if (gap.first != 0L) wholeOnly = true
                 val size = connection.contentLengthLong.takeIf { it > 0 }
-                if (film.record.size != size || film.record.etag != etag || gap.first != 0L) film.startAgain(size, etag)
+                if (gap.first != 0L) film.startAgain(size, etag, site) else sameFilm(size, etag, site)
                 at = 0
             }
             401, 403, 410 -> return Result.Stop(ErrorCode.EXPIRED)
             404 -> return Result.Stop(ErrorCode.GONE)
             416 -> {
-                film.startAgain(null, null)
+                film.startAgain(null, null, null)
                 return Result.Again()
             }
             408, 429, in 500..599 -> return Result.Again(retryAfter(connection))
@@ -208,16 +209,17 @@ class FilmFetcher(private val film: FilmFile, private val host: FetchHost, priva
     }
 
     /** False when the film behind the address is another one than before; its bytes are thrown away. */
-    private fun sameFilm(size: Long?, etag: String?): Boolean {
-        val record = film.record
-        if (record.size == null) {
-            film.change { it.copy(size = size, etag = etag) }
-            return true
+    private fun sameFilm(size: Long?, etag: String?, site: String): Boolean {
+        val (known, tag) = film.record.size to tagOn(site)
+        if (known != null && size != null && size != known || etag != null && tag != null && etag != tag) {
+            film.startAgain(size, etag, site)
+            return false
         }
-        if (size == null || size == record.size && (etag == null || record.etag == null || etag == record.etag)) return true
-        film.startAgain(size, etag)
-        return false
+        film.change { it.copy(size = known ?: size, etag = etag ?: tag, etagSite = site) }
+        return true
     }
+
+    private fun tagOn(site: String) = film.record.run { etag.takeIf { etagSite == site } }
 
     private suspend fun pump(input: InputStream, start: Long): Result {
         val buffer = ByteArray(64 * 1024)

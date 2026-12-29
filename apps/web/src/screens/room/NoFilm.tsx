@@ -1,0 +1,24 @@
+import { Library, Link2 } from 'lucide-react';
+import { Button, Emblem } from '@/ui';
+
+/** On the stage while nothing is on. */
+export function NoFilm({ room, onPick, onLink }: { room: string; onPick: () => void; onLink: () => void }) {
+  return (
+    <div className="grid size-full place-items-center overflow-hidden bg-surface p-4 text-center text-text [container-type:size]">
+      {/* Low down in a small box: the circles lie along its top. */}
+      <div className="flex max-w-sm flex-col items-center pt-14 [@container_(min-height:330px)]:pt-0">
+        <Emblem name={room} size={56} className="mb-3 hidden [@container_(min-height:330px)]:grid" />
+        <p className="font-voice text-heading side:text-title">What are we watching?</p>
+        <p className="mt-0.5 text-label text-muted">Whatever you put on starts for everyone.</p>
+        <div className="mt-3 flex gap-2 side:mt-5">
+          <Button look="main" small icon={Library} onClick={onPick}>
+            Library
+          </Button>
+          <Button small icon={Link2} onClick={onLink}>
+            Paste a link
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

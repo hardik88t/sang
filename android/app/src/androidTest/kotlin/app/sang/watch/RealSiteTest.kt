@@ -1,5 +1,6 @@
 package app.sang.watch
 
+import android.content.Intent
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import app.sang.core.bridge.CallAction
@@ -47,6 +48,14 @@ class RealSiteTest : OnPhone() {
         until("and on again with the screen off") { Session.call.value?.mic == true }
         device.wakeUp()
         shell("wm dismiss-keyguard")
+
+        device.pressHome()
+        until("the small window is there") { activity.isInPictureInPictureMode }
+        until("only the faces are in it") { js("document.documentElement.hasAttribute('data-alone')") == true }
+        SystemClock.sleep(1500)
+        picture("real-small-window")
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        until("the whole app is back") { !activity.isInPictureInPictureMode }
         press("Leave the call")
         until("the call is over") { Session.call.value == null }
     }

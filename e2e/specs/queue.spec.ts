@@ -1,7 +1,8 @@
 // What waits in a room: how it gets there, and what is seen of it.
+import type { Page } from '@playwright/test';
 import { makeFilm } from '../kit/film.ts';
 import { expect, test } from '../kit/test.ts';
-import { plays, pressLine, putOn, wake } from '../kit/watching.ts';
+import { choose, plays, pressLine, putOn, wake } from '../kit/watching.ts';
 
 test('a pasted Drive folder opens in the order of its episodes, and its films wait with their pictures and lengths [Q-378]', async ({
   world,
@@ -81,4 +82,50 @@ test('the room’s menu offers what can be done with the film just now', async (
   await expect(choice('Save the queue as a playlist')).toBeVisible();
   await choice('Sleep timer').click();
   await expect(page.getByRole('dialog', { name: 'Sleep timer' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // What one can set for the rest opens over the film too, from both menus: nobody leaves the room for it.
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await menu.click();
+  await choice('Settings').last().click();
+  await settings.getByRole('switch', { name: 'Chat pop-ups' }).click();
+  await settings.getByRole('button', { name: 'Close' }).click();
+  await expect(settings).toHaveCount(0);
+  await wake(page);
+  await page.getByRole('button', { name: 'Film settings' }).click();
+  await choice('More settings').click();
+  await expect(settings.getByRole('switch', { name: 'Chat pop-ups' })).not.toBeChecked();
+  await expect(page).toHaveURL(new RegExp(`/r/${id}$`));
+  await expect.poll(() => plays(page)).toBe(true);
+});
+
+test('what plays goes into a playlist from the room, for whoever may have it', async ({ world, person, isMobile }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const { id } = await asha.makeRoom();
+  await Promise.all([asha.open(`/r/${id}`), ravi.open(`/r/${id}`)]);
+  await putOn(ravi, world.films.add(`${ravi.name}/Slow-tide.mp4`, makeFilm('one minute').file));
+  for (const { page } of [ravi, asha]) await expect.poll(() => plays(page)).toBe(true);
+  // On a laptop the film has a menu of its own, beside its name. A phone has one for the room and the film.
+  const menu = (page: Page) => page.getByRole('button', { name: `More for ${isMobile ? 'Film night' : 'Slow-tide'}` });
+
+  const { page } = ravi;
+  await menu(page).click();
+  await choose(page, 'Save to playlist');
+  await page.getByRole('dialog', { name: 'Save to playlist' }).getByRole('button', { name: 'New playlist' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('By the sea');
+  await page.getByRole('button', { name: 'Make playlist' }).click();
+  await expect(page.getByText('Saved to By the sea')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: /playlist/ })).toHaveCount(0);
+  await menu(page).click();
+  await choose(page, 'Film details');
+  await expect(page.getByRole('heading', { name: 'Slow-tide' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'By the sea' })).toBeVisible();
+  await expect.poll(() => plays(page)).toBe(true);
+
+  // It's Ravi's, and private. In the room Asha sees it, and can have it for a journey, but not for good.
+  await menu(asha.page).click();
+  const line = (name: string | RegExp) =>
+    asha.page.getByRole('menuitem', { name }).or(asha.page.getByRole('button', { name }));
+  await expect(line(/^(Download|Keep on this device)/)).toBeVisible();
+  await expect(line('Save to playlist')).toHaveCount(0);
 });

@@ -154,7 +154,9 @@ export function createFollower(limits: FollowLimits = VIDEO) {
       }
 
       // A player that waits for film where it was sent says it's still jumping.
-      if (!player.seeking || !onLoaded) stalled = moving && !player.ready;
+      // And the first picture comes before there's film as far on as the room is: until then it stays behind.
+      if (!player.seeking || !onLoaded)
+        stalled = moving && (!player.ready || (stalled && !settling && Math.abs(off) > AFTER_STALL_S));
       if (moving && player.paused) orders.push({ do: 'play' });
       else if (!moving && !player.paused) orders.push({ do: 'pause' });
       return orders;

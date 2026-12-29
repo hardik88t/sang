@@ -19,6 +19,8 @@ const SCREENS = [
   '/you/settings',
   '/you/account',
   '/admin',
+  '/admin?key=wrong',
+  '/admin?key=spent',
   '/admin/storage',
   '/admin/log',
   '/signin',

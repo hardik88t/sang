@@ -1,5 +1,6 @@
-import { type Answer, askJson, type Fetch, type Google, listOf, Problem, record, textOf } from './ask.ts';
+import { askJson, type Fetch, type Google, listOf, Problem, record, textOf } from './ask.ts';
 import type { Listed } from './drive.ts';
+import { type KeyState, keyState } from './key.ts';
 import { isYouTubeId } from './links.ts';
 import { tidy } from './names.ts';
 
@@ -38,12 +39,13 @@ export async function youTubeTitle(id: string, fetch: Fetch): Promise<string> {
 const nameOf = (x: unknown) => tidy(textOf(x), 200) || 'YouTube video';
 
 /** What the key can't do is no reason to go without: YouTube's own feed has the newest. */
-function whyNot({ status, data }: Answer): PartialWhy {
-  const said = JSON.stringify(data.error ?? {});
-  if (/accessNotConfigured|SERVICE_DISABLED/i.test(said)) return 'off';
-  if (/API_KEY_|API key/i.test(said)) return 'blocked';
-  return status === 429 || /quota|rateLimit/i.test(said) ? 'limit' : 'refused';
-}
+const WHY: Partial<Record<KeyState, PartialWhy>> = {
+  service: 'off',
+  wrong: 'blocked',
+  site: 'blocked',
+  spent: 'limit',
+  busy: 'limit',
+};
 
 export async function youTubePlaylist(
   id: string,
@@ -73,7 +75,7 @@ async function fromApi(
   const get = async (what: string, query: Record<string, string>): Promise<Record<string, unknown> | PartialWhy> => {
     const answer = await askJson(google, `${API}/${what}?${new URLSearchParams({ ...query, key })}`, 'YouTube');
     if (answer.status === 404) throw new Problem('gone', NOT_THERE);
-    return answer.ok ? answer.data : whyNot(answer);
+    return answer.ok ? answer.data : (WHY[keyState(answer)] ?? 'refused');
   };
   const about = await get('playlists', { part: 'snippet', id });
   if (typeof about === 'string') return about;

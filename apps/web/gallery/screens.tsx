@@ -325,6 +325,6 @@ export function Screen({
         onSheet={nope}
       />
     );
-  if (first === 'admin') return <AdminScreen path={path} of={of} />;
+  if (first === 'admin') return <AdminScreen path={path} query={query} of={of} />;
   return <NotFound />;
 }

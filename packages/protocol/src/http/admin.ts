@@ -60,6 +60,36 @@ export const AdminRoom = z.object({
 });
 export type AdminRoom = z.infer<typeof AdminRoom>;
 
+/**
+ * What Google says to this Sang's key. `none`: there is no key. `trying`: Google is being asked right now. The page has
+ * the words for each, and what to do about it. The key itself never leaves the server.
+ */
+export const KeySays = z.enum([
+  'works',
+  'none',
+  'trying',
+  'wrong',
+  'site',
+  'service',
+  'spent',
+  'busy',
+  'refused',
+  'silent',
+]);
+export type KeySays = z.infer<typeof KeySays>;
+
+/** Where videos may come from. Links, zips and single YouTube videos need nothing, so they always do. */
+export const Sources = z.object({
+  drive: KeySays,
+  /** For playlists: without the key, YouTube tells only their newest 15 videos. */
+  youtube: KeySays,
+  /** When Google said so. It's asked once in a few minutes at most. */
+  triedAt: z.nullable(z.number()),
+  /** Films can be kept in Sang. */
+  storage: z.boolean(),
+});
+export type Sources = z.infer<typeof Sources>;
+
 /** What an admin can do that is written down. The page has the words. */
 export const Deed = z.enum([
   'person.add',
@@ -129,6 +159,8 @@ export const admin = {
     }),
     out: SiteSettings,
   }),
+
+  sources: route('GET', '/api/admin/sources', { ...admins, out: Sources }),
 
   rooms: route('GET', '/api/admin/rooms', { ...admins, out: z.object({ rooms: z.array(AdminRoom) }) }),
   /** Sends everyone out and deletes it. */

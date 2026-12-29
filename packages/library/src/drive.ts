@@ -1,4 +1,5 @@
-import { type Answer, askJson, type Google, listOf, Problem, record, textOf } from './ask.ts';
+import { type Answer, askJson, type Google, listOf, Problem, type ProblemKind, record, textOf } from './ask.ts';
+import { type KeyState, keyState } from './key.ts';
 import { isDriveId } from './links.ts';
 import { byPath, filmName, tidy } from './names.ts';
 
@@ -21,8 +22,14 @@ export interface DriveFilm {
 }
 
 const reasonOf = ({ data }: Answer) => textOf(listOf(record(data.error).errors)[0]?.reason);
-const isBusy = (reason: string) =>
-  reason === 'downloadQuotaExceeded' || reason === 'userRateLimitExceeded' || reason === 'rateLimitExceeded';
+/** Not about the film but about Sang's key, so the same for every film. */
+const REFUSED = 'Google refuses this Sang’s key for Drive. Whoever runs Sang sees what to do on the Admin page.';
+const KEY: Partial<Record<KeyState, [ProblemKind, string]>> = {
+  wrong: ['off', REFUSED],
+  site: ['off', REFUSED],
+  service: ['off', REFUSED],
+  spent: ['busy', 'Sang has asked Google Drive for as much as it may in a day. Try again tomorrow.'],
+};
 
 function refused(answer: Answer, what: 'file' | 'folder'): Problem {
   const reason = reasonOf(answer);
@@ -31,21 +38,16 @@ function refused(answer: Answer, what: 'file' | 'folder'): Problem {
       'gone',
       `Drive says that ${what} doesn’t exist or isn’t shared. In Drive, share it as “Anyone with the link”.`,
     );
-  if (isBusy(reason) || answer.status === 429)
+  const state = keyState(answer);
+  if (reason === 'downloadQuotaExceeded' || state === 'busy')
     return new Problem(
       'busy',
       'Google is limiting downloads of that file for now (too many today). Try again later, or upload a fresh copy.',
     );
-  if (
-    answer.status === 403 &&
-    (record(answer.data.error).status === 'PERMISSION_DENIED' ||
-      /referer|blocked|API key/i.test(JSON.stringify(answer.data)))
-  )
-    return new Problem(
-      'off',
-      'The Drive API key refused: it may not allow this address yet (add it to the key’s websites in Google Cloud).',
-    );
-  return new Problem('refused', `Drive refused (${answer.status}${reason ? `, ${reason}` : ''}).`);
+  const said = KEY[state];
+  return said
+    ? new Problem(...said)
+    : new Problem('refused', `Drive refused (${answer.status}${reason ? `, ${reason}` : ''}).`);
 }
 
 const keyOf = (google: Google) => {

@@ -68,6 +68,10 @@ every room, and a log of what admins did (90 days).
 - A room that isn't on the admin's own pages says only whose it is, its level and how many are inside. Its name isn't
   in the log either. The admin can close it.
 - `readSettings(db)` gives the site's switches. A change reaches the rooms in use at once, the others when someone comes in.
+- `admin/sources.ts` says where videos may come from, and what Google makes of `DRIVE_KEY`. It asks for a file that isn't
+  there, from the site's own address, once in three minutes however many look (the turn is a row in `settings`). What
+  Google answers is read in `packages/library/src/key.ts`; the page has the words. The key is in none of it. A key that
+  works here can still be turned away on one phone's network: the player says so there.
 - Deleting an account ends its sessions, closes what it has open, deletes its rooms, then its row and all that is tied to
   it. What an area keeps outside the database is deleted in `admin/remove.ts`.
 

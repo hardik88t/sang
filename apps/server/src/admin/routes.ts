@@ -10,6 +10,7 @@ import { addPerson, findPerson, listPeople, setRole, setTrusted, signOutEverywhe
 import { removeAccount } from './remove.ts';
 import { closeRoom, everyRoom, tellRooms } from './rooms.ts';
 import { changeSettings, readSettings } from './settings.ts';
+import { readSources } from './sources.ts';
 
 // Owner: the sign-in thread. `auth: 'admin'` in the contract lets only admins in here.
 
@@ -88,6 +89,8 @@ export function adminRoutes(app: App) {
     later(tellRooms(env, site));
     return site;
   });
+
+  implement(app, a.sources, ({ env, db, request, later }) => readSources(env, db, request, later));
 
   implement(app, a.rooms, async ({ db, viewer }) => ({ rooms: await everyRoom(db, viewer) }));
   implement(app, a.closeRoom, async ({ env, db, input, viewer }) => {

@@ -1,8 +1,7 @@
-import type { Account, AdminRoom, OpenInvite, SiteSettings } from '@sang/protocol';
+import type { Account, AdminRoom, OpenInvite, SiteSettings, Sources as SourcesSaid } from '@sang/protocol';
 import {
   Copy,
   DoorClosed,
-  HardDrive,
   Link2,
   LogOut,
   MessageCircle,
@@ -41,6 +40,7 @@ import {
   Tag,
   until,
 } from '@/ui';
+import { Sources } from './Sources.tsx';
 
 export interface AdminData {
   people: readonly Account[];
@@ -50,7 +50,9 @@ export interface AdminData {
   invites: readonly OpenInvite[];
   rooms: readonly AdminRoom[];
   settings: SiteSettings;
-  /** What the storage page is about, when there is one. */
+  /** Google may take its time to answer, so the page doesn't wait for this. */
+  sources: Loaded<SourcesSaid>;
+  /** How full the storage is, once that's known. */
   storage?: string;
 }
 export type PersonDo = 'trust' | 'untrust' | 'link' | 'signOut' | 'admin' | 'unadmin' | 'delete';
@@ -256,8 +258,8 @@ export function Admin({
                     onChange={(callMax) => onSettings({ callMax })}
                   />
                 </Rows>
+                <Sources of={d.sources} used={d.storage} now={now} />
                 <Rows title="Sang itself">
-                  {d.storage && <LinkRow icon={HardDrive} label="Storage" note={d.storage} href="/admin/storage" />}
                   <LinkRow icon={ScrollText} label="What admins did" note="The last 90 days" href="/admin/log" />
                 </Rows>
               </div>

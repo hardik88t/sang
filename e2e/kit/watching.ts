@@ -10,8 +10,15 @@ export const film = (page: Page) =>
     const video = document.querySelector<HTMLVideoElement>('[data-film] video');
     // Before the film is there, a player may already say where it will start.
     return video && video.readyState > 1
-      ? { second: video.currentTime, plays: !video.paused, silent: video.muted, width: video.videoWidth }
-      : { second: 0, plays: false, silent: true, width: 0 };
+      ? {
+          second: video.currentTime,
+          plays: !video.paused,
+          silent: video.muted,
+          width: video.videoWidth,
+          // Chromium's own count. A film whose sound it can't play stays at 0.
+          sound: (video as { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount ?? 0,
+        }
+      : { second: 0, plays: false, silent: true, width: 0, sound: 0 };
   });
 export const second = async (page: Page) => (await film(page)).second;
 export const plays = async (page: Page) => (await film(page)).plays;
@@ -50,10 +57,15 @@ export async function wake(page: Page) {
   if (!box) throw new Error('No film on this page');
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 4 };
   if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
-    if (!(await shows(button))) await page.touchscreen.tap(at.x, at.y);
-    return;
+    if (!(await shows(button))) return page.touchscreen.tap(at.x, at.y);
+    // They may be about to go, or going, and then a touch would only bring them back. With the focus their time
+    // starts anew; another tap on the film would send them away.
+    return button.evaluate((el) => {
+      el.blur();
+      el.focus();
+    });
   }
-  // Also when they show: they may be about to go.
+  // Also when they show, for the same reason.
   await page.mouse.move(at.x, at.y);
   await page.mouse.move(at.x + 5, at.y);
 }

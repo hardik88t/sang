@@ -54,6 +54,7 @@ export const NO_MOVIE: Movie = {
   opened: null,
   pct: null,
   failed: null,
+  mute: null,
   tap: null,
   loading: false,
   covered: false,

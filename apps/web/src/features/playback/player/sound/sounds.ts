@@ -2,9 +2,9 @@
 // The film's usual sound, another track inside its file, a file that goes with
 // it, or one from this device.
 import type { DriverState, Secs } from '@sang/sync';
-import { feedTrack } from './feed.ts';
+import { browserCan, soundPieces } from '../inside/plan.ts';
 import { followFilm } from './follow.ts';
-import { type MediaTools, webTools } from './tools.ts';
+import { type FileSource, type MediaTools, webTools } from './tools.ts';
 import { canPlaySound, type FileTrack, listTracks, switchNative, trackIn, usualTrack } from './tracks.ts';
 
 export interface SoundChoice {
@@ -54,8 +54,9 @@ export function createSounds(
   let inside: Source[] = []; // tracks in the film's file, but for the usual one
   let all: FileTrack[] = [];
   let usual: number | null = null;
+  let told: number | null = null; // the usual one, as whoever put the film on says
   let stream: StreamSounds | null = null;
-  let file: string | null = null; // where the film's file is read from
+  let file: FileSource | null = null; // where the film's file is read from
   let ownUrl: string | null = null;
   let undo: (() => void) | null = null; // puts the usual sound back
   let separate = false;
@@ -125,20 +126,37 @@ export function createSounds(
       return;
     }
     if (!file) return;
+    const failed = (error: unknown) => {
+      console.warn('Sound track:', error);
+      undo = null;
+      void pick(null);
+      hooks.failed(track.label);
+    };
+    const sound = soundPieces({ number: track.number, exact: track.codec }, browserCan());
+    if (!sound) {
+      failed('This browser takes no sound in pieces');
+      return;
+    }
     alt.currentTime = Math.max(0, film.currentTime - state.delay);
-    undo = feedTrack(alt, {
-      source: file,
-      number: track.number,
-      length: Number.isFinite(film.duration) ? film.duration : null,
-      tools,
-      ready: () => setSeparate(true), // until now the usual sound went on
-      failed: (err) => {
-        console.warn('Sound track:', err);
-        undo = null;
-        void pick(null);
-        hooks.failed(track.label);
-      },
-    });
+    let stop: (() => void) | null = null;
+    let over = false;
+    undo = () => {
+      over = true;
+      stop?.();
+    };
+    const from = file;
+    tools.pieces().then(({ feedPieces }) => {
+      if (over) return;
+      stop = feedPieces(alt, {
+        source: from,
+        tools,
+        picture: null,
+        sound,
+        length: Number.isFinite(film.duration) ? film.duration : null,
+        ready: () => setSeparate(true), // until now the usual sound went on
+        failed,
+      });
+    }, failed);
   }
 
   function pick(id: string | null, byHand = false) {
@@ -158,9 +176,11 @@ export function createSounds(
 
   /** The language picked on an earlier film, if this one has it. */
   function asBefore() {
+    const language = hooks.language.get();
+    if (all.find((t) => t.number === usual)?.language === language) return; // it's what they hear already
     const wanted = trackIn(
       sources().map((s) => ({ ...s, language: s.language ?? 'und' })),
-      hooks.language.get(),
+      language,
     );
     if (wanted && state.on === null) pick(wanted.id);
   }
@@ -169,7 +189,7 @@ export function createSounds(
     state: () => state,
     separate: () => separate,
     /** Another film. `read`: where its file can be read from, null when it can't. */
-    reset(files: ReadonlyArray<{ label: string; url: string; language?: string }>, read: string | null) {
+    reset(files: ReadonlyArray<{ label: string; url: string; language?: string }>, read: FileSource | null) {
       run += 1;
       usualAgain();
       if (ownUrl) URL.revokeObjectURL(ownUrl);
@@ -179,23 +199,22 @@ export function createSounds(
       extra = files.map((f, i) => ({ id: `file-${i}`, ...f }));
       inside = [];
       all = [];
-      usual = null;
+      usual = told = null;
       stream = null;
       state = { list: [], on: null, usual: null, tracks: read ? 'unknown' : 'none', delay: 0 };
       relist();
       asBefore();
+    },
+    /** The film itself sounds this track of its file. */
+    usualIs(number: number | null) {
+      told = number;
     },
     /** Reads which tracks the film's file has, once. Needs the film to have loaded. */
     async look(): Promise<void> {
       if (!file || state.tracks !== 'unknown' || !film.readyState) return;
       const me = run;
       set({ tracks: 'looking' });
-      const from = file.startsWith('blob:')
-        ? await fetch(file)
-            .then((r) => r.blob())
-            .catch(() => null)
-        : file;
-      const found = from ? await listTracks(from, tools).catch(() => null) : null;
+      const found = await listTracks(file, tools).catch(() => null);
       if (me !== run) return;
       if (!found) {
         set({ tracks: 'failed' });
@@ -204,7 +223,7 @@ export function createSounds(
       const native = (film as unknown as { audioTracks?: ArrayLike<{ enabled: boolean }> }).audioTracks;
       const on = native?.length === found.length ? Array.from(native).findIndex((t) => t.enabled) : -1;
       all = found;
-      usual = found[on]?.number ?? usualTrack(found, canPlaySound);
+      usual = told ?? found[on]?.number ?? usualTrack(found, canPlaySound);
       inside = found
         .filter((t) => t.number !== usual)
         .map((track) => ({ id: `in-${track.number}`, label: track.label, language: track.language, track }));

@@ -2,6 +2,7 @@
 
 export type Reason =
   | 'format' // this browser can't play this kind of file
+  | 'picture' // it's opened, but nothing here can show its picture
   | 'gone' // there's nothing at that address any more
   | 'refused' // the site won't give it
   | 'busy' // too many requests just now
@@ -20,6 +21,7 @@ export type Reason =
 
 export const WORDS: Record<Reason, string> = {
   format: 'This browser can’t play this kind of video.',
+  picture: 'This browser can’t show this film’s picture. Another browser or device may.',
   gone: 'This video isn’t there any more.',
   refused: 'The site this video is on won’t let it play here.',
   busy: 'Too many people asked for this video just now. Try again in a minute.',

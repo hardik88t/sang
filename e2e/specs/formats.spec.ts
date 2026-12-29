@@ -22,7 +22,7 @@ async function roomWith(people: Person[], address: string) {
 const heard = async ({ page }: Person) => (await film(page)).sound;
 
 for (const name of ['MKV with AC-3', 'MKV with DTS', 'MP4 with AC-3', 'TS file'] satisfies FilmName[])
-  test(`${name}: plays with its sound, together, also after a jump`, async ({ world, person }) => {
+  test(`${name}: plays with its sound, together, also after a jump [Q-489]`, async ({ world, person }) => {
     const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
     await roomWith([asha, ravi], link(world, name));
     for (const { page } of [asha, ravi]) await expect.poll(() => second(page)).toBeGreaterThan(1);

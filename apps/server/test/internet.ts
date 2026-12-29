@@ -65,8 +65,9 @@ export class Internet {
   #drive(url: URL): Response {
     const film = (name: string, size: number) => ({
       id: driveId(name),
-      name: `${name}.mp4`,
-      mimeType: 'video/mp4',
+      ...(name.endsWith(' mkv')
+        ? { name: name.replace(' mkv', '.mkv'), mimeType: 'video/x-matroska' }
+        : { name: `${name}.mp4`, mimeType: 'video/mp4' }),
       size: String(size),
       md5Checksum: `md5-${name}-${size}`,
       videoMediaMetadata: { durationMillis: '60000' },

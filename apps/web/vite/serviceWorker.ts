@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { build, type Plugin } from 'vite';
+import { contract } from './contract.ts';
 
 const ROOT = path.dirname(import.meta.dirname);
 /** Parts larger than this are for films few people have. They're kept on the device once someone needed them. */
@@ -55,6 +56,7 @@ async function compile(SHELL: object): Promise<string> {
     root: ROOT,
     logLevel: 'warn',
     publicDir: false,
+    plugins: [contract()],
     resolve: { alias: { '@': path.join(ROOT, 'src') } },
     define: { SHELL: JSON.stringify(SHELL) },
     build: {

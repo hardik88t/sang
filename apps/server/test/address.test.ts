@@ -85,7 +85,7 @@ async function put(seat: Seat, cmd: QueueCommand) {
   await seat.wait('pb.ack', (m) => m.id === 1);
 }
 
-it('is refused when it’s old, made up, or made for something else [Q-165]', async () => {
+it('is refused when it’s old, made up, or made for something else [Q-163] [Q-165]', async () => {
   const url = await open(ann);
   const [body = '', mac = ''] = new URL(url).pathname.replace('/media/', '').split('.');
   const { exp, ...says } = JSON.parse(atob(body.replaceAll('-', '+').replaceAll('_', '/'))) as { exp: number };

@@ -1,7 +1,7 @@
-import { type Account, type AdminRoom, type RouteInput, routes } from '@sang/protocol';
+import { type Account, type AdminRoom, type RouteInput, type RouteOutput, routes } from '@sang/protocol';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useRouteContext } from '@tanstack/react-router';
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useRef, useState } from 'react';
 import { type ApiError, api, ask, sentence } from '@/app/api.ts';
 import { loaded } from '@/app/loaded.ts';
 import { meQuery, queryClient } from '@/app/queries.ts';
@@ -182,23 +182,32 @@ function useAdminData(q: string): Loaded<AdminData> {
   };
 }
 
-/** The switch moves at once, and goes back if the server says no. */
+/**
+ * The switch moves at once, and goes back if the server says no. One change at a time, so that the last tap has the last
+ * word, and what the server says of an earlier one moves nothing any more.
+ */
 function useChangeSettings() {
   const { queryKey } = settingsQuery;
+  /** As the server has them. */
+  const saved = useRef<RouteOutput<typeof a.settings> | undefined>(undefined);
+  const mutationKey = ['settings'];
+  const isLast = () => queryClient.isMutating({ mutationKey }) === 1;
   return useMutation({
+    mutationKey,
+    scope: { id: 'settings' },
     mutationFn: (change: RouteInput<typeof a.changeSettings>) => api(a.changeSettings, change),
     onMutate: async (change) => {
+      if (isLast()) saved.current = queryClient.getQueryData(queryKey);
       await queryClient.cancelQueries({ queryKey });
-      const before = queryClient.getQueryData(queryKey);
       queryClient.setQueryData(queryKey, (now) => now && { ...now, ...change });
-      return before;
     },
     onSuccess: (now) => {
-      queryClient.setQueryData(queryKey, now);
+      saved.current = now;
+      if (isLast()) queryClient.setQueryData(queryKey, now);
       void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
     },
-    onError: (error, _change, before) => {
-      if (before) queryClient.setQueryData(queryKey, before);
+    onError: (error) => {
+      if (isLast()) queryClient.setQueryData(queryKey, saved.current);
       complain(error);
     },
   });

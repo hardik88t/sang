@@ -16,6 +16,8 @@ async function pick(page: Page, name: string, what: string | RegExp) {
     .first()
     .click();
   await choose(page, what);
+  // A sheet that closes takes a step back in the history. Opening an address before that is cut off by it.
+  await expect.poll(() => page.evaluate(() => Boolean(history.state?.sangLayer))).toBe(false);
 }
 const part = (page: Page, name: string) =>
   page
@@ -33,7 +35,7 @@ test('a film from the Library is downloaded, and plays from Home without a conne
   await hasFilm(asha, world, 'Harbour');
   await asha.open('/library?tab=videos');
   await settles(asha);
-  await pick(page, 'Harbour', /^Download/);
+  await pick(page, 'Harbour', /^Download\b/);
   await expect(page.getByText('“Harbour” is on this device now')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('main').getByRole('img', { name: 'On this device' })).toBeVisible();
   await asha.open('/you/downloads');
@@ -64,6 +66,7 @@ test('a playlist comes one film after another, stops, and carries on', async ({ 
   await asha.open(`/playlist/${id}`);
   await page.getByRole('button', { name: 'Download', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Stop downloading (3)' })).toBeVisible();
+  await expect(page.getByText(/^3 films are coming, [\d.]+ MB$/)).toBeVisible();
 
   await asha.open('/you/downloads');
   const coming = part(page, 'Downloading').getByRole('listitem');
@@ -91,8 +94,8 @@ test('a film whose site says no stops, says why, and lets the others go on', asy
   await hasFilm(asha, world, 'Harbour');
   world.films.trouble = ({ path }) => (path === no.path ? { kind: 'refuses', status: 403 } : undefined);
   await asha.open('/library?tab=videos');
-  await pick(page, 'Refused', /^Download/);
-  await pick(page, 'Harbour', /^Download/);
+  await pick(page, 'Refused', /^Download\b/);
+  await pick(page, 'Harbour', /^Download\b/);
   await asha.open('/you/downloads');
   await expect(here(page)).toContainText('Harbour');
   await expect(part(page, 'Not finished')).toContainText('Its site says no for now');

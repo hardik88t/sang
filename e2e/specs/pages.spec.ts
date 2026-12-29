@@ -34,44 +34,44 @@ const PLACES: Place[] = [
     path: () => '/signin',
     ready: (page) => page.getByRole('button', { name: 'Sign in' }).waitFor(),
     // Set at 120 before the design and passwords were in. React and the router alone are 90.
-    script: 145,
+    script: 140,
   },
   {
     name: 'Home',
     path: () => '/',
     ready: (page) => page.getByRole('button', { name: 'New room' }).waitFor(),
-    script: 165,
+    script: 160,
   },
   {
     name: 'Rooms',
     path: async (visitor) => (await visitor.makeRoom()) && '/rooms',
     ready: (page) => page.getByRole('main').getByText('Film night').first().waitFor(),
-    script: 155,
+    script: 150,
   },
   {
     name: 'A room’s details',
     path: async (visitor) => `/rooms/${(await visitor.makeRoom()).id}`,
     ready: (page) => page.getByRole('heading', { name: 'Film night' }).waitFor(),
-    script: 170,
+    script: 165,
   },
   {
     name: 'You',
     path: () => '/you',
     ready: (page) => page.getByRole('button', { name: 'Sign out' }).waitFor(),
-    script: 165,
+    script: 160,
   },
   {
     name: 'Settings',
     path: () => '/you/settings',
     ready: (page) => page.getByRole('heading', { name: 'Settings' }).waitFor(),
-    script: 180,
+    script: 175,
   },
   {
     name: 'Downloads',
     path: () => '/you/downloads',
     ready: (page) => page.getByRole('link', { name: 'Pick a film' }).waitFor(),
     // The part that looks at what's on the device is 45 of these. It isn't waited for on any other page.
-    script: 215,
+    script: 210,
   },
   {
     name: 'Library',
@@ -80,44 +80,45 @@ const PLACES: Place[] = [
       return '/library?tab=videos';
     },
     ready: (page) => page.getByRole('link', { name: 'Harbour' }).waitFor(),
-    script: 170,
+    script: 165,
   },
   {
     name: 'A playlist',
     path: async (visitor) => `/playlist/${(await stock(visitor)).playlist}`,
     ready: (page) => page.getByRole('button', { name: 'Play all' }).waitFor(),
-    script: 170,
+    script: 165,
   },
   {
     name: 'A video',
     path: async (visitor) => `/video/${(await stock(visitor)).video}`,
     ready: (page) => page.getByRole('button', { name: 'Watch in a room' }).waitFor(),
-    script: 180,
+    script: 175,
   },
   {
     name: 'A room',
     path: async (visitor) => `/r/${(await visitor.makeRoom()).id}`,
     ready: (page) => page.getByRole('heading', { name: 'Film night' }).waitFor(),
-    script: 230,
+    script: 225,
   },
   {
     name: 'Watching alone',
     path: async (visitor) => `/watch/${(await stock(visitor)).video}`,
     ready: (page) => page.getByRole('heading', { name: 'Harbour', level: 1 }).waitFor(),
+    // The page is the room here, so it checks what's said in it as the server does.
     script: 215,
   },
   {
     name: 'Account',
     path: () => '/you/account',
     ready: (page) => page.getByText('This device').waitFor(),
-    script: 170,
+    script: 165,
   },
   {
     name: 'Admin',
     role: 'admin',
     path: () => '/admin',
     ready: (page) => page.getByRole('button', { name: 'Invite', exact: true }).waitFor(),
-    script: 175,
+    script: 170,
   },
   {
     name: 'What admins did',
@@ -127,20 +128,20 @@ const PLACES: Place[] = [
       return '/admin/log';
     },
     ready: (page) => page.getByText('made an invite link').first().waitFor(),
-    script: 170,
+    script: 165,
   },
   {
     name: 'Storage',
     role: 'admin',
     path: () => '/admin/storage',
     ready: (page) => page.getByRole('button', { name: 'Clean up' }).waitFor(),
-    script: 175,
+    script: 170,
   },
   {
     name: 'A page that isn’t there',
     path: () => '/nowhere',
     ready: (page) => page.getByRole('heading').first().waitFor(),
-    script: 135,
+    script: 130,
   },
 ];
 

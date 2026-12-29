@@ -123,6 +123,8 @@ export interface NativePlayer {
   sound(sound: PlayerSound): void;
   captions(which: PlayerCaptions): void;
   place(where: PlayerPlace): void;
+  /** The next picture after the `after`th, as it comes on, small. Fails once there is no film any more. */
+  picture(size: { w: number; h: number; after?: number }): Promise<{ n: number; jpeg: string }>;
   close(): void;
   onState(listener: (state: PlayerState) => void): () => void;
   onWords(listener: (words: PlayerWords) => void): () => void;
@@ -227,6 +229,7 @@ export async function appNative(bridge: Bridge): Promise<Native> {
           sound: (sound) => wish(bridge.call('player.sound', sound)),
           captions: (which) => wish(bridge.call('player.captions', which)),
           place: (where) => wish(bridge.call('player.place', where)),
+          picture: (size) => bridge.call('player.picture', size),
           close: () => wish(bridge.call('player.close', {})),
           onState: (listener) => bridge.on('player', listener),
           onWords: (listener) => bridge.on('player.words', listener),

@@ -140,7 +140,7 @@
   {
     "call": "films.export",
     "args": { "key": "drive:abc", "version": "v1", "name": "A film.mp4" },
-    "value": { "where": "Movies/Sang/A film.mp4" }
+    "value": { "where": "Movies/Sang" }
   },
   { "call": "cast.state", "args": {}, "value": { "state": "available" } },
   { "call": "cast.pick", "args": {}, "value": { "state": "connecting", "tv": "Living room" } },
@@ -225,11 +225,14 @@
     "call": "player.place",
     "args": {
       "stage": { "x": 0, "y": 24, "w": 360, "h": 202.5 },
-      "picture": { "x": 0, "y": 50, "w": 360, "h": 150.5 }
+      "picture": { "x": 0, "y": 50, "w": 360, "h": 150.5 },
+      "behind": "#100e14"
     },
     "value": {}
   },
   { "call": "player.place", "args": {}, "value": {} },
+  { "call": "player.picture", "args": { "w": 496, "h": 208 }, "value": { "n": 41, "jpeg": "/9j/4AAQ" } },
+  { "call": "player.picture", "args": { "w": 496, "h": 208, "after": 41 }, "value": { "n": 42, "jpeg": "/9j/4AAQ" } },
   { "call": "player.close", "args": {}, "value": {} },
   { "call": "update.check", "args": {}, "value": { "state": "found", "version": "2026.12.30", "required": false } },
   {

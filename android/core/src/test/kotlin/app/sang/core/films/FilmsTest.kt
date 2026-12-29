@@ -57,7 +57,7 @@ class FilmsTest {
         site.close()
     }
 
-    private fun ask(whole: Boolean = true) = FilmSave(ref.key, ref.version, "A film", site.url, whole = whole)
+    private fun ask(whole: Boolean = true, from: Site = site) = FilmSave(ref.key, ref.version, "A film", from.url, whole = whole)
 
     private suspend fun until(what: String, ready: () -> Boolean) = try {
         withTimeout(10_000) { while (!ready()) delay(10) }
@@ -156,6 +156,31 @@ class FilmsTest {
         films.resume(ref)
         done()
         assertArrayEquals(site.film, films.file(ref).bytesFile().readBytes())
+    }
+
+    /** Sang keeps a copy of a film, and gives that one from then on: the same bytes with a tag of its own. */
+    @Test fun `goes on with the same film on another site`() = runBlocking {
+        Site(film, "\"copy\"").use { copy ->
+            site.troubles += listOf(Site.Trouble.CUT, Site.Trouble.EXPIRED)
+            films.save(ask())
+            until("some of it, and no more") { state().run { have > 0 && why == ErrorCode.EXPIRED } }
+            val here = state().have
+            films.save(ask(from = copy))
+            done()
+            assertEquals(here, copy.asked.first().first)
+            assertArrayEquals(film, films.file(ref).bytesFile().readBytes())
+        }
+    }
+
+    @Test fun `starts again when another site has another film`() = runBlocking {
+        Site(Site.film(2_000_000, seed = 2), "\"copy\"").use { other ->
+            site.troubles += listOf(Site.Trouble.CUT, Site.Trouble.EXPIRED)
+            films.save(ask())
+            until("some of it, and no more") { state().run { have > 0 && why == ErrorCode.EXPIRED } }
+            films.save(ask(from = other))
+            done()
+            assertArrayEquals(other.film, films.file(ref).bytesFile().readBytes())
+        }
     }
 
     @Test fun `works with a site that gives only whole films`() = runBlocking {

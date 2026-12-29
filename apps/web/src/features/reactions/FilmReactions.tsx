@@ -31,7 +31,11 @@ export function FilmReactions({
     const el = box.current;
     if (!el) return;
     const made = new ReactionLayer(el, {
-      film: () => el.closest('[data-stage]')?.querySelectorAll<HTMLElement>('[data-film]') ?? [],
+      film: () => {
+        // The Android app's own picture lies under the page, and has to come along (features/phone/under.ts).
+        document.dispatchEvent(new Event('film-moves'));
+        return el.closest('[data-stage]')?.querySelectorAll<HTMLElement>('[data-film]') ?? [];
+      },
       circles: () => document.querySelectorAll<HTMLElement>('[data-call-circle]'),
     });
     layer.current = made;

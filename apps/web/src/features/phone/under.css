@@ -1,0 +1,17 @@
+/* The app's own player draws the film under the page (under.ts). Nothing may be painted where it is, so the room's
+   window is clear then: the app lays the same colour, `--behind`, under all of it. */
+html[data-under],
+html[data-under] body,
+html[data-under] section:has([data-stage]),
+html[data-under] [data-stage] {
+  background-color: transparent;
+}
+/* The app can't draw round corners: the page puts its own colour on them. */
+html[data-under] [data-stage].rounded-film {
+  box-shadow: 0 0 0 12px var(--behind);
+  clip-path: inset(0);
+}
+/* The app's small window over other apps, while the film was in a corner of a page: that page is still there. */
+html[data-under][data-alone] #app > :not(.sang-circles, :has([data-stage])) {
+  visibility: hidden;
+}

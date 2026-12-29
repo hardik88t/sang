@@ -51,17 +51,19 @@ export interface RoomFrameProps {
 }
 
 type Look = RoomLayout | 'mini' | 'alone';
+// `--behind`: its colour, for who has to lay that under the whole page (features/phone/under.ts). Without it: black.
 const FRAME: Record<Look, string> = {
-  upright: 'fixed inset-x-0 top-0 flex h-[var(--app-h,100dvh)] flex-col bg-bg',
+  upright: 'fixed inset-x-0 top-0 flex h-[var(--app-h,100dvh)] flex-col bg-bg [--behind:var(--bg)]',
   tall: 'fixed inset-0 overflow-hidden bg-black [--cut:max(28px,var(--safe-t))] [--film:min(56.25vw,50dvh)]',
   side: 'fixed inset-0 flex bg-black',
-  wide: 'fixed inset-0 flex gap-5 bg-bg px-5 pb-4 pt-1.5',
+  wide: 'fixed inset-0 flex gap-5 bg-bg px-5 pb-4 pt-1.5 [--behind:var(--bg)]',
   mini: 'contents',
   // Over the pages and the bars, under the circles.
   alone: 'fixed inset-0 z-34 bg-black',
 };
 const MAIN: Record<Look, string> = {
-  upright: 'shrink-0 bg-black pt-(--safe-t)',
+  // The edge is behind the phone's clock. An edge and no background, which would lie under the film as well.
+  upright: 'shrink-0 border-black border-t-(length:--safe-t)',
   tall: 'absolute inset-x-0 top-(--cut) transition-[translate] duration-(--enter) ease-out',
   side: 'relative min-w-0 flex-1',
   // As wide as its height allows: the bar, the film's line and the edges take 136 px.

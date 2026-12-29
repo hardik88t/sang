@@ -1,9 +1,6 @@
 package app.sang.watch
 
 import android.graphics.Color
-import android.media.MediaFormat
-import androidx.media3.common.Format
-import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -24,18 +21,14 @@ abstract class WithPlayer : OnTestPage() {
         ask("call('player.open', { turn: ${++turn}, url: '${address(film)}', at: $at, rate: 1 })")
         ask("call('player.place', { stage: { x: 0, y: 40, w: innerWidth, h: 200 }, picture: { x: 0, y: 40, w: innerWidth, h: 200 } })")
         onMain {
-            val player = checkNotNull(player.inside)
-            player.setVideoFrameMetadataListener(
-                object : VideoFrameMetadataListener {
-                    override fun onVideoFrameAboutToBeRendered(presentationTimeUs: Long, releaseTimeNs: Long, format: Format, mediaFormat: MediaFormat?) {
-                        shown = presentationTimeUs / 1e6
-                        activity.web.post {
-                            val then = player.currentPosition * 1000 + ((releaseTimeNs - System.nanoTime()) / 1000 * player.playbackParameters.speed).toLong()
-                            if (player.isPlaying) off += then - presentationTimeUs
-                        }
-                    }
-                },
-            )
+            val inside = checkNotNull(player.inside)
+            player.onPicture = { from, due ->
+                shown = from / 1e6
+                activity.web.post {
+                    val then = inside.currentPosition * 1000 + ((due - System.nanoTime()) / 1000 * inside.playbackParameters.speed).toLong()
+                    if (inside.isPlaying) off += then - from
+                }
+            }
         }
         if (ready) until("it's ready", 30) { state().let { check(it.optString("why") == "") { "$film: $it" }; it.getString("state") == "ready" && !it.getBoolean("seeking") } }
     }
@@ -60,7 +53,9 @@ abstract class WithPlayer : OnTestPage() {
         return shot.getPixel((shot.width * at.first).roundToInt(), (at.second * scale).roundToInt())
     }
 
-    protected fun isGreen(at: Pair<Double, Int>) = pixel(at).let { Color.green(it) > Color.red(it) + 60 && Color.green(it) > Color.blue(it) + 60 }
+    protected fun isGreen(at: Pair<Double, Int>) = green(pixel(at))
+
+    protected fun green(colour: Int) = Color.green(colour) > Color.red(colour) + 60 && Color.green(colour) > Color.blue(colour) + 60
 
     protected fun near(a: Int, b: Int) =
         listOf<(Int) -> Int>(Color::red, Color::green, Color::blue).all { abs(it(a) - it(b)) < 24 }
@@ -69,6 +64,7 @@ abstract class WithPlayer : OnTestPage() {
         val MIDDLE = 0.5 to 140
         val CIRCLE = 0.88 to 76
         val BESIDE = 0.5 to 400
+        val ABOVE = 0.5 to 36
         /** Where the test films have their pictures of words. */
         val LOW = 0.5 to 218
     }

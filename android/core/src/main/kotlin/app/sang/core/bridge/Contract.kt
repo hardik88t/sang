@@ -358,6 +358,7 @@ object Calls {
     val playerSound = call<PlayerSound, Empty>("player.sound")
     val playerCaptions = call<PlayerCaptions, Empty>("player.captions")
     val playerPlace = call<PlayerPlace, Empty>("player.place")
+    val playerPicture = call<PlayerGlance, PlayerPicture>("player.picture")
     val playerClose = call<Empty, Empty>("player.close")
 
     val updateCheck = call<Empty, UpdateState>("update.check")

@@ -71,7 +71,12 @@ export function You({ me, downloads: d, app, version, leaving, onSignOut, childr
           </Rows>
         </div>
       )}
-      <p className="mt-6 text-faint text-small">Version {version}</p>
+      <p className="mt-6 flex flex-wrap items-center gap-x-4 text-faint text-small">
+        Version {version}
+        <a href="/licences.txt" className="flex min-h-11 items-center underline">
+          Open source in Sang
+        </a>
+      </p>
     </Page>
   );
 }

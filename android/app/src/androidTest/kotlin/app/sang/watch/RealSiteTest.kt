@@ -73,9 +73,10 @@ class RealSiteTest : OnPhone() {
         post("/api/dev/sign-in", "{ username: '$name' }")
         js("location.href = '/'")
         says("New room")
+        // The app fetches the film itself, to save it, and an app for the site on this computer may ask this computer.
         js(
-            "(() => { const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src'); " +
-                "Object.defineProperty(HTMLMediaElement.prototype, 'src', { ...real, set(to) { real.set.call(this, to.replace('https://films.example', 'http://127.0.0.1:5174')) } }) })()",
+            "(() => { const real = Response.prototype.json; Response.prototype.json = async function () { " +
+                "return JSON.parse(JSON.stringify(await real.call(this)).replaceAll('https://films.example', 'http://localhost:5174')) } })()",
         )
         val added = post("/api/videos", "{ links: ['https://films.example/film.mp4'], title: 'Test film', anyway: true }")
         return added.getJSONArray("videos").getJSONObject(0).getString("key")

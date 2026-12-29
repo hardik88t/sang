@@ -121,8 +121,8 @@ export function bookOf(env: Env): Book {
         await db.run(sql`INSERT INTO leaving (name, bytes, at) SELECT value ->> 0, value ->> 1, ${now + REPLACED_MS}
           FROM json_each(${JSON.stringify(gone)}) WHERE true ON CONFLICT DO NOTHING`);
       if (state) {
-        // Whatever was wrong with its link doesn't matter any more.
-        await db.run(sql`UPDATE videos SET fails = 0 WHERE kept_id = ${id} AND fails > 0`);
+        // Whatever was wrong with its link doesn't matter any more, once the whole film is here.
+        if (state === 'ready') await db.run(sql`UPDATE videos SET fails = 0 WHERE kept_id = ${id} AND fails > 0`);
         const [videos, owner, own] = await batch(db, [videosOf([id]), ownersOf([id]), onlyHere([id])]);
         if (state === 'ready' && row.state === 'coming' && row.ownerId && own.length)
           await batch(db, [

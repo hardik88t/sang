@@ -44,6 +44,10 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
 - The bucket belongs to this Sang alone. Today's Sang deletes every file in its bucket that its own database doesn't know.
 - `version` names the bytes of a film. An untouched copy keeps the version of the original, so nobody loads it again; a
   changed one gets a new version, and rooms go on with it at the same second.
+- **A link that stops partway** leaves what came, as a film of its own, when that's ten minutes or more (`part`). It plays
+  only once the link doesn't: until then the whole film is there. **Carry on** asks the same link again, and a new link to
+  the same film brings only the rest, whoever adds it: it's known by its size and first bytes, and compared where the two
+  meet. This needs the converter, which makes what came playable.
 - An address that is out of date gets 410, and the page asks for a new one.
 
 ## Converting

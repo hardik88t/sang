@@ -2,8 +2,9 @@ import { routes } from '@sang/protocol';
 import { noteDeed } from '../admin/log.ts';
 import { type App, implement } from '../core/implement.ts';
 import { clear, clearing } from './clean.ts';
+import { stopJobs } from './jobs.ts';
 import { deleteEverywhere, keepFor, lookAtStorage, makeOnlyMine, storedFilm } from './shelf.ts';
-import { shrink, stopShrink, waysFor } from './shrink.ts';
+import { shrink, waysFor } from './shrink.ts';
 import { deleteKept } from './space.ts';
 
 /** The admin's side of the films Sang keeps. `auth: 'admin'` in the contract lets only admins in here. */
@@ -37,7 +38,8 @@ export function storageRoutes(app: App) {
     return undefined;
   });
   implement(app, r.stopShrink, async ({ env, db, input }) => {
-    await stopShrink(env, db, input.id);
+    // The film stays as it was. A second one that was on its way goes.
+    await stopJobs(env, db, input.id, 'shrink');
     return undefined;
   });
 

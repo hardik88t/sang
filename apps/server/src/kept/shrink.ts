@@ -113,11 +113,3 @@ export async function shrink(
     throw error;
   }
 }
-
-/** The film stays as it was. A second one that was on its way goes. */
-export async function stopShrink(env: Env, db: Db, id: string): Promise<void> {
-  const jobs = await db.all<{ id: string }>(
-    sql`SELECT id FROM film_jobs WHERE film = ${id} AND kind = 'shrink' AND ended_at IS NULL`,
-  );
-  for (const job of jobs) await jobOf(env, job.id).cancel();
-}

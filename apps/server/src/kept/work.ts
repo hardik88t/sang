@@ -40,6 +40,12 @@ export function readWork(text: string | null, state: string): FilmWork | null {
   };
 }
 
+/** Why no more of a film came than the half that's here. Nothing while the rest is on its way. */
+export function whyItStopped(text: string | null): FailureCode | null {
+  const job = text ? (JSON.parse(text) as Job) : null;
+  return job?.kind === 'copy' && isOver(job.state) ? job.why : null;
+}
+
 /** Why the last try to make a film smaller came to nothing. For a day: after that nobody wonders any more. */
 export function whyNotSmaller(text: string | null, now: number): FailureCode | null {
   const job = text ? (JSON.parse(text) as Job) : null;

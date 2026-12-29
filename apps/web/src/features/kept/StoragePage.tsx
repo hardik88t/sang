@@ -54,6 +54,8 @@ async function doIt(change: Change): Promise<string | undefined> {
 function toCopy(film: StoredFilm, onStop: (what: 'remove' | 'stopShrink') => void): CopyView {
   const { work, state } = film;
   const shrinks = work?.doing === 'shrink';
+  // Deleting half a film isn't what stopping the rest of it means.
+  const stop = shrinks ? () => onStop('stopShrink') : state === 'part' ? undefined : () => onStop('remove');
   return {
     id: film.id,
     title: film.film?.title ?? '',
@@ -72,7 +74,7 @@ function toCopy(film: StoredFilm, onStop: (what: 'remove' | 'stopShrink') => voi
     unfinished: shrinks && state === 'coming',
     ...(film.canShrink ? { shrink: 'can' } : shrinks ? { shrink: 'going' } : {}),
     ...(state === 'ready' && film.why ? { trouble: `Not made smaller. ${film.why}` } : {}),
-    ...(work ? { job: jobView(work, () => onStop(shrinks ? 'stopShrink' : 'remove')) } : {}),
+    ...(work ? { job: jobView(work, stop) } : {}),
     ...(state === 'failed' ? { job: { state, doing: '', why: film.why } } : {}),
   };
 }

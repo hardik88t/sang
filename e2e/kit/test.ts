@@ -1,7 +1,7 @@
 // What a browser test starts from:
 //
 //   test('two people see the same second [Q-512]', async ({ world, person }) => {
-//     const film = world.films.add('a.mp4', makeFilm({ seconds: 60 }).file);
+//     const film = world.films.add('a.mp4', makeFilm('one minute').file);
 //     const asha = await person('asha');
 //     const ravi = await person('ravi', { line: FAR });
 //

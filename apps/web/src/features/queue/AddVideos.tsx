@@ -1,0 +1,227 @@
+import type { Item, VideoCard } from '@sang/protocol';
+import { ArrowUpToLine, Check, FileVideo, ListPlus, Play, Plus } from 'lucide-react';
+import { useDeferredValue, useRef, useState } from 'react';
+import { sentence } from '@/app/api.ts';
+import { useSelect } from '@/app/useStore.ts';
+import { Button, count, cx, Empty, MoreMenu, PageState, Pick, RowBones, SearchField, Sheet, Still, say } from '@/ui';
+import type { Player } from '../playback/player/player.ts';
+import { itemOf, openLink } from './bring.ts';
+import { useCatalogue } from './useCatalogue.ts';
+
+const LINK = /^https?:\/\/\S+\.\S+/i;
+
+export interface AddVideosProps {
+  open: boolean;
+  onClose: () => void;
+  player: Player;
+  /** The room, whose own playlists come first. */
+  room?: string | undefined;
+  alone?: boolean;
+}
+
+/** Finds something to watch: words, a link, a playlist, or a file on this device. */
+export function AddVideos({ open, onClose, player, room, alone }: AddVideosProps) {
+  const [text, setText] = useState('');
+  const [shelf, setShelf] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const link = LINK.test(text.trim());
+  const q = useDeferredValue(link ? '' : text);
+  const { shelves, videos, whole } = useCatalogue({ open, room, shelf, q });
+  const queue = useSelect(player.room, (r) => r.queue);
+  const now = queue?.now ?? null;
+  const waiting = new Set(queue?.items.map((i) => i.key));
+  const name = shelves.find((s) => s.id === shelf)?.name;
+  const everyone = alone ? '' : ' for everyone';
+
+  const told = (sent: boolean, words: string) => (sent ? say(words) : say('No connection just now', { bad: true }));
+  const add = (item: Item, first = false) =>
+    told(
+      player.ask({ do: 'add', items: [item], ...(first ? { first } : {}) }),
+      first ? `Next: ${item.title}` : `In the queue: ${item.title}`,
+    );
+  /** Puts it on. From a playlist, the ones after it come next. */
+  const play = (item: Item, from: readonly VideoCard[] = []) => {
+    const at = from.findIndex((v) => v.key === item.key);
+    const rest = shelf && at >= 0 ? from.map(itemOf) : null;
+    const queued = rest && {
+      queue: { items: rest.slice(at + 1), earlier: rest.slice(0, at), ...(name ? { name } : {}) },
+    };
+    if (player.ask({ do: 'put', item, play: true, ...queued })) onClose();
+    else told(false, '');
+  };
+
+  async function takeLink(what: 'play' | 'add') {
+    setBusy(true);
+    try {
+      const got = await openLink(text.trim());
+      const [video] = got.videos;
+      const [list] = got.playlists;
+      if (video) {
+        if (what === 'play') play(itemOf(video));
+        else add(itemOf(video));
+        setText('');
+      } else if (list) {
+        setText('');
+        setShelf(list.id);
+      } else say(got.problems[0]?.text ?? 'Sang can’t open that link', { bad: true });
+    } catch (error) {
+      say(sentence(error), { bad: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Add videos" tall>
+      <div className="pt-1">
+        <SearchField label="Search, or paste a link" value={text} onValue={setText} />
+      </div>
+      {link ? (
+        <div className="mt-4 flex flex-col gap-2">
+          <Button look="main" wide icon={Play} busy={busy} onClick={() => void takeLink('play')}>
+            Play it now{everyone}
+          </Button>
+          {now && (
+            <Button wide icon={Plus} disabled={busy} onClick={() => void takeLink('add')}>
+              Add it to the queue
+            </Button>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Pick label="From" value={shelf ?? ''} onChange={(e) => setShelf(e.target.value || null)}>
+              <option value="">Everything of yours</option>
+              {shelves.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.videos})
+                </option>
+              ))}
+            </Pick>
+            {!alone && (
+              <Button small icon={FileVideo} onClick={() => file.current?.click()}>
+                From this device
+              </Button>
+            )}
+            <input
+              ref={file}
+              type="file"
+              accept="video/*,.mkv"
+              aria-label="A film from this device"
+              className="hidden"
+              onChange={(e) => {
+                const chosen = e.target.files?.[0];
+                e.target.value = '';
+                if (!chosen) return;
+                player.share(chosen);
+                onClose();
+              }}
+            />
+          </div>
+          <PageState of={videos} skeleton={<RowBones n={6} />}>
+            {(list) =>
+              list.length ? (
+                <>
+                  {shelf && list[0] && (
+                    <Button
+                      look="main"
+                      small
+                      icon={Play}
+                      className="mt-2"
+                      onClick={() => play(itemOf(list[0] as VideoCard), list)}
+                    >
+                      Play all{everyone}
+                    </Button>
+                  )}
+                  <ul className="mt-2">
+                    {list.map((video) => (
+                      <VideoRow
+                        key={video.key}
+                        video={video}
+                        state={now?.key === video.key ? 'on' : waiting.has(video.key) ? 'queued' : null}
+                        nothingOn={!now}
+                        everyone={everyone}
+                        onAdd={(first) => add(itemOf(video), first)}
+                        onPlay={() => play(itemOf(video), list)}
+                      />
+                    ))}
+                  </ul>
+                  {!whole && (
+                    <p className="py-3 text-center text-muted text-small">
+                      The first {count(list.length, 'video')}. Search to find the others.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <Empty title={q ? `Nothing called “${q}”` : 'No videos here yet'}>
+                  Paste a link above to put one on.
+                </Empty>
+              )
+            }
+          </PageState>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+function VideoRow({
+  video,
+  state,
+  nothingOn,
+  everyone,
+  onAdd,
+  onPlay,
+}: {
+  video: VideoCard;
+  state: 'on' | 'queued' | null;
+  nothingOn: boolean;
+  everyone: string;
+  onAdd: (first: boolean) => void;
+  onPlay: () => void;
+}) {
+  const { title, thumb, length, at, watched } = video;
+  return (
+    <li className="-mx-2 flex min-h-18 items-center gap-1 rounded-film px-2 mouse:hover:bg-raised">
+      <button
+        type="button"
+        onClick={nothingOn ? onPlay : () => onAdd(false)}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-field py-1.5 text-left"
+      >
+        <Still
+          title={title}
+          src={thumb}
+          length={length}
+          progress={length ? at / length : 0}
+          watched={watched}
+          bare
+          size="row"
+        />
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 font-semibold text-label leading-5">{title}</span>
+          <span className={cx('block truncate text-small', state ? 'text-accent-text' : 'text-muted')}>
+            {state === 'on' ? 'Playing now' : state === 'queued' ? 'In the queue' : (video.folder ?? '')}
+          </span>
+        </span>
+        <span className="sr-only">. {nothingOn ? `Play it now${everyone}` : 'Add it to the queue'}</span>
+        {!nothingOn &&
+          (state === 'queued' ? (
+            <Check size={20} aria-hidden className="shrink-0 text-accent-text" />
+          ) : (
+            <Plus size={20} aria-hidden className="shrink-0 text-muted" />
+          ))}
+      </button>
+      <MoreMenu
+        name={title}
+        groups={[
+          [
+            { label: `Play it now${everyone}`, icon: Play, onSelect: onPlay },
+            !nothingOn && { label: 'Play it next', icon: ArrowUpToLine, onSelect: () => onAdd(true) },
+            !nothingOn && { label: 'Add to the queue', icon: ListPlus, onSelect: () => onAdd(false) },
+          ],
+        ]}
+      />
+    </li>
+  );
+}

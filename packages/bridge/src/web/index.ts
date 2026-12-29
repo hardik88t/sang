@@ -2,6 +2,7 @@ import { connect, type Port } from '../client.ts';
 import { browserNative } from './browser.ts';
 import { appNative, type Native } from './native.ts';
 
+export { browserNative } from './browser.ts';
 export type * from './native.ts';
 
 declare global {

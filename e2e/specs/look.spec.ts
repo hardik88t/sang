@@ -1,8 +1,10 @@
 // What was made by hand looks and moves as it always did: the call's circles, the reactions and their effects.
 // The numbers are those of the first Sang, on its page of 14 px. Change one here only with a reason.
 import type { Locator, Page } from '@playwright/test';
+import { makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test } from '../kit/test.ts';
+import { film as playing, putOn } from '../kit/watching.ts';
 
 const film = (page: Page) => page.locator('[data-stage]');
 const box = async (what: Locator) => {
@@ -284,4 +286,58 @@ test('the same from everyone at once bursts, and circles clap along', async ({ p
       .last()
       .evaluate((el) => el.getAnimations().filter((one) => one.effect?.getTiming().duration === 420).length);
   await expect.poll(hops, { intervals: [50] }).toBe(2);
+});
+
+test('six laughs from more than one person shake the picture', async ({ world, person, isMobile }) => {
+  test.skip(isMobile, 'The same on both');
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const bar = await withBar(asha, ravi);
+  const ravis = await closeChat(ravi);
+  await putOn(ravi, world.films.add('Custard-pie.mp4', makeFilm('one minute').file));
+  await expect.poll(async () => (await playing(asha.page)).plays).toBe(true);
+  const shakes = () =>
+    asha.page
+      .locator('[data-film]')
+      .evaluate((el) => el.getAnimations().filter((one) => one.effect?.getTiming().duration === 520).length);
+  const [hers, his] = [bar, ravis].map((one) => one.getByRole('button', { name: '😂' }));
+  for (let i = 0; i < 5; i++) await hers?.click();
+  await expect(floats(asha.page).filter({ hasText: '😂' })).not.toHaveCount(0);
+  expect(await shakes()).toBe(0);
+  await his?.click();
+  await expect.poll(shakes, { intervals: [50] }).toBe(1);
+  // And it lies where it lay.
+  await expect.poll(shakes).toBe(0);
+  await expect(asha.page.locator('[data-film]')).toHaveCSS('transform', 'none');
+});
+
+test('in the dark theme light fills the bars beside the picture, or lies around the film', async ({
+  world,
+  person,
+  isMobile,
+}) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const { id } = await asha.makeRoom();
+  await asha.open(`/r/${id}`);
+  await putOn(asha, world.films.add('Lamplight.mp4', makeFilm(isMobile ? 'one minute' : 'one narrow minute').file));
+  await expect.poll(async () => (await playing(page)).plays).toBe(true);
+  const lights = film(page).locator('.sang-light');
+  if (isMobile) {
+    // An upright phone gives the film a box of its own shape.
+    await expect(film(page)).toHaveCSS('box-shadow', /rgba\(255, 255, 255, 0\.2\) 0px 0px 36px 4px/);
+    await expect(lights).toHaveCount(0);
+  } else {
+    await expect(lights).toHaveCount(2);
+    const at = await box(film(page));
+    const wide = (at.width - (at.height * 4) / 3) / 2;
+    const [left, right] = [await box(lights.first()), await box(lights.last())];
+    expect(left.width).toBeCloseTo(wide, -0.5);
+    expect(left.x).toBeCloseTo(at.x, 0);
+    expect(right.right).toBeCloseTo(at.right, 0);
+    expect(right.width).toBeCloseTo(wide, -0.5);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(lights.filter({ visible: true })).toHaveCount(0);
+  await expect(film(page)).toHaveCSS('box-shadow', 'none');
 });

@@ -25,7 +25,9 @@ test.describe('a phone', () => {
       await page.setViewportSize(size);
       expect(await same(), JSON.stringify(size)).toBe(true);
     }
-    await stage(page).tap({ position: { x: 100, y: 180 } });
+    // Gone by themselves: a tap while they show would send them away.
+    await expect(play(page).locator('xpath=..')).toHaveCSS('opacity', '0', { timeout: 4000 });
+    await stage(page).tap();
     await page.getByRole('button', { name: 'Keep watching in a corner' }).tap();
     await expect(page).toHaveTitle('Library · Sang');
     expect((await stage(page).boundingBox())?.width).toBeLessThan(260);

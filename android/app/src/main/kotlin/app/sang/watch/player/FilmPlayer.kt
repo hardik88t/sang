@@ -37,7 +37,6 @@ import app.sang.core.bridge.PlayerState
 import app.sang.core.bridge.PlayerWords
 import app.sang.core.films.mayAsk
 import app.sang.watch.BuildConfig
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
@@ -136,6 +135,9 @@ class FilmPlayer(
     /** For tests, which look at what it really decodes and shows. */
     internal val inside: ExoPlayer? get() = loaded?.player
 
+    /** For tests: as if the phone had no decoder that works. */
+    internal var alwaysByItself = false
+
     suspend fun look(film: PlayerFilm): PlayerLook {
         val here = load(film, 0.0)
         here.tracks.await()
@@ -220,7 +222,7 @@ class FilmPlayer(
 
     private fun load(film: PlayerFilm, at: Double): Loaded {
         close()
-        return Loaded(film, at, byItself = false, CompletableDeferred()).also { loaded = it }
+        return Loaded(film, at, alwaysByItself, CompletableDeferred()).also { loaded = it }
     }
 
     /** The same film at the same place, decoded by the app itself. */
@@ -274,12 +276,15 @@ class FilmPlayer(
                 length = now.duration.takeIf { it != C.TIME_UNSET }?.let { it / 1000.0 },
                 loaded = listOf(listOf(at, maxOf(at, now.bufferedPosition / 1000.0))),
                 // As it's shown: old films can have pixels that aren't square.
-                w = (now.videoSize.width * now.videoSize.pixelWidthHeightRatio).roundToInt(),
+                w = (now.videoSize.width * dots(now)).roundToInt(),
                 h = now.videoSize.height,
                 why = here.failed,
             ),
         )
     }
+
+    /** Their width for their height. The phone's decoders say it, the app's own leave it to the file. */
+    private fun dots(now: ExoPlayer) = now.videoSize.pixelWidthHeightRatio.takeIf { it != 1f } ?: now.videoFormat?.pixelWidthHeightRatio ?: 1f
 
     private fun source(film: PlayerFilm): DefaultHttpDataSource.Factory {
         // A saved film comes from the app itself.
@@ -307,25 +312,5 @@ class FilmPlayer(
             in PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED..<PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED -> ErrorCode.UNSUPPORTED
             else -> ErrorCode.FAILED
         }
-    }
-}
-
-/** The phone's own decoders first, then those that came with the app: AC-3, DTS and TrueHD aren't on every phone. */
-@OptIn(UnstableApi::class)
-private class Renderers(context: Context, byItself: Boolean, private val captions: Renderer) : NextRenderersFactory(context) {
-    init {
-        setExtensionRendererMode(if (byItself) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        setEnableDecoderFallback(true)
-        // The page changes the speed a little all the time to stay with the room: that has to work at once.
-        setEnableAudioOutputPlaybackParameters(true)
-    }
-
-    /** Always as plain sound: what a TV or a headset decodes by itself can't change its speed or be turned down. */
-    @Suppress("DEPRECATION") // Only without a context does it leave those out.
-    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParameters: Boolean): AudioSink =
-        DefaultAudioSink.Builder().setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters).build()
-
-    override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper, extensionRendererMode: Int, out: ArrayList<Renderer>) {
-        out += captions
     }
 }

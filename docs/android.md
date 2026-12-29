@@ -9,6 +9,7 @@ reactions are the same code as on the web, and it adds what a page can't do for 
 | `packages/bridge/contract` | Examples of every call and event. The TypeScript and the Kotlin tests both read them, so a change on one side alone turns red |
 | `android/core` | Everything that needs no Android: the contract in Kotlin, saved films, the rules for updates. Tested on a plain JVM |
 | `android/app` | The app: window, page, calls, media buttons, small window, TV, updates, a player for films the page can't play |
+| `android/decoders` | The film decoders that come with the app, built from FFmpeg's source. Needs Linux and the NDK (`sdkmanager "ndk;30.0.16248370"`) |
 
 ```
 cd android
@@ -71,9 +72,16 @@ circles, reactions, lights, controls, words. So the page says where the picture 
 
 `FormatsTest.kt` tries every kind from `test/films.sh`, in the page and in the player, and writes what it measured into the notes.
 
-**Licence.** The extra decoders are [nextlib](https://github.com/anilbeesetti/nextlib) with FFmpeg, under the GPL 3.0. Sang's own
-code stays MIT, but the app as a whole is given out under the GPL: its source, this repository, has to stay open to everyone
-who gets the app. Without that one dependency the app is MIT again, and plays what the phone alone can.
+**The app's own decoders** (`android/decoders`) are FFmpeg's, for what a phone may lack: AC-3, E-AC-3, DTS, TrueHD, and
+pictures such as MPEG-2, MPEG-4 (DivX, Xvid) and VC-1, and H.264 or HEVC in a form its own decoder refuses. `build.sh` fetches
+FFmpeg's source, checks it, and builds only those, with `decoders.c` around them; Gradle runs it and keeps the result until
+something there changes. The first time takes about two minutes. AV1 and VP9 are left to Android, which always has them.
+A film in HDR that the phone can't decode by itself plays, but pale.
+
+**Licences.** FFmpeg is used under the LGPL 2.1: nothing that is only under the GPL is switched on, and it must stay so. The GPL
+doesn't go together with Google's Cast library in one app that is given to others, and that rules out the ready-made
+builds for Media3 as well (nextlib, Jellyfin). The LGPL asks that people know FFmpeg is in the app, get its licence, and can put
+a changed one in: `/licences.txt` on the site says so, and this repository has all it takes to build the app.
 
 ## Why it is like this
 

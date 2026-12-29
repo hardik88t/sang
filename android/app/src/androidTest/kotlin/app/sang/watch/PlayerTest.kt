@@ -60,8 +60,22 @@ class PlayerTest : WithPlayer() {
         until("it's told") { js("end") == "gone" }
     }
 
-    @Test fun jumpsToTheVeryPicture() {
-        open("films/h264.ac3.mkv", at = 0.0)
+    @Test fun jumpsToTheVeryPicture() = jumpsIn("films/h264.ac3.mkv")
+
+    @Test fun jumpsToTheVeryPictureWithItsOwnDecoder() {
+        onMain { player.alwaysByItself = true }
+        jumpsIn("films/hevc.eac3.mkv")
+    }
+
+    /** Its dots aren't square: it is stored wider than it's shown. */
+    @Test fun knowsTheShapeOfAnOldFilm() {
+        open("films/mpeg2.ac3.ts", at = 0.0)
+        until("its shape is known") { state().optInt("w") > 0 }
+        assertEquals(240 to 180, state().run { getInt("w") to getInt("h") })
+    }
+
+    private fun jumpsIn(film: String) {
+        open(film, at = 0.0)
         for (to in listOf(7.3, 1.1, 6.02)) {
             ask("call('player.seek', { to: $to })")
             until("it's at $to") { state().run { !getBoolean("seeking") && getString("state") == "ready" && getDouble("at") in to - 0.05..to + 0.05 } }

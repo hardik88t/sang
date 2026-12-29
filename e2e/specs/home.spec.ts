@@ -1,5 +1,6 @@
 // What the pages say about the rooms, and who may open them.
 import { routes } from '@sang/protocol';
+import { makeFilm } from '../kit/film.ts';
 import { expect, test } from '../kit/test.ts';
 
 test('a room made small is live on Home at once, with who is in it now', async ({ person }) => {
@@ -14,6 +15,24 @@ test('a room made small is live on Home at once, with who is in it now', async (
   await ravi.open(`/r/${id}`);
   await expect(pages.getByRole('link', { name: 'Go back to Monsoon night' })).toBeVisible({ timeout: 3_000 });
   await expect(pages.getByText(ravi.name).first()).toBeVisible();
+});
+
+test('Home says how films get in, until there are some', async ({ world, person }) => {
+  const asha = await person('asha');
+  const how = asha.page.getByRole('heading', { name: 'Bring your films' });
+  await asha.open('/');
+  await expect(how).toBeVisible();
+  await asha.makeRoom('Monsoon night');
+  await asha.open('/');
+  await expect(asha.page.getByRole('main').getByRole('link', { name: /Monsoon night/ })).toBeVisible();
+  await expect(how).toBeVisible();
+  const { videos } = await asha.call(routes.library.add, {
+    links: [world.films.add(`${asha.name}/Harbour.mp4`, makeFilm('eight seconds').file)],
+  });
+  await asha.call(routes.playlists.create, { name: 'By the sea', keys: videos.map(({ key }) => key) });
+  await asha.open('/');
+  await expect(asha.page.getByRole('heading', { name: 'By the sea' })).toBeVisible();
+  await expect(how).toHaveCount(0);
 });
 
 test('each room says who can open it and whose it is [Q-432]', async ({ person }) => {

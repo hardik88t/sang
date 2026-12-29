@@ -13,7 +13,7 @@
 
 import type { File } from './file.ts';
 
-export { countOf, evenly, type File, keyOf, slices } from './file.ts';
+export { CHUNK, countOf, evenly, type File, keyOf, slices } from './file.ts';
 
 export const BUCKET_HOST = 'films.sang.internal';
 

@@ -220,6 +220,26 @@ describe.each([
     expect(waited()).toEqual(['bob']);
   });
 
+  it('stops a film that was deleted, takes it out of the queue, and goes on with what’s next', async () => {
+    const s = setup(sleepy);
+    const ann = s.room.join('ann');
+    await s.on(ann); // url:x
+    const later = [
+      { key: 'url:y', title: 'Y' },
+      { key: 'url:x', title: 'X' },
+    ];
+    s.ask(ann, { do: 'add', items: later });
+    const takeOff = (key: string) =>
+      s.room.step((core) => core.part<PlaybackRoom>('playback').takeOff(key, 'the admin deleted it'));
+    takeOff('url:x');
+    await answers();
+    expect(ann.last('pb.film')?.film).toMatchObject({ key: 'url:y' });
+    expect(ann.last('q.state')?.items).toEqual([]);
+    takeOff('url:y');
+    await answers();
+    expect(ann.last('pb.film')?.film).toBeNull();
+  });
+
   it('takes a newer version of the film that is on, and has everyone load it anew', async () => {
     const s = setup(sleepy);
     const ann = s.room.join('ann');

@@ -123,6 +123,13 @@ const PLACES: Place[] = [
     script: 170,
   },
   {
+    name: 'Storage',
+    role: 'admin',
+    path: () => '/admin/storage',
+    ready: (page) => page.getByRole('button', { name: 'Clean up' }).waitFor(),
+    script: 175,
+  },
+  {
     name: 'A page that isn’t there',
     path: () => '/nowhere',
     ready: (page) => page.getByRole('heading').first().waitFor(),

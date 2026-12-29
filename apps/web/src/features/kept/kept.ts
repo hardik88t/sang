@@ -38,7 +38,16 @@ const DOING: Record<FilmWork['doing'], string> = {
   unpack: 'Unpacking',
 };
 
-/** The same, as the video's page shows it. Nothing on a Sang that keeps no films. */
+/** What is being done to a film, as every page shows it. */
+export const jobView = (work: FilmWork, onCancel?: () => void): JobView => ({
+  state: work.state,
+  doing: DOING[work.doing],
+  ...(work.state === 'running' ? { part: work.pct / 100 } : {}),
+  ...(work.place ? { place: work.place } : {}),
+  ...(onCancel ? { onCancel } : {}),
+});
+
+/** How a film stands, as the video's page shows it. Nothing on a Sang that keeps no films. */
 export function copyOf(key: string, film: KeptFilm, now: number): VideoData['copy'] {
   const { state, why, mine, work, goesAt } = film;
   const again = () => void keepFilm(key);
@@ -46,15 +55,7 @@ export function copyOf(key: string, film: KeptFilm, now: number): VideoData['cop
   if (state === 'never') return { state, ...(why ? { note: why } : {}) };
   if (state === 'none') return { state };
   if (state === 'failed') return { state: 'none', job: { state, doing: '', why, onRetry: again } };
-  const job: JobView | undefined = work
-    ? {
-        state: work.state,
-        doing: DOING[work.doing],
-        ...(work.state === 'running' ? { part: work.pct / 100 } : {}),
-        ...(work.place ? { place: work.place } : {}),
-        ...(mine ? { onCancel: () => void letFilmGo(key) } : {}),
-      }
-    : undefined;
+  const job = work && jobView(work, mine ? () => void letFilmGo(key) : undefined);
   const size = film.bytes ? `${bytes(film.bytes)}, ` : '';
   return {
     state: state === 'coming' ? 'making' : 'kept',

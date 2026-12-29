@@ -1,5 +1,5 @@
 import type { Deed, LogEntry } from '@sang/protocol';
-import { count } from '@/ui/words.ts';
+import { bytes, count } from '@/ui/words.ts';
 
 // What the log says. The server keeps only what was done and to whom.
 
@@ -17,6 +17,14 @@ const DID: Record<Deed, (e: Entry) => string> = {
   'invite.end': () => 'turned off an invite link',
   'settings.change': ({ detail }) => changed(detail),
   'room.close': ({ whom, detail }) => (detail ? `closed ${detail}, a room of ${whom}` : `closed a room of ${whom}`),
+  'film.mine': (e) => `took ${filmOf(e)} into only their own Library`,
+  'film.remove': (e) => `deleted ${filmOf(e)} from every Library`,
+  'storage.clear': ({ detail }) => `cleaned up the storage, and got ${bytes(Number(detail))} back`,
+};
+/** Someone's private film has no name here. */
+const filmOf = ({ whom, detail }: Entry) => {
+  const whose = whom ?? 'an account that’s gone';
+  return detail ? `${detail}, a film of ${whose}` : `a private film of ${whose}`;
 };
 export const didWhat = (entry: LogEntry): string => DID[entry.what](entry);
 

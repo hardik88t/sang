@@ -14,7 +14,7 @@ type Files = Pick<FilmFacts, 'file' | 'poster' | 'captions' | 'half'>;
 type Row = { [K in keyof Files]: Files[K] | null };
 
 /** The files a film is made of, each with its size as far as that's known. */
-const filesOf = ({ file, poster, captions, half }: Row): Map<string, number> =>
+export const filesOf = ({ file, poster, captions, half }: Row): Map<string, number> =>
   new Map([
     ...(file ? [[file.base, file.size] as const] : []),
     ...(half ? [[half.file.base, half.came * half.file.chunk] as const] : []),

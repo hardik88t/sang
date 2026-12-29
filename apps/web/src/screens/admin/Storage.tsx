@@ -1,4 +1,15 @@
-import { Brush, CalendarDays, Infinity as Forever, Pin, Play, Shrink, Square, Trash2, UserRound } from 'lucide-react';
+import {
+  Brush,
+  CalendarDays,
+  Infinity as Forever,
+  HardDriveDownload,
+  Pin,
+  Play,
+  Shrink,
+  Square,
+  Trash2,
+  UserRound,
+} from 'lucide-react';
 import {
   ago,
   Button,
@@ -30,13 +41,17 @@ export interface CopyView {
   /** Null: for good. */
   goesAt: number | null;
   keep: 'auto' | 'week' | 'month' | 'forever';
-  by: string;
+  /** Null: their account is gone. */
+  by: string | null;
   libraries: number;
   playing: boolean;
   hidden: boolean;
   zip?: string;
   job?: JobView;
-  canShrink: boolean;
+  /** Its link stopped partway, so that's all there is of it. */
+  half?: boolean;
+  /** Left out when it can't be made smaller. */
+  shrink?: 'can' | 'going';
 }
 export type StorageSort = 'new' | 'old' | 'large' | 'small' | 'who';
 export interface StorageView {
@@ -50,36 +65,46 @@ export interface StorageProps {
     total: number;
     used: number;
     limit: number;
-    people: ReadonlyArray<{ name: string; bytes: number }>;
+    people: ReadonlyArray<{ name: string | null; bytes: number }>;
+    more?: () => void;
+    loadingMore?: boolean;
   }>;
   view: StorageView;
   onView: (change: Partial<StorageView>) => void;
   now: number;
   onPlay: (id: string) => void;
-  onShrink: (id: string) => void;
-  onStopShrink: (id: string) => void;
+  onShrink?: (id: string) => void;
+  onStopShrink?: (id: string) => void;
   onKeep: (id: string, keep: 'week' | 'month' | 'forever') => void;
   onOnlyMine: (id: string) => void;
+  /** Only Sang's copy. */
+  onRemove: (id: string) => void;
+  /** The copy, and the film from every Library. */
   onDelete: (id: string) => void;
   onCleanUp: () => void;
+  cleaning?: boolean;
 }
 
-export function Storage({ of, view, onView, now, ...act }: StorageProps) {
+const GONE = 'an account that’s gone';
+export const copyName = ({ hidden, by, title }: Pick<CopyView, 'hidden' | 'by' | 'title'>) =>
+  hidden ? `Private to ${by ?? GONE}` : title;
+
+export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProps) {
   const menu = (c: CopyView): MenuGroups => [
     [
       !c.hidden && { label: 'Play', icon: Play, onSelect: () => act.onPlay(c.id) },
-      c.job?.state === 'running' && !c.canShrink
+      c.shrink === 'going'
         ? {
             label: 'Stop making it smaller',
             icon: Square,
             note: 'The film stays as it is',
-            onSelect: () => act.onStopShrink(c.id),
+            onSelect: () => act.onStopShrink?.(c.id),
           }
-        : c.canShrink && {
+        : c.shrink === 'can' && {
             label: 'Shrink',
             icon: Shrink,
             note: 'Make it take less space',
-            onSelect: () => act.onShrink(c.id),
+            onSelect: () => act.onShrink?.(c.id),
           },
     ],
     [
@@ -103,17 +128,23 @@ export function Storage({ of, view, onView, now, ...act }: StorageProps) {
       },
     ],
     [
-      c.libraries > 1 && {
+      !c.hidden && {
         label: 'Only in my Library',
         icon: UserRound,
         note: 'Out of everyone else’s Library and playlists',
         onSelect: () => act.onOnlyMine(c.id),
       },
       {
-        label: 'Delete',
+        label: 'Delete the copy',
+        icon: HardDriveDownload,
+        note: 'The film stays, and plays from its own link',
+        onSelect: () => act.onRemove(c.id),
+      },
+      {
+        label: 'Delete the film',
         icon: Trash2,
         danger: true,
-        note: 'The copy, and the film from every Library',
+        note: 'The copy too, and from every Library',
         onSelect: () => act.onDelete(c.id),
       },
     ],
@@ -122,7 +153,7 @@ export function Storage({ of, view, onView, now, ...act }: StorageProps) {
     <Page
       title="Storage"
       back={{ href: '/you', label: 'You' }}
-      note="Films play from their own links. Sang keeps a copy only when a link won’t play, or when someone asks."
+      note="Films play from their own links. Sang keeps a copy only when someone asks for one."
       width="detail"
     >
       <PageState of={of} skeleton={<RowBones n={8} />}>
@@ -138,7 +169,7 @@ export function Storage({ of, view, onView, now, ...act }: StorageProps) {
                       of {bytes(d.limit)} · {count(d.total, 'copy', 'copies')}
                     </span>
                   </p>
-                  <Button small icon={Brush} onClick={act.onCleanUp}>
+                  <Button small icon={Brush} busy={cleaning} onClick={act.onCleanUp}>
                     Clean up
                   </Button>
                 </div>
@@ -152,7 +183,8 @@ export function Storage({ of, view, onView, now, ...act }: StorageProps) {
                 <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-small">
                   {d.people.map((p) => (
                     <li key={p.name}>
-                      <span className="text-muted">{p.name}</span> <span className="numbers">{bytes(p.bytes)}</span>
+                      <span className="text-muted">{p.name ?? GONE}</span>{' '}
+                      <span className="numbers">{bytes(p.bytes)}</span>
                     </li>
                   ))}
                 </ul>
@@ -167,11 +199,13 @@ export function Storage({ of, view, onView, now, ...act }: StorageProps) {
                 </Pick>
                 <Pick label="Added by" value={view.by} onChange={(e) => onView({ by: e.target.value })}>
                   <option value="">Added by anyone</option>
-                  {d.people.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
+                  {d.people.map(({ name }) =>
+                    name === null ? null : (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ),
+                  )}
                 </Pick>
                 <Button
                   small
@@ -196,14 +230,12 @@ export function Storage({ of, view, onView, now, ...act }: StorageProps) {
                 <ul className="divide-y divide-line">
                   {d.copies.map((c) => (
                     <li key={c.id} className="flex items-start gap-3 py-3 tablet:gap-4">
-                      <Still title={c.title} src={c.poster} length={c.length} bare size="row" />
+                      <Still title={copyName(c)} src={c.poster} length={c.length} bare size="row" />
                       <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 font-semibold text-label tablet:text-body">
-                          {c.hidden ? `Private to ${c.by}` : c.title}
-                        </p>
+                        <p className="line-clamp-2 font-semibold text-label tablet:text-body">{copyName(c)}</p>
                         <p className="numbers text-muted text-small">
                           {c.bytes ? `${bytes(c.bytes)} · ` : ''}
-                          {c.by}, {ago(c.addedAt, now)}
+                          {c.by ?? GONE}, {ago(c.addedAt, now)}
                           {c.playing && ' · Playing lately'}
                           {c.zip && ` · From ${c.zip}`}
                         </p>
@@ -217,16 +249,21 @@ export function Storage({ of, view, onView, now, ...act }: StorageProps) {
                               </>
                             ) : (
                               <span className={c.goesAt - now < 86_400_000 ? 'text-warn' : 'text-muted'}>
-                                Goes {until(c.goesAt, now)}
+                                {c.half ? 'Stopped partway · goes' : 'Goes'} {until(c.goesAt, now)}
                               </span>
                             )}
                           </p>
                         )}
                       </div>
-                      <MoreMenu name={c.title} groups={menu(c)} className="-mt-1.5 -mr-2" />
+                      <MoreMenu name={copyName(c)} groups={menu(c)} className="-mt-1.5 -mr-2" />
                     </li>
                   ))}
                 </ul>
+              )}
+              {d.more && (
+                <Button className="mt-4" busy={d.loadingMore} onClick={d.more}>
+                  Show more
+                </Button>
               )}
               {part >= 1 && (
                 <Notice tone="warn" className="mt-6">

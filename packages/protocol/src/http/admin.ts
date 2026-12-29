@@ -74,6 +74,9 @@ export const Deed = z.enum([
   'invite.end',
   'settings.change',
   'room.close',
+  'film.mine',
+  'film.remove',
+  'storage.clear',
 ]);
 export type Deed = z.infer<typeof Deed>;
 export const LogEntry = z.object({

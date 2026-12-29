@@ -46,6 +46,7 @@ const FIRST: First[] = [
     ...['people', 'invites', 'settings', 'rooms'].map((what) => `/api/admin/${what}`),
   ),
   framed(/^\/admin\/log$/, 'features/admin/AdminLogPage.tsx', '/api/admin/log'),
+  framed(/^\/admin\/storage$/, 'features/kept/StoragePage.tsx', '/api/admin/storage'),
   {
     at: /^\/r\/([^/]+)$/,
     modules: ['features/room/RoomPage.tsx', 'features/room/RoomHost.tsx'],

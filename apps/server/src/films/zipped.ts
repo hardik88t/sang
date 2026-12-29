@@ -1,11 +1,10 @@
-import { Fail, siteOf, startOf, type ZipFilm } from '@sang/film-jobs';
-import { Problem, problemOf } from '@sang/library';
+import { siteOf, startOf, type ZipFilm } from '@sang/film-jobs';
 import { sql } from 'drizzle-orm';
 import { read } from '../core/batch.ts';
 import type { Db } from '../core/db.ts';
-import { tell } from '../library/sites.ts';
+import type { VideoInfo } from '../db/schema/library.ts';
 import { mimeOf, versionOf } from './mime.ts';
-import { answerWith, hasBody, replyTo } from './reply.ts';
+import type { Passing } from './passing.ts';
 
 export interface Zipped {
   sourceId: string;
@@ -22,44 +21,29 @@ export const zipRow = (key: string) =>
     SELECT s.id AS sourceId, s.ref AS link, sv.entry, v.info FROM source_videos sv JOIN sources s ON s.id = sv.source_id
     JOIN videos v ON v.id = sv.video_id WHERE sv.video_id = ${key} AND s.kind = 'zip' LIMIT 1`);
 
-/**
- * A film straight out of its zip, or the part of it that was asked for. Its bytes pass through without being
- * looked at. One that is squeezed can only be read from its start, so then there is no jumping in it.
- */
-export async function sendZipped(
+/** A film straight out of its zip. One that is squeezed can only be read from its start. */
+export function fromZip(
   db: Db,
   key: string,
   { sourceId, link, entry, info }: Zipped,
-  request: Request,
   later: (work: Promise<unknown>) => void,
-): Promise<Response> {
+): Passing {
   const film = JSON.parse(entry) as ZipFilm & { start?: number };
   const options = { fetch: (url: string, init?: RequestInit) => fetch(url, init) };
-  const about = {
+  return {
     size: film.size,
-    type: mimeOf(JSON.parse(info)) ?? 'application/octet-stream',
+    type: mimeOf(JSON.parse(info) as VideoInfo) ?? 'application/octet-stream',
     tag: versionOf({ info }),
+    fromStart: Boolean(film.squeezed),
+    async bytes(from, to, signal) {
+      const start = film.start ?? (await startOf(siteOf({ kind: 'link', url: link }, options), film, signal));
+      if (film.start === undefined)
+        later(
+          db.run(sql`UPDATE source_videos SET entry = json_set(entry, '$.start', ${start})
+            WHERE source_id = ${sourceId} AND video_id = ${key}`),
+        );
+      const { body } = await siteOf({ kind: 'entry', url: link, film, start }, options).ask(from, to, signal);
+      return film.squeezed ? body.pipeThrough(new DecompressionStream('deflate-raw')) : body;
+    },
   };
-  const reply = replyTo(request, about, film.squeezed);
-  const answer = (body: ReadableStream<Uint8Array> | null) =>
-    answerWith(reply, body, film.squeezed ? { 'Accept-Ranges': 'none' } : {});
-  if (!hasBody(request, reply)) return answer(null);
-
-  try {
-    const start = film.start ?? (await startOf(siteOf({ kind: 'link', url: link }, options), film, request.signal));
-    if (film.start === undefined)
-      later(
-        db.run(sql`UPDATE source_videos SET entry = json_set(entry, '$.start', ${start})
-          WHERE source_id = ${sourceId} AND video_id = ${key}`),
-      );
-    const site = siteOf({ kind: 'entry', url: link, film, start }, options);
-    const { body } = film.squeezed
-      ? await site.ask(0, null, request.signal)
-      : await site.ask(reply.from, reply.to, request.signal);
-    return answer(film.squeezed ? body.pipeThrough(new DecompressionStream('deflate-raw')) : body);
-  } catch (error) {
-    const problem = problemOf(error);
-    if (problem instanceof Problem) return tell(problem);
-    throw error instanceof Fail ? new Error(error.code) : error;
-  }
 }

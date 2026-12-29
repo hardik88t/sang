@@ -19,6 +19,12 @@ const framed = (at: RegExp, page: string, ...asks: string[]): First => ({
 });
 const FIRST: First[] = [
   framed(/^\/$/, 'screens/home/HomePage.tsx'),
+  // What was shared opens over Home.
+  {
+    at: /^\/share$/,
+    modules: ['shell/Shell.tsx', 'screens/search/SharePage.tsx', 'screens/home/HomePage.tsx'],
+    asks: ['/api/rooms'],
+  },
   framed(/^\/rooms$/, 'screens/rooms/RoomsPage.tsx'),
   framed(/^\/rooms\/([^/]+)$/, 'screens/rooms/RoomDetailsPage.tsx', '/api/rooms/$1'),
   framed(/^\/you$/, 'screens/you/YouPage.tsx'),

@@ -132,7 +132,7 @@ describe('films the app keeps', () => {
   it('stay each person’s own on a shared phone, and playable when a list asks to keep them', async () => {
     const films = open();
     const url = 'https://films.test/one';
-    const own = (at: number) => ({ at, audio: [] });
+    const own = (at: number) => ({ title: `Left at ${at}`, at, audio: [] });
     const play = (who: string, at: number) =>
       films.play({ key: 'one', version: 'v1', film: infoOf('one', { [who]: own(at) }), url, room: null, who }, 3000);
     await play('maya', 5);

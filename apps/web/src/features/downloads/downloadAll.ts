@@ -19,14 +19,23 @@ async function allOf(id: string): Promise<VideoCard[]> {
   return videos;
 }
 
-/** One after another, from the first. */
 export async function downloadAll(id: string, here: AllHere): Promise<void> {
   try {
-    const wanted = (await allOf(id)).filter((video) => canDownload(video) && !video.hidden);
-    const missing = wanted.filter(({ key }) => here[key] !== 'kept' && !isComing(here[key]));
-    for (const video of missing) download(video);
-    say(missing.length ? comingWords(missing, await device.free()) : 'All of it is on this device already');
+    await downloadThese(
+      (await allOf(id)).filter(({ hidden }) => !hidden),
+      here,
+    );
   } catch (error) {
     say(sentence(error), { bad: true });
   }
+}
+
+/** One after another, from the first. */
+export async function downloadThese(videos: readonly VideoCard[], here: AllHere): Promise<void> {
+  const wanted = videos.filter(canDownload);
+  const missing = wanted.filter(({ key }) => here[key] !== 'kept' && !isComing(here[key]));
+  for (const video of missing) download(video);
+  if (missing.length) say(comingWords(missing, await device.free()));
+  else if (wanted.length) say('All of it is on this device already');
+  else say('None of these can be downloaded. YouTube’s videos never can');
 }

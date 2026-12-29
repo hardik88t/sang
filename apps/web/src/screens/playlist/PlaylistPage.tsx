@@ -6,8 +6,9 @@ import { api, sentence } from '@/app/api.ts';
 import { orNone, shown } from '@/app/loaded.ts';
 import { queryClient } from '@/app/queries.ts';
 import { shareLink } from '@/app/share.ts';
+import { canKeep } from '@/features/downloads/device.ts';
 import type { AllHere } from '@/features/downloads/here.ts';
-import { listDownload } from '@/features/downloads/many.ts';
+import { downloadPicked, listDownload } from '@/features/downloads/many.ts';
 import { change } from '@/features/library/doIt.ts';
 import { filmMenu, playlistMenu } from '@/features/library/menus.ts';
 import { moveVideo } from '@/features/library/move.ts';
@@ -16,7 +17,7 @@ import { playlistQuery, refresh } from '@/features/library/queries.ts';
 import { useAround } from '@/features/library/useAround.ts';
 import { useVideos, type Videos } from '@/features/library/useVideos.ts';
 import { FOLLOWS, filmView, playlistView } from '@/features/library/view.ts';
-import { count, type Loaded, say } from '@/ui';
+import { count, type Loaded, type Many, say } from '@/ui';
 import { Playlist, type PlaylistData } from './Playlist.tsx';
 
 const { playlists } = routes;
@@ -73,8 +74,13 @@ export function PlaylistPage() {
     const start = how === 'all' ? first : any;
     if (start) go(watchAt(start.key, { list: id, shuffle: how === 'shuffle' }));
   };
-  const onMany = (what: 'watched' | 'playlist' | 'remove', ids: readonly string[]) => {
+  const onMany = (what: Many, ids: readonly string[]) => {
     if (what === 'watched') void change((it) => it.markWatched(ids, true));
+    else if (what === 'download')
+      downloadPicked(
+        cards.filter(({ key }) => ids.includes(key)),
+        around.here,
+      );
     else if (what === 'remove') list && void change((it) => it.takeOut(list, ids));
     else sheets.open({ is: 'save', saving: { title: count(ids.length, 'video'), keys: ids } });
   };
@@ -98,6 +104,7 @@ export function PlaylistPage() {
       download={list ? listDownload(list, cards, around.here) : null}
       onMove={(from, to) => moveVideo(id, from, to)}
       onMany={onMany}
+      downloads={canKeep()}
     />
   );
 }

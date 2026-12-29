@@ -4,6 +4,8 @@ import { useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { loaded, shown } from '@/app/loaded.ts';
 import { useSettled } from '@/app/useSettled.ts';
+import { canKeep } from '@/features/downloads/device.ts';
+import { downloadPicked } from '@/features/downloads/many.ts';
 import { change } from '@/features/library/doIt.ts';
 import { filmMenu } from '@/features/library/menus.ts';
 import { libraryAt } from '@/features/library/places.ts';
@@ -12,7 +14,7 @@ import { useAround } from '@/features/library/useAround.ts';
 import { useVideos } from '@/features/library/useVideos.ts';
 import { filmView, playlistView } from '@/features/library/view.ts';
 import { matcher } from '@/screens/search/match.ts';
-import { count, type Loaded } from '@/ui';
+import { count, type Loaded, type Many } from '@/ui';
 import { Library, type LibraryData, type LibraryView } from './Library.tsx';
 
 export function LibraryPage() {
@@ -40,10 +42,11 @@ export function LibraryPage() {
         ? playlists
         : shown(films(), (data) => ({ ...data, playlists: playlists.state === 'ready' ? playlists.data : [] }));
 
-  const onMany = (what: 'watched' | 'playlist' | 'remove', ids: readonly string[]) => {
+  const onMany = (what: Many, ids: readonly string[]) => {
     const some = cards.filter((video) => ids.includes(video.key));
     const title = some.length === 1 && some[0] ? some[0].title : count(ids.length, 'video');
     if (what === 'watched') void change((it) => it.markWatched(ids, true));
+    else if (what === 'download') downloadPicked(some, around.here);
     else if (what === 'playlist') sheets.open({ is: 'save', saving: { title, keys: ids } });
     else if (tab === 'shared') void change((it) => it.takeOffShared(some));
     else sheets.open({ is: 'removeVideos', from: tab === 'history' ? 'history' : 'library', keys: ids, title });
@@ -61,6 +64,7 @@ export function LibraryPage() {
       onAdd={sheets.add}
       onNewPlaylist={() => sheets.open({ is: 'newPlaylist' })}
       onMany={onMany}
+      downloads={canKeep()}
     />
   );
 }

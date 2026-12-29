@@ -1,6 +1,6 @@
 import type { VideoCard } from '@sang/protocol';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { FilmHere, SavedFilm } from '../src/features/downloads/device.ts';
+import { type FilmHere, mine, type SavedFilm } from '../src/features/downloads/device.ts';
 import { listDownload } from '../src/features/downloads/many.ts';
 import { downloadLine } from '../src/features/downloads/menu.ts';
 import { downloadsOf, jobOf } from '../src/features/downloads/shown.ts';
@@ -108,6 +108,14 @@ it('offers a playlist when something in it can be downloaded, and stops what is 
   expect(listDownload(list, [card('a'), card('b')], { a: 'saving', b: 'waiting' })).toMatchObject({
     ...{ label: 'Stop downloading (2)', coming: true },
   });
+});
+
+it('has the name each person gave it on a device they share, and nobody else’s', () => {
+  const own = (title: string) => ({ title, at: 0, audio: [] });
+  const info = { title: 'Harbour', length: 60, poster: null, own: { asha: own('Our holiday'), ravi: own('Harbour') } };
+  const all = [saved('a', { film: info as unknown as KnownFilm, who: ['asha', 'ravi', 'noor'] })];
+  const names = (who: string) => mine(all, who).map(({ film }) => film?.title);
+  expect(['asha', 'ravi', 'noor', 'leo'].map(names)).toEqual([['Our holiday'], ['Harbour'], ['Harbour'], []]);
 });
 
 it('gives a file a name that every system takes', () => {

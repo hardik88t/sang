@@ -1,3 +1,4 @@
+import { groupBy } from '@sang/kit';
 import type { Person } from '@sang/protocol';
 import type { CallSeat } from '@sang/protocol/room';
 import type { PersonHere } from '@/screens/room/PeopleHere.tsx';
@@ -9,7 +10,7 @@ export function peopleHere(
   owner: string | null,
   call: readonly CallSeat[] = [],
 ): PersonHere[] {
-  const byName = Map.groupBy(people, (person) => person.name);
+  const byName = groupBy(people, (person) => person.name);
   return [...byName]
     .map(([name, devices]) => {
       const seats = call.filter((seat) => devices.some((device) => device.id === seat.id));

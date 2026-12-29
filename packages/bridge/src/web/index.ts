@@ -1,6 +1,6 @@
-import { connect, type Port } from '../client.ts';
+import type { Port } from '../client.ts';
 import { browserNative } from './browser.ts';
-import { appNative, type Native } from './native.ts';
+import type { Native } from './native.ts';
 
 export { browserNative } from './browser.ts';
 export type * from './native.ts';
@@ -17,6 +17,8 @@ export async function openNative(): Promise<Native> {
   const port = window.sangNative;
   if (!port) return browserNative();
   try {
+    // Only the app needs the contract and what checks it; a browser never loads them.
+    const [{ connect }, { appNative }] = await Promise.all([import('../client.ts'), import('./native.ts')]);
     return await appNative(connect(port));
   } catch (error) {
     console.error('The app does not answer', error);

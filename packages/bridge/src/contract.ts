@@ -144,8 +144,8 @@ export const PhoneFilm = z.object({
   state: z.enum(['waiting', 'saving', 'paused', 'done', 'failed']),
   have: z.number(),
   size: z.optional(z.number()),
-  /** What is here, as pairs of first byte and the byte after the last. */
-  ranges: z.array(z.tuple([z.number(), z.number()])),
+  /** What is here, as pairs of first byte and the byte after the last. Not a tuple: checking those weighs on every page. */
+  ranges: z.array(z.array(z.number())),
   /** `expired`: give it a new address with `films.save`; it carries on from where it was. */
   why: z.optional(ErrorCode),
 });

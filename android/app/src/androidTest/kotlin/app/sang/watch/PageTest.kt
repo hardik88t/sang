@@ -10,18 +10,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The page in its window: hello, links, back, bars, crashes. */
-class PageTest : OnPhone() {
+class PageTest : OnTestPage() {
     @Test fun saysHello() {
         val hello = ask("call('app.hello')") as JSONObject
         assertEquals(1, hello.getInt("bridge"))
         assertTrue(hello.getJSONArray("can").toString().contains("save-films"))
-        assertTrue(site.agent, Regex("""SangApp/\d+""").containsMatchIn(site.agent))
+        assertTrue("${site.who}", Regex("""SangApp/\d+[^\n]*\n.*sang-app=\d""", RegexOption.IGNORE_CASE).containsMatchIn(site.who["/"].orEmpty()))
         until("the insets come") { heard("insets").isNotEmpty() }
         val top = heard("insets").last().getInt("top")
         assertTrue("$top", top in 16..80)
         note("Android ${Build.VERSION.SDK_INT}, WebView ${hello.getString("webview")}, can ${hello.getJSONArray("can")}")
         note("env(safe-area-inset-top): " + js("(() => { const d = document.createElement('div'); d.style.paddingTop = 'env(safe-area-inset-top)'; document.body.append(d); return getComputedStyle(d).paddingTop })()") + ", insets: $top")
         picture("page")
+    }
+
+    /** The site only allows films from the phone when it hears that it's the app. A service worker has the phone's own name. */
+    @Test fun aServiceWorkerSaysItIsTheAppToo() {
+        ask("navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => 1)")
+        site.who.clear()
+        js("location.reload()")
+        until("the worker asked") { "/from-the-worker" in site.who }
+        page()
+        ask("navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((one) => one.unregister()))).then(() => 1)")
+        for (path in listOf("/", "/from-the-worker")) assertTrue("${site.who}", "sang-app=1" in site.who[path].orEmpty())
     }
 
     @Test fun framesNeverSeeTheApp() {
@@ -34,9 +45,9 @@ class PageTest : OnPhone() {
 
     @Test fun aLinkOpensWithoutLoadingThePageAgain() {
         js("window.mark = 1")
-        send("http://localhost:5173/r/friday?x=1")
+        send("http://localhost:5173/invite?x=1#secret-word")
         until("the link arrives") { heard("open").isNotEmpty() }
-        assertEquals("/r/friday?x=1", heard("open").single().getString("path"))
+        assertEquals("/invite?x=1#secret-word", heard("open").single().getString("path"))
         assertEquals(1, js("window.mark"))
     }
 
@@ -48,6 +59,18 @@ class PageTest : OnPhone() {
             "See https://example.com/a?b=1&c=2",
             js("new URL(heard.find((m) => m.event === 'open').data.path, location.href).searchParams.get('text')"),
         )
+    }
+
+    @Test fun backClosesASheetBeforeItLeaves() {
+        // The page adds a step to its history for each sheet, after a press, and closes it when the step is taken back.
+        js("document.onclick = () => history.pushState({ sheet: true }, '')")
+        device.click(device.displayWidth / 2, device.displayHeight / 2)
+        until("the sheet is open") { js("history.state?.sheet") == true }
+        device.pressBack()
+        until("the sheet is closed") { js("history.state") == null }
+        assertEquals(context.packageName, device.currentPackageName)
+        device.pressBack()
+        until("the app is left") { device.currentPackageName != context.packageName }
     }
 
     @Test fun backAsksThePageFirst() {

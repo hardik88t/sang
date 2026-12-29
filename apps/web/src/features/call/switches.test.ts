@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { lastSwitches } from './open.ts';
+import { lastSwitches } from './switches.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 

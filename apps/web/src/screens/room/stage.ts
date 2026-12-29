@@ -9,6 +9,8 @@ export interface Stage {
   layout: RoomLayout;
   /** The room is small, in a corner of another page. */
   mini: boolean;
+  /** The app's small window over other apps: only the film with the faces on it, or only the faces. */
+  alone: 'film' | 'faces' | null;
   /** The controls are in sight. */
   awake: boolean;
   wake: () => void;
@@ -21,6 +23,7 @@ const none = () => {};
 export const StageContext = createContext<Stage>({
   layout: 'wide',
   mini: false,
+  alone: null,
   awake: true,
   wake: none,
   rest: none,

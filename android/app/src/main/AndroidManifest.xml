@@ -67,7 +67,7 @@
                 <data android:host="${siteHost}" />
                 <data android:pathPrefix="/r/" />
                 <data android:pathPrefix="/l/" />
-                <data android:pathPrefix="/invite/" />
+                <data android:pathPrefix="/invite" />
                 <data android:pathPrefix="/playlist/" />
                 <data android:pathPrefix="/video/" />
                 <data android:pathPrefix="/signin" />

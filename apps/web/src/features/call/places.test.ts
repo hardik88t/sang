@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Box, type Place, placeKeys, shareOf, spots, usualDiameter } from './places.ts';
+import { type Box, type Place, placeKeys, shareOf, smallSpots, spots, usualDiameter } from './places.ts';
 
 const desk = { w: 1440, h: 900 };
 const film: Box = { left: 24, top: 69, right: 996, bottom: 616 };
@@ -51,5 +51,22 @@ describe('circles', () => {
   it('keep the place as a share of the window, by person, one for each of their devices', () => {
     expect(shareOf(720, 1_000, desk)).toEqual({ x: 0.5, y: 0.98 });
     expect(placeKeys(['Asha', 'Ben', 'Asha'])).toEqual(['u:Asha', 'u:Ben', 'u:Asha:2']);
+  });
+
+  it('all fit in the small window over other apps, as big as they can be when there is no film', () => {
+    const win = { w: 228, h: 128 };
+    for (const over of ['film', 'faces'] as const)
+      for (let n = 1; n <= 8; n++) {
+        const all = smallSpots(n, win, over);
+        expect(all).toHaveLength(n);
+        for (const { cx, cy, d } of all) {
+          expect(d).toBeGreaterThan(over === 'faces' ? 40 : 20);
+          expect(Math.min(cx - d / 2, cy - d / 2, win.w - cx - d / 2, win.h - cy - d / 2)).toBeGreaterThanOrEqual(1);
+        }
+        const [a, b] = all;
+        if (a && b) expect(Math.hypot(a.cx - b.cx, a.cy - b.cy)).toBeGreaterThan(a.d + 3);
+      }
+    expect(smallSpots(1, win, 'faces')[0]).toMatchObject({ cx: 114, cy: 64 });
+    expect(new Set(smallSpots(5, win, 'faces').map((spot) => spot.cy)).size).toBe(2);
   });
 });

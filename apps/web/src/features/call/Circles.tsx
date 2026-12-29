@@ -2,7 +2,7 @@ import type { CallSession } from '@sang/call/web';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
 import { Circle } from './Circle.tsx';
-import { type Box, keepPlace, type Place, placeKeys, readPlace, type Size, spots } from './places.ts';
+import { type Box, keepPlace, type Place, placeKeys, readPlace, type Size, smallSpots, spots } from './places.ts';
 import './circles.css';
 
 export interface CirclesProps {
@@ -14,6 +14,8 @@ export interface CirclesProps {
   player: HTMLElement | null;
   /** The film is in the mini player: the circles stay where they were, over the whole app. */
   mini: boolean;
+  /** All there is, in the app's small window: with the film, or without one. */
+  alone: 'film' | 'faces' | null;
 }
 
 /** Where your own circle is kept, apart from anyone's name. */
@@ -23,25 +25,27 @@ const MINE = 'me';
  * Everyone in the call as a circle over the film, anywhere on the screen. Others in the
  * order they joined, you last. One at a time shows its buttons.
  */
-export function Circles({ call, me, nameOf, player, mini }: CirclesProps) {
+export function Circles({ call, me, nameOf, player, mini, alone }: CirclesProps) {
   const self = useStore(call.self);
   const others = useStore(call.others);
   const speaking = useStore(call.speaking);
   const { film, win } = useScene(self.inCall ? player : null);
   const corner = useRef<Box | null>(null);
-  if (film && !mini) corner.current = film;
+  if (film && !mini && !alone) corner.current = film;
   const [picked, setPicked] = usePicked(`${self.inCall} ${mini}`);
   const [places, setPlaces] = useState<ReadonlyMap<string, Place>>(new Map());
   if (!self.inCall) return null;
 
   const names = others.map((o) => nameOf(o.id) || 'Friend');
   const keys = [...placeKeys(names), MINE];
-  const where = spots(
-    keys.map((key) => places.get(key) ?? readPlace(key)),
-    win,
-    corner.current,
-    mini ? null : film,
-  );
+  const where = alone
+    ? smallSpots(keys.length, win, alone)
+    : spots(
+        keys.map((key) => places.get(key) ?? readPlace(key)),
+        win,
+        corner.current,
+        mini ? null : film,
+      );
   const [mine, ...theirs] = where
     .map((spot, i) => {
       const key = keys[i] ?? MINE;

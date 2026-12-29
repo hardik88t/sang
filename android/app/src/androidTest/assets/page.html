@@ -13,7 +13,6 @@
 <script>
   // The bridge by hand, so that these tests show what the app does and not what the page's own code does.
   window.heard = [];
-  window.results = {};
   const waiting = new Map();
   let last = 0;
   if (window.sangNative) {
@@ -29,11 +28,5 @@
       waiting.set(id, (m) => (m.ok ? resolve(m.value) : reject(new Error(m.error.code))));
       sangNative.postMessage(JSON.stringify({ v: 1, id, call, args }));
     });
-  window.run = (key, what) => {
-    what().then(
-      (value) => { results[key] = { value: value ?? null }; },
-      (error) => { results[key] = { error: String(error.message ?? error) }; },
-    );
-  };
   window.film = document.getElementById('film');
 </script>

@@ -3,7 +3,7 @@ import { CLOSE, HOLD_MS, RELOAD_HOLD_MS } from '@sang/protocol';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
 import type { MakePart } from '../src/index.ts';
-import { TestRoom, type TestRoomOptions } from '../src/testing.ts';
+import { TestPage, TestRoom, type TestRoomOptions } from '../src/testing.ts';
 
 // A part with one number everybody can raise. It also writes down what it was told.
 type Said = { t: 'n.add'; by: number };
@@ -101,6 +101,21 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
     expect(other.id).toBe(id);
     expect(ann.closed).toBe(CLOSE.replaced);
     expect(other.last('welcome')?.people).toHaveLength(1);
+  });
+
+  it('keeps a page on its newest connection when an older one, given up on, comes through late', () => {
+    const room = make({ sleepy });
+    const ann = room.join('ann');
+    const hello = JSON.stringify({ t: 'hello', resume: ann.last('welcome')?.resume });
+    const late = new TestPage(room, 'ann');
+    const held = room.connect(late, 'ann');
+    room.advance(1_000);
+    const now = room.join('ann', { resume: ann.last('welcome')?.resume });
+    room.from(held, { say: hello });
+    expect(late.closed).toBe(CLOSE.silent);
+    expect(now.closed).toBeNull();
+    room.join('bob');
+    expect(now.last('room.people')?.people.map((p) => p.away)).toEqual([false, false]);
   });
 
   it("gives nobody else's seat to someone who knows its secret", () => {

@@ -1,7 +1,7 @@
 import { randomId } from '@sang/kit';
 import type { Person } from '@sang/protocol';
 import { HOLD_MS } from '@sang/protocol';
-import type { Member } from './types.ts';
+import type { Caller, Member } from './types.ts';
 
 /** A seat in the room. Kept in storage as it is, so all of it must survive JSON. */
 export interface Seat {
@@ -14,6 +14,8 @@ export interface Seat {
   joinedAt: number;
   /** The live connection, as the adapter names it. */
   socket: string | null;
+  /** When that connection was made, or the last one was. */
+  connectedAt: number;
   awaySince: number | null;
   /** When the seat is given up, and what the parts hear then. */
   until: number | null;
@@ -55,13 +57,14 @@ export class Members {
   }
   accounts = (): Set<string> => new Set(this.all().map((s) => s.account));
 
-  add(who: Pick<Seat, 'account' | 'name' | 'device' | 'companion'>, socket: string, now: number): Seat {
+  add(who: Pick<Seat, 'account' | 'name' | 'device' | 'companion'>, { socket, at }: Caller, now: number): Seat {
     const seat: Seat = {
       ...who,
       id: this.#newId(8),
       resume: this.#newId(20),
       joinedAt: now,
       socket,
+      connectedAt: at,
       awaySince: null,
       until: null,
       endsAs: 'gone',
@@ -73,10 +76,11 @@ export class Members {
   }
 
   /** Sits a member on a new connection. Answers the one it replaces, if that was still open. */
-  bind(seat: Seat, socket: string): string | null {
+  bind(seat: Seat, { socket, at }: Caller): string | null {
     const old = seat.socket;
     if (old) this.#bySocket.delete(old);
     seat.socket = socket;
+    seat.connectedAt = at;
     seat.awaySince = null;
     seat.until = null;
     seat.hidden = false;

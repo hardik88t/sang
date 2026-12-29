@@ -55,10 +55,15 @@ export async function wake(page: Page) {
   if (!box) throw new Error('No film on this page');
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 4 };
   if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
-    if (!(await shows(button))) await page.touchscreen.tap(at.x, at.y);
-    return;
+    if (!(await shows(button))) return page.touchscreen.tap(at.x, at.y);
+    // They may be about to go, or going, and then a touch would only bring them back. With the focus their time
+    // starts anew; another tap on the film would send them away.
+    return button.evaluate((el) => {
+      el.blur();
+      el.focus();
+    });
   }
-  // Also when they show: they may be about to go.
+  // Also when they show, for the same reason.
   await page.mouse.move(at.x, at.y);
   await page.mouse.move(at.x + 5, at.y);
 }

@@ -4,6 +4,7 @@ import { api, sentence } from '@/app/api.ts';
 import { queryClient } from '@/app/queries.ts';
 import type { Pick } from '@/app/room.ts';
 import { count, say } from '@/ui';
+import { offerCopy } from '../library/offerCopy.ts';
 import { playlistFrom } from '../library/playlistFrom.ts';
 import type { Player } from '../playback/player/player.ts';
 import type { RoomNow } from '../playback/player/state.ts';
@@ -23,6 +24,7 @@ export async function openLink(link: string) {
   const got = await api(routes.library.add, { links: [link] });
   for (const { path } of [routes.library.videos, routes.playlists.list])
     void queryClient.invalidateQueries({ queryKey: [path] });
+  offerCopy(got);
   return got;
 }
 

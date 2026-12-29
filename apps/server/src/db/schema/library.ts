@@ -20,6 +20,8 @@ export interface VideoInfo {
   duration?: number;
   /** When its site was asked. */
   askedAt?: number;
+  /** Its link may open only once, and until then the object of this job has it open: `kept/hold.ts`. */
+  held?: { job: string; until: number };
 }
 
 // One row per film in the whole Sang, whoever has it. Never shown by id alone: access comes from items, playlists and rooms.

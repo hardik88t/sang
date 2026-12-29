@@ -9,6 +9,7 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
 | --- | --- |
 | `packages/film-jobs` | every rule of the work: what to do with which file, going on after a break, what may be cleared |
 | `apps/server/src/kept/FilmJob.ts` | one Durable Object for each piece of work. Its alarm keeps it going |
+| `kept/hold.ts` | a link that may open only once: held open for a few minutes, so a copy can come from that one opening |
 | `kept/converter.ts` | the container with ffmpeg (`apps/converter`): starts it, as big as the work needs, and stops it |
 | `kept/ConverterBucket.ts` | the bucket as the converter sees it: the files of its own job, and nothing else |
 | `kept/hours.ts` | how long the converter may work in a month |
@@ -51,6 +52,13 @@ of its films is copied straight out of it, and nothing copies the zip itself. Fr
   only once the link doesn't: until then the whole film is there. **Carry on** asks the same link again, and a new link to
   the same film brings only the rest, whoever adds it: it's known by its size and first bytes, and compared where the two
   meet. This needs the converter, which makes what came playable.
+- **A link that may open only once** is one whose site sends the whole file and no part of it. Whoever adds it is asked
+  whether Sang should keep a copy. For four minutes a `FilmJob` holds the connection it was looked at with, and takes a
+  little of it now and then so the site doesn't hang up. The copy then comes from that connection. When nobody taps, Sang
+  lets go of it, and nothing was kept.
+- **When a film doesn't play on a device**, because of its kind or because its site turns pages away, the player itself
+  offers the copy (`features/kept/useCopy.ts` in the web app). Whoever sees the film may ask for it, and it goes on by
+  itself for all who waited.
 - An address that is out of date gets 410, and the page asks for a new one.
 
 ## Converting

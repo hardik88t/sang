@@ -45,6 +45,46 @@ test('kept in Sang with one tap, a film plays for a whole room when its link is 
   await expect(page.getByRole('button', { name: 'Keep a copy' })).toBeVisible();
 });
 
+test('a link that opens only once: the copy comes from that one opening [Q-180]', async ({ world, person }) => {
+  const asha = await person('asha');
+  const link = filmOf(world, asha.name);
+  const { pathname } = new URL(link);
+  const before = world.films.trouble;
+  let asked = 0;
+  world.films.trouble = (it) => {
+    if (it.path !== pathname) return before(it);
+    return asked++ ? { kind: 'refuses', status: 410 } : { kind: 'whole' };
+  };
+  const { page } = asha;
+  await asha.open('/');
+  await page.getByRole('button', { name: 'Add a link' }).first().click();
+  await page.getByRole('textbox', { name: /^A link/ }).fill(link);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByText('This link may open only once')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep a copy in Sang' }).click();
+  await expect.poll(() => second(page), { timeout: 15_000 }).toBeGreaterThan(1);
+});
+
+test('a film that doesn’t play goes on for the room from a copy that anyone there asks for [Q-183, Q-185, Q-190]', async ({
+  world,
+  person,
+}) => {
+  const [asha, ravi] = [await person('asha'), await person('ravi')];
+  const link = filmOf(world, asha.name);
+  const { videos } = await asha.call(library.add, { links: [link] });
+  const { id } = await asha.makeRoom();
+  // As sites do that want their films watched on their own pages only.
+  const { pathname } = new URL(link);
+  const before = world.films.trouble;
+  world.films.trouble = (it) => (it.path === pathname && it.page ? { kind: 'refuses', status: 403 } : before(it));
+  await asha.open(`/video/${videos[0]?.key}`);
+  await asha.page.getByRole('button', { name: 'Watch in a room' }).click();
+  await asha.page.getByRole('dialog').locator(`a[href^="/r/${id}"]`).click();
+  await ravi.open(`/r/${id}`);
+  await ravi.page.getByRole('button', { name: 'Keep a copy in Sang' }).click();
+  for (const who of [asha, ravi]) await expect.poll(() => second(who.page), { timeout: 15_000 }).toBeGreaterThan(1);
+});
+
 test('all films of a playlist are kept with one tap', async ({ world, person }) => {
   const asha = await person('asha');
   const links = ['one', 'two'].map((n) => filmOf(world, `${asha.name}-${n}`));

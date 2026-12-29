@@ -22,6 +22,8 @@ export class Internet {
   zips = new Map<string, Uint8Array<ArrayBuffer>>();
   /** From this byte on, the file at this link isn't sent any more. */
   stops = new Map<string, number>();
+  /** Links that open a single time, and then send all of the file in one go. */
+  once = new Map<string, Once>();
   /** Links that never answer. */
   silent = new Set<string>();
   asked: string[] = [];
@@ -56,6 +58,8 @@ export class Internet {
       const entry = (v: string) => `<entry><yt:videoId>${youTubeId(v)}</yt:videoId><title>${v}</title></entry>`;
       return new Response(`<feed><title>A list</title>${videos.map(entry).join('')}</feed>`);
     }
+    const once = this.once.get(url.href);
+    if (once) return once.open();
     const zip = this.zips.get(url.href);
     if (zip) {
       const from = Number(/^bytes=(\d+)/.exec(headers.get('range') ?? '')?.[1] ?? 0);
@@ -92,6 +96,33 @@ export class Internet {
     for (const [name, size] of this.files)
       if (driveId(name) === id && size !== false) return Response.json(film(name, size));
     return Response.json({ error: { errors: [{ reason: 'notFound' }] } }, { status: 404 });
+  }
+}
+
+export class Once {
+  asked = 0;
+  sent = 0;
+  isShut = false;
+  readonly #file: Uint8Array<ArrayBuffer>;
+  constructor(file: Uint8Array<ArrayBuffer>) {
+    this.#file = file;
+  }
+
+  open(): Response {
+    this.asked++;
+    if (this.asked > 1) return new Response(null, { status: 410 });
+    const body = new ReadableStream<Uint8Array>({
+      pull: (to) => {
+        const some = this.#file.slice(this.sent, this.sent + 64 * 1024);
+        this.sent += some.length;
+        if (some.length) to.enqueue(some);
+        else to.close();
+      },
+      cancel: () => {
+        this.isShut = true;
+      },
+    });
+    return new Response(body, { headers: { 'content-length': String(this.#file.length) } });
   }
 }
 

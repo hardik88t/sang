@@ -154,9 +154,11 @@ export class CallSession {
     this.#wanted = { ...want };
     this.#say('');
     this.#ask();
-    const got = await Promise.all([want.mic && mic.set(true), want.cam && cam.set(true)]);
+    await Promise.all([want.mic && mic.set(true), want.cam && cam.set(true)]);
     if (visit !== this.#visit) return;
-    this.#wanted = { mic: this.#wanted.mic && got[0], cam: this.#wanted.cam && got[1] };
+    // As they are now, not as they were asked for: one of them may have been pressed since, and be opening still.
+    const had = ({ track, opening }: Device) => Boolean(track) || opening;
+    this.#wanted = { mic: this.#wanted.mic && had(mic), cam: this.#wanted.cam && had(cam) };
     this.#say([mic.error, cam.error].filter(Boolean).join('. '));
     this.#tell();
   }

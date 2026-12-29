@@ -54,8 +54,9 @@ export async function readFilm(db: Db, me: Pick<Viewer, 'id' | 'role'>, key: str
 }
 
 type Person = Pick<Viewer, 'id' | 'role'>;
-/** A film somebody may see now, thanks to `by`: themselves, or whoever brought it to the room they're in. */
-export type OpenFilm = FilmRow & { by: Person };
+/** Who lets somebody see a film: themselves, or whoever brought it to a room, as long as `me` may be in there. */
+export type By = Person & { there?: { room: string; me: Person } };
+export type OpenFilm = FilmRow & { by: By };
 
 const personOf = async (db: Db, username: string): Promise<Person | null> =>
   (await db.all<Person>(sql`SELECT id, role FROM users WHERE username = ${username}`))[0] ?? null;
@@ -79,24 +80,19 @@ export async function filmFor(env: Env, db: Db, me: Viewer, key: string, room?: 
 }
 
 /** Whoever put each of these on or next in this room, while `me` is in it. */
-async function broughtInto(env: Env, db: Db, me: Viewer, keys: string[], room: string): Promise<string[][]> {
-  const { room: found } = await findRoom(db, me, room);
-  return env.ROOMS.get(env.ROOMS.idFromName(found.id)).broughtBy(me.username, keys);
+async function broughtInto(env: Env, db: Db, me: Viewer, keys: string[], room: string) {
+  const { id } = (await findRoom(db, me, room)).room;
+  const brought: string[][] = await env.ROOMS.get(env.ROOMS.idFromName(id)).broughtBy(me.username, keys);
+  return { brought, there: { room: id, me: { id: me.id, role: me.role } } };
 }
 
 /**
  * Which of these are on or next in this room, where they are now, and may be opened by someone who brought them:
  * each with that person.
  */
-export async function openInRoom(
-  env: Env,
-  db: Db,
-  me: Viewer,
-  keys: string[],
-  room: string,
-): Promise<Map<string, Person>> {
-  const brought = await broughtInto(env, db, me, keys, room);
-  const open = new Map<string, Person>();
+export async function openInRoom(env: Env, db: Db, me: Viewer, keys: string[], room: string): Promise<Map<string, By>> {
+  const { brought, there } = await broughtInto(env, db, me, keys, room);
+  const open = new Map<string, By>();
   for (const account of new Set(brought.flat())) {
     const theirs = keys.filter((key, i) => !open.has(key) && brought[i]?.includes(account));
     const person = theirs.length ? await personOf(db, account) : null;
@@ -104,7 +100,7 @@ export async function openInRoom(
     const rows = await db.all<{ id: string }>(
       sql`SELECT v.id FROM videos v WHERE v.id IN ${inList(theirs)} AND ${openVideo(person)}`,
     );
-    for (const { id } of rows) open.set(id, person);
+    for (const { id } of rows) open.set(id, { ...person, there });
   }
   return open;
 }
@@ -162,13 +158,13 @@ export async function lookAgain(env: Env, db: Db, film: OpenFilm, request: Reque
  */
 export async function soundsWith(env: Env, db: Db, me: Viewer, film: OpenFilm, asker: Asker, room?: string) {
   if (!film.sounded) return [];
-  const broughtBy = new Map<number, Person>();
+  const broughtBy = new Map<number, By>();
   if (room) {
     // Not being in it any more is no reason not to hear one's own.
-    const brought = await broughtInto(env, db, me, [film.key], room).catch(() => []);
-    for (const name of new Set(brought.flat())) {
+    const into = await broughtInto(env, db, me, [film.key], room).catch(() => null);
+    for (const name of new Set(into?.brought.flat())) {
       const person = await personOf(db, name);
-      if (person && person.id !== me.id) broughtBy.set(person.id, person);
+      if (into && person && person.id !== me.id) broughtBy.set(person.id, { ...person, there: into.there });
     }
   }
   return soundsOf(env, db, film, { me: film.open ? film.by : null, broughtBy: [...broughtBy.values()] }, asker);

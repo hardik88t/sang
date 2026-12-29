@@ -83,7 +83,11 @@
   --edge-x: 16px;
   --header-h: 56px;
   --tabs-h: 56px;
+  /* What lies along the bottom now: the tabs, or the bar of the picked videos. Messages and the small film stay above it. */
+  --bar-h: var(--tabs-h);
   --side-w: 0px;
+  --mini-w: min(248px, 62vw);
+  --mini-h: 0px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -107,11 +111,29 @@
     --tabs-h: 0px;
   }
 }
+@media (min-width: 1024px) {
+  :root {
+    --mini-w: 320px;
+  }
+}
 @media (min-width: 1200px) {
   :root {
     --side-w: 248px;
     --edge-x: 32px;
   }
+}
+/* The bar of the picked videos (ui/pick.tsx) takes the place of the tabs; a laptop has it floating, 24 px up. */
+:root:has([data-picking]) {
+  --bar-h: 106px;
+}
+@media (min-width: 768px) {
+  :root:has([data-picking]) {
+    --bar-h: 70px;
+  }
+}
+/* A page can be pulled up until its last row is free of the film in the corner. */
+:root:has([data-corner]) {
+  --mini-h: calc(var(--mini-w) * 9 / 16 + 12px);
 }
 @media (prefers-reduced-motion: reduce) {
   :root {

@@ -15,6 +15,12 @@ interface Shape {
   height: number;
   /** Kilobits a second. */
   kbps: number;
+  /** The kind of file. */
+  box?: 'mp4' | 'mkv' | 'ts';
+  /** H.264, or HEVC, which many browsers can't show. */
+  picture?: 'libx264' | 'libx265';
+  /** AAC, or what discs and televisions have, which browsers don't play. */
+  sound?: 'aac' | 'ac3' | 'dca' | 'truehd';
 }
 
 const usual = { fps: 30, width: 640, height: 360, kbps: 400 };
@@ -28,19 +34,27 @@ const FILMS = {
   'two heavy minutes': { ...usual, seconds: 120, kbps: 4_000 },
   /** As high as an old television. */
   'one narrow minute': { ...usual, seconds: 60, height: 480 },
+  'MKV with AC-3': { ...usual, seconds: 60, box: 'mkv', sound: 'ac3' },
+  'MKV with DTS': { ...usual, seconds: 30, box: 'mkv', sound: 'dca' },
+  'MKV with TrueHD': { ...usual, seconds: 30, box: 'mkv', sound: 'truehd' },
+  'MKV with HEVC': { ...usual, seconds: 8, box: 'mkv', picture: 'libx265' },
+  'MP4 with AC-3': { ...usual, seconds: 30, sound: 'ac3' },
+  /** As recorded from a television. */
+  'TS file': { ...usual, seconds: 30, box: 'ts' },
 } satisfies Record<string, Shape>;
 export type FilmName = keyof typeof FILMS;
 
 /** One of them, made if it isn't there. */
 export function makeFilm(name: FilmName): Shape & { file: string } {
-  const shape = FILMS[name];
+  const shape: Shape = FILMS[name];
+  const { box = 'mp4' } = shape;
   const args = ffmpegArgs(shape);
   const hash = createHash('sha256').update(args.join('\n')).digest('hex').slice(0, 16);
-  const file = path.join(CACHE, `${hash}.mp4`);
+  const file = path.join(CACHE, `${hash}.${box}`);
   if (!fs.existsSync(file)) {
     fs.mkdirSync(CACHE, { recursive: true });
     // Under another name first: a run that is stopped halfway leaves no broken film behind.
-    const part = path.join(CACHE, `${hash}.${process.pid}.part.mp4`);
+    const part = path.join(CACHE, `${hash}.${process.pid}.part.${box}`);
     execFileSync('ffmpeg', [...args, part], { stdio: ['ignore', 'ignore', 'pipe'] });
     fs.renameSync(part, file);
   }
@@ -50,7 +64,7 @@ export function makeFilm(name: FilmName): Shape & { file: string } {
 // `pnpm --filter @sang/e2e films`
 if (import.meta.main) for (const name of Object.keys(FILMS)) makeFilm(name as FilmName);
 
-function ffmpegArgs({ seconds, fps, width, height, kbps }: Shape): string[] {
+function ffmpegArgs({ seconds, fps, width, height, kbps, box, picture = 'libx264', sound = 'aac' }: Shape): string[] {
   return [
     '-y',
     '-loglevel',
@@ -64,7 +78,7 @@ function ffmpegArgs({ seconds, fps, width, height, kbps }: Shape): string[] {
     '-i',
     `aevalsrc='if(lt(mod(t,1),0.03),0.6*sin(2*PI*1000*t),0)':s=48000:d=${seconds}`,
     '-c:v',
-    'libx264',
+    picture,
     '-preset',
     'veryfast',
     '-pix_fmt',
@@ -78,10 +92,8 @@ function ffmpegArgs({ seconds, fps, width, height, kbps }: Shape): string[] {
     '-bufsize',
     `${kbps * 2}k`,
     '-c:a',
-    'aac',
-    '-b:a',
-    '64k',
-    '-movflags',
-    '+faststart',
+    sound,
+    ...(sound === 'aac' ? ['-b:a', '64k'] : ['-strict', '-2']),
+    ...(box ? [] : ['-movflags', '+faststart']),
   ];
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { filmName } from '../src/index.ts';
+import { filmName, nameOfLink } from '../src/index.ts';
 
 it.each([
   ['Some.Show.S01E02.1080p.WEB-DL.x264.mkv', 'Some Show S01E02'],
@@ -15,3 +15,8 @@ it.each([
     expect(filmName(file)).toBe(name);
   },
 );
+
+it('a link is called what its file is, and by its site when that says nothing', () => {
+  expect(nameOfLink('https://films.example/a/The.Harbour.2024.1080p.WEB-DL.x264.mp4?key=1')).toBe('The Harbour 2024');
+  expect(nameOfLink('https://films.example/a/master.m3u8')).toBe('films.example');
+});

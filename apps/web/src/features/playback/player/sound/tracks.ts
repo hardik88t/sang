@@ -1,5 +1,5 @@
 // The sound tracks inside a film's own file, and names to tell them apart by.
-import { type MediaTools, openMedia } from './tools.ts';
+import { type FileSource, type MediaTools, openMedia } from './tools.ts';
 
 export interface FileTrack {
   /** 1 for the file's first sound track, 2 for the second… */
@@ -51,7 +51,7 @@ export const canPlaySound = (codec: string): boolean => {
 };
 
 /** Reads only the file's header. */
-export async function listTracks(source: string | Blob, tools: MediaTools): Promise<FileTrack[]> {
+export async function listTracks(source: FileSource, tools: MediaTools): Promise<FileTrack[]> {
   const input = openMedia(await tools.media(), source);
   try {
     const found = await Promise.all(

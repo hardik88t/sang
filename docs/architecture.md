@@ -125,6 +125,10 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   a film alone, never both: starting one ends the other. The page asks first when that would take someone out of a room.
   It goes on at the same second after a reload (`kept.ts`), and after the computer slept (`livingTimers`, `packages/kit`).
   A slow answer about a film never replaces one picked later. "Watch together" takes the film, its second and the queue along.
+- **Films a browser can't play by itself.** It plays an MKV with AC-3 or DTS sound mute, an HEVC picture black, and says nothing.
+  So a film the server marks `ready: 'check'`, or one that plays without its picture or sound, is looked into (`player/inside`).
+  What can be helped is handed to the `<video>` in pieces (`player/pieces`): the picture as it is, the sound made into AAC on the
+  device, all from one reading of the file. What can't be helped is said. The picture is never encoded again on a device.
 - A film comes from a `FilmSource` (`source.ts`: the server). A made-up player and room for tests: `@sang/sync/testing`.
 
 ## HTTP

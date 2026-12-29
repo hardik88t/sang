@@ -11,6 +11,8 @@ import type { Work } from './work.ts';
 
 const SAFE = 1024 * 1024; // the end of the file, which ffmpeg may still be writing
 const AT_ONCE = 3;
+/** Objects that stay on the disk behind the newest one sent: those on their way, and the end, where the index may be. */
+const behind = (chunk: number) => AT_ONCE + Math.ceil(MOST_INDEX / chunk);
 
 /**
  * Has `start` run ffmpeg into a file, and sends that to `out` as it grows.
@@ -57,6 +59,10 @@ class Upload {
   /** The next object to send, and the first whose place on the disk isn't given back. */
   private next = 1;
   private held = 1;
+  /** Giving back can take seconds on a busy disk. One at a time. */
+  private givingBack: Promise<void> | null = null;
+  /** Not every disk can. A film that fits on it is made all the same. */
+  private canGiveBack = true;
 
   constructor(work: Work, file: string, base: string) {
     this.work = work;
@@ -72,22 +78,28 @@ class Upload {
       const isOver = ffmpeg.code() !== null; // asked before the size, which is final only then
       const size = await this.size();
       const isReady = (this.next + 1) * chunk + SAFE <= size;
+      this.giveBack();
       if (isReady && this.going.size < AT_ONCE) {
         this.send(this.next++);
-        await this.giveBack(this.next - AT_ONCE);
         continue;
       }
       if (isOver && !isReady) break;
-      const waiting = size - this.next * chunk;
+      const waiting = size - (this.canGiveBack ? Math.min(this.next, this.held + behind(chunk)) : this.next) * chunk;
       if (!isPaused && waiting > disk) {
         ffmpeg.pause();
         isPaused = true;
-      } else if (isPaused && (waiting < disk / 2 || !isReady)) {
+      } else if (isPaused && (waiting < disk / 2 || !(isReady || this.givingBack))) {
         ffmpeg.goOn();
         isPaused = false;
       }
-      await Promise.race([...this.going, ...(isReady ? [] : [ffmpeg.news()])]);
+      // ffmpeg is heard also while the bucket and the disk are at work: it would fill the disk behind them.
+      await Promise.race([
+        ...this.going,
+        ...(this.givingBack ? [this.givingBack] : []),
+        ...(isPaused || isOver ? [] : [ffmpeg.news()]),
+      ]);
     }
+    await this.givingBack;
     await Promise.all(this.going);
   }
 
@@ -112,7 +124,7 @@ class Upload {
   }
 
   async close(): Promise<void> {
-    await Promise.allSettled(this.going);
+    await Promise.allSettled([...this.going, this.givingBack]);
     await this.file?.close();
   }
 
@@ -134,18 +146,22 @@ class Upload {
     this.going.add(sent);
   }
 
-  /** Gives back the place of the objects before `upTo`, but for the end, where the index may be: that's read again. */
-  private async giveBack(upTo: number): Promise<void> {
+  /** Gives back the place of what was sent, but for the end, where the index may be: that's read again. */
+  private giveBack(): void {
     const { chunk } = this.work.settings;
-    const until = upTo - Math.ceil(MOST_INDEX / chunk);
-    if (until <= this.held) return;
+    const until = this.next - behind(chunk);
+    if (until <= this.held || this.givingBack || !this.canGiveBack) return;
     const hole = ['-o', String(this.held * chunk), '-l', String((until - this.held) * chunk)];
-    try {
-      await run('fallocate', ['--punch-hole', ...hole, this.path], this.work.signal);
-      this.held = until;
-    } catch (err) {
-      // Not every disk can do this. A film that fits on it is made all the same.
-      if (!this.work.signal.aborted) console.warn('The disk keeps what was sent:', err);
-    }
+    this.givingBack = run('fallocate', ['--punch-hole', ...hole, this.path], this.work.signal)
+      .then(() => {
+        this.held = until;
+      })
+      .catch((err: unknown) => {
+        this.canGiveBack = false;
+        if (!this.work.signal.aborted) console.warn('The disk keeps what was sent:', err);
+      })
+      .finally(() => {
+        this.givingBack = null;
+      });
   }
 }

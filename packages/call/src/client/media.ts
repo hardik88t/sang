@@ -1,0 +1,104 @@
+// What a mic and a camera are opened with, and what is done to the sound before it's sent.
+import { clearVoice, VOICE_RATE, type VoiceFilter } from './clear-voice';
+import { DeviceError, type Opened } from './device';
+import { listDevices, micConstraints, type NoiseCancel, type SoundChoices } from './sound';
+
+export const VIDEO = {
+  width: { ideal: 320 },
+  height: { ideal: 240 },
+  frameRate: { ideal: 15, max: 15 },
+  facingMode: 'user',
+} satisfies MediaTrackConstraints;
+
+/** The page's one place to work on sound. Asleep while no mic is open. */
+export class Workbench {
+  #ctx: AudioContext | null = null;
+
+  get(): AudioContext {
+    if (!this.#ctx) {
+      try { this.#ctx = new AudioContext({ sampleRate: VOICE_RATE }); } catch { this.#ctx = new AudioContext(); }
+    }
+    this.wake();
+    return this.#ctx;
+  }
+
+  /** The system can put it to sleep, and only we can wake it. */
+  wake(): void { if (this.#ctx && this.#ctx.state !== 'running') void this.#ctx.resume().catch(() => {}); }
+  sleep(): void { if (this.#ctx?.state === 'running') void this.#ctx.suspend().catch(() => {}); }
+}
+
+async function ask(kind: 'audio' | 'video', constraints: MediaTrackConstraints): Promise<MediaStreamTrack> {
+  const name = kind === 'audio' ? 'Microphone' : 'Camera';
+  if (!navigator.mediaDevices?.getUserMedia) throw new DeviceError(`${name} not available in this browser`);
+  let track: MediaStreamTrack | undefined;
+  try {
+    [track] = (await navigator.mediaDevices.getUserMedia({ [kind]: constraints })).getTracks();
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'NotAllowedError') throw new DeviceError(`${name} blocked in browser site settings`);
+  }
+  if (!track) throw new DeviceError(`No ${name.toLowerCase()} found`);
+  return track;
+}
+
+export async function openCamera(fps: number | null): Promise<Omit<Opened, 'setup'>> {
+  const raw = await ask('video', fps ? { ...VIDEO, frameRate: { ideal: fps, max: fps } } : VIDEO);
+  return { raw, track: raw, close: () => {} };
+}
+
+/** What a mic would be opened with now. */
+export async function micSetup(sound: SoundChoices): Promise<string> {
+  return JSON.stringify([sound.noise, micConstraints(sound, sound.ownMic ? await listDevices() : [])]);
+}
+
+export async function openMic(sound: SoundChoices, bench: Workbench): Promise<Omit<Opened, 'setup'>> {
+  let noise = sound.noise;
+  let voice: VoiceFilter | null = null;
+  if (noise === 'clear') {
+    // Where Sang's own can't work, the browser's does.
+    try { voice = await clearVoice(bench.get()); } catch { noise = 'standard'; }
+  }
+  let raw: MediaStreamTrack;
+  try {
+    raw = await ask('audio', micConstraints({ ...sound, noise }, sound.ownMic ? await listDevices() : []));
+  } catch (err) {
+    voice?.stop();
+    bench.sleep();
+    throw err;
+  }
+  return { raw, ...filtered(raw, noise, voice, bench) };
+}
+
+function filtered(raw: MediaStreamTrack, noise: NoiseCancel, voice: VoiceFilter | null, bench: Workbench): { track: MediaStreamTrack; close: () => void } {
+  const plain = { track: raw, close: () => {} };
+  if (noise === 'original') return plain;
+  try {
+    const ctx = bench.get();
+    const source = ctx.createMediaStreamSource(new MediaStream([raw]));
+    const rumble = ctx.createBiquadFilter();
+    rumble.type = 'highpass';
+    rumble.frequency.value = 85;
+    rumble.Q.value = 0.7;
+    const out = ctx.createMediaStreamDestination();
+    out.channelCount = 1;
+    source.connect(rumble);
+    if (voice) {
+      rumble.connect(voice.node).connect(out);
+      // It broke: the mic goes on without it.
+      voice.node.onprocessorerror = () => { try { rumble.connect(out); } catch { /* closed */ } };
+    } else rumble.connect(out);
+    const track = out.stream.getAudioTracks()[0];
+    if (!track) return plain;
+    return {
+      track,
+      close: () => {
+        source.disconnect();
+        rumble.disconnect();
+        voice?.stop();
+        bench.sleep();
+      },
+    };
+  } catch {
+    voice?.stop();
+    return plain;
+  }
+}

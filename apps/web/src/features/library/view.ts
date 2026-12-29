@@ -6,7 +6,13 @@ import { playlistAt, type WatchPlace, watchAt } from './places.ts';
 
 // What the server says of videos and playlists, as cards and rows show it.
 
-export const SITE: Record<Site, string> = { drive: 'Google Drive', youtube: 'YouTube', link: 'Link', zip: 'Zip' };
+export const SITE: Record<Site, string> = {
+  drive: 'Google Drive',
+  youtube: 'YouTube',
+  link: 'Link',
+  zip: 'Zip',
+  sang: 'Sang',
+};
 export const FOLLOWS: Record<Followed, string> = {
   drive_folder: 'Google Drive folder',
   youtube_playlist: 'YouTube playlist',

@@ -6,7 +6,6 @@ import { cuts, join, lookFirst, pieces, sound } from './remake.ts';
 import { typeOf } from './sniff.ts';
 import { mux, stream } from './stream.ts';
 import { sure } from './sure.ts';
-import { unpack } from './unpack.ts';
 import { Ctx, type Held, LIMITS, type Limits, type Live, type Next, type Ports, Stopped } from './work.ts';
 
 const WAITS = [2, 5, 15, 30, 60, 120, 300]; // seconds before each new try
@@ -32,7 +31,6 @@ const steps: Record<Step, Do> = {
   pieces: pieces as Do,
   sound: sound as Do,
   join: join as Do,
-  unpack: unpack as Do,
 };
 
 /** Steps the film can do without: it's there already, and nobody should hear that they failed. */
@@ -47,7 +45,7 @@ const NOT_ITS_FAULT = new Set<FailureCode>(['converter_down', 'budget_spent', 's
  * keeps the object awake meanwhile, and starts it again after a restart:
  *
  *   start, retry, cancel, drop   from a request. They answer at once
- *   nudge                        a place is free, or a zip's film is done
+ *   nudge                        a place is free
  *   wake                         from the alarm, and only from there
  */
 export class JobRunner {
@@ -140,8 +138,7 @@ export class JobRunner {
 
   async nudge(): Promise<void> {
     const job = await this.load();
-    if (job && !this.working && (job.state === 'queued' || (job.state === 'running' && job.work.kind === 'zip')))
-      await this.ports.store.setAlarm(this.ports.clock.now());
+    if (job && !this.working && job.state === 'queued') await this.ports.store.setAlarm(this.ports.clock.now());
   }
 
   /** Comes back when there's nothing to do for now, or it's time for the next beat. */

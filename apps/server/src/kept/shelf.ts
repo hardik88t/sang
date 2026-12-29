@@ -13,7 +13,7 @@ import { librariesOf, openTo, takeFromAll } from './libraries.ts';
 import { deleteKept, goesAt, isTrusted, SPACE, type Staying, taken } from './space.ts';
 import { takeOffRooms, videosOf } from './tell.ts';
 import { WORDS } from './words.ts';
-import { lastJob, readWork } from './work.ts';
+import { lastJob, readWork, whyNotSmaller } from './work.ts';
 
 // What Sang keeps, for the admin.
 
@@ -49,8 +49,10 @@ interface Row extends Staying {
   zip: string | null;
 }
 
-function toFilm(row: Row, now: number): StoredFilm {
+function toFilm(row: Row, now: number, converts: boolean): StoredFilm {
   const { key, state } = row;
+  const work = readWork(row.job, state);
+  const why = state === 'ready' ? whyNotSmaller(row.job, now) : row.why;
   return {
     id: row.id,
     by: row.by,
@@ -65,7 +67,8 @@ function toFilm(row: Row, now: number): StoredFilm {
             zip: row.zip,
           },
     state,
-    why: row.why && WORDS[row.why],
+    why: why && WORDS[why],
+    canShrink: converts && state === 'ready' && !work,
     bytes: row.bytes,
     addedAt: row.addedAt,
     goesAt: goesAt(row),
@@ -73,7 +76,7 @@ function toFilm(row: Row, now: number): StoredFilm {
     libraries: row.libraries,
     // Finishing it counts as use too, so that it isn't cleared at once.
     lately: row.usedAt > (row.since ?? row.addedAt) && now - row.usedAt < LATELY_MS,
-    work: readWork(row.job, state),
+    work,
   };
 }
 
@@ -97,14 +100,14 @@ export async function lookAtStorage(env: Env, me: Viewer, { sort = 'new', by, pi
     read<Storage['people'][number]>(sql`SELECT u.username AS name, SUM(c.bytes) AS bytes, count(*) AS films
       FROM kept c LEFT JOIN users u ON u.id = c.owner_id GROUP BY c.owner_id ORDER BY bytes DESC`),
   ]);
-  const now = Date.now();
+  const [now, converts] = [Date.now(), CONVERTER.isOn(env)];
   const answer: Storage = {
-    films: rows.slice(0, n).map((row) => toFilm(row, now)),
+    films: rows.slice(0, n).map((row) => toFilm(row, now, converts)),
     more: rows.length > n,
     total: all?.total ?? 0,
     used: all?.used ?? 0,
     limit: SPACE.most,
-    converting: CONVERTER.isOn(env) ? { used: all?.converted ?? 0, limit: HOURS.month } : null,
+    converting: converts ? { used: all?.converted ?? 0, limit: HOURS.month } : null,
     people,
   };
   return answer;

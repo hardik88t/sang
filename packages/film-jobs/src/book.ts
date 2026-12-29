@@ -1,8 +1,7 @@
 import type { Chapter, Look } from './converter-contract.ts';
 import type { FailureCode } from './failure.ts';
 import type { File } from './file.ts';
-import type { Half, JobNote, JobState, Step } from './job.ts';
-import type { ZipFilm } from './zip.ts';
+import type { Half, JobNote } from './job.ts';
 
 export interface Captions {
   key: string;
@@ -42,10 +41,7 @@ export interface Book {
   /** Takes one of the places for work of this kind, unless they're all taken. The same job may ask twice. */
   admit(job: JobNote): Promise<boolean>;
   note(job: JobNote): Promise<void>;
-  /**
-   * The job is over, so its place is free: the next in line is nudged, and so is the
-   * zip it was part of. A zip that was called off takes its films' jobs with it.
-   */
+  /** The job is over, so its place is free: the next in line is nudged. */
   ended(job: JobNote): Promise<void>;
   /** Makes sure the film may take so many bytes in all, clearing old films if it has to. False when that's too much. */
   room(film: string, bytes: number): Promise<boolean>;
@@ -64,10 +60,4 @@ export interface Book {
   film(id: string, facts: Partial<FilmFacts>): Promise<boolean>;
   /** The files a film is made of now, half ones too: objects, and what rows of objects start with. */
   uses(film: string): Promise<string[]>;
-  /** Starts copying one film out of a zip. Asked twice, it says the same. Nothing when the film is here already. */
-  unpack(
-    zip: { film: string; who: string; job: string; url: string },
-    film: ZipFilm,
-  ): Promise<{ film: string; job: string } | null>;
-  jobs(ids: string[]): Promise<Map<string, { state: JobState; step: Step }>>;
 }

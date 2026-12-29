@@ -197,6 +197,22 @@ test('the emoji bar: its place and sizes, and it snaps to an edge or floats', as
   await expect.poll(async () => Math.round((await box(bar)).x - there.x)).toBe(0);
 });
 
+test('a button on the film puts the emoji bar away, and it stays away until it’s asked for', async ({
+  person,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'An upright phone has none');
+  const asha = await person('asha');
+  const { page } = asha;
+  const bar = await withBar(asha);
+  await page.getByRole('button', { name: 'Hide the reactions bar' }).click();
+  await expect(bar).toBeHidden();
+  await page.reload();
+  await page.getByRole('button', { name: 'Close, and make the film bigger' }).click();
+  await page.getByRole('button', { name: 'Show the reactions bar' }).click();
+  await expect(bar).toBeVisible();
+});
+
 const floats = (page: Page) => film(page).locator('.sang-float');
 /** The size of its letters: 30 px times how big it is. */
 const sizeOf = (float: Locator) =>

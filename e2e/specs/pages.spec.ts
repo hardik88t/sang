@@ -52,7 +52,7 @@ const PLACES: Place[] = [
     name: 'A room’s details',
     path: async (visitor) => `/rooms/${(await visitor.makeRoom()).id}`,
     ready: (page) => page.getByRole('heading', { name: 'Film night' }).waitFor(),
-    script: 205,
+    script: 170,
   },
   {
     name: 'You',

@@ -8,6 +8,7 @@ export default defineConfig({
       'packages/*/{src,test}/**/*.test.{ts,tsx}',
       'apps/web/{src,test}/**/*.test.{ts,tsx}',
       'scripts/**/*.test.ts',
+      'apps/server/scripts/*.test.ts',
     ],
   },
 });

@@ -17,6 +17,8 @@ const HUNGRY_MS = 60_000;
 const LIMITED_MS = [60_000, 5 * 60_000, 60 * 60_000];
 /** Space may be back by then. */
 const FULL_MS = 60_000;
+/** The same for a disk that doesn't answer. */
+const DISK_MS = 15_000;
 /** Many films have their index at the end. Reading there isn't a jump to the end. */
 const INDEX = 16 * KB * KB;
 /** How far beyond the player a film comes that isn't to be here whole. */
@@ -115,14 +117,15 @@ export class Loader {
     signal.addEventListener('abort', wake);
     try {
       while (reader.at < to && !signal.aborted) {
-        // The film was deleted, or replaced at its site: the disk has nothing to read any more.
-        if (this.#closed) return sink.pass(reader.at);
+        // The film was deleted, or replaced at its site: the disk has nothing to read any more. Or it doesn't answer.
+        if (this.#closed || this.#why === 'disk') return sink.pass(reader.at);
         const piece = pieceAt(reader.at);
         const end = Math.min(this.#reach(reader.at), to, pieceEnd(piece, to), reader.at + HELPING);
         if (end > reader.at) {
           const bytes = await this.#ports.disk
             .read(piece, reader.at - pieceStart(piece), end - reader.at)
-            .catch(() => this.#lost(piece));
+            .catch((error) => (isDisk(error) ? 'stuck' : this.#lost(piece)));
+          if (bytes === 'stuck') return sink.pass(reader.at);
           if (!bytes) continue;
           this.#plays(reader.at);
           reader.at = end;
@@ -337,6 +340,7 @@ export class Loader {
     const n = this.#tries++;
     if (why === 'limited') this.#rest(wait ?? LIMITED_MS[Math.min(n, 2)] ?? 0);
     else if (why === 'full') this.#rest(FULL_MS);
+    else if (why === 'disk') this.#rest(DISK_MS);
     // One that went silent is worth asking again at once.
     else this.#rest(silent && n === 0 ? 0 : backoff(n));
   }
@@ -358,5 +362,6 @@ export class Loader {
   }
 }
 
+const isDisk = (error: unknown) => error instanceof Trouble && error.why === 'disk';
 /** Empty for an address of Sang's own. */
 const siteOf = (url: string) => /^https?:\/\/[^/]+/.exec(url)?.[0] ?? '';

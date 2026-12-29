@@ -1,7 +1,19 @@
 import type { Timers } from '@sang/kit';
-import { type Answer, type Disk, type Known, Loader, PIECE, type Run, type Sink, Trouble } from '../src/index.ts';
+import {
+  type Answer,
+  type Disk,
+  type Known,
+  Loader,
+  PIECE,
+  patient,
+  type Run,
+  type Sink,
+  Trouble,
+} from '../src/index.ts';
 
 export const MB = 1024 * 1024;
+export const forever = new Promise<never>(() => {});
+const nothing = async () => {};
 /** The film's bytes can be told from their place, so a wrong one shows. */
 export const byteAt = (at: number, version = 1): number =>
   (at * 31 + (at >> 8) * 7 + (at >> 16) * 13 + version * 101) & 255;
@@ -28,6 +40,10 @@ export class Clock implements Timers {
     this.#jobs.add(job);
     return () => void this.#jobs.delete(job);
   };
+  /** A closed laptop, or a phone in a pocket: whatever was due meanwhile is late. */
+  sleep(ms: number) {
+    this.#now += ms;
+  }
   async pass(ms: number, until: () => boolean) {
     const end = this.#now + ms;
     await settle();
@@ -78,6 +94,8 @@ export class World {
   /** Google doesn't let a page see the range. */
   hidesRange = false;
   fault: (asked: AskedFor, n: number) => Fault | undefined = () => undefined;
+  /** Its disk doesn't answer any more. */
+  hangs = false;
   space = Number.POSITIVE_INFINITY;
   fits = (bytes: number) => this.used + bytes <= this.space;
   /** What other films can give back. */
@@ -95,7 +113,7 @@ export class World {
       { size: this.#size, etag: null, site: null, have: [], ...known },
       {
         timers: this.timers,
-        disk: this.disk,
+        disk: patient({ ...this.disk, flush: nothing, close: nothing, remove: nothing }, this.timers),
         address: async (stale) => {
           if (stale && stale === this.addresses[0] && this.addresses.length > 1) this.addresses.shift();
           return this.addresses[0] ?? '';
@@ -116,6 +134,7 @@ export class World {
 
   readonly disk: Disk = {
     write: async (piece, at, bytes) => {
+      if (this.hangs) await forever;
       if (this.whole.has(piece)) throw new Error(`Piece ${piece} was finished`);
       if (!this.fits(bytes.length)) throw new Trouble('full');
       const file = this.files.get(piece) ?? new Uint8Array(PIECE);
@@ -124,15 +143,18 @@ export class World {
       this.#lengths.set(piece, Math.max(this.#lengths.get(piece) ?? 0, at + bytes.length));
     },
     read: async (piece, at, length) => {
+      if (this.hangs) await forever;
       const bytes = this.files.get(piece)?.slice(at, at + length);
       if (!bytes || at + length > (this.#lengths.get(piece) ?? 0))
         throw new Error(`${length} bytes at ${at} of piece ${piece} aren't here`);
       return bytes;
     },
     finish: async (piece) => {
+      if (this.hangs) await forever;
       this.whole.add(piece);
     },
     drop: async (piece) => {
+      if (this.hangs) await forever;
       this.files.delete(piece);
       this.#lengths.delete(piece);
       this.whole.delete(piece);

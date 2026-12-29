@@ -11,6 +11,8 @@ export type Why =
   | 'closed'
   /** No room on this device. */
   | 'full'
+  /** This device's storage doesn't answer. */
+  | 'disk'
   | 'network';
 
 export class Trouble extends Error {

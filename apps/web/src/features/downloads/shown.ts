@@ -15,6 +15,7 @@ export const WHY: Record<Why, string> = {
   gone: 'It isn’t there any more, or it isn’t shared with you any more.',
   closed: 'Its site doesn’t let it be downloaded.',
   full: 'This device is full. It goes on when there’s space.',
+  disk: 'This device’s storage doesn’t answer. Sang tries again by itself.',
   changed: 'Its file was replaced, so it starts again.',
 };
 

@@ -1,6 +1,7 @@
 import { Trouble, type Why } from './answer.ts';
 import { Ledger } from './ledger.ts';
 import { Loader } from './loader.ts';
+import { patient } from './patient.ts';
 import type { FilmDisk, Play, Rules, Saved, ShelfPorts, Sink } from './ports.ts';
 import { isDone, isStuck, type Row, spare, stale, stateOf } from './row.ts';
 import { total } from './runs.ts';
@@ -16,6 +17,7 @@ const AGAIN_MS: Partial<Record<Why, number>> = {
   network: 10 * 60_000,
   limited: 10 * 60_000,
   full: 10 * 60_000,
+  disk: 10 * 60_000,
   // Google answers so when a film was fetched a lot today.
   refused: 3600_000,
 };
@@ -44,6 +46,7 @@ interface Open {
 export class Shelf<Film> {
   readonly #ports: ShelfPorts<Film>;
   readonly #rows: Ledger<Film>;
+  readonly #disk: (folder: string) => FilmDisk;
   readonly #open = new Map<string, Open>();
   /** Downloads that wait before they try again. */
   readonly #resting = new Map<string, () => void>();
@@ -55,8 +58,9 @@ export class Shelf<Film> {
 
   private constructor(ports: ShelfPorts<Film>, rows: readonly Row<Film>[]) {
     this.#ports = ports;
+    this.#disk = (folder) => patient(ports.disk(folder), ports.timers);
     this.#rows = new Ledger(ports.rows, rows, async (id) => {
-      if (this.#open.has(id)) await ports.disk(id).flush();
+      if (this.#open.has(id)) await this.#disk(id).flush();
     });
     this.#order = Math.max(0, ...rows.map((row) => row.queued ?? 0));
   }
@@ -231,14 +235,17 @@ export class Shelf<Film> {
     const open = this.#open.get(id);
     if (open) await this.#leave(open);
     await written;
-    await this.#ports.disk(id).remove();
+    // One that hangs goes at the next start.
+    await this.#disk(id)
+      .remove()
+      .catch(() => {});
   }
 
   /** The one that loads this film, which starts when there's none. */
   #take(row: Row<Film>): Open {
     const found = this.#open.get(row.id);
     if (found) return found;
-    const disk = this.#ports.disk(row.id);
+    const disk = this.#disk(row.id);
     const { size, etag, site, have } = row;
     const loader = new Loader(
       { size, etag, site, have },
@@ -269,10 +276,14 @@ export class Shelf<Film> {
     open.loader.close();
     this.#hear(open);
     open.write?.();
-    await open.disk.flush();
-    await this.#rows.write(open.id);
-    // Someone may have started it again meanwhile.
-    if (!this.#open.has(open.id)) await open.disk.close();
+    try {
+      await open.disk.flush();
+      await this.#rows.write(open.id);
+      // Someone may have started it again meanwhile.
+      if (!this.#open.has(open.id)) await open.disk.close();
+    } catch {
+      // Its disk hangs. What isn't written down is fetched again.
+    }
   }
 
   async #address(open: Open, stale: string | null): Promise<string> {

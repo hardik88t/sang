@@ -8,6 +8,8 @@ export interface Target {
   domain: string;
   databaseId: string;
   version: string;
+  /** Today's Sang, for the first sign-in of people who have an account there: docs/sign-in.md. */
+  live: { domain: string; worker: string } | null;
 }
 
 interface Config {
@@ -24,12 +26,13 @@ export function betaDomain(live: string): string {
   return `sang-beta.${rest}`;
 }
 
-export function configFor(base: Config, { domain, databaseId, version }: Target): Config {
+export function configFor(base: Config, { domain, databaseId, version, live }: Target): Config {
   return {
     ...base,
     routes: [{ pattern: domain, custom_domain: true }],
     d1_databases: base.d1_databases.map((database) => ({ ...database, database_id: databaseId })),
-    vars: { ...base.vars, VERSION: version },
+    vars: { ...base.vars, VERSION: version, ...(live ? { LIVE_SITE: `https://${live.domain}` } : {}) },
+    ...(live ? { services: [{ binding: 'LIVE', service: live.worker }] } : {}),
   };
 }
 

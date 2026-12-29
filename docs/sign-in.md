@@ -24,6 +24,9 @@ it was last used, and a year after it began. Its `id` is not a secret: sockets c
 
 To end one: take it out of the database, then `closeSockets(env, who, session)` closes what it has open, in rooms too.
 
+The pages are in `apps/web/src/features/auth`: `/signin`, `/invite`. On a developer's machine a name without a password is
+enough.
+
 ## Limits
 
 - `limit` in the contract is counted by Cloudflare, per minute and roughly (`limits/index.ts`, numbers also in
@@ -44,5 +47,5 @@ converter), also connect only to one of `publicAddresses(found)`.
 | `SITE_SECRET` | signs addresses and tokens (`core/sign.ts`); the first deploy makes it |
 | `SETUP_CODE` | lets the first account in; only a Sang without `LIVE` needs it |
 
-`LIVE` (a service binding) and `LIVE_SITE` (its address) aren't secrets, but aren't in the repository either: the deploy adds
-them. Nothing here logs a password, a word, an address or a query's values: use `forLog(error)` from `core/errors.ts`.
+`LIVE` (a service binding) and `LIVE_SITE` (its address) aren't secrets, but aren't in the repository either: the deploy
+looks them up and adds them. Nothing here logs a password, a word, an address or a query's values: use `forLog(error)` from `core/errors.ts`.

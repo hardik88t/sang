@@ -385,4 +385,3 @@ export function createShowing(p: ShowingParts) {
     },
   };
 }
-export type ShowingNow = ReturnType<typeof createShowing>;

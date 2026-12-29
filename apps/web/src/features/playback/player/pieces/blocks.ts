@@ -8,6 +8,8 @@ const BLOCK = 256 * 1024;
 /** Fetched in one go, and begun again when there are fewer than `SOON` ahead. */
 const AT_ONCE = 8;
 const SOON = 6;
+/** Fetched at once where a reader jumps to: it will go on from there, and another request takes a while to be answered. */
+const AT_FIRST = 4;
 /** 32 MB. */
 const KEPT = 128;
 const SILENT_MS = 10_000;
@@ -177,7 +179,7 @@ function openBlocks(url: string, get: Get) {
       const to = Math.floor((end - 1) / BLOCK);
       const goesOn = from - last <= 1 && from >= last; // read one after the other: more will be wanted
       last = to;
-      want(from, to);
+      want(from, goesOn ? to : Math.max(to, from + AT_FIRST - 1));
       if (goesOn)
         for (let i = to + 1; i <= to + SOON; i++)
           if (!blocks.has(i)) {

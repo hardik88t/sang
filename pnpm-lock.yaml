@@ -23,9 +23,6 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.12
         version: 2.6.12
-      '@fast-check/vitest':
-        specifier: 0.6.2
-        version: 0.6.2(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)))
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.5
@@ -1027,11 +1024,6 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
-
-  '@fast-check/vitest@0.6.2':
-    resolution: {integrity: sha512-lk0e3xjMAZOJsuh9wO+wpmdgGJD+pc/JOZEs+NAWmNFazWeMooz/Vruyhtucj0fYc+rI9mF7DDu0051Ba6dXpw==}
-    peerDependencies:
-      vitest: ^4.1.0 || ^5.0.0
 
   '@floating-ui/core@1.8.1':
     resolution: {integrity: sha512-ICELHXRERaMRzWhB8/3NbOyS+2C/bCmb1xblaZnXoI8Uv5L1vRLtw7ZHKKWC3OXstsWfBxQQRYFWnJbE4pR1lA==}
@@ -2650,11 +2642,6 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
-
-  '@fast-check/vitest@0.6.2(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)))':
-    dependencies:
-      fast-check: 5.0.1
-      vitest: 5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18))
 
   '@floating-ui/core@1.8.1':
     dependencies:

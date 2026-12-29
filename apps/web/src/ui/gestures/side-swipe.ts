@@ -49,4 +49,3 @@ export function useSideSwipe(on: () => boolean, onClose: () => void, within = In
   };
   return { onPointerDownCapture: down, onPointerMoveCapture: move, onPointerUpCapture: up, onPointerCancelCapture: up };
 }
-export type SideSwipe = ReturnType<typeof useSideSwipe>;

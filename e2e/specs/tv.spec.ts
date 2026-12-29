@@ -45,7 +45,7 @@ test('the film goes to a TV in the room’s time, does as the room does, and com
 
   await asha.page.getByRole('button', { name: 'Play here again' }).click();
   await expect.poll(async () => (await film(asha.page)).plays).toBe(true);
-  await expect.poll(async () => (await apart(asha.page, ravi.page, 500)).p95).toBeLessThan(120);
+  await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
 });
 
 test('the TV stops when they leave, and is found from the next room too', async ({ world, person }) => {

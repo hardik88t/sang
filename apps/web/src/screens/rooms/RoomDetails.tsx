@@ -1,10 +1,8 @@
 import type { RoomDetails as Room, RoomRulesOwn } from '@sang/protocol';
 import { Ban, ListVideo, MessageCircle, Mic, Pencil, Save, Share2, Trash2, UserPlus, Users, Video } from 'lucide-react';
-import { useState } from 'react';
 import {
   Button,
   ButtonLink,
-  Confirm,
   count,
   Emblem,
   Face,
@@ -62,10 +60,8 @@ function Details({
   me,
   onShare,
   onBlock,
-  onDelete,
   ...act
 }: Omit<RoomDetailsProps, 'of'> & { room: Room & { inside?: boolean } }) {
-  const [asking, setAsking] = useState(false);
   const { role, site, rules, people: inside } = room;
   const r = roomView(room, me);
   const mayChange = role !== 'guest';
@@ -191,22 +187,10 @@ function Details({
         </Rows>
       )}
       {mayChange && (
-        <Button look="danger" icon={Trash2} onClick={() => setAsking(true)}>
+        <Button look="danger" icon={Trash2} onClick={act.onDelete}>
           Delete this room
         </Button>
       )}
-      <Confirm
-        open={asking}
-        title={`Delete ${r.name}?`}
-        verb="Delete room"
-        onClose={() => setAsking(false)}
-        onConfirm={() => {
-          setAsking(false);
-          onDelete();
-        }}
-      >
-        Its chat and queue go with it{inside.length ? ', and everyone in it is sent out' : ''}. This can’t be undone.
-      </Confirm>
     </>
   );
 }

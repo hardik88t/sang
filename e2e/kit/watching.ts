@@ -78,7 +78,7 @@ export const settled = (page: Page) =>
   });
 
 /** Milliseconds between two people's pictures, while both watch for `ms`. */
-export async function apart(a: Page, b: Page, ms = 2_000) {
+export async function apart(a: Page, b: Page, ms = 1_000) {
   await Promise.all([watchPictures(a), watchPictures(b)]);
   await a.waitForTimeout(ms);
   const [one, two] = await Promise.all([takePictures(a), takePictures(b)]);

@@ -73,6 +73,8 @@ export interface RoomPart<State = unknown, In extends { t: string } = { t: strin
   /** The connection broke; the seat is held. */
   away?(member: Member): void;
   leave?(member: Member, why: LeaveReason): void;
+  /** They play the film from now on, or no longer (`member.companion`). */
+  companion?(member: Member): void;
   /** Everything a connection that starts now must know. Goes out together with `welcome`. */
   greet?(member: Member): RoomOut[];
   /** Must finish at once. Slow things go through `ctx.ask`. */

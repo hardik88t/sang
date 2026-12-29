@@ -1,0 +1,232 @@
+// Which film is on: opening one, the queue moving on, the end, and a film from someone's device.
+import {
+  type Film,
+  type Item,
+  type OpenedFilm,
+  QUEUE_MAX,
+  type QueueCommand,
+  type QueueItem,
+  SHARED,
+} from '@sang/protocol';
+import type { Ms, Secs } from '../timeline.ts';
+import { endBoost, goTo, mark } from './play.ts';
+import * as line from './queue.ts';
+import { type Opening, position, type Step, type Watcher } from './state.ts';
+
+/** Opening a film may take this long. */
+const OPEN_MS = 30_000;
+/** Past the film's end with nobody saying so. */
+const END_MS = 4_000;
+/** After the first device reached the end, the others have this long to get there too. */
+const TOGETHER_MS = 1_000;
+/** "It ended" from a device counts this near the end: a file can be shorter than the film. */
+const NEAR_END_S = 5;
+
+const many = (n: number) => `${n} ${n === 1 ? 'video' : 'videos'}`;
+
+export function putOn(d: Step, film: Film | null, { pos = 0, play = false }: { pos?: Secs; play?: boolean } = {}) {
+  const { s } = d;
+  d.keep();
+  endBoost(d);
+  s.turn += 1;
+  s.film = film;
+  s.length = film?.length || null;
+  goTo(d, pos);
+  s.playing = film !== null && play;
+  s.hold = null;
+  s.pausedFor = null;
+}
+
+function open(d: Step, what: Pick<Opening, 'item' | 'account' | 'how' | 'by'> & Partial<Opening>) {
+  const { s, now } = d;
+  s.opens += 1;
+  s.opening = { pos: 0, play: true, queue: null, ...what, id: s.opens, since: now };
+  d.open(s.opening);
+}
+
+const newItem = ({ s }: Step, item: Item, by: QueueItem['by']): QueueItem => {
+  s.items += 1;
+  return { id: `q${s.items}`, key: item.key, title: item.title || item.key, by };
+};
+
+/** The next in the queue, or the film stays at its end. */
+function next(d: Step, by: Opening['by']) {
+  const { s, now } = d;
+  const item = s.queue.items[0];
+  if (item) return open(d, { item, account: item.by.account, how: { from: 'queue', id: item.id }, by });
+  if (!s.film) return;
+  mark(d);
+  s.line = { ...s.line, pos: s.length ?? s.line.pos, at: now };
+  s.playing = false;
+  s.over = true;
+}
+
+function ended(d: Step) {
+  const { s } = d;
+  s.endAt = null;
+  if (s.over || s.opening) return; // what is being opened comes next
+  endBoost(d);
+  if (s.film?.until !== undefined) {
+    s.playing = false;
+    d.say('That’s as far as the copy goes. Paste a new link to the same film to carry on.');
+    return;
+  }
+  next(d, null);
+}
+
+/** Everyone who watches has reached the end. */
+export function endIfAllDone(d: Step) {
+  if (d.s.endAt !== null && d.people.every((p) => p.seat.done || p.seat.skipped || !p.plays || !p.here)) ended(d);
+}
+
+/** This device played the film to its end. */
+export function reachedEnd(d: Step, p: Watcher) {
+  const { s, now } = d;
+  if (!s.playing || (s.length && position(s, now) < s.length - NEAR_END_S)) return;
+  p.seat.done = true;
+  s.endAt ??= now + TOGETHER_MS;
+  endIfAllDone(d);
+}
+
+/** When the film is over, whatever the devices say. */
+function endsAt({ s }: Pick<Step, 's'>): Ms | null {
+  if (s.endAt !== null || !s.line.running || !s.length) return s.endAt;
+  return s.line.at + ((s.length - s.line.pos) / s.line.rate) * 1000 + END_MS;
+}
+/** When something about the film changes by itself. */
+export const filmChanges = (d: Pick<Step, 's'>): Ms | null => (d.s.opening ? d.s.opening.since + OPEN_MS : endsAt(d));
+
+export function filmTimers(d: Step) {
+  const { opening } = d.s;
+  if (opening && d.now - opening.since >= OPEN_MS) {
+    openFailed(d, opening.id, `${opening.item.title || 'That video'} took too long to open.`);
+  }
+  if (!d.s.opening && (endsAt(d) ?? Number.POSITIVE_INFINITY) <= d.now) ended(d);
+}
+
+// ---- What the server answers ----
+
+export function opened(d: Step, id: number, got: Extract<OpenedFilm, { ok: true }>) {
+  const { s } = d;
+  const o = s.opening;
+  if (o?.id !== id) return; // something else was asked for since
+  s.opening = null;
+  const { ok: _, ...film } = got;
+  const by = { account: o.account, name: o.by?.name ?? '' };
+  const known =
+    o.how.from === 'new' ? null : ([...s.queue.items, ...s.queue.earlier].find((x) => x.id === itemId(o)) ?? null);
+  const item = { ...(known ?? newItem(d, o.item, by)), title: got.title };
+  putOn(d, { ...film, key: o.item.key }, { pos: o.pos, play: o.play });
+  s.queue = line.goTo(s.queue, item, o.how);
+  if (o.queue) {
+    const make = (x: Item) => newItem(d, x, by);
+    s.queue = line.replace(
+      s.queue,
+      o.queue.items.slice(0, QUEUE_MAX).map(make),
+      o.queue.earlier.slice(-QUEUE_MAX).map(make),
+    );
+    if (s.queue.items.length && o.by)
+      d.say(`${o.by.name} queued ${many(s.queue.items.length)} from ${o.queue.name || 'a playlist'}`);
+  }
+  d.say(o.by ? `${o.by.name} put on ${item.title}` : `Next: ${item.title}`);
+}
+const itemId = (o: Opening) => (o.how.from === 'new' ? '' : o.how.id);
+
+export function openFailed(d: Step, id: number, why: string) {
+  const { s } = d;
+  const o = s.opening;
+  if (o?.id !== id) return;
+  s.opening = null;
+  if (o.by) return d.no(o.by.id, why);
+  // The queue moved on by itself: this one goes, and the one after it is tried.
+  s.queue = line.remove(s.queue, itemId(o));
+  d.say(`${o.item.title} didn’t open, so it was left out. ${why}`);
+  next(d, null);
+}
+
+// ---- The queue ----
+
+/** Why not, or nothing when it is done. */
+export function changeQueue(d: Step, cmd: QueueCommand, p: Watcher): string | undefined {
+  const { s } = d;
+  const by = { id: p.id, account: p.account, name: p.name };
+  const own = { account: p.account, name: p.name };
+  switch (cmd.do) {
+    case 'put':
+      open(d, {
+        item: cmd.item,
+        account: p.account,
+        how: { from: 'new' },
+        by,
+        pos: cmd.pos ?? 0,
+        play: cmd.play !== false,
+        queue: cmd.queue ?? null,
+      });
+      return undefined;
+    case 'next':
+      if (s.queue.items.length) next(d, by);
+      return undefined;
+    case 'jump': {
+      const ahead = s.queue.items.find((x) => x.id === cmd.item);
+      const item = ahead ?? s.queue.earlier.find((x) => x.id === cmd.item);
+      if (!item) return 'That video isn’t in the queue any more.';
+      open(d, { item, account: item.by.account, how: { from: ahead ? 'queue' : 'earlier', id: item.id }, by });
+      return undefined;
+    }
+    case 'add': {
+      const n = line.fits(s.queue, cmd.items.length);
+      if (n <= 0) return `The queue is full (${QUEUE_MAX} videos at most).`;
+      const items = cmd.items.slice(0, n).map((x) => newItem(d, x, own));
+      s.queue = line.add(s.queue, items, cmd.first);
+      const what = n === 1 && !cmd.name ? items[0]?.title : `${many(n)} from ${cmd.name || 'a playlist'}`;
+      d.say(`${p.name} added ${what} to the queue`);
+      return n < cmd.items.length ? `Only ${many(n)} fit in the queue (${QUEUE_MAX} at most).` : undefined;
+    }
+    case 'move':
+      s.queue = line.move(s.queue, cmd.item, cmd.before);
+      return undefined;
+    case 'remove':
+      s.queue = line.remove(s.queue, cmd.item);
+      return undefined;
+    case 'clear':
+      if (s.queue.items.length) d.say(`${p.name} cleared the queue`);
+      s.queue = line.clear(s.queue);
+      return undefined;
+    case 'share': {
+      if (!p.plays) return 'This device plays no film, so it can’t share one.';
+      const item = newItem(d, { key: SHARED + p.id, title: cmd.title || 'A video' }, own);
+      s.opening = null;
+      putOn(d, { key: item.key, title: item.title, kind: 'shared', host: p.id }, { play: true });
+      s.queue = line.goTo(s.queue, item, { from: 'new' });
+      d.say(`${p.name} is sharing ${item.title} from their device`);
+      return undefined;
+    }
+    case 'unshare':
+      if (s.film?.host !== p.id) return undefined;
+      d.say(`${p.name} stopped sharing ${s.film.title}`);
+      takeOff(d);
+      return undefined;
+  }
+}
+
+/** Nothing is on. */
+export function takeOff(d: Step) {
+  putOn(d, null);
+  d.s.queue = { ...d.s.queue, now: null };
+}
+/** A film shared from a device goes with that device. */
+export function unshare(d: Step, id: string) {
+  if (d.s.film?.host === id) takeOff(d);
+}
+
+/** What is known about a film has changed: a copy is ready, say. With another version, players load it anew. */
+export function renew(d: Step, film: Film) {
+  const { s } = d;
+  if (s.film?.key !== film.key || s.film.kind === 'shared') return;
+  const other = s.film.version !== film.version;
+  s.film = film;
+  if (film.length) s.length = film.length;
+  if (!other) return;
+  mark(d);
+  goTo(d, s.line.pos);
+}

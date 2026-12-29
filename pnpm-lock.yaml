@@ -172,6 +172,25 @@ importers:
         specifier: workspace:*
         version: link:../room
 
+  packages/sync:
+    dependencies:
+      '@sang/kit':
+        specifier: workspace:*
+        version: link:../kit
+      '@sang/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@sang/room':
+        specifier: workspace:*
+        version: link:../room
+      '@sang/room-client':
+        specifier: workspace:*
+        version: link:../room-client
+    devDependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+
 packages:
 
   '@babel/runtime@8.1.8':

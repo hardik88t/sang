@@ -217,6 +217,7 @@ export class RoomCore {
   #own(seat: Seat, message: RoomHostIn) {
     if (message.t === 'room.companion' && seat.companion !== message.on) {
       seat.companion = message.on;
+      this.#parts.each('companion', (p) => p.companion?.(asMember(seat)));
       this.#peopleChanged();
     } else if (message.t === 'room.hidden') {
       seat.hidden = message.on;

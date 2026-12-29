@@ -73,7 +73,7 @@ export function Shell() {
     <SheetsContext value={sheets}>
       <Frame
         path={path}
-        me={{ name: viewer.username }}
+        me={{ name: viewer.username, admin: viewer.role === 'admin' }}
         rooms={views}
         downloading={downloading}
         playlists={(lists?.playlists ?? []).filter((list) => list.mine).map(playlistView)}

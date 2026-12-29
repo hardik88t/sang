@@ -42,6 +42,8 @@ export const VideoCard = z.object({
   when: z.number(),
   /** The folder it's in, inside what its playlist follows. */
   folder: z.nullable(z.string()),
+  /** The names of their playlists it's in. Only in the list of their own. */
+  within: z.array(z.string()),
   /** Left out for everyone else. */
   hidden: z.boolean(),
 });
@@ -138,6 +140,8 @@ export const library = {
       going: z.array(VideoCard),
       /** Their own, the last used first, each with what they haven't watched of it yet. */
       playlists: z.array(z.object({ list: PlaylistCard, videos: z.array(VideoCard) })),
+      /** Their own that are in no playlist and that they haven't begun, the newest first. */
+      loose: z.array(VideoCard),
       shared: z.array(VideoCard),
     }),
   }),

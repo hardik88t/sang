@@ -24,6 +24,7 @@ const card = (more: Partial<VideoCard> = {}): VideoCard => ({
   visibility: 'private',
   when: 0,
   folder: null,
+  within: [],
   hidden: false,
   ...more,
 });
@@ -82,6 +83,10 @@ it('says what matters about a video, and only once', () => {
     'Shared by ravi · YouTube',
   );
   expect(filmView(card({ folder: 'Season 2', hidden: true })).sub).toBe('Hidden · Season 2');
+  expect(filmView(card({ within: ['Friday films'] })).sub).toBe('In Friday films · Google Drive');
+  expect(filmView(card({ within: ['Friday films', 'Old ones', 'Short ones'] })).sub).toBe(
+    'In Friday films and 2 more · Google Drive',
+  );
   expect(filmView(card(), { here: 'saving' }).sub).toBe('Downloading · Google Drive');
   expect(filmView(card(), { here: 'kept' })).toMatchObject({ sub: 'Google Drive', here: true });
   expect(filmView(card({ failing: true })).trouble).toBe('It didn’t open the last time');

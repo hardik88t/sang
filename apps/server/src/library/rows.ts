@@ -23,6 +23,7 @@ export interface VideoRow {
   level: Visibility | null;
   since: number;
   folder: string | null;
+  within: string | null;
   hidden: number;
   closed: number;
   place: number;
@@ -49,6 +50,7 @@ export function toVideo(row: VideoRow): VideoCard {
     visibility: row.level,
     when: row.since,
     folder: row.folder,
+    within: row.within ? (JSON.parse(row.within) as string[]) : [],
     hidden: Boolean(row.hidden),
   };
 }

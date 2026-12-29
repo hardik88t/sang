@@ -31,10 +31,14 @@ test('Home says how films get in, until there are some', async ({ world, person 
   const { videos } = await asha.call(routes.library.add, {
     links: [world.films.add(`${asha.name}/Harbour.mp4`, makeFilm('eight seconds').file)],
   });
+  await asha.open('/');
+  const loose = asha.page.getByRole('heading', { name: 'Your videos' });
+  await expect(loose).toBeVisible();
+  await expect(how).toHaveCount(0);
   await asha.call(routes.playlists.create, { name: 'By the sea', keys: videos.map(({ key }) => key) });
   await asha.open('/');
   await expect(asha.page.getByRole('heading', { name: 'By the sea' })).toBeVisible();
-  await expect(how).toHaveCount(0);
+  await expect(loose).toHaveCount(0);
 });
 
 test('each room says who can open it and whose it is [Q-432]', async ({ person }) => {

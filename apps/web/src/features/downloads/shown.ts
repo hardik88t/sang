@@ -87,7 +87,7 @@ export function downloadsOf({ films, all, cards, free, tidy, now, acts }: Shown)
       .filter(({ state }) => state === 'done')
       .map((film) => ({
         ...viewOf(film, cards.get(film.key)),
-        sub: `${bytes(film.bytes)} · ${goes(film, tidy, now)}`,
+        sub: `${goes(film, tidy, now)} · ${bytes(film.bytes)}`,
       })),
     running: running.map(withJob),
     part: inOrder.filter((film) => film.state !== 'done' && !isRunning(film)).map(withJob),

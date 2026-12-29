@@ -101,6 +101,7 @@ test('hold one, tap the others: watched, a playlist, taken out, removed [Q-444]'
   await lists(page, ['Kite', 'Lamp']);
 
   await asha.open('/library?tab=videos');
+  await expect(videos(page).getByText(/In Night films/)).toHaveCount(2);
   await pickTwo();
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
   await page.getByRole('dialog').or(page.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }).click();

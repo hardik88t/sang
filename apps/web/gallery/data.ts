@@ -19,7 +19,7 @@ export const FILMS = {
   lantern: film('lantern', 'The Lantern Keeper', 6720, { at: 3300, sub: undefined }),
   tide: film('tide', 'Tidewater', 5880, { here: true }),
   orchard: film('orchard', 'A Year in the Orchard', 6140, { sub: 'YouTube' }),
-  ember: film('ember', 'Ember Road', 5460, { at: 610 }),
+  ember: film('ember', 'Ember Road', 5460, { at: 610, sub: 'In Friday films and 2 more · Google Drive' }),
   snowline: film('snowline', 'Above the Snowline', 7010, { at: 5200 }),
   paper: film('paper', 'Paper Boats', 1290, { watched: true }),
   neon: film('neon', 'Neon District, the director’s cut with commentary and deleted scenes', 9120),
@@ -84,6 +84,7 @@ export const PLAYLISTS: Array<PlaylistView & { films: FilmView[] }> = [
   },
 ];
 export const GOING: FilmView[] = [F.lantern, F.snowline, F.orbit, F.garden, F.ember];
+export const LOOSE: FilmView[] = [F.forest, F.neon, F.lost, F.harbour];
 export const SHARED: FilmView[] = [
   { ...F.desert, sub: 'From mira' },
   { ...plain(F.snowline), sub: 'From mira' },

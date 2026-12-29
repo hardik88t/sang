@@ -81,6 +81,7 @@ test('goes on by itself when the address of a kept film has ended', async ({ wor
 test('the admin sees what the copies take, keeps one for good, and deletes one with its film [Q-228, Q-230]', async ({
   world,
   person,
+  isMobile,
 }) => {
   const [asha, ravi] = [await person('asha', { role: 'admin' }), await person('ravi')];
   for (const name of ['one', 'two']) {
@@ -93,7 +94,13 @@ test('the admin sees what the copies take, keeps one for good, and deletes one w
     await expect.poll(async () => (await ravi.call(kept.get, { key })).state).toBe('ready');
   }
   const { page } = asha;
-  await asha.open('/admin/storage');
+  // On a laptop it's in the menu beside every page, for the admin alone. On a phone it's on You.
+  for (const who of [ravi, asha]) {
+    await who.open(isMobile ? '/you' : '/');
+    await expect(who.page.getByRole('link', { name: 'Downloads' })).toBeVisible();
+    await expect(who.page.getByRole('link', { name: /^Storage/ })).toHaveCount(who === asha ? 1 : 0);
+  }
+  await page.getByRole('link', { name: /^Storage/ }).click();
   // Other tests' films share the server.
   await page.getByRole('combobox', { name: 'Added by' }).selectOption(ravi.name);
   await expect(page.getByText('Goes in 24 hours')).toHaveCount(2);

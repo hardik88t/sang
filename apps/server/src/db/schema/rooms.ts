@@ -9,7 +9,7 @@ import { playlists } from './library.ts';
 
 export interface RoomNow {
   people: string[];
-  film: { title: string; thumb: string | null; playing: boolean } | null;
+  film: { key: string; title: string; thumb: string | null; playing: boolean } | null;
 }
 
 export const rooms = sqliteTable(

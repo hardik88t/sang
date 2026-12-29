@@ -226,16 +226,17 @@ describe.each([
     await s.on(ann);
     s.room.advance(5_000);
     const cue = ann.last('pb.state')?.cue ?? 0;
-    const renew = (key: string) =>
-      s.room.step((core) =>
-        core.part<PlaybackRoom>('playback').renew({ key, title: 'X', kind: 'film', version: '2', length: 100 }),
-      );
-    renew('url:other');
+    const renew = (key: string, until: number | null) =>
+      s.room.step((core) => core.part<PlaybackRoom>('playback').renew({ key, version: '2', length: 100, until }));
+    renew('url:other', 60);
     expect(ann.last('pb.film')?.film?.version).toBeUndefined();
-    renew('url:x');
-    expect(ann.last('pb.film')?.film?.version).toBe('2');
+    renew('url:x', 60);
+    expect(ann.last('pb.film')?.film).toMatchObject({ title: 'X', version: '2', length: 100, until: 60 });
     expect(ann.last('pb.state')).toMatchObject({ cue: cue + 1, running: false, playing: true });
     expect(ann.last('pb.state')?.pos).toBeCloseTo(5, 0);
+    renew('url:x', null);
+    expect(ann.last('pb.film')?.film).not.toHaveProperty('until');
+    expect(ann.last('pb.state')?.cue).toBe(cue + 1);
   });
 
   it('passes the direct way on only between who shares a film and who watches [Q-145]', () => {

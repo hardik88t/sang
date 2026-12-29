@@ -4,7 +4,8 @@ A push to the rebuild's base branch runs the checks and, when all pass, `.github
 
 1. `apps/server/scripts/config.ts` writes `apps/server/wrangler.deploy.jsonc` from `wrangler.jsonc`: the address, the
    database's id and the version. That file is never committed.
-2. The database is made if it isn't there, and gets its new migrations.
+2. The database and the bucket for films are made if they aren't there, and the database gets its new migrations. Without
+   the bucket Sang works, and films play from their own links only.
 3. The Worker goes live. Durable Objects start again: pages come back by themselves within a second or two.
 4. `/api/health` is asked until the new version answers. If it doesn't, the version before is put back.
 
@@ -41,3 +42,5 @@ A deploy sets only the names listed in `keys.ts`. Add a new key's name there.
 ## Going back
 
 `npx wrangler rollback --name sang-beta` puts the version before live. Migrations only ever add, so the older code still runs.
+Cloudflare doesn't go back past a deploy that brought a new Durable Object class (`migrations` in `wrangler.jsonc`): after one
+of those, put the older code live again with a new deploy.

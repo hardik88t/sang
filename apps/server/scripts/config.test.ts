@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { betaDomain, configFor, readBase } from './config.ts';
+import { betaDomain, configFor, FILM_STORE, readBase } from './config.ts';
 
 it('puts the beta beside the live address, never on it', () => {
   expect(betaDomain('sang.example.com')).toBe('sang-beta.example.com');
   expect(() => betaDomain('example.com')).toThrow();
 });
 
-const beta = { domain: 'sang-beta.example.com', databaseId: 'id', version: 'v1' };
+const beta = { domain: 'sang-beta.example.com', databaseId: 'id', version: 'v1', films: FILM_STORE };
 
 it('fills in what must not be in the repository, and shares nothing with the live Sang', () => {
   const config = configFor(readBase(), { ...beta, live: null, app: 'store' });
@@ -15,14 +15,16 @@ it('fills in what must not be in the repository, and shares nothing with the liv
     routes: [{ pattern: 'sang-beta.example.com', custom_domain: true }],
     d1_databases: [{ binding: 'DB', database_name: 'sang-beta', database_id: 'id' }],
     kv_namespaces: [{ binding: 'APP', id: 'store' }],
+    r2_buckets: [{ binding: 'FILMS', bucket_name: 'sang-beta-films' }],
     vars: { VERSION: 'v1' },
   });
   const text = JSON.stringify(config);
-  for (const live of ['sang-films', '"sang"', 'DEV_SIGN_IN']) expect(text).not.toContain(live);
+  for (const live of ['"sang-films', '"sang"', 'DEV_SIGN_IN']) expect(text).not.toContain(live);
 });
 
-it('goes live without the Android app when there is no place for it', () => {
-  expect(configFor(readBase(), { ...beta, live: null, app: null }).kv_namespaces).toEqual([]);
+it('goes live without the Android app, or films of its own, when there is no place for them', () => {
+  const config = configFor(readBase(), { ...beta, live: null, app: null, films: null });
+  expect([config.kv_namespaces, config.r2_buckets]).toEqual([[], []]);
 });
 
 it('can ask the live Sang who someone is, and nothing else there', () => {

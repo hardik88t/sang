@@ -48,9 +48,15 @@ importers:
       '@jitsi/rnnoise-wasm':
         specifier: 0.1.0
         version: 0.1.0
+      '@sang/call':
+        specifier: workspace:*
+        version: link:../../packages/call
       '@sang/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@sang/moments':
+        specifier: workspace:*
+        version: link:../../packages/moments
       '@tanstack/react-query':
         specifier: ^5.72.0
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)

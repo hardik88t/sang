@@ -1,0 +1,114 @@
+/* The call's circles. Sizes, rings and moves were made by hand; they stay as they are. */
+.sang-circles {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+}
+/* Over the rest of the app while the film is in the mini player. */
+.sang-circles[data-mini] {
+  z-index: 60;
+}
+.sang-circle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), scale 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* See-through over the film, unless it's in use. */
+.sang-circle[data-over] {
+  opacity: 0.55;
+}
+.sang-circle[data-over]:is(:hover, :has(:focus-visible), [data-picked], [data-moving]) {
+  opacity: 1;
+}
+.sang-circle[data-moving] {
+  transition-duration: 150ms;
+}
+.sang-circle[data-moving='drag'] {
+  scale: 1.03;
+}
+.sang-circle-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  padding: 0;
+  background: #18181b;
+  cursor: grab;
+  outline: none;
+  --ring: 2px rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 0 var(--ring), 0 4px 16px rgba(0, 0, 0, 0.55);
+  transition: box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.sang-circle[data-moving='drag'] .sang-circle-face {
+  cursor: grabbing;
+}
+/* The last that fits wins. */
+.sang-circle-face[data-off-by] { --ring: 2px rgba(201, 138, 94, 0.55); }
+.sang-circle-face[data-speaking] { --ring: 2.5px #2ba640; }
+.sang-circle[data-picked] .sang-circle-face { --ring: 2.5px var(--coral, #ff7a59); }
+.sang-circle-face[data-live] { --ring: 2px rgba(103, 213, 224, 0.8) !important; }
+.sang-circle-face:focus-visible {
+  outline: 2px solid var(--link, #3ea6ff);
+  outline-offset: 4px;
+}
+.sang-circle-face[data-connecting] {
+  filter: grayscale(0.5) brightness(0.9);
+}
+.sang-circle-face > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.sang-circle-face video {
+  object-fit: cover;
+  opacity: 0;
+}
+.sang-circle-face video[data-shown] {
+  opacity: 1;
+}
+/* Your own is a mirror. */
+.sang-circle-face video[data-mine] {
+  scale: -1 1;
+}
+.sang-circle-button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--coral, #ff7a59);
+  color: #fff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6), 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  touch-action: none;
+}
+.sang-circle-button svg {
+  width: 14px;
+  height: 14px;
+}
+/* Room for a finger, without looking bigger. */
+.sang-circle-button::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+}
+.sang-circle-button:disabled {
+  background: #525252;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: default;
+}
+.sang-circle-button[data-at='size'] { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.sang-circle-button[data-at='mic'] { left: -8px; bottom: -8px; }
+.sang-circle-button[data-at='cam'] { right: -8px; top: -8px; }

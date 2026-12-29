@@ -19,6 +19,16 @@ describe('the room’s clock', () => {
     answer(2_000_000, 60, 2_001_130); // half an hour later: clocks drift
     expect(clock.now() - t).toBe(1_100);
   });
+  it('keeps its good answers while a film fills the line and every new one is late', () => {
+    let t = 0;
+    const clock = createRoomClock(() => t);
+    clock.answered(-40, 980);
+    for (let i = 1; i <= 60; i++) {
+      t = i * 1_000;
+      clock.answered(t - 600, t + 1_000 - 500); // half a second of it on the way back
+    }
+    expect(Math.abs(clock.now() - t - 1_000)).toBeLessThan(5);
+  });
   it('guesses from what the room stamped until it has asked', () => {
     let t = 500;
     const clock = createRoomClock(() => t);

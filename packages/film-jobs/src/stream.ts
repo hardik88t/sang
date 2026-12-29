@@ -7,16 +7,23 @@ import { Fail, messageOf, Trouble } from './failure.ts';
 import { evenly, keyOf } from './file.ts';
 import { bestOf, type Piece, piecesOf, type Run, undress, unlock } from './hls.ts';
 import type { StreamWork } from './job.ts';
+import { openLink } from './link.ts';
 import { publish } from './make.ts';
-import { webAddress } from './site.ts';
 import { sure } from './sure.ts';
+import { Taker } from './taker.ts';
 import { type Next, whole } from './work.ts';
 
+const MB = 1024 * 1024;
 const AHEAD = 4; // pieces fetched while one is written
+// What a site may make us hold at once.
+const MOST_LIST = 8 * MB;
+const MOST_KEY = 1024;
+const MOST_PIECE = 64 * MB;
+const MOST_AHEAD = 48 * MB;
 const PULL_SHARE = 80;
 const TRIES = 5;
 
-async function get(ctx: Copy, link: string, range: Piece['range'] = null): Promise<Response> {
+async function get(ctx: Copy, link: string, range: Piece['range'] = null) {
   const {
     ports: {
       site: { fetch, anywhere },
@@ -24,17 +31,16 @@ async function get(ctx: Copy, link: string, range: Piece['range'] = null): Promi
     },
     signal,
   } = ctx;
-  const url = webAddress(link, anywhere);
   for (let tries = 1; ; tries++) {
     ctx.check();
     let why: string;
     try {
-      const res = await fetch(url, {
-        redirect: 'follow',
+      const { res, url } = await openLink(fetch, link, {
+        anywhere: anywhere ?? false,
         signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
         ...(range ? { headers: { Range: `bytes=${range.from}-${range.from + range.size - 1}` } } : {}),
       });
-      if (res.ok) return res;
+      if (res.ok) return { res, url };
       res.body?.cancel().catch(() => {});
       why = `The stream answered ${res.status}`;
       if ([401, 403, 404, 410].includes(res.status) && tries >= 3) throw new Fail('stream_holes', why);
@@ -48,19 +54,34 @@ async function get(ctx: Copy, link: string, range: Piece['range'] = null): Promi
   }
 }
 
-const bytesAt = async (ctx: Copy, url: string, range: Piece['range'] = null) => {
-  const res = await get(ctx, url, range);
+async function bytesAt(ctx: Copy, link: string, most: number, range: Piece['range'] = null) {
+  const { res, url } = await get(ctx, link, range);
+  if (!res.body) return { bytes: new Uint8Array(), url };
+  const taker = new Taker(res.body, ctx.limits.stallMs);
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
   try {
-    return new Uint8Array(await res.arrayBuffer());
+    // Some sites send all of a file, whatever part was asked.
+    const all = range && res.status !== 206 ? range.size : null;
+    if (all !== null) await taker.skip(sure(range).from);
+    while (!taker.over && size !== all) {
+      const some = await taker.take(Math.min(MB, (all ?? most + 1) - size));
+      size += some.length;
+      if (size > most) throw new Fail('not_video', `More than ${most} bytes at once`);
+      parts.push(some);
+    }
   } catch (err) {
     ctx.check();
-    throw new Trouble('link', messageOf(err));
+    throw err;
+  } finally {
+    taker.stop();
   }
-};
+  return { bytes: new Uint8Array(await new Blob(parts).arrayBuffer()), url };
+}
 
 async function list(ctx: Copy, link: string): Promise<{ text: string; url: string }> {
-  const res = await get(ctx, link);
-  return { text: await res.text(), url: res.url || link };
+  const { bytes, url } = await bytesAt(ctx, link, MOST_LIST);
+  return { text: new TextDecoder().decode(bytes), url };
 }
 
 async function choose(ctx: Copy, link: string): Promise<StreamWork> {
@@ -160,18 +181,26 @@ async function* inOrder(
   dressed: boolean,
 ): AsyncGenerator<{ i: number; bytes: Uint8Array }> {
   const keys = new Map<string, Promise<Uint8Array>>();
+  let biggest = 0;
   const fetched = async (p: Piece) => {
-    const bytes = await bytesAt(ctx, p.url, p.range);
+    const { bytes } = await bytesAt(ctx, p.url, MOST_PIECE, p.range);
+    biggest = Math.max(biggest, bytes.length);
     if (!p.key) return dressed ? undress(bytes) : bytes;
     const { url, iv } = p.key;
-    if (!keys.has(url)) keys.set(url, bytesAt(ctx, url));
+    if (!keys.has(url))
+      keys.set(
+        url,
+        bytesAt(ctx, url, MOST_KEY).then((key) => key.bytes),
+      );
     return unlock(bytes, await sure(keys.get(url)), iv);
   };
   const coming: Promise<Uint8Array>[] = [];
   let next = from;
   try {
     for (let i = from; i < pieces.length; i++) {
-      while (next < pieces.length && coming.length < AHEAD) {
+      // One until it's known how big they are.
+      const ahead = biggest ? Math.max(1, Math.min(AHEAD, Math.floor(MOST_AHEAD / biggest))) : 1;
+      while (next < pieces.length && coming.length < ahead) {
         const piece = fetched(sure(pieces[next++]));
         piece.catch(() => {});
         coming.push(piece);

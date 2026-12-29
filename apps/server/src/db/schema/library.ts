@@ -5,6 +5,22 @@ import { at, level } from './columns.ts';
 
 // Owner: the library thread.
 
+/** What's known of a video's file. All of it may be missing. */
+export interface VideoInfo {
+  size?: number;
+  /** Another one when the file changed. */
+  version?: string;
+  /** What it's called where it comes from, with its kind. */
+  file?: string;
+  type?: string;
+  /** What its first bytes say it is. */
+  format?: string;
+  /** Seconds. */
+  duration?: number;
+  /** When its site was asked. */
+  askedAt?: number;
+}
+
 // One row per film in the whole Sang, whoever has it. Never shown by id alone: access comes from items, playlists and rooms.
 export const videos = sqliteTable(
   'videos',
@@ -13,10 +29,7 @@ export const videos = sqliteTable(
     kind: text('kind', { enum: ['drive', 'youtube', 'link', 'zip'] }).notNull(),
     ref: text('ref').notNull(), // file id, video id, the link, or <source>/<n>
     title: text('title').notNull(), // the one it came with
-    info: text('info', { mode: 'json' })
-      .$type<{ size?: number; version?: string; file?: string; duration?: number }>()
-      .notNull()
-      .default({}),
+    info: text('info', { mode: 'json' }).$type<VideoInfo>().notNull().default({}),
     fails: integer('fails').notNull().default(0),
     failedAt: at('failed_at').notNull().default(0),
     createdAt: at('created_at').notNull(),

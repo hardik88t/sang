@@ -10,7 +10,9 @@
   },
   "dependencies": {
     "@sang/call": "workspace:*",
+    "@sang/film-jobs": "workspace:*",
     "@sang/kit": "workspace:*",
+    "@sang/library": "workspace:*",
     "@sang/moments": "workspace:*",
     "@sang/protocol": "workspace:*",
     "@sang/room": "workspace:*",

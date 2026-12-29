@@ -5,6 +5,7 @@ import {
   driveFolder,
   type Fetch,
   type Google,
+  IsZip,
   linkFilm,
   Problem,
   youTubePlaylist,
@@ -248,6 +249,12 @@ describe('a plain link', () => {
       /web page/,
     );
     expect((await problem(answer('%PDF-1.7 hello', { 'content-type': 'application/pdf' }))).kind).toBe('wrong');
+  });
+
+  it('can be a zip that doesn’t say so', async () => {
+    const zip = new Uint8Array(64);
+    zip.set([0x50, 0x4b, 3, 4]);
+    await expect(answer(zip)).rejects.toBeInstanceOf(IsZip);
   });
 
   it('is only opened over https, on the open internet', async () => {

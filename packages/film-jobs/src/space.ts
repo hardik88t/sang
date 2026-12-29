@@ -59,7 +59,7 @@ export function makeRoom(
 }
 
 export interface Counted extends KeptFilm {
-  /** What it's the same as, going by its size and first bytes. */ print: string | null;
+  /** What it's the same as, going by its print. */ print: string | null;
   failed: boolean /** Whether it's in anyone's Library, or in a folder or zip someone follows. */;
   wanted: boolean;
 }

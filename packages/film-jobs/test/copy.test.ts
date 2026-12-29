@@ -78,6 +78,21 @@ describe('copying a film', () => {
     nothingLeft();
   });
 
+  it('isn’t fooled by a file that only starts like one that’s here', async () => {
+    await w.over(await w.start(copy()));
+    // As long as the film, and the same up to well past its first piece.
+    const made = mp4.slice();
+    made.fill(7, 2 * CHUNK);
+    site.films.set('/made', { bytes: made });
+    expect((await w.over(await w.start(copy('/made'), { film: 'b' }))).state).toBe('done');
+    expect([...w.films.keys()]).toEqual(['film', 'b']);
+    expect(kept('b')).toBe(sum(made));
+    // One that sends no parts can't show that it's the same, so it's kept by itself.
+    site.films.set('/whole', { bytes: mp4, noRanges: true });
+    expect((await w.over(await w.start(copy('/whole'), { film: 'c' }))).state).toBe('done');
+    expect(film('c')).toMatchObject({ state: 'ready', print: null });
+  });
+
   it.each([
     ['link_gone', { behave: () => ({ status: 410 }) }],
     ['empty', { bytes: new Uint8Array() }],
@@ -92,7 +107,8 @@ describe('copying a film', () => {
   it('says there’s no room before it gets the film', async () => {
     w.most = SIZE - 1;
     expect(await w.over(await w.start(copy()))).toMatchObject({ state: 'failed', why: 'storage_full' });
-    expect(site.asked.length).toBe(1);
+    // Its start, and the few places that tell whether it's here already.
+    expect(site.asked.length).toBe(5);
     nothingLeft();
   });
 
@@ -173,7 +189,7 @@ describe('restarts', () => {
     w.restartAt = (_job, n) => n === 12;
     await w.over(await w.start(copy()));
     const got = site.asked.reduce((n, a) => n + (a.to === null ? 1 : Math.ceil((a.to - a.from + 1) / CHUNK)), 0);
-    expect(got).toBeLessThan(12 + 7); // the parts that were on their way come again
+    expect(got).toBeLessThan(12 + 4 + 7); // the parts that were on their way come again
     expect(kept()).toBe(sum(mp4));
   });
 });

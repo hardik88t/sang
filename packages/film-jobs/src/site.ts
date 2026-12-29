@@ -1,4 +1,5 @@
 import { Fail, messageOf, Trouble } from './failure.ts';
+import { openLink } from './link.ts';
 import type { Fetch } from './ports.ts';
 import { sure } from './sure.ts';
 import type { ZipFilm } from './zip.ts';
@@ -35,27 +36,6 @@ export interface SiteOptions {
 }
 
 const BUSY = new Set([408, 425, 429, 500, 502, 503, 504, 520, 522, 524]);
-
-/** The link, when it's one Sang may open. */
-export function webAddress(link: string, anywhere = false): string {
-  let url: URL;
-  try {
-    url = new URL(link);
-  } catch {
-    throw new Fail('link_gone', 'Not a link');
-  }
-  if (anywhere && /^https?:$/.test(url.protocol)) return url.href;
-  if (url.protocol !== 'https:') throw new Fail('not_https');
-  const host = url.hostname.toLowerCase();
-  const inside =
-    host === 'localhost' ||
-    /\.(localhost|local|internal|invalid)$/.test(host) ||
-    /^[\d.]+$/.test(host) ||
-    host.startsWith('[') ||
-    !host.includes('.');
-  if (inside || url.username || url.password) throw new Fail('link_gone', 'Not a link to a website');
-  return url.href;
-}
 
 function sizeFrom(res: Response): number {
   const all = /\/(\d+)\s*$/.exec(res.headers.get('Content-Range') ?? '');
@@ -99,12 +79,14 @@ export function siteOf(source: Source, options: SiteOptions): Site {
 
   const drive = source.kind === 'drive';
   if (drive && !options.drive) throw new Fail('drive_closed', 'No Drive key here');
-  const url = drive
-    ? `${sure(options.drive).api}/files/${encodeURIComponent(source.id)}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(sure(options.drive).key)}`
-    : webAddress(source.url, options.anywhere);
-  const headers: Record<string, string> = {
-    'Accept-Encoding': 'identity',
-    ...(drive ? { Referer: sure(options.drive).referer } : {}),
+  const request = async (init: { headers: Record<string, string>; signal: AbortSignal }): Promise<Response> => {
+    if (source.kind === 'link')
+      return (await openLink(options.fetch, source.url, { ...init, anywhere: options.anywhere ?? false })).res;
+    const { api, key, referer } = sure(options.drive);
+    return options.fetch(
+      `${api}/files/${encodeURIComponent(source.id)}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(key)}`,
+      { ...init, headers: { ...init.headers, Referer: referer }, redirect: 'follow' },
+    );
   };
 
   return {
@@ -115,12 +97,12 @@ export function siteOf(source: Source, options: SiteOptions): Site {
       const timer = setTimeout(over, options.answerMs ?? 30_000);
       let res: Response;
       try {
-        res = await options.fetch(url, {
-          headers: { ...headers, Range: `bytes=${from}-${to ?? ''}` },
-          redirect: 'follow',
+        res = await request({
+          headers: { 'Accept-Encoding': 'identity', Range: `bytes=${from}-${to ?? ''}` },
           signal: cut.signal,
         });
       } catch (err) {
+        if (err instanceof Fail) throw err;
         throw new Trouble('link', signal.aborted ? 'Stopped' : `Couldn’t reach the link (${messageOf(err)})`);
       } finally {
         clearTimeout(timer);

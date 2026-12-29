@@ -51,8 +51,10 @@ export interface PlaylistProps {
   onPlay: (how: 'all' | 'shuffle') => void;
   onAdd: () => void;
   onRefresh: () => void;
-  onDownload: () => void;
-  onLevel: () => void;
+  /** Left out where nothing can be saved on the device. */
+  onDownload?: () => void;
+  /** Only its owner says who sees it. */
+  onLevel?: () => void;
   onMove: (from: number, to: number) => void;
   onMany: (what: 'watched' | 'playlist' | 'remove', ids: readonly string[]) => void;
 }
@@ -135,10 +137,12 @@ export function Playlist({
                       </Button>
                     )
                   )}
-                  <Button small icon={Download} disabled={!films.length} onClick={onDownload}>
-                    Download
-                  </Button>
-                  {d.mine && (
+                  {onDownload && (
+                    <Button small icon={Download} disabled={!films.length} onClick={onDownload}>
+                      Download
+                    </Button>
+                  )}
+                  {onLevel && (
                     <Button small icon={LEVEL[d.level].icon} onClick={onLevel}>
                       {LEVEL[d.level].label}
                     </Button>
@@ -151,7 +155,7 @@ export function Playlist({
                   </p>
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 {films.length === 0 ? (
                   <Empty
                     title="Nothing here yet"

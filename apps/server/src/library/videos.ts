@@ -1,5 +1,5 @@
 import { randomId } from '@sang/kit';
-import type { Viewer, Visibility } from '@sang/protocol';
+import { MOST_IN_PLAYLIST, type Viewer, type Visibility } from '@sang/protocol';
 import { type SQL, sql } from 'drizzle-orm';
 import { listedItem, openVideo } from '../access/videos.ts';
 import { batch, change, read } from '../core/batch.ts';
@@ -8,7 +8,6 @@ import { each, inList } from './rows.ts';
 import type { FoundVideo } from './sites.ts';
 
 const MOST_VIDEOS = 2000;
-export const MOST_IN_PLAYLIST = 500;
 const STEP = 1024;
 
 /**

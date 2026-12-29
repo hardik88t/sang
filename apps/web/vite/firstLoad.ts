@@ -17,8 +17,18 @@ const framed = (at: RegExp, page: string, ...asks: string[]): First => ({
   modules: ['shell/Shell.tsx', page],
   asks: [...asks, '/api/rooms'],
 });
+/** Those of the Library, whose routes also ask through features/library/ahead.ts. */
+const library = (at: RegExp, page: string, ...asks: string[]): First => {
+  const { modules, ...rest } = framed(at, page, ...asks);
+  return { ...rest, modules: [...modules, 'features/library/ahead.ts'] };
+};
 const FIRST: First[] = [
-  framed(/^\/$/, 'screens/home/HomePage.tsx'),
+  library(/^\/$/, 'screens/home/HomePage.tsx', '/api/home'),
+  // Which videos it shows is behind the question mark, so those it asks for itself.
+  library(/^\/library$/, 'screens/library/LibraryPage.tsx'),
+  library(/^\/playlist\/([^/]+)$/, 'screens/playlist/PlaylistPage.tsx', '/api/playlists/$1'),
+  library(/^\/video\/([^/]+)$/, 'screens/video/VideoPage.tsx', '/api/videos/$1'),
+  framed(/^\/l\/([^/]+)$/, 'screens/shared/SharedPage.tsx'),
   // What was shared opens over Home.
   {
     at: /^\/share$/,

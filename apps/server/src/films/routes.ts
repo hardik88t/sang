@@ -3,8 +3,20 @@ import { database } from '../core/db.ts';
 import { errorResponse, refuse } from '../core/errors.ts';
 import { type App, implement } from '../core/implement.ts';
 import { readSigned } from '../core/sign.ts';
+import { videosByKey } from '../library/lists.ts';
+import { isKey } from '../library/rows.ts';
 import { keepPlayed } from '../library/videos.ts';
-import { addressOf, filmFor, lookAgain, lookOnce, MEDIA, type MediaToken, playable, versionOf } from './open.ts';
+import {
+  addressOf,
+  filmFor,
+  lookAgain,
+  lookOnce,
+  MEDIA,
+  type MediaToken,
+  openInRoom,
+  playable,
+  versionOf,
+} from './open.ts';
 import { saveOwnProgress } from './progress.ts';
 import { sendZipped } from './zipped.ts';
 
@@ -21,6 +33,12 @@ export function filmRoutes(app: App) {
   });
 
   const r = routes.films;
+
+  implement(app, r.cards, async ({ env, db, viewer, input }) => {
+    const keys = input.keys.split(',').filter(isKey);
+    const there = input.room ? await openInRoom(env, db, viewer, keys, input.room) : [];
+    return { videos: await videosByKey(db, viewer, keys, there) };
+  });
 
   implement(app, r.open, async ({ env, db, viewer, input, request, later }) => {
     const known = await filmFor(env, db, viewer, input.key, input.room);

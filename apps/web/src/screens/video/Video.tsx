@@ -13,11 +13,9 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useState } from 'react';
 import {
   Bone,
   Button,
-  Confirm,
   clock,
   Empty,
   IconButton,
@@ -54,10 +52,10 @@ export interface VideoData {
   /** It takes its level from a playlist then. */
   levelFrom?: string;
   playlists: ReadonlyArray<{ id: string; name: string; href: string; mine: boolean }>;
-  /** The copy Sang keeps. */
-  copy: { state: 'none' | 'kept' | 'making' | 'never'; note?: string; job?: JobView };
-  device: { state: 'none' | 'part' | 'here'; note?: string; job?: JobView };
-  tracks: ReadonlyArray<{ id: string; label: string; note: string }>;
+  /** The copy Sang keeps. Left out, like the two below it, where there is no such thing. */
+  copy?: { state: 'none' | 'kept' | 'making' | 'never'; note?: string; job?: JobView };
+  device?: { state: 'none' | 'part' | 'here'; note?: string; job?: JobView };
+  tracks?: ReadonlyArray<{ id: string; label: string; note: string }>;
 }
 export interface VideoProps {
   of: Loaded<VideoData | null>;
@@ -69,15 +67,15 @@ export interface VideoProps {
   onLevel: () => void;
   onPlaylist: () => void;
   onOutOf: (playlist: string) => void;
-  onCopy: (keep: boolean) => void;
-  onDownload: (keep: boolean) => void;
-  onExport: () => void;
-  onTrack: (what: { add: File } | { remove: string }) => void;
-  onRemove: () => void;
+  onCopy?: (keep: boolean) => void;
+  onDownload?: (keep: boolean) => void;
+  onExport?: () => void;
+  onTrack?: (what: { add: File } | { remove: string }) => void;
+  /** Left out when it isn't on any list of theirs by itself. */
+  onRemove?: () => void;
 }
 
 export function Video(p: VideoProps) {
-  const [asking, setAsking] = useState(false);
   const { of } = p;
   return (
     <Page
@@ -223,90 +221,92 @@ export function Video(p: VideoProps) {
                   )}
                 </div>
                 <div>
-                  <Rows title="Keep it">
-                    <Keep
-                      icon={Download}
-                      label="On this device"
-                      job={v.device.job}
-                      note={
-                        v.device.note ??
-                        (v.device.state === 'here' ? 'Plays without internet' : 'Plays without internet, inside Sang')
-                      }
-                      on={v.device.state === 'here'}
-                      add="Download"
-                      remove="Delete"
-                      onChange={p.onDownload}
-                    />
-                    {v.copy.state === 'never' ? (
-                      <div className="flex min-h-14 items-center gap-4 py-2.5 opacity-60">
-                        <RowText icon={Bookmark} label="In Sang" note={v.copy.note} />
-                      </div>
-                    ) : (
-                      <Keep
-                        icon={Bookmark}
-                        label="In Sang"
-                        job={v.copy.job}
-                        note={v.copy.note ?? 'Sang’s own copy, so it plays even if the link stops'}
-                        on={v.copy.state === 'kept'}
-                        add="Keep a copy"
-                        remove="Delete"
-                        onChange={p.onCopy}
-                      />
-                    )}
-                    <LinkRow
-                      icon={FileDown}
-                      label="Export file"
-                      note="A normal video file, outside Sang"
-                      onClick={p.onExport}
-                    />
-                  </Rows>
-                  <Rows title="Sound" note="More languages for this video. Which one you hear stays on your device.">
-                    {v.tracks.map((t) => (
-                      <div key={t.id} className="flex min-h-14 items-center gap-4 py-2">
-                        <RowText icon={AudioLines} label={t.label} note={t.note} />
-                        {v.mine && (
-                          <IconButton
-                            label={`Remove the track ${t.label}`}
-                            icon={Trash2}
-                            onClick={() => p.onTrack({ remove: t.id })}
+                  {(v.device || v.copy || p.onExport) && (
+                    <Rows title="Keep it">
+                      {v.device && p.onDownload && (
+                        <Keep
+                          icon={Download}
+                          label="On this device"
+                          job={v.device.job}
+                          note={
+                            v.device.note ??
+                            (v.device.state === 'here'
+                              ? 'Plays without internet'
+                              : 'Plays without internet, inside Sang')
+                          }
+                          on={v.device.state === 'here'}
+                          add="Download"
+                          remove="Delete"
+                          onChange={p.onDownload}
+                        />
+                      )}
+                      {v.copy &&
+                        (v.copy.state === 'never' ? (
+                          <div className="flex min-h-14 items-center gap-4 py-2.5 opacity-60">
+                            <RowText icon={Bookmark} label="In Sang" note={v.copy.note} />
+                          </div>
+                        ) : (
+                          <Keep
+                            icon={Bookmark}
+                            label="In Sang"
+                            job={v.copy.job}
+                            note={v.copy.note ?? 'Sang’s own copy, so it plays even if the link stops'}
+                            on={v.copy.state === 'kept'}
+                            add="Keep a copy"
+                            remove="Delete"
+                            onChange={(keep) => p.onCopy?.(keep)}
                           />
-                        )}
-                      </div>
-                    ))}
-                    <label className="flex min-h-14 cursor-pointer items-center gap-4 py-2.5 has-focus-visible:outline-2 has-focus-visible:outline-accent-text">
-                      <RowText
-                        icon={Upload}
-                        label="Add a sound track"
-                        note="mp3, m4a, wav, ogg, opus, aac or flac, up to 100 MB"
-                      />
-                      <input
-                        type="file"
-                        accept="audio/*,.m4a,.opus,.flac"
-                        className="sr-only"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) p.onTrack({ add: f });
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  </Rows>
+                        ))}
+                      {p.onExport && (
+                        <LinkRow
+                          icon={FileDown}
+                          label="Export file"
+                          note="A normal video file, outside Sang"
+                          onClick={p.onExport}
+                        />
+                      )}
+                    </Rows>
+                  )}
+                  {v.tracks && (
+                    <Rows title="Sound" note="More languages for this video. Which one you hear stays on your device.">
+                      {v.tracks.map((t) => (
+                        <div key={t.id} className="flex min-h-14 items-center gap-4 py-2">
+                          <RowText icon={AudioLines} label={t.label} note={t.note} />
+                          {v.mine && (
+                            <IconButton
+                              label={`Remove the track ${t.label}`}
+                              icon={Trash2}
+                              onClick={() => p.onTrack?.({ remove: t.id })}
+                            />
+                          )}
+                        </div>
+                      ))}
+                      <label className="flex min-h-14 cursor-pointer items-center gap-4 py-2.5 has-focus-visible:outline-2 has-focus-visible:outline-accent-text">
+                        <RowText
+                          icon={Upload}
+                          label="Add a sound track"
+                          note="mp3, m4a, wav, ogg, opus, aac or flac, up to 100 MB"
+                        />
+                        <input
+                          type="file"
+                          accept="audio/*,.m4a,.opus,.flac"
+                          className="sr-only"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) p.onTrack?.({ add: f });
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </Rows>
+                  )}
                 </div>
               </div>
-              <Button look="danger" icon={Trash2} onClick={() => setAsking(true)}>
-                {v.mine ? 'Remove from Library' : 'Take off my list'}
-              </Button>
-              <Confirm
-                open={asking}
-                title={v.mine ? 'Remove it from your Library?' : 'Take it off your list?'}
-                verb="Remove"
-                onClose={() => setAsking(false)}
-                onConfirm={p.onRemove}
-              >
-                {v.mine
-                  ? `Also from ${v.playlists.length ? 'its playlists and ' : ''}your history. The video itself stays where it is.`
-                  : 'You can open it again with its link.'}
-              </Confirm>
+              {p.onRemove && (
+                <Button look="danger" icon={Trash2} onClick={p.onRemove}>
+                  {v.mine ? 'Remove from Library' : 'Take off my list'}
+                </Button>
+              )}
             </>
           );
         }}

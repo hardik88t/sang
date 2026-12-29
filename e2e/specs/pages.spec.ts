@@ -18,6 +18,15 @@ interface Place {
   script: number;
 }
 
+/** A Library with something in it. The film itself isn't there: these pages show it anyway. */
+async function stock(visitor: Person) {
+  const { videos } = await visitor.call(routes.library.add, { links: [FILM], title: 'Harbour', anyway: true });
+  const keys = videos.map((video) => video.key);
+  const { id } = await visitor.call(routes.playlists.create, { name: 'Evenings', keys });
+  return { video: keys[0], playlist: id };
+}
+const FILM = 'https://films.test/harbour.mp4';
+
 const PLACES: Place[] = [
   {
     name: 'Sign in',
@@ -31,7 +40,7 @@ const PLACES: Place[] = [
     name: 'Home',
     path: () => '/',
     ready: (page) => page.getByRole('button', { name: 'New room' }).waitFor(),
-    script: 150,
+    script: 160,
   },
   {
     name: 'Rooms',
@@ -43,7 +52,7 @@ const PLACES: Place[] = [
     name: 'A room’s details',
     path: async (visitor) => `/rooms/${(await visitor.makeRoom()).id}`,
     ready: (page) => page.getByRole('heading', { name: 'Film night' }).waitFor(),
-    script: 195,
+    script: 205,
   },
   {
     name: 'You',
@@ -55,7 +64,28 @@ const PLACES: Place[] = [
     name: 'Settings',
     path: () => '/you/settings',
     ready: (page) => page.getByRole('heading', { name: 'Settings' }).waitFor(),
-    script: 165,
+    script: 175,
+  },
+  {
+    name: 'Library',
+    path: async (visitor) => {
+      await stock(visitor);
+      return '/library?tab=videos';
+    },
+    ready: (page) => page.getByRole('link', { name: 'Harbour' }).waitFor(),
+    script: 170,
+  },
+  {
+    name: 'A playlist',
+    path: async (visitor) => `/playlist/${(await stock(visitor)).playlist}`,
+    ready: (page) => page.getByRole('button', { name: 'Play all' }).waitFor(),
+    script: 170,
+  },
+  {
+    name: 'A video',
+    path: async (visitor) => `/video/${(await stock(visitor)).video}`,
+    ready: (page) => page.getByRole('button', { name: 'Watch in a room' }).waitFor(),
+    script: 180,
   },
   {
     name: 'A room',

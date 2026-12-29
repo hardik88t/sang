@@ -1,0 +1,40 @@
+// The room inside the Android app: what the page asks the phone for, and what it does with what the phone says.
+import { Phone } from '../kit/phone.ts';
+import { expect, test } from '../kit/test.ts';
+
+test('a call in the app: the phone knows of it, its buttons work, and leaving the app leaves only the faces', async ({
+  person,
+}) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const phone = await Phone.around(asha.page);
+  const { id } = await asha.makeRoom('Film night');
+  await Promise.all([asha.open(`/r/${id}`), ravi.open(`/r/${id}`)]);
+  await asha.page.getByRole('button', { name: 'Start a call' }).click();
+  await ravi.page.getByRole('button', { name: /^Join the call/ }).click();
+  const faces = asha.page.getByRole('region', { name: 'In the call' }).locator('[data-call-circle]');
+  await expect(faces).toHaveCount(2);
+
+  await expect.poll(() => phone.asked('call.start')).toMatchObject({ title: 'Film night' });
+  await expect.poll(() => phone.asked('pip.configure')).toMatchObject({ auto: true });
+  await phone.tell('call.button', { do: 'mic' });
+  await expect.poll(() => phone.asked('call.update')).toEqual({ mic: false, camera: false });
+
+  // The app's window becomes small, and says so.
+  const usual = asha.page.viewportSize();
+  await asha.page.setViewportSize({ width: 228, height: 128 });
+  await phone.tell('pip', { on: true, w: 228, h: 128 });
+  await expect(asha.page.getByRole('log', { name: 'Chat' })).toBeHidden();
+  await expect(asha.page.getByRole('button', { name: 'Leave the call' })).toHaveCount(0);
+  for (const face of await faces.all()) {
+    const box = await face.boundingBox();
+    expect(box?.width).toBeGreaterThan(80);
+    expect(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 228 && box.y + box.height <= 128).toBe(true);
+  }
+  await asha.page.screenshot({ path: 'test-results/small-window.png' });
+
+  if (usual) await asha.page.setViewportSize(usual);
+  await phone.tell('pip', { on: false, w: 0, h: 0 });
+  await asha.page.getByRole('button', { name: 'Leave the call' }).click();
+  await expect.poll(() => phone.asked('call.end')).toEqual({});
+  await expect.poll(() => phone.asked('pip.configure')).toMatchObject({ auto: false });
+});

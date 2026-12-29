@@ -15,6 +15,8 @@ export interface RoomFrameProps {
   busy?: boolean;
   /** In a corner of another page. Everything on the stage stays the same element, so the film never starts anew. */
   mini: boolean;
+  /** The whole window is the app's small one, over other apps. */
+  alone?: boolean;
   menu: MenuGroups;
   queued: number;
 
@@ -44,42 +46,50 @@ export interface RoomFrameProps {
   onToggle: () => void;
 }
 
-const FRAME: Record<RoomLayout | 'mini', string> = {
+type Look = RoomLayout | 'mini' | 'alone';
+const FRAME: Record<Look, string> = {
   upright: 'fixed inset-x-0 top-0 flex h-[var(--app-h,100dvh)] flex-col bg-bg',
   tall: 'fixed inset-0 overflow-hidden bg-black [--cut:max(28px,var(--safe-t))] [--film:min(56.25vw,50dvh)]',
   side: 'fixed inset-0 flex bg-black',
   wide: 'fixed inset-0 flex gap-5 bg-bg px-5 pb-4 pt-1.5',
   mini: 'contents',
+  // Over the pages and the bars, under the circles.
+  alone: 'fixed inset-0 z-34 bg-black',
 };
-const MAIN: Record<RoomLayout | 'mini', string> = {
+const MAIN: Record<Look, string> = {
   upright: 'shrink-0 bg-black pt-(--safe-t)',
   tall: 'absolute inset-x-0 top-(--cut) transition-[translate] duration-(--enter) ease-out',
   side: 'relative min-w-0 flex-1',
   // As wide as its height allows: the bar, the film's line and the edges take 136 px.
   wide: 'mx-auto flex min-w-0 max-w-[calc((100dvh-136px)*16/9)] flex-1 flex-col',
   mini: 'contents',
+  alone: 'size-full',
 };
-const FILM: Record<RoomLayout | 'mini', string> = {
+const FILM: Record<Look, string> = {
   upright: 'h-[min(56.25vw,calc(var(--app-h,100dvh)/2))]',
   tall: 'h-(--film)',
   side: 'size-full',
   wide: 'aspect-video w-full shrink-0 rounded-film',
   mini: 'fixed z-30 aspect-video w-[min(248px,62vw)] touch-none rounded-film shadow-float ring-1 ring-white/20 laptop:w-80',
+  alone: 'size-full',
 };
-const ASIDE: Record<RoomLayout | 'mini', string> = {
+const ASIDE: Record<Look, string> = {
   upright: 'flex min-h-0 flex-1 flex-col bg-bg',
   tall: 'absolute inset-x-0 bottom-0 top-[calc(var(--cut)+var(--film))] flex flex-col bg-bg transition-[translate] duration-(--enter) ease-out',
   side: 'w-[min(340px,38vw)] shrink-0 flex-col border-line border-l bg-bg pr-(--safe-r)',
   wide: 'w-95 shrink-0 flex-col overflow-hidden rounded-film bg-surface',
   mini: 'hidden',
+  alone: 'hidden',
 };
 
 /** The room's window: where the film, the people, the chat and everything one can do lie, however the window is
     held. It knows nothing of rooms or players; each part comes in through its slot. */
 export function RoomFrame(p: RoomFrameProps) {
   const layout = useRoomLayout();
-  const look = p.mini ? 'mini' : layout;
-  useAppHeight(layout === 'upright' && !p.mini);
+  const look = p.alone ? 'alone' : p.mini ? 'mini' : layout;
+  // Small, one way or the other: nothing on it but what is going on.
+  const small = p.mini || p.alone;
+  useAppHeight(look === 'upright');
   const stay = !p.running || p.busy === true;
   const { awake, wake, rest } = useAwake(stay);
   const { side, setSide } = useSide(layout);
@@ -89,8 +99,17 @@ export function RoomFrame(p: RoomFrameProps) {
     if (!p.mini) document.title = `${title} · Sang`;
   }, [title, p.mini]);
   const stage = useMemo<Stage>(
-    () => ({ layout, mini: p.mini, awake, wake, rest, side, setSide }),
-    [layout, p.mini, awake, wake, rest, side, setSide],
+    () => ({
+      layout,
+      mini: p.mini && !p.alone,
+      alone: p.alone ? (p.film ? 'film' : 'faces') : null,
+      awake: awake && !p.alone,
+      wake,
+      rest,
+      side,
+      setSide,
+    }),
+    [layout, p.mini, p.alone, p.film, awake, wake, rest, side, setSide],
   );
   const beside = layout === 'side' || layout === 'wide';
   const swipe = useSideSwipe(
@@ -101,8 +120,8 @@ export function RoomFrame(p: RoomFrameProps) {
   const calm = p.running && !awake;
   // Alone on an upright screen the film has black above and below it: the controls lie there, not on the picture.
   const apart = look === 'tall' && !side;
-  const foot = !awake || apart || p.mini || !p.controls ? 0 : look === 'upright' ? 44 : 84;
-  const dark = look === 'side' || look === 'tall' || undefined;
+  const foot = !awake || apart || small || !p.controls ? 0 : look === 'upright' ? 44 : 84;
+  const dark = look === 'side' || look === 'tall' || look === 'alone' || undefined;
   const seen = cx(
     'pointer-events-none transition-opacity duration-(--enter)',
     awake ? '*:pointer-events-auto' : 'opacity-0',
@@ -135,13 +154,13 @@ export function RoomFrame(p: RoomFrameProps) {
             data-stage
             className={cx(
               'bg-black',
-              !p.mini && 'relative',
+              look !== 'mini' && 'relative',
               !apart && 'overflow-hidden',
               FILM[look],
               !awake && !p.mini && 'cursor-none',
             )}
             style={
-              p.mini
+              look === 'mini'
                 ? {
                     [corner.x]: 12,
                     [corner.y]:
@@ -154,11 +173,11 @@ export function RoomFrame(p: RoomFrameProps) {
             onPointerMove={(e) => !p.mini && e.pointerType === 'mouse' && wake()}
             onPointerLeave={(e) => !p.mini && !stay && e.pointerType === 'mouse' && rest()}
             onFocus={p.mini ? undefined : wake}
-            onPointerDown={p.mini ? pull : undefined}
+            onPointerDown={look === 'mini' ? pull : undefined}
           >
             <div className="absolute inset-0">{p.stage}</div>
             <div className="pointer-events-none absolute inset-0 overflow-hidden">{p.floating}</div>
-            {!p.mini && (
+            {!small && (
               <>
                 {look !== 'wide' && (
                   <div
@@ -201,7 +220,7 @@ export function RoomFrame(p: RoomFrameProps) {
                 {p.over}
               </>
             )}
-            {p.mini && (
+            {look === 'mini' && (
               <MiniFilm
                 name={p.room.name}
                 playing={p.film ? p.running : null}
@@ -230,7 +249,7 @@ export function RoomFrame(p: RoomFrameProps) {
           aria-label="Beside the film"
           className={cx(
             ASIDE[look],
-            !p.mini && beside && (side ? 'flex' : 'hidden'),
+            !small && beside && (side ? 'flex' : 'hidden'),
             look === 'tall' && !side && 'invisible translate-y-full',
             look === 'wide' &&
               calm &&

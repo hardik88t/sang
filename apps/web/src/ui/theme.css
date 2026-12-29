@@ -112,6 +112,10 @@
   html:has([data-stage], [role="dialog"], form:not([data-brief])) {
     overscroll-behavior-y: contain;
   }
+  /* The app's small window over other apps shows the room only: no sheet, no message. */
+  html[data-alone] body > :not(#app) {
+    display: none;
+  }
   body {
     background: var(--bg);
     color: var(--text);

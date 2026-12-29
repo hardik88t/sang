@@ -40,7 +40,7 @@ app has is `null` in a browser, so there is nothing to ask about "is this the ap
 | A button on the lock screen or the headphones | `native().media.onButton(({ do, to, by }) => …)`: ask the room, as the page's own button does |
 | The film or the room is left | `native().media.clear()` |
 | A call | nothing: `features/phone/inCall.ts` tells the phone about the room's call, rests the camera while the app is out of sight, and `inEars()` picks the mic that keeps the film in stereo |
-| A room is open | `native().pip?.configure({ auto: true, w, h, rect })`: leaving the app makes the small window. While `pip.state.on`, show only the film and the faces |
+| Leaving the app | `useSmallWindow(going)` in `RoomHost.tsx`: while something goes on, the room becomes a small window over the other apps. Then `useStage().alone` says what is left, `'film'` or `'faces'`, and the frame shows nothing else |
 | Full screen, turning, a lit screen | `native().fullscreen(on)`, `.orientation(to)`, `.keepOn(on)` |
 | Sharing a link | `native().share({ title, url })` |
 | Saving a film for offline | `native().films?.save(…)`, `.onChange(…)`, `.open(…)`: when `films` is there, the page's own saver stays out of it |

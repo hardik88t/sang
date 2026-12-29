@@ -15,6 +15,7 @@ import { RoomFrame } from '@/screens/room/RoomFrame.tsx';
 import { shareRoom } from '@/screens/rooms/share.ts';
 import { say } from '@/ui';
 import { RoomChat } from '../chat/RoomChat.tsx';
+import { useSmallWindow } from '../phone/useSmallWindow.ts';
 import { ReactionsSheet } from '../reactions/ReactionsSheet.tsx';
 import { OverControls } from '../together/OverControls.tsx';
 import { OverFilm } from '../together/OverFilm.tsx';
@@ -74,6 +75,8 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
   const seats = useStore(call.seats);
   const second = useStore(companion.on);
   const [customizing, setCustomizing] = useState(false);
+  const { inCall } = useStore(call.self);
+  const alone = useSmallWindow(inCall);
   const me = useQuery(meQuery).data?.viewer?.username ?? '';
   const { data: details } = useQuery(ask(routes.rooms.get, { id }));
   const name = info?.name ?? details?.name ?? 'Room';
@@ -100,6 +103,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
         film={null}
         running={false}
         mini={mini}
+        alone={alone}
         queued={0}
         menu={roomMenu({
           share,
@@ -110,7 +114,8 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
           settings: () => void navigate({ to: '/you/settings' }),
           leave,
         })}
-        stage={<NoFilm room={name} onPick={soon} onLink={soon} />}
+        // Alone with the faces, they are all there is.
+        stage={alone && inCall ? null : <NoFilm room={name} onPick={soon} onLink={soon} />}
         floating={<OverFilm session={session} />}
         controls={<NoFilmControls session={session} />}
         over={<OverControls session={session} onCustomize={customize} />}

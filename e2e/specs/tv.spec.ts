@@ -4,7 +4,7 @@ import { makeFilm } from '../kit/film.ts';
 import { comeIn } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
 import { onTv } from '../kit/tv.ts';
-import { apart, film, plays, putOn, second, wake } from '../kit/watching.ts';
+import { apart, choose, film, plays, putOn, second, wake } from '../kit/watching.ts';
 
 /** The button is among the film's on a wide screen, and in its settings on an upright phone. */
 async function playOnTv(page: Page) {
@@ -47,6 +47,40 @@ test('the film goes to a TV in the room’s time, does as the room does, and com
   await asha.page.getByRole('button', { name: 'Play here again' }).click();
   await expect.poll(async () => (await film(asha.page)).plays).toBe(true);
   await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
+});
+
+test('another sound track waits here while a TV plays the film with its own sound', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await comeIn((await asha.makeRoom()).id, asha);
+  await putOn(asha, world.films.add('Harbour.mp4', makeFilm('two minutes').file));
+  await expect.poll(() => second(page)).toBeGreaterThan(0.5);
+  const beside = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('audio')].some((one) => one.src.startsWith('blob:') && !one.paused),
+    );
+  const sheet = page.getByRole('dialog');
+  const openSound = async () => {
+    await wake(page);
+    await page.getByRole('main').getByRole('button', { name: 'Film settings' }).click();
+    await choose(page, /^Sound track/);
+  };
+  await openSound();
+  await sheet.getByLabel('Use a sound file from this device').last().setInputFiles(makeFilm('one minute').file);
+  await expect.poll(beside).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+
+  await playOnTv(page);
+  await expect.poll(async () => (await onTv(page)).second).toBeGreaterThan(1);
+  expect(await beside()).toBe(false);
+  await openSound();
+  await expect(sheet).toContainText('A TV plays the film’s own sound');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Play here again' }).click();
+  await expect.poll(beside).toBe(true);
 });
 
 test('the TV stops when they leave, and is found from the next room too', async ({ world, person }) => {

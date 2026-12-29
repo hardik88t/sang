@@ -1,6 +1,7 @@
 // The service worker (src/sw), as a page sees it: started once the page is up, and asked to keep the app here.
 import { createStore, type Readable } from '@sang/kit';
 import { SHELLS, type Tell } from '@/sw/names.ts';
+import { nothingFirst } from '@/ui';
 
 const fresh = createStore(false);
 /** A newer version of Sang than this page is here whole. */
@@ -22,8 +23,12 @@ function register(): Promise<ServiceWorkerRegistration | null> {
 export async function controlled(): Promise<boolean> {
   if (!('serviceWorker' in navigator) || import.meta.env.DEV) return false;
   if (navigator.serviceWorker.controller) return true;
-  void register();
-  await new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+  const took = new Promise((resolve) =>
+    navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }),
+  );
+  // A browser told to keep nothing says no at once.
+  if (!(await register())) return false;
+  await took;
   return true;
 }
 
@@ -55,6 +60,8 @@ export async function keepShell(): Promise<void> {
   follow(found.installing);
   if (found.waiting) await settle(found.waiting);
   await controlled();
+  // A newcomer's first film starts right now, and on a slow line the whole app would hold it up for seconds.
+  await nothingFirst();
   tell(navigator.serviceWorker.controller, 'fill');
 
   let looked = Date.now();

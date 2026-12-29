@@ -77,7 +77,7 @@ function Alone({ session }: { session: AloneSession }) {
         mini={mini}
         alone={overApps}
         menu={aloneMenu({
-          addVideos: film.addVideos,
+          addVideos: film.does.addVideos,
           download,
           together: () => setTogether(true),
           settings: () => void navigate({ to: '/you/settings' }),

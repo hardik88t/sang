@@ -2,7 +2,7 @@ import { clockText } from '@sang/moments/clock';
 import type { ChatClient } from '@sang/moments/web';
 import type { ReactionSize } from '@sang/protocol/room';
 import { SmilePlus } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
 import { HoldEmoji } from '../reactions/HoldEmoji.tsx';
 import { SolidFace } from '../reactions/SolidFace.tsx';
@@ -27,10 +27,25 @@ export interface ChatProps extends Omit<MessageActions, 'onReact' | 'onAgain'> {
   onRow: () => void;
   onSend: (emoji: string, size: ReactionSize) => void;
   onCustomize: () => void;
+  /** Lies over the corner of the messages. */
+  help?: ReactNode;
 }
 
 /** The room's chat, as tall as the box it's in. */
-export function Chat({ chat, me, off, film, row, onRow, onSend, onCustomize, onSeek, onQueue, onPlay }: ChatProps) {
+export function Chat({
+  chat,
+  me,
+  off,
+  film,
+  row,
+  onRow,
+  onSend,
+  onCustomize,
+  onSeek,
+  onQueue,
+  onPlay,
+  help,
+}: ChatProps) {
   const lines = useStore(chat.lines);
   const typing = typingText(useStore(chat.typing));
   const { emojis } = useStore(reactionSettings);
@@ -50,6 +65,7 @@ export function Chat({ chat, me, off, film, row, onRow, onSend, onCustomize, onS
   return (
     <div className="sang-chat">
       <MessageList lines={lines} me={me} film={film?.id ?? null} choices={choices} actions={actions} />
+      {help}
       {/* Over the last line, so nothing moves */}
       {film && isMoment(text) ? (
         <p className="sang-chat-note">

@@ -208,6 +208,18 @@ describe.each([
     expect(ann.last('pb.state')).toMatchObject({ running: true, waiting: [] });
   });
 
+  it('waits for a companion only while the film comes from it [Q-105]', async () => {
+    const s = setup(sleepy);
+    const [ann, bob] = [s.room.join('ann'), s.room.join('bob')];
+    const waited = () => bob.last('pb.state')?.waiting.map((w) => w.name);
+    s.ask(ann, { do: 'share', title: 'Holiday' });
+    ann.say({ t: 'room.companion', on: true });
+    expect(waited()).toEqual(['ann', 'bob']);
+    s.ask(ann, { do: 'put', item: { key: 'url:x', title: 'X' } });
+    await answers();
+    expect(waited()).toEqual(['bob']);
+  });
+
   it('takes a newer version of the film that is on, and has everyone load it anew', async () => {
     const s = setup(sleepy);
     const ann = s.room.join('ann');

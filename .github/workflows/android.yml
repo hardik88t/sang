@@ -42,15 +42,12 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28 # v6
         with: { cache-read-only: "${{ github.event_name == 'pull_request' }}" }
-      - name: Let the emulator use the processor's virtualisation
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - id: films
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             android/app/src/androidTest/assets/film.mp4
+            android/app/src/androidTest/assets/film.mkv
             android/app/src/androidTest/assets/films
           key: phone-films-${{ hashFiles('android/test/films.sh', 'android/test/pgs.ts') }}
       - if: steps.films.outputs.cache-hit != 'true'
@@ -77,6 +74,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: android-release
+    outputs:
+      out: ${{ steps.key.outputs.there }}
+      print: ${{ vars.SANG_APP_FINGERPRINT }}
     permissions:
       contents: read
       id-token: write # lets the job prove to the site that it is this one: src/phone/release.ts
@@ -115,4 +115,18 @@ jobs:
         run: APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner" node ../apps/server/scripts/release-app.ts
         env:
           SANG_APP_FINGERPRINT: ${{ vars.SANG_APP_FINGERPRINT }}
+          SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
+
+  # What people get, got the way they get it.
+  live:
+    needs: release
+    if: needs.release.outputs.out
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+      - run: test/live.sh 36
+        env:
+          SANG_APP_FINGERPRINT: ${{ needs.release.outputs.print }}
           SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}

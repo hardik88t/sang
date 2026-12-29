@@ -2,38 +2,7 @@
 # Starts an emulated phone, runs the app's tests on it and collects what they saw in android/build/phone.
 #   android/test/emulator.sh 36
 set -euo pipefail
-api="$1"
-cd "$(dirname "$0")/.."
-sdk="${ANDROID_HOME:?}"
-tools="$sdk/cmdline-tools/latest/bin"
-image="system-images;android-$api;google_apis;x86_64"
-out="build/phone"
-# avdmanager and the emulator look in different places when XDG_CONFIG_HOME is set, as on GitHub's computers.
-export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
-mkdir -p "$out" "$ANDROID_AVD_HOME"
-
-# Not a pipe: "yes" is cut off at the end, and that would count as a failure.
-"$tools/sdkmanager" --install platform-tools emulator "$image" > "$out/sdk.log" 2>&1 < <(yes 2> /dev/null) ||
-  { tr '\r' '\n' < "$out/sdk.log" | tail -20; exit 1; }
-echo no | "$tools/avdmanager" create avd --force --name phone --package "$image" --device pixel_6 > /dev/null
-
-"$sdk/emulator/emulator" -avd phone -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 \
-  -camera-back emulated -camera-front emulated > "$out/emulator.log" 2>&1 &
-phone=$!
-adb="$sdk/platform-tools/adb"
-trap '"$adb" emu kill > /dev/null 2>&1 || true' EXIT
-until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; do
-  if ! kill -0 $phone 2> /dev/null || [ $SECONDS -gt 420 ]; then
-    echo "::error::The emulator didn't start"
-    tail -40 "$out/emulator.log"
-    exit 1
-  fi
-  sleep 1
-done
-echo "Started after $SECONDS s"
-for scale in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global $scale 0; done
-"$adb" shell svc power stayon false
-"$adb" logcat -c || true
+source "$(dirname "$0")/start.sh" "$1"
 
 "$adb" install -r -t app/build/outputs/apk/debug/app-debug.apk > /dev/null
 "$adb" install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > /dev/null
@@ -45,7 +14,7 @@ real=no
 if [ "$api" -ge 34 ] && curl -sf -o /dev/null http://localhost:5173/; then
   real=yes
   "$adb" reverse tcp:5173 tcp:5173 > /dev/null
-  "$adb" shell am instrument -w -r -e site real -e class app.sang.watch.RealSiteTest "$runner" > "$out/real.txt" || true
+  "$adb" shell am instrument -w -r -e site real -e class app.sang.watch.RealSiteTest,app.sang.watch.RoomFilmTest "$runner" > "$out/real.txt" || true
 fi
 update=yes
 if [ $real = yes ] && [ -s build/update/latest.json ]; then test/update.sh || update=no; fi

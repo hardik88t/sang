@@ -1,0 +1,76 @@
+# Design
+
+A living room at night. The page is dark and quiet and the film is the lamp. The room, its circles and its effects are
+hand-made and stay as they are; everything around them is calm so that they stand out.
+
+See every screen on made-up data: `pnpm --filter @sang/web gallery`, then http://localhost:5180. Add `?theme=light` or
+`?state=loading`, `empty`, `failed`, `offline`. It isn't part of the built app.
+
+## Rules
+
+1. **People first, then films.** Rooms with somebody in them come before everything else.
+2. **Marigold means "press play".** The one main button of a screen, progress, what's chosen, the mark. Never decoration.
+   Red means live. Rings around the circles keep their own colours (`--ring-*`).
+3. **People are round, films are 16:9, a room is a picture with faces on it**, at its top right, where the circles are inside.
+4. **One thing, one word.** Queue (the room's, for now), playlist (kept), download (on this device), keep a copy in Sang.
+5. **One `⋮` per thing**, Details first. The row or card itself plays. Nothing has a second small button.
+6. **Every page has five states**: loading (grey shapes, and after 8 s "it is slow"), empty, failed with Try again, offline, full.
+   `PageState` draws the first four. A failed request never looks like an empty list.
+7. **What a page shows is in its address**: tab, order, filter, search words.
+8. **No glow but the film's** (`shadow-lamp`), no gradients but the shade under words on a picture.
+
+## Where things are
+
+| Folder | What | It may not |
+| --- | --- | --- |
+| `apps/web/src/ui` | tokens, primitives, gestures, how Sang says times and sizes. Import from `@/ui` | fetch, keep app state, know a route |
+| `apps/web/src/shell` | `Frame` (sidebar, the phone's bar, skip link) and `Shell`, which fills it and holds the sheets any page may open (`useSheets`) | |
+| `apps/web/src/screens` | every page outside a room, in two files: `Rooms.tsx` is the view (data and callbacks in, look out), `RoomsPage.tsx` asks the server and fills it | the view: fetch, know the router |
+
+A new page: draw the view in the gallery in all its states, then write the `…Page.tsx` beside it and add the route in
+`app/router.tsx`. `loaded(query)` turns a query into what `PageState` takes; `sentence(error)` into what a person reads.
+
+What Home doesn't show at first isn't in its first download: sheets, menus and messages arrive when the page is quiet
+(`whenQuiet`). Keep it so: `lazy` for anything behind a tap that brings a library with it.
+
+## Tokens
+
+`tokens.css` holds every colour, time and size; `theme.css` gives Tailwind their names (`bg-surface`, `text-muted`,
+`text-heading`, `rounded-film`, `duration-(--quick)`). Type a colour, a size or a time nowhere else.
+`data-theme="dark"` on an element makes that part dark on a light page: the player and everything over a film use it.
+`test/contrast.test.ts` reads the file and checks each pair in use: 4.5 for words, 3 for edges.
+
+Headings are Anek Latin (Ek Type, open licence, 27 kB, only the bold weights, in `ui/fonts`), everything else is the
+device's own font. Sizes: `display title heading body label small micro`. Nothing is smaller than `micro`, 12 px.
+
+Widths: `tablet` 600, `side` 768 (the sidebar appears, as icons), `laptop` 1024, `wide` 1200 (with names), `huge` 1600.
+Mouse and finger differ by variant, not by width: `mouse:`, `touch:`. `calm:` is reduced motion.
+
+## The pieces
+
+| Piece | Use it for |
+| --- | --- |
+| `Button`, `ButtonLink`, `IconButton` | `look` main (one a screen), plain, quiet, danger, film (over a picture). `busy` keeps its size |
+| `Sheet` | anything over a page: from the bottom on a phone, a window on a laptop. `onBack` for a step inside it. The phone's Back closes it |
+| `MoreMenu`, `ActionMenu` | `⋮` and other lists of things to do. A sheet on a phone, a pop-up on a laptop. `false` entries are skipped |
+| `Confirm` | only before what can't be undone. Otherwise do it and offer Undo with `say` |
+| `say(text, { action, bad })` | one message at a time, only for what the page doesn't show already |
+| `Field`, `PasswordField`, `SearchField` | a name above, a hint or an error below; errors are read out |
+| `Rows` with `SwitchRow`, `LinkRow`, `StepperRow`, `CheckRow`, `ChoiceList` | settings and everything like them |
+| `Segments`, `TabLinks`, `Pick` | two to four words side by side; parts of a page, by address; the device's own picker |
+| `Face`, `Faces`, `Emblem` | people, who's there, a room. Drawn from the name; a letter until then |
+| `Still`, `FilmCard`, `FilmRow`, `PlaylistCard`, `PlaylistCover` | films and playlists. With no picture, the title on its own colour |
+| `RoomDoor`, `RoomChip`, `RoomRow` | a room with people in it, one without, one in a list |
+| `JobLine` | anything being made or fetched: queued with its place, running, waiting to try again, partly here, failed, cancelled |
+| `Page`, `PageTitle`, `Shelf`, `Grid`, `Heading`, `PageState`, `Empty`, `Bone` | the frame of a page. `Page` sets the browser's title and always says the h1 |
+| `usePicking`, `PickBar`, `Tick` | picking many |
+| `useHold`, `useRowDrag`, `useSideSwipe`, `useBackLayer`, `installTouchHold` | gestures, as they have always felt |
+| `clock span left bytes count people until ago` | the only way to say these |
+
+`LinkProvider` gives `ui` the router's link; `ui` itself knows no router.
+
+## Checks
+
+`pnpm --filter @sang/web looks` opens every screen, on a phone and a laptop, dark and light, and fails when axe finds
+something, a finger can't hit a control (44 px), the page scrolls sideways, there isn't exactly one h1, or the console has an
+error. `moves.spec.ts` walks through sheets, menus, Back, picking, reordering and search with the keyboard.

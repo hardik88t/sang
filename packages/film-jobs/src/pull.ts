@@ -65,8 +65,12 @@ export async function pullLanes(pull: Pull & { lanes?: number }): Promise<void> 
 
   const pace = new Pace();
   const drops = new Map<number, number>();
-  const stop = new AbortController();
-  const stopAll = () => stop.abort();
+  const noMore = new AbortController(); // nobody asks for another part
+  const stop = new AbortController(); // and what is on its way is dropped
+  const stopAll = () => {
+    noMore.abort();
+    stop.abort();
+  };
   signal.addEventListener('abort', stopAll);
   let lanes = Math.min(pull.lanes ?? 5, todo.length);
   let trouble = 0;
@@ -88,7 +92,8 @@ export async function pullLanes(pull: Pull & { lanes?: number }): Promise<void> 
       const bytes = await taker
         .take(length, (got) => {
           if (stop.signal.aborted) throw new Trouble('link', 'Stopped');
-          if (mayDrop && got < length && pace.crawls(got, clock.now() - began)) throw new Crawling();
+          // Slow is better than nothing once the link gives no more.
+          if (mayDrop && ended === null && got < length && pace.crawls(got, clock.now() - began)) throw new Crawling();
         })
         .catch((err) => {
           taker.stop();
@@ -106,7 +111,7 @@ export async function pullLanes(pull: Pull & { lanes?: number }): Promise<void> 
   const lane = async (me: number) => {
     while (ended === null && !stop.signal.aborted && me < lanes) {
       if (coolUntil > clock.now()) {
-        await clock.sleep(coolUntil - clock.now(), stop.signal);
+        await clock.sleep(coolUntil - clock.now(), noMore.signal);
         continue;
       }
       const n = todo.shift();
@@ -122,7 +127,10 @@ export async function pullLanes(pull: Pull & { lanes?: number }): Promise<void> 
         }
         if (!(err instanceof Trouble) || err.from !== 'link' || ++trouble >= MOST_TROUBLE) {
           ended ??= err;
-          stop.abort();
+          noMore.abort();
+          // A link that says no to new requests still finishes those it answered, and each part
+          // that came is more of the film to watch, or less to get again.
+          if (!(err instanceof Fail) || err.code === 'link_changed') stop.abort();
           return;
         }
         // Fewer at once, and a wait for everyone that doubles.
@@ -132,7 +140,7 @@ export async function pullLanes(pull: Pull & { lanes?: number }): Promise<void> 
             coolUntil,
             clock.now() + Math.min(30_000, 500 * 2 ** trouble) * (0.75 + Math.random() / 2),
           );
-        else await clock.sleep(250 * 2 ** trouble, stop.signal);
+        else await clock.sleep(250 * 2 ** trouble, noMore.signal);
       }
     }
   };

@@ -8,7 +8,8 @@ const SECRETS: { what: string; found: RegExp; fine?: (match: RegExpMatchArray) =
   {
     what: 'a home folder',
     found: /(?:\/home\/|\/Users\/|C:\\Users\\)([\w.<-]+)/g,
-    fine: ([, name]) => PLACEHOLDER.test(name ?? ''),
+    // `screens/home/Home.tsx` is a file of ours: nobody's folder ends in .tsx.
+    fine: ([, name]) => PLACEHOLDER.test(name ?? '') || /\.tsx?$/.test(name ?? ''),
   },
   { what: 'a tailnet name', found: /([\w<>-]+)\.ts\.net\b/g, fine: ([, name]) => PLACEHOLDER.test(name ?? '') },
   { what: 'a tailnet address', found: /\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/g },

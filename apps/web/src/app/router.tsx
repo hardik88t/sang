@@ -4,17 +4,16 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
-  Outlet,
   redirect,
 } from '@tanstack/react-router';
-import { NotFound } from '../screens/NotFound.tsx';
-import { Trouble } from '../screens/Trouble.tsx';
-import { Shell } from '../shell/Shell.tsx';
+import { NotFound } from '@/screens/NotFound.tsx';
+import { Trouble } from '@/screens/Trouble.tsx';
 import { meQuery, queryClient } from './queries.ts';
+import { Root } from './Root.tsx';
 
 // Every page there is. Each loads its own code, and the router fetches it as soon as a finger comes near the link.
 
-const root = createRootRouteWithContext<{ queryClient: QueryClient }>()({ component: Outlet });
+const root = createRootRouteWithContext<{ queryClient: QueryClient }>()({ component: Root });
 
 const signIn = createRoute({
   getParentRoute: () => root,
@@ -24,7 +23,7 @@ const signIn = createRoute({
     const to = typeof search.to === 'string' && /^\/(?![/\\])/.test(search.to) ? search.to : undefined;
     return to ? { to } : {};
   },
-  component: lazyRouteComponent(() => import('../features/auth/SignInPage.tsx'), 'SignInPage'),
+  component: lazyRouteComponent(() => import('@/features/auth/SignInPage.tsx'), 'SignInPage'),
 });
 
 /** Everything below is for someone who is signed in. */
@@ -38,22 +37,50 @@ const inside = createRoute({
   },
 });
 
-const framed = createRoute({ getParentRoute: () => inside, id: 'framed', component: Shell });
+const framed = createRoute({
+  getParentRoute: () => inside,
+  id: 'framed',
+  component: lazyRouteComponent(() => import('@/shell/Shell.tsx'), 'Shell'),
+});
 const home = createRoute({
   getParentRoute: () => framed,
   path: '/',
-  component: lazyRouteComponent(() => import('../screens/HomePage.tsx'), 'HomePage'),
+  component: lazyRouteComponent(() => import('@/screens/home/HomePage.tsx'), 'HomePage'),
+});
+
+const rooms = createRoute({
+  getParentRoute: () => framed,
+  path: '/rooms',
+  component: lazyRouteComponent(() => import('@/screens/rooms/RoomsPage.tsx'), 'RoomsPage'),
+});
+const roomDetails = createRoute({
+  getParentRoute: () => framed,
+  path: '/rooms/$id',
+  component: lazyRouteComponent(() => import('@/screens/rooms/RoomDetailsPage.tsx'), 'RoomDetailsPage'),
+});
+const you = createRoute({
+  getParentRoute: () => framed,
+  path: '/you',
+  component: lazyRouteComponent(() => import('@/screens/you/YouPage.tsx'), 'YouPage'),
+});
+const settings = createRoute({
+  getParentRoute: () => framed,
+  path: '/you/settings',
+  component: lazyRouteComponent(() => import('@/screens/you/SettingsPage.tsx'), 'SettingsPage'),
 });
 
 /** The room has the whole window to itself. */
 const room = createRoute({
   getParentRoute: () => inside,
   path: '/r/$id',
-  component: lazyRouteComponent(() => import('../features/room/RoomPage.tsx'), 'RoomPage'),
+  component: lazyRouteComponent(() => import('@/features/room/RoomPage.tsx'), 'RoomPage'),
 });
 
 export const router = createRouter({
-  routeTree: root.addChildren([signIn, inside.addChildren([framed.addChildren([home]), room])]),
+  routeTree: root.addChildren([
+    signIn,
+    inside.addChildren([framed.addChildren([home, rooms, roomDetails, you, settings]), room]),
+  ]),
   context: { queryClient },
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,

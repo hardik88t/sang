@@ -1,6 +1,7 @@
 import { useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { forgetEverything } from '../../app/queries.ts';
+import { forgetEverything } from '@/app/queries.ts';
+import { Button, Field } from '@/ui';
 
 // Owner: the sign-in thread. This one works only where DEV_SIGN_IN is on: a developer's machine and tests.
 export function SignInPage() {
@@ -21,22 +22,19 @@ export function SignInPage() {
   };
   return (
     <main className="grid min-h-dvh place-content-center p-6">
-      <form className="grid w-72 gap-3" onSubmit={send}>
-        <h1 className="font-semibold text-2xl">Sang</h1>
-        <label className="grid gap-1">
-          Username
-          <input
-            autoCapitalize="none"
-            autoComplete="username"
-            className="min-h-11 rounded-lg border border-line bg-raised px-3"
-            name="username"
-            required
-          />
-        </label>
-        <button className="min-h-11 cursor-pointer rounded-lg bg-accent text-on-accent" type="submit">
+      <form className="grid w-72 gap-4" onSubmit={send}>
+        <h1 className="font-voice text-display">Sign in to Sang</h1>
+        <Field
+          label="Username"
+          name="username"
+          autoCapitalize="none"
+          autoComplete="username"
+          required
+          error={problem}
+        />
+        <Button look="main" type="submit" wide>
           Sign in
-        </button>
-        <p role="alert">{problem}</p>
+        </Button>
       </form>
     </main>
   );

@@ -20,6 +20,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Whatever went wrong, as a sentence for the person. */
+export const sentence = (error: unknown): string =>
+  error instanceof ApiError ? error.message : 'That didn’t work. Try again';
+
 const OFFLINE = 'Sang can\u2019t be reached. Check your connection';
 
 /** Calls a route of the contract. The only place in the app that knows an address of the server. */

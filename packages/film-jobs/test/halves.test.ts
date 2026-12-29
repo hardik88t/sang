@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { FilmFacts } from '../src/book.ts';
 import { sure } from '../src/sure.ts';
 import { CHUNK, filmBytes } from './box.ts';
 import { bytesOf, sum, until } from './kit.ts';
-import { asMp4, copy, film, isMkv, kept, mkv, nothingLeft, SIZE, site, w } from './stage.ts';
+import { asMp4, copy, film, fresh, isMkv, kept, mkv, nothingLeft, SIZE, site, w } from './stage.ts';
 
 describe('a link that stops partway', () => {
+  // At the usual speed a busy machine makes each connection look like one that crawls, and it's dropped.
+  beforeEach(() => fresh({ times: 20 }));
+
   const stops = (after: number) => ({
     bytes: mkv,
     behave: ({ from }: { from: number }) => (from >= after ? { status: 410 } : {}),
@@ -21,9 +24,8 @@ describe('a link that stops partway', () => {
   it('leaves the half that came, to watch', async () => {
     const it = await half();
     const { came } = sure(it.half);
-    // Those before it that were still on their way are lost.
-    expect(came).toBeGreaterThanOrEqual(3);
-    expect(came).toBeLessThanOrEqual(7);
+    // Those that were still on their way when the link said no came too.
+    expect(came).toBe(7);
     expect(it).toMatchObject({ state: 'part', half: { format: 'mkv', file: { size: SIZE } } });
     expect(it.seconds).toBeCloseTo((2400 * came * CHUNK) / SIZE, 0);
     nothingLeft();

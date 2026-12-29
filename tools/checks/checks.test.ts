@@ -19,6 +19,7 @@ describe('privacy', () => {
 
   test.each([
     '/home/user/sang',
+    "from '@/screens/home/Home.tsx'",
     '<machine>.<tailnet>.ts.net',
     'noreply@anthropic.com',
     'ann@example.com',

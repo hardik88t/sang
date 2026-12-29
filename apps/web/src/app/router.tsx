@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-router';
 import { NotFound } from '@/screens/NotFound.tsx';
 import { Trouble } from '@/screens/Trouble.tsx';
-import { meQuery, queryClient } from './queries.ts';
+import { meQuery, queryClient, roomsQuery } from './queries.ts';
 import { Root } from './Root.tsx';
 
 // Every page there is. Each loads its own code, and the router fetches it as soon as a finger comes near the link.
@@ -46,6 +46,7 @@ const inside = createRoute({
 const framed = createRoute({
   getParentRoute: () => inside,
   id: 'framed',
+  loader: ({ context }) => void context.queryClient.prefetchQuery(roomsQuery),
   component: lazyRouteComponent(() => import('@/shell/Shell.tsx'), 'Shell'),
 });
 const home = createRoute({

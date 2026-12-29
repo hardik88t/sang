@@ -8,3 +8,7 @@
     theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.dataset.theme = theme;
 })();
+// The button in index.html, for when the app itself never came. An installed app has no reload button of its own.
+document.addEventListener('click', (event) => {
+  if (event.target.closest('.hello button')) location.reload();
+});

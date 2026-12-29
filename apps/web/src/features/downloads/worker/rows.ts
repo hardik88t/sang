@@ -1,9 +1,9 @@
 // The list of films on this device. The service worker reads it too.
 import type { Row, RowStore } from '@sang/device-films';
-import type { FilmInfo } from '../wire.ts';
+import type { KnownFilm } from '../wire.ts';
 
 const FILMS = 'films';
-export type FilmRow = Row<FilmInfo>;
+export type FilmRow = Row<KnownFilm>;
 
 const answer = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -42,7 +42,7 @@ async function use<T>(mode: IDBTransactionMode, work: (films: IDBObjectStore) =>
   return answer(work(transaction.objectStore(FILMS)));
 }
 
-export const rows: RowStore<FilmInfo> = {
+export const rows: RowStore<KnownFilm> = {
   all: () => use('readonly', (films) => films.getAll() as IDBRequest<FilmRow[]>),
   put: async (row) => void (await use('readwrite', (films) => films.put(row))),
   remove: async (id) => void (await use('readwrite', (films) => films.delete(id))),

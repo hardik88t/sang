@@ -4,11 +4,12 @@ import type { PhoneFilm } from '@sang/bridge';
 import type { NativeFilms } from '@sang/bridge/web';
 import { stale, type Why } from '@sang/device-films';
 import { createStore } from '@sang/kit';
-import type { FilmInfo, Keeper, KeepRules, Playing, SavedFilm, ToPlay } from './keeper.ts';
+import type { FilmInfo, Keeper, KeepRules, KnownFilm, Playing, SavedFilm, ToPlay } from './keeper.ts';
+import { isOpened } from './wire.ts';
 
 interface Note {
   /** Null until it was opened. */
-  film: FilmInfo | null;
+  film: KnownFilm | null;
   version: string | null;
   who: readonly string[];
   kept: boolean;
@@ -93,7 +94,8 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
     const film = notes.get(key)?.film;
     const old = here.get(key);
     if (old && old.version !== version) await phone.remove({ key, version: old.version });
-    const { size, mime, title = 'A video' } = film ?? {};
+    const { size, mime } = isOpened(film) ? film : {};
+    const title = film?.title ?? 'A video';
     const about = { ...(size && { size }), ...(mime && { mime }) };
     const saved = await phone.save({ key, version, title, url, ...about, wifiOnly: rules.wifiOnly, whole: true });
     here.set(key, saved);

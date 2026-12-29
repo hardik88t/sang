@@ -1,7 +1,7 @@
 import type { Readable } from '@sang/kit';
-import type { FilmInfo, SavedFilm } from './wire.ts';
+import type { FilmInfo, KnownFilm, SavedFilm } from './wire.ts';
 
-export type { FilmInfo, SavedFilm };
+export type { FilmInfo, KnownFilm, SavedFilm };
 
 export interface Playing {
   /** An address of this device's own. */
@@ -35,7 +35,7 @@ export interface Keeper {
   /** Null when it can't play from here within `ms`. */
   play(film: ToPlay, ms: number): Promise<Playing | null>;
   /** Downloads it, or carries on, or keeps what's here already. */
-  keep(film: { key: string; film: FilmInfo | null; room: string | null; who: string }): void;
+  keep(film: { key: string; film: KnownFilm | null; room: string | null; who: string }): void;
   pause(key: string): void;
   remove(key: string, who: string): Promise<void>;
   rule(rules: KeepRules): void;

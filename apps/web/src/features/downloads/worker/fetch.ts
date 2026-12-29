@@ -1,5 +1,6 @@
 // A film's bytes from its own site, and the small files that go with it.
 import { type Answer, Trouble } from '@sang/device-films';
+import { isOpened } from '../wire.ts';
 import { extrasOf } from './folders.ts';
 import type { FilmRow } from './rows.ts';
 
@@ -41,7 +42,7 @@ async function* bytesOf({ body }: Response): AsyncGenerator<Uint8Array> {
 
 /** The poster, the captions and sound of its own files: small, and a film without a connection needs them. */
 export async function keepExtras({ id, film }: FilmRow): Promise<void> {
-  if (!film) return;
+  if (!isOpened(film)) return;
   const urls = [film.poster, ...film.captions.map(({ url }) => url), ...film.audio.map(({ url }) => url)];
   const cache = await caches.open(extrasOf(id));
   for (const url of urls) {

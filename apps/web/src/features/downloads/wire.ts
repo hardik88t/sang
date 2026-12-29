@@ -11,12 +11,17 @@ export const pageLock = (page: string) => `sang:page:${page}`;
 
 /** What is kept of a film to play it without a connection. Its address isn't: it can hold a key. */
 export type FilmInfo = Omit<PlayableFilm, 'url' | 'expires'>;
-export type SavedFilm = Saved<FilmInfo>;
+/** What a list shows of one that waits for its turn: Sang is asked for the rest when it comes. */
+export type FilmCard = Pick<FilmInfo, 'title' | 'length' | 'poster'>;
+export type KnownFilm = FilmInfo | FilmCard;
+export type SavedFilm = Saved<KnownFilm>;
+export const isOpened = (film: KnownFilm | null | undefined): film is FilmInfo => Boolean(film && 'kind' in film);
+export const mimeOf = (film: KnownFilm | null) => (isOpened(film) && film.mime) || 'video/mp4';
 
 export type Order =
   | { do: 'play'; player: string; play: Play<FilmInfo> }
   | { do: 'leave'; player: string }
-  | { do: 'keep'; key: string; film: FilmInfo | null; room: string | null; who: string }
+  | { do: 'keep'; key: string; film: KnownFilm | null; room: string | null; who: string }
   | { do: 'pause'; key: string }
   | { do: 'remove'; key: string; who: string }
   | { do: 'rule'; rules: Rules }

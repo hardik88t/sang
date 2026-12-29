@@ -1,15 +1,15 @@
 // Bytes for the player, by way of the service worker: also those that are only just coming.
 import type { Shelf } from '@sang/device-films';
-import type { FilmInfo, ReadAnswer, ReadAsk, ReadMore } from '../wire.ts';
+import { type KnownFilm, mimeOf, type ReadAnswer, type ReadAsk, type ReadMore } from '../wire.ts';
 
 /** Shorter than the service worker's patience: it goes to the film's site itself when nothing is heard any more. */
 const BEAT_MS = 1500;
 
-export function serve(shelf: Shelf<FilmInfo> | null, { key, version, from, to }: ReadAsk['read'], port: MessagePort) {
+export function serve(shelf: Shelf<KnownFilm> | null, { key, version, from, to }: ReadAsk['read'], port: MessagePort) {
   const say = (answer: ReadAnswer) => port.postMessage(answer);
   const row = shelf?.films.find((film) => film.key === key && film.version === version);
   if (!shelf || !row || row.size === null) return say({ no: true });
-  say({ size: row.size, mime: row.film?.mime ?? 'video/mp4' });
+  say({ size: row.size, mime: mimeOf(row.film) });
 
   const stop = new AbortController();
   let more: () => void = () => {};

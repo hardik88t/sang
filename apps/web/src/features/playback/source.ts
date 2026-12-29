@@ -2,7 +2,7 @@
 // address for this person. What of it is on this device plays from here.
 import { type Film, type PlayableFilm, routes } from '@sang/protocol';
 import { ApiError, api } from '@/app/api.ts';
-import { deviceFilms, orKept } from '../downloads/films.ts';
+import { keeping, orKept } from '../downloads/device.ts';
 import { CannotOpen, type FilmSource, type Opened } from './player/types.ts';
 
 const TYPES: Record<Opened['kind'], string> = {
@@ -52,13 +52,15 @@ export function serverFilms({ room, ask }: { room?: string; ask?: Ask } = {}): F
     async open(film: Film, { signal }) {
       const again = failed.delete(film.key);
       let found: PlayableFilm;
+      // Both are asked for at once, so the film waits for neither longer than it has to.
+      const device = again ? null : keeping();
       try {
         found = await open(film.key, again, signal).catch((error) => orKept(film.key, error));
       } catch (error) {
         throw cannot(error);
       }
       // It's saved on this device while it plays, and plays from here. One that just failed plays from its own site.
-      const here = again ? null : await deviceFilms.source(found, room);
+      const here = (await (await device)?.source(found, room)) ?? null;
       if (signal.aborted) here?.leave();
       signal.addEventListener('abort', () => here?.leave());
       if (!here && !found.url) throw new CannotOpen('offline');

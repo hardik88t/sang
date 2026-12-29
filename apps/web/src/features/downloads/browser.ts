@@ -6,12 +6,6 @@ import type { Keeper, KeepRules, Playing, SavedFilm, ToPlay } from './keeper.ts'
 import { controlled } from './shell.ts';
 import { CHANNEL, filmPath, type Order, type Post, pageLock, type ReadAsk } from './wire.ts';
 
-export const canKeep = () =>
-  'serviceWorker' in navigator &&
-  'locks' in navigator &&
-  'BroadcastChannel' in window &&
-  typeof navigator.storage?.getDirectory === 'function';
-
 const wait = <T>(ms: number, then: T) => new Promise<T>((resolve) => setTimeout(() => resolve(then), ms));
 
 /** Only Chrome on phones says what kind of connection it is. Elsewhere it counts as Wi-Fi. */

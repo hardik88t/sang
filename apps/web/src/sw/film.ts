@@ -2,7 +2,7 @@
 // asked: it saves what it fetches. When nobody answers, the film comes from its own site, so it always plays.
 import { PIECE, pieceAt, pieceEnd, pieceStart } from '@sang/device-films';
 import { addressOf } from '@/features/downloads/sites.ts';
-import type { ReadAnswer, ReadAsk, ReadMore } from '@/features/downloads/wire.ts';
+import { mimeOf, type ReadAnswer, type ReadAsk, type ReadMore } from '@/features/downloads/wire.ts';
 import { folder } from '@/features/downloads/worker/folders.ts';
 import { type FilmRow, rows } from '@/features/downloads/worker/rows.ts';
 import { partial, rangeOf } from './extras.ts';
@@ -43,7 +43,7 @@ async function keptOf({ key, version }: Asked): Promise<Kept | null> {
   const row = (await rows.all().catch(() => [])).find((one) => one.key === key && one.version === version);
   if (!row?.size) return null;
   const { id, size } = row;
-  last = { id, key, version, size, mime: row.film?.mime ?? 'video/mp4' };
+  last = { id, key, version, size, mime: mimeOf(row.film) };
   return last;
 }
 

@@ -4,7 +4,7 @@
 import { type Rules, Shelf } from '@sang/device-films';
 import { realTimers } from '@sang/kit';
 import { addressOf, openFilm } from '../sites.ts';
-import { CHANNEL, type FilmInfo, type Order, OWNER, type Post, pageLock, type ReadAsk } from '../wire.ts';
+import { CHANNEL, type KnownFilm, type Order, OWNER, type Post, pageLock, type ReadAsk } from '../wire.ts';
 import { get, keepExtras } from './fetch.ts';
 import { clear, diskOf } from './folders.ts';
 import { serve } from './reads.ts';
@@ -17,7 +17,7 @@ const post = (message: Post) => channel.postMessage(message);
 
 const rules = Promise.withResolvers<Rules>();
 let last: Rules | null = null;
-let shelf: Shelf<FilmInfo> | null = null;
+let shelf: Shelf<KnownFilm> | null = null;
 
 /** Every tab's worker hears what people choose, since any of them may be next. */
 function rule(to: Rules) {
@@ -46,7 +46,7 @@ function watch(page: string) {
   });
 }
 
-async function obey(films: Shelf<FilmInfo>, page: string, order: Order): Promise<unknown> {
+async function obey(films: Shelf<KnownFilm>, page: string, order: Order): Promise<unknown> {
   switch (order.do) {
     case 'play':
       players.set(order.player, page);
@@ -80,7 +80,7 @@ channel.onmessage = async ({ data }: MessageEvent<Post>) => {
 
 void navigator.locks.request(OWNER, async () => {
   const first = await rules.promise;
-  shelf = await Shelf.open<FilmInfo>(
+  shelf = await Shelf.open<KnownFilm>(
     {
       timers: realTimers,
       newId: () => crypto.randomUUID(),

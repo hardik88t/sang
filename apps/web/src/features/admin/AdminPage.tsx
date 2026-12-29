@@ -1,20 +1,20 @@
 import { type Account, type AdminRoom, type RouteInput, routes } from '@sang/protocol';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useRouteContext } from '@tanstack/react-router';
-import { lazy, Suspense, useDeferredValue, useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import { type ApiError, api, ask, sentence } from '@/app/api.ts';
 import { loaded } from '@/app/loaded.ts';
 import { meQuery, queryClient } from '@/app/queries.ts';
 import { Admin, type AdminData, type PersonDo } from '@/screens/admin/Admin.tsx';
-import { type Loaded, say } from '@/ui';
+import { type Loaded, later, say } from '@/ui';
 import type { MadeLink } from './sheets.tsx';
 
 // The list comes first; these are fetched when one is opened.
 const sheets = () => import('./sheets.tsx');
-const LinkSheet = lazy(async () => ({ default: (await sheets()).LinkSheet }));
-const NewPersonSheet = lazy(async () => ({ default: (await sheets()).NewPersonSheet }));
-const DeletePerson = lazy(async () => ({ default: (await sheets()).DeletePerson }));
-const CloseRoom = lazy(async () => ({ default: (await sheets()).CloseRoom }));
+const LinkSheet = later(async () => (await sheets()).LinkSheet);
+const NewPersonSheet = later(async () => (await sheets()).NewPersonSheet);
+const DeletePerson = later(async () => (await sheets()).DeletePerson);
+const CloseRoom = later(async () => (await sheets()).CloseRoom);
 
 const a = routes.admin;
 const settingsQuery = ask(a.settings, {});
@@ -115,36 +115,34 @@ export function AdminPage() {
         onCloseRoom={(room) => setAsking({ what: 'close', room })}
         onSettings={(change) => settings.mutate(change)}
       />
-      <Suspense fallback={null}>
-        {link && <LinkSheet link={link} onClose={() => setLink(null)} />}
-        {making && (
-          <NewPersonSheet
-            busy={add.isPending}
-            error={add.error}
-            onMake={(username, password) => add.mutate({ username, password })}
-            onClose={() => {
-              setMaking(false);
-              add.reset();
-            }}
-          />
-        )}
-        {asking?.what === 'delete' && (
-          <DeletePerson
-            person={asking.person}
-            busy={person.isPending}
-            onConfirm={() => person.mutate({ who: asking.person, what: 'delete' })}
-            onClose={() => setAsking(null)}
-          />
-        )}
-        {asking?.what === 'close' && (
-          <CloseRoom
-            room={asking.room}
-            busy={close.isPending}
-            onConfirm={() => close.mutate(asking.room)}
-            onClose={() => setAsking(null)}
-          />
-        )}
-      </Suspense>
+      {link && <LinkSheet link={link} onClose={() => setLink(null)} />}
+      {making && (
+        <NewPersonSheet
+          busy={add.isPending}
+          error={add.error}
+          onMake={(username, password) => add.mutate({ username, password })}
+          onClose={() => {
+            setMaking(false);
+            add.reset();
+          }}
+        />
+      )}
+      {asking?.what === 'delete' && (
+        <DeletePerson
+          person={asking.person}
+          busy={person.isPending}
+          onConfirm={() => person.mutate({ who: asking.person, what: 'delete' })}
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {asking?.what === 'close' && (
+        <CloseRoom
+          room={asking.room}
+          busy={close.isPending}
+          onConfirm={() => close.mutate(asking.room)}
+          onClose={() => setAsking(null)}
+        />
+      )}
     </>
   );
 }

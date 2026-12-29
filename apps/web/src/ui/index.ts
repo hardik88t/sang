@@ -10,6 +10,7 @@ export * from './gestures/hold.ts';
 export * from './gestures/row-drag.ts';
 export * from './gestures/side-swipe.ts';
 export * from './gestures/touch-hold.ts';
+export * from './later.tsx';
 export * from './levels.tsx';
 export * from './link.tsx';
 export * from './mark.tsx';

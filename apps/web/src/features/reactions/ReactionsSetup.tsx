@@ -149,6 +149,7 @@ export function ReactionsSetup() {
       </div>
 
       <form
+        data-brief
         className="sang-setup-row"
         onSubmit={(e) => {
           e.preventDefault();

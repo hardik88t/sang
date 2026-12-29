@@ -309,6 +309,8 @@ export function Screen({
         onPassword={wait}
         onEnd={nope}
         onDelete={wait}
+        onBring={wait}
+        brought={{ bringing: 'done', stayed: { zips: ['Old cartoons'], films: 2, failed: 1 } }}
         onSheet={nope}
       />
     );

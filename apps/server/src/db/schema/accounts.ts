@@ -1,4 +1,4 @@
-import type { Deed } from '@sang/protocol';
+import type { Deed, Stayed } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { at } from './columns.ts';
@@ -19,6 +19,8 @@ export const users = sqliteTable('users', {
   bringing: text('bringing', { enum: ['none', 'waiting', 'done', 'failed'] })
     .notNull()
     .default('none'),
+  /** What of those couldn't come along. */
+  stayed: text('stayed', { mode: 'json' }).$type<Stayed>(),
 });
 export const sessions = sqliteTable(
   'sessions',

@@ -1,5 +1,6 @@
 import { createStore } from '@sang/kit';
 import { useEffect, useSyncExternalStore } from 'react';
+import { native } from '@/app/native.ts';
 
 /** How a room lies in the window.
     `upright`: a phone or a small window: film, name, chat, from top to bottom.
@@ -15,7 +16,7 @@ const LYING = '(orientation: landscape)';
 /** Only the film, on all of the screen. Also where the browser can't do that itself, or it isn't a browser. */
 export const filled = createStore(false);
 
-function now(): RoomLayout {
+export function layoutNow(): RoomLayout {
   const is = (query: string) => matchMedia(query).matches;
   if (filled.get() || document.fullscreenElement) return is(LYING) ? 'side' : 'tall';
   if (is(WIDE)) return 'wide';
@@ -36,7 +37,18 @@ function listen(tell: () => void) {
     document.removeEventListener('fullscreenchange', changed);
   };
 }
-export const useRoomLayout = (): RoomLayout => useSyncExternalStore(listen, now);
+export const useRoomLayout = (): RoomLayout => useSyncExternalStore(listen, layoutNow);
+
+/** In the app a phone on its side shows only the film: its clock and battery would lie on the picture and the circles.
+    A browser puts its bars away only after a press. */
+export function useWholeGlass(on: boolean) {
+  useEffect(() => {
+    const phone = native();
+    if (!on || !phone.app) return;
+    phone.fullscreen(true).catch(() => {});
+    return () => void phone.fullscreen(filled.get()).catch(() => {});
+  }, [on]);
+}
 
 /** `--app-h`: the height that is really there. A phone's keyboard lies over the page without telling CSS. */
 export function useAppHeight(on: boolean) {

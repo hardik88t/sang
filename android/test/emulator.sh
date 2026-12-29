@@ -45,7 +45,7 @@ real=no
 if [ "$api" -ge 34 ] && curl -sf -o /dev/null http://localhost:5173/; then
   real=yes
   "$adb" reverse tcp:5173 tcp:5173 > /dev/null
-  "$adb" shell am instrument -w -r -e site real -e class app.sang.watch.RealSiteTest "$runner" > "$out/real.txt" || true
+  "$adb" shell am instrument -w -r -e site real -e class app.sang.watch.RealSiteTest,app.sang.watch.RoomFilmTest "$runner" > "$out/real.txt" || true
 fi
 update=yes
 if [ $real = yes ] && [ -s build/update/latest.json ]; then test/update.sh || update=no; fi

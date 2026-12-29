@@ -51,6 +51,7 @@ jobs:
         with:
           path: |
             android/app/src/androidTest/assets/film.mp4
+            android/app/src/androidTest/assets/film.mkv
             android/app/src/androidTest/assets/films
           key: phone-films-${{ hashFiles('android/test/films.sh', 'android/test/pgs.ts') }}
       - if: steps.films.outputs.cache-hit != 'true'

@@ -7,8 +7,8 @@ import { useEnter } from './entering.ts';
 const ON = { username: 'name', password: 'password', setupCode: 'code' } as const;
 const isOurs = (field: string | undefined): field is keyof typeof ON => field !== undefined && field in ON;
 
-/** Makes an account: by an invite, or as the first one here. */
-export function NewAccount({ invite }: { invite?: string }) {
+/** Makes an account: by an invite, which says who it is from, or as the first one here. */
+export function NewAccount({ invite, from }: { invite?: string; from?: string }) {
   const enter = useEnter();
   const make = useMutation({
     mutationFn: ({ name, password, code }: Parameters<JoinProps['onJoin']>[0]) =>
@@ -24,6 +24,7 @@ export function NewAccount({ invite }: { invite?: string }) {
   const field = error instanceof ApiError ? error.field : undefined;
   return (
     <Join
+      {...(from === undefined ? {} : { from })}
       setup={invite === undefined}
       busy={make.isPending}
       error={error && { on: isOurs(field) ? ON[field] : 'all', text: sentence(error) }}

@@ -21,6 +21,7 @@ export const Me = z.object({
   ),
   /** No account here yet: the first one is the admin. */
   first: z.boolean(),
+  /** Anyone may make an account. false: only by invite. */
   signUps: z.boolean(),
   site: RoomRules,
   /** What this Sang is set up for. */
@@ -31,7 +32,8 @@ export type Me = z.infer<typeof Me>;
 
 /** What a link that lets someone in is for. */
 export const LinkIs = z.discriminatedUnion('is', [
-  z.object({ is: z.literal('invite') }),
+  /** `from`: who sent it. */
+  z.object({ is: z.literal('invite'), from: z.string() }),
   z.object({ is: z.literal('signin'), username: z.string() }),
   z.object({ is: z.enum(['used', 'expired', 'unknown']) }),
 ]);
@@ -49,7 +51,7 @@ export const OwnSession = z.object({
 export type OwnSession = z.infer<typeof OwnSession>;
 
 /** As typed. What a new one must be like, the server says in words. */
-const Password = z.string().check(z.maxLength(1000, 'That password is too long'));
+export const Password = z.string().check(z.maxLength(1000, 'That password is too long'));
 /** What stands after the # in an invite or a sign-in link. */
 const Word = z.string().check(z.maxLength(200));
 
@@ -82,7 +84,7 @@ export const auth = {
     in: z.object({
       username: Username,
       password: Password,
-      /** The word of an invite. */
+      /** The word of an invite. Without one, only while anyone may make an account. */
       invite: z.optional(Word),
       /** For the first account, when there is none to bring from the Sang before. */
       setupCode: z.optional(Password),
@@ -94,6 +96,9 @@ export const auth = {
     /** `password`: the one you have now. Left out only while `mayReset`. */
     in: z.object({ password: z.optional(Password), next: Password }),
   }),
+  /** Your account and all that is yours goes, for good. A POST, so that the password is in no address. */
+  remove: route('POST', '/api/account/remove', { in: z.object({ password: Password }) }),
+
   sessions: route('GET', '/api/account/sessions', { out: z.object({ sessions: z.array(OwnSession) }) }),
   endSession: route('DELETE', '/api/account/sessions/:id'),
   /** All but this one. */

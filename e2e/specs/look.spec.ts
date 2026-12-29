@@ -59,7 +59,7 @@ test('circles hang in a row from the film’s corner, see-through, you last', as
   await expect.poll(() => ring(circles(page).first()), { intervals: [50] }).toBe('rgb(43, 166, 64) 2.5px');
 });
 
-test('a picked circle: a coral ring and three buttons at its edge', async ({ person }) => {
+test('a picked circle: a coral ring and three buttons at its edge', async ({ person, isMobile }) => {
   const asha = await person('asha');
   await inCall(asha);
   const { page } = asha;
@@ -78,6 +78,13 @@ test('a picked circle: a coral ring and three buttons at its edge', async ({ per
   expect(mic.bottom - at.bottom).toBeCloseTo(7, 1);
   expect(cam.right - at.right).toBeCloseTo(7, 1);
   expect(at.y - cam.y).toBeCloseTo(7, 1);
+  const face = { position: { x: 30, y: 30 } };
+  await mine.click(face);
+  await expect(mine.getByRole('button')).toHaveCount(1);
+  // A mouse still lies on it. A finger has gone, though the browser says it hovers there until the next tap.
+  await expect(mine).toHaveCSS('opacity', isMobile ? '0.55' : '1');
+  await mine.click(face);
+  await expect(mine.getByRole('button')).toHaveCount(4);
   await page.keyboard.press('Escape');
   await expect(mine.getByRole('button')).toHaveCount(1);
 });

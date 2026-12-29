@@ -99,7 +99,7 @@ export interface SettingsProps {
   /** The bar's editor, from features/reactions. */
   reactions?: ReactNode;
   onResetReactions?: () => void;
-  /** About the Android app, from features/phone. */
+  /** In the Android app: about the app itself, from features/phone. */
   app?: ReactNode;
 }
 export function Settings({ prefs, set, reactions, onResetReactions, app }: SettingsProps) {

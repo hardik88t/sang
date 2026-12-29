@@ -1,0 +1,28 @@
+name: ffmpeg
+description: The real ffmpeg, from a cache. Ubuntu's servers sometimes say nothing for minutes, and a deploy waits for this
+runs:
+  using: composite
+  steps:
+    - id: machine
+      shell: bash
+      run: |
+        # What has to come along depends on what this machine has already.
+        echo "is=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+        mkdir -p "$RUNNER_TEMP/ffmpeg/partial"
+    - id: packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ffmpeg/*.deb
+        key: ffmpeg-${{ steps.machine.outputs.is }}
+    - if: steps.packages.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        apt() { sudo timeout 60 apt-get -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=10 "$@"; }
+        again() { "$@" || "$@"; }
+        again apt update
+        again apt install --download-only --no-install-recommends -o Dir::Cache::archives="$RUNNER_TEMP/ffmpeg" ffmpeg
+        sudo chown -R "$USER" "$RUNNER_TEMP/ffmpeg"
+    - shell: bash
+      run: |
+        sudo dpkg -i "$RUNNER_TEMP"/ffmpeg/*.deb > /dev/null
+        ffmpeg -version | head -1

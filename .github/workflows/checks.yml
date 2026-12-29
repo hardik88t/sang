@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends ffmpeg
+      - uses: ./.github/actions/ffmpeg
       - run: pnpm test:converter
   # What people do, in real browsers against the real Worker: e2e/README.md.
   browser:
@@ -65,7 +65,9 @@ jobs:
           path: e2e/.cache/*.mp4
           key: films-${{ hashFiles('e2e/kit/film.ts') }}
       - if: steps.films.outputs.cache-hit != 'true'
-        run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends ffmpeg && pnpm --filter @sang/e2e films
+        uses: ./.github/actions/ffmpeg
+      - if: steps.films.outputs.cache-hit != 'true'
+        run: pnpm --filter @sang/e2e films
       - run: pnpm build
       - run: pnpm test:browser --project ${{ matrix.screen }} --shard ${{ matrix.part }}/3
       - if: failure()

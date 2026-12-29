@@ -166,3 +166,36 @@ test('while the admin lets anyone in, a stranger makes an account and lands wher
     await asha.call(routes.admin.changeSettings, { signUps: false });
   }
 });
+
+test('what someone had on the old Sang arrives by itself, and they are told what couldn’t come', async ({ person }) => {
+  const ravi = await person('ravi');
+  const { page } = ravi;
+  // This Sang has no other one before it, so its answer about that is made here. The server's own tests have the rest.
+  let came: 'waiting' | 'failed' | 'done' = 'waiting';
+  await page.route('**/api/me', async (route) => {
+    const answer = await route.fetch();
+    const me = await answer.json();
+    const stayed = came === 'done' ? { zips: ['Old cartoons'], films: 2, failed: 0 } : null;
+    await route.fulfill({ response: answer, json: { ...me, account: { ...me.account, bringing: came, stayed } } });
+  });
+  await page.route('**/api/account/bring', async (route) => {
+    came = 'done';
+    await route.fulfill({ status: 204 });
+  });
+  await ravi.open('/');
+  await expect(page.getByText('is on its way')).toBeVisible();
+  came = 'done';
+  await expect(page.getByText('Your Library is here')).toBeVisible();
+  await expect(page.getByText('is on its way')).toHaveCount(0);
+
+  came = 'failed';
+  await ravi.open('/');
+  await page.getByRole('link', { name: 'Bring it' }).click();
+  await page.getByRole('button', { name: /^Bring my Library/ }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('textbox', { name: `Password of ${ravi.name} on the old Sang` }).fill(ravi.password);
+  await sheet.getByRole('button', { name: 'Bring it' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText('Old cartoons: a playlist of a zip')).toBeVisible();
+  await expect(page.getByText('2 films that only the old Sang keeps')).toBeVisible();
+});

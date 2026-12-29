@@ -1,5 +1,8 @@
+import type { CallSession } from '@sang/call/web';
 import { createStore, type Readable } from '@sang/kit';
+import type { ChatClient, ReactionsClient } from '@sang/moments/web';
 import type { RoomClient } from '@sang/room-client';
+import type { Companion } from '@/features/companion/companion.ts';
 
 /**
  * The room this page is in. It lives outside the pages, so the film and the call go on while someone
@@ -9,6 +12,10 @@ import type { RoomClient } from '@sang/room-client';
 export interface RoomSession {
   readonly id: string;
   readonly client: RoomClient;
+  readonly call: CallSession;
+  readonly chat: ChatClient;
+  readonly reactions: ReactionsClient;
+  readonly companion: Companion;
   /** Leaves the room, and stops everything that belongs to it. */
   end(): void;
 }

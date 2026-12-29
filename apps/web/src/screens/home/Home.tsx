@@ -42,9 +42,11 @@ export interface HomeProps {
   onNewRoom: () => void;
   onAdd: () => void;
   onJoinByLink: () => void;
+  /** Something to know, above it all. */
+  notice?: ReactNode;
 }
 
-export function Home({ of, downloads, menuOf, onNewRoom, ...first }: HomeProps) {
+export function Home({ of, downloads, menuOf, onNewRoom, notice, ...first }: HomeProps) {
   return (
     <Page
       title="Home"
@@ -54,6 +56,7 @@ export function Home({ of, downloads, menuOf, onNewRoom, ...first }: HomeProps) 
         </span>
       }
     >
+      {notice}
       <PageState of={of} skeleton={<HomeBones />} offline={<Offline films={downloads} menuOf={menuOf} />}>
         {(d) => {
           const live = d.rooms.filter((r) => r.here.length > 0);

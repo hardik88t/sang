@@ -38,7 +38,7 @@ export const RoomCard = z.object({
 export type RoomCard = z.infer<typeof RoomCard>;
 
 export const RoomDetails = z.extend(RoomCard, {
-  /** `owner` may change everything, `manager` (the admin) all but who gets in. */
+  /** `manager` is the admin: all but who gets in, the link and the playlists. */
   role: z.enum(['owner', 'manager', 'guest']),
   rules: RoomRulesOwn,
   /** What the site allows, so the page can show what's left to choose. */
@@ -89,6 +89,9 @@ export const rooms = {
   newLink: route('POST', '/api/rooms/:id/link', { out: z.object({ id: z.string() }) }),
   addPerson: route('PUT', '/api/rooms/:id/people/:name', { out: z.object({ added: z.array(Username) }) }),
   removePerson: route('DELETE', '/api/rooms/:id/people/:name', { out: z.object({ added: z.array(Username) }) }),
+  /** Sends them out for ten minutes. */
+  kick: route('POST', '/api/rooms/:id/people/:name/kick'),
+  /** Sends them out for good. The admin may too. */
   block: route('PUT', '/api/rooms/:id/blocks/:name', { out: z.object({ blocked: z.array(Username) }) }),
   unblock: route('DELETE', '/api/rooms/:id/blocks/:name', { out: z.object({ blocked: z.array(Username) }) }),
 };

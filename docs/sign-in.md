@@ -27,6 +27,24 @@ To end one: take it out of the database, then `closeSockets(env, who, session)` 
 The pages are in `apps/web/src/features/auth`: `/signin`, `/invite`. On a developer's machine a name without a password is
 enough.
 
+## Who may do what
+
+`apps/server/src/access/rules.ts` is the whole rule, for rooms, playlists and films. Someone is the `owner`, a `manager` (the
+admin), a `guest`, or nothing: then the thing isn't there for them (`gone()`), and the answer doesn't say why.
+
+| | Who |
+| --- | --- |
+| open it | `public`: everyone. `unlisted`: whoever has its link, and those who opened it once. `private`: its owner, and people added to the room |
+| name and rules, remove it, send someone out, block | the owner, and the admin where they may open it |
+| its level, its link, who is added, a room's playlists | the owner alone |
+
+- A room is only ever named by its link. A playlist or a film needs its share key as well.
+- Someone who is blocked in a room sees nothing of it, the admin included.
+- The admin doesn't see private things. Their pages show what everyone's show.
+- A playlist chosen for a room counts while the room's owner may open it themselves.
+- Ask `may(kind, role, action)` or `must(...)`. A list uses `onTheirPages(...)`, the same rule as a `WHERE`.
+- Changing the rule means changing `test/access/rules.test.ts` too: it holds the rule once more, by person.
+
 ## Limits
 
 - `limit` in the contract is counted by Cloudflare, per minute and roughly (`limits/index.ts`, numbers also in

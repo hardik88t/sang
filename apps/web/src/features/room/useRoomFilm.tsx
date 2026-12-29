@@ -48,7 +48,12 @@ export function useRoomFilm(session: RoomSession, o: { me: string; name: string;
   );
   return {
     ...film,
-    slots: { ...film.slots, controls: film.slots.controls || <NoFilmControls session={session} /> },
+    slots: {
+      ...film.slots,
+      controls: film.slots.controls || <NoFilmControls session={session} />,
+      // A companion is a remote: its controls stay, there is no picture for them to be in the way of.
+      busy: film.slots.busy || second,
+    },
     chat,
     /** There's a picture here to put light around. */
     lit: key !== null && !second && !elsewhere,

@@ -26,8 +26,8 @@ const signIn = createRoute({
   getParentRoute: () => root,
   path: '/signin',
   validateSearch: (search: Record<string, unknown>): { to?: string } => {
-    // Only a page of ours: `//elsewhere` would leave.
-    const to = typeof search.to === 'string' && /^\/(?![/\\])/.test(search.to) ? search.to : undefined;
+    // Only a page of ours: `//elsewhere` would leave, and browsers skip a tab or a new line before the second one.
+    const to = typeof search.to === 'string' && /^\/(?![/\\\t\n\r])/.test(search.to) ? search.to : undefined;
     return to ? { to } : {};
   },
   component: page(() => import('@/features/auth/SignInPage.tsx'), 'SignInPage'),

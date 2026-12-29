@@ -28,6 +28,8 @@ interface Seen {
   largest: number;
   shift: number;
   stuck: number;
+  /** When the script of vite/firstLoad.ts had run: on a busy computer that can be after the main one came. */
+  ahead: number;
 }
 
 /** Slows this page's processor, as a cheap phone's is next to a laptop's. */
@@ -45,10 +47,14 @@ export async function measureLoad(
 ): Promise<Load> {
   const page = await context.newPage();
   await page.addInitScript(() => {
-    const seen = { first: 0, largest: 0, shift: 0, stuck: 0 };
+    const seen = { first: 0, largest: 0, shift: 0, stuck: 0, ahead: 0 };
     (window as unknown as { seen: typeof seen }).seen = seen;
     const watch = (type: string, note: (entry: PerformanceEntry) => void) =>
       new PerformanceObserver((list) => list.getEntries().forEach(note)).observe({ type, buffered: true });
+    const ran = ({ target }: Event) => {
+      if (target instanceof HTMLScriptElement && target.src.includes('/first-')) seen.ahead = performance.now();
+    };
+    document.addEventListener('load', ran, true);
     watch('paint', (entry) => {
       if (entry.name === 'first-contentful-paint') seen.first = entry.startTime;
     });
@@ -81,7 +87,7 @@ export async function measureLoad(
   await ready(page);
   await page.waitForLoadState('networkidle');
   const seen = await page.evaluate(() => (window as unknown as { seen: Seen }).seen);
-  const { up, needed, late } = await page.evaluate(untilUp);
+  const { up, needed, late } = await page.evaluate(untilUp, seen.ahead);
   const bodies = await Promise.all(needed.flatMap((address) => scripts.get(address) ?? []));
   const script = bodies.reduce((sum, body) => sum + gzipSync(body, { level: 9 }).length, 0);
   await page.close();
@@ -101,7 +107,7 @@ export async function measureLoad(
 }
 
 /** Runs in the page, which says itself when it is up (ui/quiet.ts). What it asks for from then on is for later. */
-function untilUp(): { up: number; needed: string[]; late: string[] } {
+function untilUp(ahead: number): { up: number; needed: string[]; late: string[] } {
   const up = performance.getEntriesByName('up')[0]?.startTime ?? 0;
   const asked = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(
     ({ name, startTime }) => name.endsWith('.js') && startTime < up,
@@ -111,6 +117,6 @@ function untilUp(): { up: number; needed: string[]; late: string[] } {
   return {
     up,
     needed: asked.map(({ name }) => name),
-    late: asked.filter(({ startTime }) => startTime > there).map(({ name }) => new URL(name).pathname),
+    late: asked.filter(({ startTime }) => startTime > Math.max(there, ahead)).map(({ name }) => new URL(name).pathname),
   };
 }

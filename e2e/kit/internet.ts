@@ -2,11 +2,10 @@
 // this process, so a test never leaves the computer and Sang needs no switch for being tested.
 //
 // Browsers arrive through their `Line`; the server's own requests arrive through `fetch`.
-import { once } from 'node:events';
 import http from 'node:http';
 import http2 from 'node:http2';
-import type { AddressInfo, Socket } from 'node:net';
-import { Readable } from 'node:stream';
+import type { Socket } from 'node:net';
+import { type Duplex, duplexPair, Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import { constants, createZstdCompress } from 'node:zlib';
@@ -40,14 +39,14 @@ export class Internet {
     });
   }
 
-  async open(): Promise<this> {
-    this.#server.listen(0, '127.0.0.1');
-    await once(this.#server, 'listening');
-    return this;
-  }
-
-  get port(): number {
-    return (this.#server.address() as AddressInfo).port;
+  /**
+   * A new connection. It stays in this process: a socket of the computer's own would take in megabytes
+   * at once, and a slow line would go on bringing what nobody waits for any more.
+   */
+  connect(): Duplex {
+    const [here, there] = duplexPair();
+    this.#server.emit('connection', there);
+    return here;
   }
 
   /** Answers for an address, such as `films.test`. */
@@ -66,10 +65,8 @@ export class Internet {
     return this.#find(new URL(request.url).host)(request);
   };
 
-  async close(): Promise<void> {
+  close(): void {
     for (const socket of this.#sockets) socket.destroy();
-    this.#server.close();
-    await once(this.#server, 'close');
   }
 
   #find(host: string): Site {

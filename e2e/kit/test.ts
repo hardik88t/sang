@@ -1,7 +1,7 @@
 // What a browser test starts from:
 //
 //   test('two people see the same second [Q-512]', async ({ world, person }) => {
-//     const film = world.films.add('a.mp4', makeFilm({ seconds: 60 }).file);
+//     const film = world.films.add('a.mp4', makeFilm('one minute').file);
 //     const asha = await person('asha');
 //     const ravi = await person('ravi', { line: FAR });
 //
@@ -49,7 +49,7 @@ export const test = base.extend<
   world: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright reads what a fixture needs from its first argument.
     async ({}, use) => {
-      const internet = await new Internet().open();
+      const internet = new Internet();
       const films = new FilmSite('films.test');
       internet.site(films.host, films.answer);
       const drive = new Drive(internet, SANG);
@@ -58,7 +58,7 @@ export const test = base.extend<
       const beta = await startBeta(internet, { DRIVE_KEY: drive.key, YOUTUBE_KEY: youtube.key });
       await use({ internet, beta, films, drive, youtube });
       await beta.close();
-      await internet.close();
+      internet.close();
     },
     { scope: 'worker' },
   ],
@@ -70,7 +70,7 @@ export const test = base.extend<
   ) => {
     const people: Person[] = [];
     await use(async (name, { line: shape = GOOD, on, role, signedOut } = {}) => {
-      const line = await new Line(world.internet.port, shape).open();
+      const line = await new Line(() => world.internet.connect(), shape).open();
       const screen = on
         ? deviceOptions(on === 'phone' ? PHONE : LAPTOP)
         : { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor };

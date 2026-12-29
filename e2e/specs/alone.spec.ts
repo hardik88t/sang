@@ -1,21 +1,20 @@
 // Watching alone: from the Library to the film, on in the corner, and from there into a room.
 import type { Page } from '@playwright/test';
 import { routes } from '@sang/protocol';
-import { makeFilm } from '../kit/film.ts';
+import { type FilmName, makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test, type World } from '../kit/test.ts';
 import { choose, filmProblems, plays, second, shows, wake } from '../kit/watching.ts';
 
 const { library, playlists, films } = routes;
-const FILM_S = 60;
 
 /** Their Library with these films in it. */
-async function has(who: Person, world: World, names: string[], seconds = FILM_S) {
-  const links = names.map((name) => world.films.add(`${who.name}/${name}.mp4`, makeFilm({ seconds }).file));
+async function has(who: Person, world: World, names: string[], film: FilmName = 'one minute') {
+  const links = names.map((name) => world.films.add(`${who.name}/${name}.mp4`, makeFilm(film).file));
   return (await who.call(library.add, { links })).videos;
 }
-async function playlistOf(who: Person, world: World, name: string, names: string[], seconds?: number) {
-  const videos = await has(who, world, names, seconds);
+async function playlistOf(who: Person, world: World, name: string, names: string[], film?: FilmName) {
+  const videos = await has(who, world, names, film);
   const { id } = await who.call(playlists.create, { name, keys: videos.map((video) => video.key) });
   return { id, videos };
 }
@@ -36,7 +35,7 @@ test('plays from where they left it, and a page that loads again goes on at the 
   const asha = await person('asha');
   const { page } = asha;
   const [film] = await has(asha, world, ['Harbour']);
-  await asha.call(films.progress, { key: film?.key ?? '', at: 20, length: FILM_S });
+  await asha.call(films.progress, { key: film?.key ?? '', at: 20, length: 60 });
   await asha.open('/library?tab=videos');
   await page.getByRole('link', { name: 'Harbour' }).first().click();
   await expect.poll(() => second(page)).toBeGreaterThan(20);
@@ -58,7 +57,7 @@ test('plays from where they left it, and a page that loads again goes on at the 
 test('the rest of a playlist comes after, and the address follows the film [Q-390]', async ({ world, person }) => {
   const asha = await person('asha');
   const { page } = asha;
-  const { id, videos } = await playlistOf(asha, world, 'Rainy days', ['One', 'Two', 'Three'], 8);
+  const { id, videos } = await playlistOf(asha, world, 'Rainy days', ['One', 'Two', 'Three'], 'eight seconds');
   const [, two, three] = videos;
   await asha.open(`/watch/${two?.key}?list=${id}`);
   await expect(heading(page, 'Two')).toBeAttached();

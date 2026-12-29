@@ -14,10 +14,11 @@ export function keepExtras(row: FilmRow): Promise<void> {
 }
 
 async function keep(row: FilmRow) {
-  const { id, film, kept } = row;
+  const { id, film, kept, who } = row;
   if (!isOpened(film)) return;
+  const audio = who.flatMap((name) => film.own[name]?.audio ?? []);
   // A sound track can be a hundred times what the others are. It comes after a film that someone downloaded.
-  const sounds = kept && isDone(row) ? film.audio : [];
+  const sounds = kept && isDone(row) ? audio : [];
   const urls = [film.poster, ...film.captions.map(({ url }) => url), ...sounds.map(({ url }) => url)].flatMap(
     (url) => url ?? [],
   );
@@ -28,6 +29,6 @@ async function keep(row: FilmRow) {
     if (answer?.ok) await cache.put(extraAt(url), answer).catch(() => {});
   }
   // A sound track its owner took back.
-  const wanted = new Set([...urls, ...film.audio.map(({ url }) => url)].map(extraAt));
+  const wanted = new Set([...urls, ...audio.map(({ url }) => url)].map(extraAt));
   for (const { url } of await cache.keys()) if (!wanted.has(url)) await cache.delete(url);
 }

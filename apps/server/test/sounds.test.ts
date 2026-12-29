@@ -11,7 +11,7 @@ import { add, files, keep, putOn, rows, settled } from './keeping.ts';
 
 const { admin, films, library, playlists, sounds, storage } = routes;
 const PIECE = 4 * 1024 * 1024;
-const [ALL, EACH] = [SPACE.most, MOST.each];
+const most = [SPACE.most, MOST.each, MOST.all] as const;
 
 let net: Internet;
 let ann: Visitor;
@@ -29,7 +29,7 @@ beforeEach(async () => {
   key = await add(ann, youTubeLink('harbour'));
 });
 afterEach(async () => {
-  [SPACE.most, MOST.each] = [ALL, EACH];
+  [SPACE.most, MOST.each, MOST.all] = most;
   vi.useRealTimers();
   vi.restoreAllMocks();
   await reset();
@@ -144,6 +144,8 @@ describe('what isn’t taken [Q-275]', () => {
     const { id } = await ann.call(sounds.add, { key, name: 'a.mp3', size: bytes.length });
     expect((await send(ann, id, 0, bytes.slice(0, 100))).status).toBe(400);
     expect((await send(ann, id, 0, bytes)).status).toBe(400);
+    expect((await send(ann, id, 1, bytes.slice(0, 9))).status).toBe(400);
+    expect((await send(ann, id, 1, bytes.slice(0, 11))).status).toBe(400);
     for (const n of [2, -1, 1.5]) expect((await send(ann, id, n, bytes.slice(0, 10))).status, String(n)).toBe(400);
     expect((await send(ann, id, 0, bytes.slice(0, PIECE))).status).toBe(204);
     expect((await ann.no(sounds.done, { id })).text).toBe('Not all of the file got here. Add it again');
@@ -177,6 +179,16 @@ describe('how much there may be', () => {
     );
   });
 
+  it('is so much for everybody together, so it never takes all the films’ space', async () => {
+    MOST.all = 3e6;
+    await bring(ann, key, 'a.mp3', soundOf(2e6));
+    await add(ben, youTubeLink('harbour'));
+    expect(await ben.no(sounds.add, { key, name: 'b.mp3', size: 2e6 })).toEqual({
+      status: 409,
+      text: 'All the space for sound tracks is taken. Remove some you don’t need, or ask the others to',
+    });
+  });
+
   it('shares its space with the films Sang keeps, and never goes over it', async () => {
     const link = 'https://films.example/harbour.mp4';
     net.zips.set(link, soundOf(3e6, [0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]));
@@ -202,6 +214,19 @@ describe('how much there may be', () => {
     await doChores(env, Date.now() + 31 * 60_000);
     await eventually(async () => !(await files()).length);
     expect(await rows('SELECT * FROM sounds')).toEqual([]);
+  });
+
+  it.each([0, 1])('leaves nothing of itself when it’s removed while piece %i is on its way', async (n) => {
+    const { id } = await ann.call(sounds.add, { key, name: 'a.mp3', size: PIECE + 5 });
+    const bucket = env.FILMS as R2Bucket;
+    const put = bucket.put.bind(bucket);
+    vi.spyOn(bucket, 'put').mockImplementationOnce(async (...what: Parameters<typeof put>) => {
+      await ann.call(sounds.remove, { id });
+      await eventually(async () => !(await rows('SELECT * FROM leaving')).length);
+      return put(...what);
+    });
+    expect((await send(ann, id, n, soundOf(n ? 5 : PIECE))).status).toBe(404);
+    expect(await files()).toEqual([]);
   });
 
   it('isn’t cleared away at night while it’s somebody’s', async () => {
@@ -262,6 +287,27 @@ describe('whose it is', () => {
     for (const who of [ben, boss]) await add(who, youTubeLink('harbour'));
     expect(await audio(ben, { room })).toHaveLength(1);
     expect(await audio(boss, { room })).toEqual([]);
+  });
+
+  it('isn’t passed on in a room by someone it was only shared with', async () => {
+    const cat = await new Visitor().signIn('cat');
+    await add(cat, youTubeLink('harbour'));
+    await bring(cat, key, 'Cat.mp3');
+    await cat.call(library.change, { key, visibility: 'unlisted' });
+    const { share } = await cat.call(library.video, { key });
+    await ann.call(library.open, { share: share ?? '' });
+    await bring(ann, key, 'Ann.mp3');
+    const { id: room } = await ann.room('Film night', { visibility: 'public' });
+    const seat = await ann.enter(room);
+    const here = await ben.enter(room);
+    await here.wait('welcome');
+    await putOn(room, seat, key);
+    const heard = async (who: Visitor) => (await audio(who, { room })).map(({ label }) => label);
+    expect(await heard(ann)).toEqual(['Ann', 'Cat']);
+    expect(await heard(ben)).toEqual(['Ann']);
+    // Nor does having the video too change that.
+    await add(ben, youTubeLink('harbour'));
+    expect(await heard(ben)).toEqual(['Ann']);
   });
 
   it('stops with the sign-in it was made for', async () => {

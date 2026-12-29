@@ -5,7 +5,7 @@ import type { NativeFilms } from '@sang/bridge/web';
 import { stale, type Why } from '@sang/device-films';
 import { createStore } from '@sang/kit';
 import type { FilmInfo, Keeper, KeepRules, KnownFilm, Playing, SavedFilm, ToPlay } from './keeper.ts';
-import { isOpened } from './wire.ts';
+import { isOpened, joined } from './wire.ts';
 
 interface Note {
   /** Null until it was opened. */
@@ -71,7 +71,8 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
   function note(key: string, change: Partial<Note>): Note {
     const { who = [], ...rest } = change;
     const old = notes.get(key) ?? { film: null, version: null, who: [], kept: false, room: null, used: 0, why: null };
-    const next = { ...old, ...rest, who: [...new Set([...old.who, ...who])] };
+    const film = rest.film ? joined(old.film, rest.film) : old.film;
+    const next = { ...old, ...rest, film, who: [...new Set([...old.who, ...who])] };
     notes.set(key, next);
     return next;
   }
@@ -158,7 +159,14 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
       await start();
       renewed.delete(key);
       const old = notes.get(key);
-      note(key, { kept: true, why: null, used: Date.now(), who: [who], ...(film && { film }), ...(room && { room }) });
+      note(key, {
+        kept: true,
+        why: null,
+        used: Date.now(),
+        who: [who],
+        ...(film && !old?.film && { film }),
+        ...(room && { room }),
+      });
       show();
       const now = here.get(key);
       if (now?.state === 'done') return;

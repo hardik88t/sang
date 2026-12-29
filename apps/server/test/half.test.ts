@@ -66,7 +66,9 @@ it('leaves what came of it, which plays once the link doesn’t [Q-173]', async 
   expect((await watch(opened.url)).length).toBeGreaterThan(2 * CHUNK);
   // That it plays now doesn't mean its link does.
   await ann.call(films.progress, { key, at: 30, length: HALF.until });
-  expect((await open(ann, key)).url).toBe(opened.url);
+  const later = await open(ann, key);
+  expect([later.version, later.length]).toEqual([opened.version, HALF.until]);
+  expect(later.url).not.toBe(LINK);
 });
 
 it('moves a room to what came, when the link gives up there', async () => {

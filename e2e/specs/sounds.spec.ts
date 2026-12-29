@@ -20,6 +20,13 @@ const beside = (page: Page) =>
     const sound = [...document.querySelectorAll('audio')].find((one) => one.src.includes('/media/'));
     return sound && !sound.paused ? sound.currentTime : null;
   });
+/** How many of them are on this device. */
+const tracks = (page: Page) =>
+  page.evaluate(async () => {
+    const names = (await caches.keys()).filter((name) => name.startsWith('sang:film:'));
+    const all = await Promise.all(names.map(async (name) => (await caches.open(name)).keys()));
+    return all.flat().filter(({ url }) => url.includes('/media/')).length;
+  });
 async function hear(page: Page, name: string | RegExp) {
   await wake(page);
   await page.getByRole('main').getByRole('button', { name: 'Film settings' }).click();
@@ -111,13 +118,7 @@ test('a downloaded film has its other languages without a connection', async ({ 
   await settles(asha);
   await page.getByRole('button', { name: 'Download', exact: true }).click();
   await expect.poll(() => isWhole(page), { timeout: 15_000 }).toBe(true);
-  const kept = () =>
-    page.evaluate(async () => {
-      const names = (await caches.keys()).filter((name) => name.startsWith('sang:film:'));
-      const all = await Promise.all(names.map(async (name) => (await caches.open(name)).keys()));
-      return all.flat().filter(({ url }) => url.includes('/media/')).length;
-    });
-  await expect.poll(kept).toBe(1);
+  await expect.poll(() => tracks(page)).toBe(1);
 
   asha.line.set('cut');
   await page.goto('about:blank');
@@ -127,4 +128,48 @@ test('a downloaded film has its other languages without a connection', async ({ 
   await expect.poll(() => beside(page)).toBeGreaterThan(0);
   expect((await film(page)).silent).toBe(true);
   expect(Math.abs(((await beside(page)) ?? 0) - (await second(page)))).toBeLessThan(0.3);
+});
+
+test('on a device two people share, each hears without a connection what was theirs to hear', async ({
+  world,
+  person,
+}) => {
+  const [asha, ravi] = [await person('asha', { signedOut: true }), await person('ravi', { signedOut: true })];
+  const { page } = asha;
+  const become = ({ name, password }: typeof asha) => asha.call(routes.auth.signIn, { username: name, password });
+  const watch = async () => {
+    await page.goto('about:blank');
+    await asha.open(`/watch/${key}`);
+    await expect.poll(() => plays(page)).toBe(true);
+  };
+
+  await become(asha);
+  const { key } = await hasFilm(asha, world, 'Harbour');
+  await asha.open(`/video/${key}`);
+  await bring(page, wav('Hindi.wav', 30));
+  await expect(part(page).getByRole('button', { name: 'Remove the track Hindi' })).toBeVisible();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect.poll(() => isWhole(page), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => tracks(page)).toBe(1);
+
+  await become(ravi);
+  await hasFilm(asha, world, 'Harbour');
+  await watch();
+  await settles({ page, name: ravi.name });
+  asha.line.set('cut');
+  await watch();
+  await wake(page);
+  await page.getByRole('main').getByRole('button', { name: 'Film settings' }).click();
+  await choose(page, /^Sound track/);
+  await expect(page.getByRole('radio')).not.toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Hindi' })).toHaveCount(0);
+
+  asha.line.set('open');
+  await become(asha);
+  await asha.open('/');
+  await settles(asha);
+  asha.line.set('cut');
+  await watch();
+  await hear(page, 'Hindi');
+  await expect.poll(() => beside(page)).toBeGreaterThan(0);
 });

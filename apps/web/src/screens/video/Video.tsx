@@ -302,7 +302,14 @@ function Sound({
 }) {
   if (add === 'no' && !tracks.length) return null;
   return (
-    <Rows title="Sound" note="More languages for this video. Each person picks their own while it plays.">
+    <Rows
+      title="Sound"
+      note={
+        add === 'yes'
+          ? 'More languages for this video. Everyone you share it with can hear what you add, and so can a room you put it on in.'
+          : 'More languages for this video. Each person picks their own while it plays.'
+      }
+    >
       {tracks.map(({ id, label, note, mine }) => (
         <div key={id} className="flex min-h-14 items-center gap-4 py-2">
           <RowText icon={AudioLines} label={label} note={note} />

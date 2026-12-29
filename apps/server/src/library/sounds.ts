@@ -8,7 +8,7 @@ import { batch, change, read } from '../core/batch.ts';
 import { type Db, database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { gone, refuse } from '../core/errors.ts';
-import { readPiece } from '../core/request.ts';
+import { passPiece, readPiece } from '../core/request.ts';
 import { fits, isTrusted, makeWay } from '../kept/space.ts';
 import { keep } from './videos.ts';
 
@@ -16,8 +16,11 @@ import { keep } from './videos.ts';
 // through and shows how far it is. It lies beside the films Sang keeps, and in the same space.
 
 type Routes = typeof routes.sounds;
-/** At most: for one video of someone's, and for all of theirs together. */
-export const MOST = { video: 20, each: 2e9 };
+/**
+ * At most: for one video of someone's, for all of theirs together, and for everybody's. They never go by themselves
+ * as films do, so without the last one they could take the films' space for good.
+ */
+export const MOST = { video: 20, each: 2e9, all: 10e9 };
 const PIECE = 4 * 1024 * 1024;
 /** One whose page went away while it was coming goes after this. */
 const SILENT_MS = 30 * 60_000;
@@ -35,11 +38,15 @@ export interface SoundRow {
   by: string;
   mine: number;
 }
-/** The sounds of a video that `who` may hear: their own, and those of everyone who shares the video with them. */
-export const soundsFor = (who: Pick<Viewer, 'id' | 'role'>, key: string) =>
+/**
+ * The sounds of a video that `who` may hear: their own, and those of everyone who shares the video with them.
+ * `own`: only the first, for a room they put the video on in. What others share with them isn't theirs to pass on.
+ */
+export const soundsFor = (who: Pick<Viewer, 'id' | 'role'>, key: string, own = false) =>
   read<SoundRow>(sql`SELECT s.id, s.label, s.bytes, u.username AS "by", i.owner_id = ${who.id} AS mine
     FROM videos v JOIN items i ON i.video_id = v.id JOIN sounds s ON s.item_id = i.id JOIN users u ON u.id = i.owner_id
     WHERE v.id = ${key} AND s.ready AND ${openVideo(who, undefined, sql`i.owner_id`)}
+      ${own ? sql`AND i.owner_id = ${who.id}` : sql``}
     ORDER BY mine DESC, s.heard_at LIMIT 50`);
 
 /** One of them, for the player: still there, and still for `who` to hear. */
@@ -92,7 +99,8 @@ export async function addSound(env: Env, me: Viewer, { key, name, size }: RouteC
 
   const id = randomId(16);
   const many = sql`(SELECT count(*) FROM sounds WHERE item_id IN ${ofTheirs(me, key)})`;
-  const all = sql`(SELECT COALESCE(SUM(bytes), 0) FROM sounds WHERE item_id IN ${ofTheirs(me)})`;
+  const theirAll = sql`(SELECT COALESCE(SUM(bytes), 0) FROM sounds WHERE item_id IN ${ofTheirs(me)})`;
+  const all = sql`(SELECT COALESCE(SUM(bytes), 0) FROM sounds)`;
   // All of it is asked in the statement that takes the space, so two at once never get the same.
   const take = async () => {
     const [, , [now]] = await batch(db, [
@@ -101,18 +109,21 @@ export async function addSound(env: Env, me: Viewer, { key, name, size }: RouteC
       change(sql`INSERT INTO sounds (id, item_id, label, bytes, piece, heard_at)
         SELECT ${id}, i.id, ${soundName(name)}, ${size}, ${PIECE}, ${Date.now()}
         FROM items i WHERE i.id IN ${ofTheirs(me, key)} AND ${many} < ${MOST.video}
-          AND ${all} + ${size} <= ${MOST.each} AND ${fits(size, trusted)}`),
+          AND ${theirAll} + ${size} <= ${MOST.each} AND ${all} + ${size} <= ${MOST.all} AND ${fits(size, trusted)}`),
       read<{
         took: number;
         many: number;
+        theirs: number;
         all: number;
       }>(sql`SELECT EXISTS (SELECT 1 FROM sounds WHERE id = ${id}) AS took,
-        ${many} AS many, ${all} AS "all"`),
+        ${many} AS many, ${theirAll} AS theirs, ${all} AS "all"`),
     ]);
     if (now?.took) return true;
     if ((now?.many ?? 0) >= MOST.video) refuse('full', `A video can have ${MOST.video} sound tracks. Remove one first`);
-    if ((now?.all ?? 0) + size > MOST.each)
-      refuse('full', `Your sound tracks take ${megabytes(now?.all ?? 0)}, and ${megabytes(MOST.each)} is the most`);
+    if ((now?.theirs ?? 0) + size > MOST.each)
+      refuse('full', `Your sound tracks take ${megabytes(now?.theirs ?? 0)}, and ${megabytes(MOST.each)} is the most`);
+    if ((now?.all ?? 0) + size > MOST.all)
+      refuse('full', 'All the space for sound tracks is taken. Remove some you don’t need, or ask the others to');
     return false;
   };
   if (!(await take()) && !((await makeWay(env, size, trusted)) && (await take())))
@@ -128,20 +139,33 @@ async function coming(db: Db, me: Viewer, id: string) {
 }
 
 export async function takePiece(env: Env, me: Viewer, { id, n }: { id: string; n: string }, request: Request) {
-  if (!env.FILMS) return nowhere();
+  const bucket = env.FILMS;
+  if (!bucket) return nowhere();
   const db = database(env);
   const sound = await coming(db, me, id);
   const file = fileOf(sound);
   const at = Number(n);
   if (!/^\d{1,4}$/.test(n) || at >= countOf(file)) return refuse('bad_input', 'That file has no such piece');
-  const piece = await readPiece(request, Math.min(sound.piece, sound.bytes - at * sound.piece));
-  const type = at === 0 ? soundType(piece) : null;
-  if (at === 0 && !type) {
-    await removeSound(db, me, id);
-    refuse('bad_input', `That isn’t a sound file Sang can play. Use ${SOUND_KINDS}`);
+  const size = Math.min(sound.piece, sound.bytes - at * sound.piece);
+  const name = keyOf(file.base, at);
+  let type: string | null = null;
+  if (at === 0) {
+    const piece = await readPiece(request, size);
+    type = soundType(piece);
+    if (!type) {
+      await removeSound(db, me, id);
+      refuse('bad_input', `That isn’t a sound file Sang can play. Use ${SOUND_KINDS}`);
+    }
+    await bucket.put(name, piece);
+  } else await passPiece(request, size, (piece) => bucket.put(name, piece));
+  const { meta } = await db.run(
+    sql`UPDATE sounds SET heard_at = ${Date.now()}, type = COALESCE(${type}, type) WHERE id = ${id}`,
+  );
+  // It was removed while this piece was on its way, and what was there of it is erased already.
+  if (!meta.changes) {
+    await bucket.delete(name);
+    lost();
   }
-  await env.FILMS.put(keyOf(file.base, at), piece);
-  await db.run(sql`UPDATE sounds SET heard_at = ${Date.now()}, type = COALESCE(${type}, type) WHERE id = ${id}`);
 }
 
 /** From here on it can be heard, if every piece is there. */

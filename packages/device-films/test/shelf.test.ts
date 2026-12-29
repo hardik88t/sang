@@ -294,6 +294,20 @@ describe('downloads', () => {
     expect(one.asked).toHaveLength(2);
   });
 
+  it('keep what they were to somebody else here, also when their file is another one', async () => {
+    device.film('one', 3 * PIECE);
+    await device.on();
+    const known = () => device.shelf.films[0]?.film;
+    void device.play('a', 'one', { film: 'Maya’s', who: 'maya' });
+    void device.play('b', 'one', { film: 'Leo’s', who: 'leo' });
+    await device.pass(100);
+    expect(known()).toBe('Maya’s, Leo’s');
+    device.film('one', 3 * PIECE, 'v2');
+    void device.play('c', 'one', { film: 'Noor’s', who: 'noor' });
+    await device.pass(100);
+    expect(known()).toBe('Maya’s, Leo’s, Noor’s');
+  });
+
   it('belong to whoever asked, and stay for the others', async () => {
     device.film('one', 40 * MB);
     await device.on();

@@ -32,8 +32,8 @@ export function filmRoutes(app: App) {
   implement(app, r.open, async ({ env, db, viewer, session, input, request, later }) => {
     const known = await filmFor(env, db, viewer, input.key, input.room);
     const film = await (input.again ? lookAgain : lookOnce)(env, db, known, request);
-    const sounds = await soundsWith(env, db, viewer, film, { session, request }, input.room);
-    const answer = await playable(env, film, { session, request }, sounds);
+    const audio = await soundsWith(env, db, viewer, film, { session, request }, input.room);
+    const answer = await playable(env, film, { session, request }, { who: viewer.username, audio });
     if (film.forgotten) await db.run(playsAgain(viewer.id, film.key));
     // A friend's private link stays theirs: seeing it in their room doesn't put it in anyone's Library.
     if (isForThem(film)) later(db.run(keepPlayed(viewer.id, film.key)));

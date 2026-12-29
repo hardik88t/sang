@@ -83,13 +83,20 @@ async function signed(
   return `${origin}/media/${encodeURIComponent(name)}?t=${token}`;
 }
 
-/** The sound tracks people brought to a film, as far as these may hear them: who asks, and who put it on. */
-export async function soundsOf(env: Env, db: Db, film: OpenFilm, who: readonly OpenFilm['by'][], asker: Asker) {
+/** The sound tracks people brought to a film: what `me` may hear, and what each of these brought of their own. */
+export async function soundsOf(
+  env: Env,
+  db: Db,
+  film: OpenFilm,
+  { me, broughtBy }: { me: OpenFilm['by'] | null; broughtBy: readonly OpenFilm['by'][] },
+  asker: Asker,
+) {
+  const who = [...(me ? [me] : []), ...broughtBy];
   const found = new Map<string, Omit<SoundRow, 'by'> & Pick<OpenFilm, 'by'>>();
   for (const [i, rows] of (
     await batch(
       db,
-      who.map((by) => soundsFor(by, film.key)),
+      who.map((by) => soundsFor(by, film.key, by !== me)),
     )
   ).entries())
     for (const row of rows) {

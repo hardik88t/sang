@@ -70,6 +70,7 @@ export class Device {
           this.opened.push(key);
           return this.found(key);
         },
+        join: (before, now) => (before === null || before === now ? now : `${before}, ${now}`),
         address: async (row) => {
           if (this.site(row.key).version !== row.version) throw new Trouble('changed');
           return this.site(row.key).addresses[0] ?? '';

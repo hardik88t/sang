@@ -98,7 +98,8 @@ export class Shelf<Film> {
     if (row.version !== null && row.version !== version) row = await this.#again(row);
     const { why } = row;
     const used = this.#ports.timers.now();
-    row = this.#set(row, { version, film, room, used, who: withName(row.who, who), why: null });
+    const known = this.#ports.join(row.film, film);
+    row = this.#set(row, { version, film: known, room, used, who: withName(row.who, who), why: null });
     this.#ports.known(row);
     const open = this.#take(row);
     open.players.add(player);
@@ -294,7 +295,7 @@ export class Shelf<Film> {
     if (row.version !== null) open.url = await this.#ports.address(row);
     else {
       const { version, film, url } = await this.#ports.open(row.key, row.room);
-      this.#ports.known(this.#set(row, { version, film }));
+      this.#ports.known(this.#set(row, { version, film: this.#ports.join(row.film, film) }));
       open.url = url;
     }
     return open.url;

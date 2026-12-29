@@ -66,7 +66,9 @@ export const deviceFilms = {
     here.start();
     const found = (await looked(me())).find((one) => one.key === key && one.bytes > 0);
     if (!found || (whole && found.state !== 'done') || !isOpened(found.film)) return null;
-    return { ...found.film, url: '', expires: null };
+    const { own, ...film } = found.film;
+    const who = me();
+    return { ...film, audio: [], at: 0, ...own[who], who, url: '', expires: null };
   },
 
   keep(key: string, { card, room }: { card?: FilmCard; room?: string } = {}) {

@@ -5,6 +5,8 @@ import { route } from './route.ts';
 /** Everything a player needs. */
 export const PlayableFilm = z.object({
   key: z.string(),
+  /** Whom it was opened for: `audio` and `at` are for them alone, also on a device that others use too. */
+  who: z.string(),
   /** Changes when the file behind the key does. Together they name a film on the device. */
   version: z.string(),
   title: z.string(),

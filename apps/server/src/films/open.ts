@@ -153,26 +153,29 @@ export async function lookAgain(env: Env, db: Db, film: OpenFilm, request: Reque
   }
 }
 
-/** The sound tracks people brought to it: this person's and their friends', and in a room those of whoever put it on. */
+/**
+ * The sound tracks people brought to it: this person's and what friends share with them, and in a room those that
+ * whoever put it on brought themselves.
+ */
 export async function soundsWith(env: Env, db: Db, me: Viewer, film: OpenFilm, asker: Asker, room?: string) {
   if (!film.sounded) return [];
-  const who = new Map([[film.by.id, film.by]]);
+  const broughtBy = new Map<number, Person>();
   if (room) {
     // Not being in it any more is no reason not to hear one's own.
     const brought = await broughtInto(env, db, me, [film.key], room).catch(() => []);
     for (const name of new Set(brought.flat())) {
       const person = await personOf(db, name);
-      if (person) who.set(person.id, person);
+      if (person && person.id !== me.id) broughtBy.set(person.id, person);
     }
   }
-  return soundsOf(env, db, film, [...who.values()], asker);
+  return soundsOf(env, db, film, { me: film.open ? film.by : null, broughtBy: [...broughtBy.values()] }, asker);
 }
 
 export async function playable(
   env: Env,
   film: OpenFilm,
   asker: Asker,
-  audio: PlayableFilm['audio'],
+  theirs: Pick<PlayableFilm, 'who' | 'audio'>,
 ): Promise<PlayableFilm> {
   const kept = readKept(film.kept);
   const known = JSON.parse(film.info) as VideoInfo;
@@ -197,7 +200,7 @@ export async function playable(
     ready: playsAsIs(info) || isStream || film.kind === 'youtube' ? 'as-is' : 'check',
     poster: thumbOf(film.kind, film.ref) ?? poster,
     captions,
-    audio,
+    ...theirs,
     chapters,
     at: film.watched ? 0 : (film.at ?? 0),
   };

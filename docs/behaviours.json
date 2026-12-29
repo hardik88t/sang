@@ -536,7 +536,8 @@
   {
     "id": "Q-267",
     "area": "library",
-    "does": "a zip over the limit is refused, and so is one that’s no zip (`SANG_ZIP_GB`)"
+    "does": "a zip over the limit is refused, and so is one that’s no zip (`SANG_ZIP_GB`)",
+    "dropped": "Zips aren’t copied to Sang first any more: a film plays straight out of the zip, so a zip can be any size. One that isn’t a zip is still turned away with a sentence."
   },
   {
     "id": "Q-268",
@@ -796,7 +797,8 @@
   {
     "id": "Q-334",
     "area": "downloads",
-    "does": "download jobs: uses the converted copy of a film that needs converting, and nothing without one"
+    "does": "download jobs: uses the converted copy of a film that needs converting, and nothing without one",
+    "dropped": "Nothing has to be converted before a download any more. The file is saved as it is, and the device plays it from there, with its sound."
   },
   {
     "id": "Q-335",
@@ -1011,12 +1013,14 @@
   {
     "id": "Q-400",
     "area": "downloads",
-    "does": "the 7-day cleanup: gives films from before it a week from its first run"
+    "does": "the 7-day cleanup: gives films from before it a week from its first run",
+    "dropped": "The new Sang starts with an empty shelf on every device, so there are no films from before the cleanup."
   },
   {
     "id": "Q-401",
     "area": "downloads",
-    "does": "the 7-day cleanup: deletes nothing where it can’t keep when it first ran"
+    "does": "the 7-day cleanup: deletes nothing where it can’t keep when it first ran",
+    "dropped": "The new Sang starts with an empty shelf on every device, so there are no films from before the cleanup."
   },
   {
     "id": "Q-402",
@@ -1036,7 +1040,8 @@
   {
     "id": "Q-405",
     "area": "downloads",
-    "does": "the 7-day cleanup: treats converted films the same, and Keep keeps them"
+    "does": "the 7-day cleanup: treats converted films the same, and Keep keeps them",
+    "dropped": "A device keeps one file of a film, the one it came as. There are no converted ones beside it to clean up."
   },
   {
     "id": "Q-406",
@@ -1105,7 +1110,8 @@
   {
     "id": "Q-423",
     "area": "library",
-    "does": "MediaRow chevron details link: renders chevron link normally and hides it in multi-select picking mode"
+    "does": "MediaRow chevron details link: renders chevron link normally and hides it in multi-select picking mode",
+    "dropped": "The arrow is gone. A video’s page is in its menu, and while picking a tap anywhere on the row picks it."
   },
   {
     "id": "Q-424",

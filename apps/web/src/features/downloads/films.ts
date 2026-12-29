@@ -77,10 +77,12 @@ export const deviceFilms = {
   pause: (key: string) => keeper()?.pause(key),
   remove: async (key: string) => keeper()?.remove(key, me()),
   async toFile(key: string, title: string) {
+    // The app answers when the copy is there. A browser only starts it, and shows how far it is itself.
+    if (native().films) say(`“${title}” is being copied. A long film takes a while`);
     const where = await keeper()
       ?.toFile(key, title)
       .catch(() => null);
-    if (where) say(`“${title}” goes to ${where}`);
+    if (where) say(`“${title}” ${where}`);
     else say(`“${title}” couldn’t be saved as a file. Is there enough space on this device?`, { bad: true });
   },
   free: async () => (await keeper()?.free()) ?? null,

@@ -38,7 +38,7 @@ export interface Keeper {
   keep(film: { key: string; film: KnownFilm | null; room: string | null; who: string }): void;
   pause(key: string): void;
   remove(key: string, who: string): Promise<void>;
-  /** Puts a film that's all here outside Sang, as a file. Says where, or null when it can't. */
+  /** Puts a film that's all here outside Sang, as a file. Says where it is or goes to, or null when it can't. */
   toFile(key: string, name: string): Promise<string | null>;
   /** Bytes left on this device, or null when it doesn't say. */
   free(): Promise<number | null>;

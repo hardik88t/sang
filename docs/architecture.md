@@ -175,6 +175,8 @@ The server makes them work with `implement(app, routes.rooms.change, async ({ db
 - No `/api/` strings anywhere else. `auth` is `user` unless it says otherwise; `limit` says what a call counts against.
 - To say no: `refuse('gone', 'text for people')` or `gone('room')`. The page looks at `code`, never at the text.
 - A change answers with what changed, never with a whole list. Lists are paged.
+- **Only the server checks.** The page's scripts have the routes without their `in` and `out` (`apps/web/vite/contract.ts`),
+  which is 10 kB on every page. A plain number the page needs from the room's messages goes in `room/numbers.ts`.
 - **Access**: `apps/server/src/access` decides who may do what. Nobody else looks at `visibility` or `owner_id`.
 - **Signed addresses** (`core/sign.ts`): films, the converter, a TV, the Android downloader.
 - **Outside a room**: `notify(env, userId, event)` on the server, `userEvents` in the page (`/ws/me`).

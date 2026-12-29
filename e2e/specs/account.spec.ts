@@ -190,6 +190,54 @@ test('while the admin lets anyone in, a stranger makes an account and lands wher
   }
 });
 
+test('a switch of the site moves at once, ends on the last tap, and goes back when it can’t be saved [Q-395] [Q-396] [Q-397]', async ({
+  person,
+}) => {
+  const asha = await person('asha', { role: 'admin', keeps: false });
+  const { page } = asha;
+  await asha.open('/admin');
+  const chat = page.getByRole('switch', { name: /chat/i });
+  await expect(chat).toBeChecked();
+  // No answer comes before all three taps are there.
+  const tapped = Promise.withResolvers<void>();
+  let saving = 0;
+  let most = 0;
+  let answered = 0;
+  let isDown = false;
+  await page.route('**/api/admin/settings', async (route) => {
+    if (route.request().method() === 'GET') return route.fallback();
+    if (isDown) return route.abort();
+    most = Math.max(most, ++saving);
+    await tapped.promise;
+    const answer = await route.fetch();
+    saving--;
+    await route.fulfill({ response: answer });
+    answered++;
+  });
+  try {
+    for (const on of [false, true, false]) {
+      await chat.click();
+      await expect(chat).toBeChecked({ checked: on });
+    }
+    tapped.resolve();
+    await expect.poll(() => answered).toBe(3);
+    expect(await asha.call(routes.admin.settings, {})).toMatchObject({ chat: false });
+    await expect(chat).not.toBeChecked();
+    expect(most).toBe(1);
+
+    isDown = true;
+    await chat.click();
+    await expect(page.getByText(/can’t be reached/).first()).toBeVisible();
+    await expect(chat).not.toBeChecked();
+    isDown = false;
+    await chat.click();
+    await expect.poll(async () => (await asha.call(routes.admin.settings, {})).chat).toBe(true);
+  } finally {
+    // Other tests share this Sang.
+    await asha.call(routes.admin.changeSettings, { chat: true });
+  }
+});
+
 test('what someone had on the old Sang arrives by itself, and they are told what couldn’t come', async ({ person }) => {
   const ravi = await person('ravi', { keeps: false });
   const { page } = ravi;

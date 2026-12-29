@@ -86,7 +86,7 @@ test('the admin sees what the copies take, keeps one for good, and deletes one w
   await page.getByRole('combobox', { name: 'Added by' }).selectOption(ravi.name);
   await expect(page.getByText('Goes in 24 hours')).toHaveCount(2);
   const choose = async (name: string | RegExp, what: string) => {
-    // The menu before can still be on its way out, and has the same lines.
+    // The one before fades out, and has the same things in it.
     await expect(page.getByRole('menu').or(page.getByRole('dialog'))).toHaveCount(0);
     await page.getByRole('button', { name }).click();
     const action = { name: new RegExp(`^${what}`) };

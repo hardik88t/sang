@@ -1,10 +1,10 @@
 import type { VideoCard } from '@sang/protocol';
 import { Download, FileDown, Pause, Trash2 } from 'lucide-react';
-import type { MenuAction, MenuGroups } from '@/ui';
+import { bytes, type MenuAction, type MenuGroups } from '@/ui';
 import { canKeep, device } from './device.ts';
 import { type Here, isWhole } from './here.ts';
 
-type Film = Pick<VideoCard, 'key' | 'title'> & { length?: number | null; thumb?: string | null };
+type Film = Pick<VideoCard, 'key' | 'title'> & Partial<Pick<VideoCard, 'length' | 'thumb' | 'size'>>;
 type Line = MenuAction | false;
 
 /** Nothing of YouTube's is ever saved. */
@@ -38,7 +38,12 @@ export function downloadLine(film: Film, here: Here | undefined, room?: string):
     case 'kept':
       return false;
     default:
-      return { label: 'Download', icon: Download, note: 'To watch without internet, in Sang', onSelect: keep };
+      return {
+        label: 'Download',
+        icon: Download,
+        note: `${film.size ? `${bytes(film.size)}, to` : 'To'} watch without internet, in Sang`,
+        onSelect: keep,
+      };
   }
 }
 export const fileLine = (film: Film, here: Here | undefined): Line =>

@@ -51,6 +51,8 @@ export const RoomDetails = z.extend(RoomCard, {
 export type RoomDetails = z.infer<typeof RoomDetails>;
 
 const RoomName = typedName(40, 'Give the room a name');
+/** A new room holds this many, unless it says otherwise or the site allows fewer. */
+export const NEW_ROOM_PEOPLE = 4;
 const MaxPeople = z.nullable(z.int().check(z.gte(2, 'A room holds 2 people or more')));
 
 export const rooms = {

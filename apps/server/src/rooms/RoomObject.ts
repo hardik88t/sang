@@ -156,15 +156,12 @@ export class RoomObject extends DurableObject<Env> {
       about: About;
       caller: Pick<Attached, 'account' | 'name' | 'session'>;
     };
-    this.#kv.put('about', open.about);
+    this.#know(open.about);
     const { 0: page, 1: ours } = new WebSocketPair();
     const attached: Attached = { ...open.caller, socket: randomId(10), at: Date.now() };
     this.ctx.acceptWebSocket(ours, [attached.socket]);
     ours.serializeAttachment(attached);
-    this.#with((core) => {
-      core.configure(open.about.config);
-      core.open(attached);
-    });
+    this.#with((core) => core.open(attached));
     return new Response(null, { status: 101, webSocket: page });
   }
 
@@ -191,8 +188,14 @@ export class RoomObject extends DurableObject<Env> {
   /** Name, rules or link changed. */
   configure(about: About) {
     if (!this.#about) return; // nobody has ever been in: the next one brings it along
+    this.#know(about);
+  }
+
+  /** The room is woken as it was, or it wouldn't see what is new about it and would tell nobody. */
+  #know(about: About) {
+    const core = this.#room();
     this.#kv.put('about', about);
-    this.#with((core) => core.configure(about.config));
+    core?.configure(about.config);
   }
 
   /** Only these may stay. */

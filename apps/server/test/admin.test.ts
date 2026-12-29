@@ -193,7 +193,7 @@ describe('invites', () => {
 });
 
 describe('the site’s switches', () => {
-  it('hold in every room at once, whatever a room says', async () => {
+  it('hold in every room at once, whatever a room says [Q-218]', async () => {
     const room = await ana.room();
     await ana.call(r.change, { id: room.id, rules: { calls: true, callMax: 6 } });
     const seat = await ana.enter(room.id);

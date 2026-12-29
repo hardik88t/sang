@@ -203,7 +203,7 @@ describe.each([
     expect(ann.last('pb.state')?.pos).toBeCloseTo(5, 0);
   });
 
-  it('passes the direct way on only between who shares a film and who watches', () => {
+  it('passes the direct way on only between who shares a film and who watches [Q-145]', () => {
     const s = setup(sleepy);
     const [ann, bob, eve] = [s.room.join('ann'), s.room.join('bob'), s.room.join('eve')];
     const peer = (from: Page, to: Page) => {

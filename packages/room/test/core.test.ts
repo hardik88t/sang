@@ -57,7 +57,7 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
     });
   });
 
-  it('keeps the seat of a broken connection, and gives it back', () => {
+  it('keeps the seat of a broken connection, and gives it back [Q-131]', () => {
     const room = make({ sleepy });
     const ann = room.join('ann');
     const bob = room.join('bob');
@@ -82,7 +82,7 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
     expect(log.at(-1)).toBe('gone bob');
   });
 
-  it('lets someone go at once when they leave, and soon when their page goes away', () => {
+  it('lets someone go at once when they leave, and soon when their page goes away [Q-132]', () => {
     const room = make({ sleepy });
     room.join('ann').leave();
     expect(log.at(-1)).toBe('left ann');
@@ -125,7 +125,7 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
     ]);
   });
 
-  it('counts people, not devices, when it is full', () => {
+  it('counts people, not devices, when it is full [Q-129] [Q-130]', () => {
     const room = make({ sleepy, config: { maxPeople: 2 } });
     room.join('ann', { device: 'phone' });
     room.join('ann', { device: 'laptop' });
@@ -160,7 +160,7 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
     expect(ann.closed).toBe(CLOSE.silent);
   });
 
-  it('sends people away, for a while or for good', () => {
+  it('sends people away, for a while or for good [Q-507]', () => {
     const room = make({ sleepy });
     const ann = room.join('ann');
     const bob = room.join('bob');
@@ -186,6 +186,21 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
     expect(ann.all('room.info')).toHaveLength(1);
   });
 
+  it('sends nobody out when it gets smaller, and everyone sees its new name and size [Q-134]', () => {
+    const room = make({ sleepy });
+    const [ann, bob, eve] = [room.join('ann'), room.join('bob'), room.join('eve')];
+    room.configure({ name: 'Small', maxPeople: 2 });
+    for (const page of [ann, bob, eve]) {
+      expect(page.closed).toBeNull();
+      expect(page.last('room.info')?.room).toMatchObject({ name: 'Small', rules: { maxPeople: 2 } });
+    }
+    eve.drop();
+    eve.connect();
+    expect(eve.closed).toBeNull();
+    eve.leave();
+    expect(room.join('eve').closed).toBe(CLOSE.full);
+  });
+
   it('closes a connection that never says hello', () => {
     const room = make({ sleepy });
     const page = room.join('ann');
@@ -197,7 +212,7 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
 });
 
 describe('what a page may say', () => {
-  it('refuses what it does not know, and goes on', () => {
+  it('refuses what it does not know, and goes on [Q-142] [Q-143]', () => {
     const room = make();
     const ann = room.join('ann');
     for (const frame of ['{', '3', '{"t":"nope"}', '{"t":"n.add","by":"x"}', JSON.stringify('x'.repeat(70_000))]) {
@@ -218,7 +233,7 @@ describe('what a page may say', () => {
     expect(room.errors).toHaveLength(1);
   });
 
-  it('throws a flood away, and closes a connection that goes on', () => {
+  it('throws a flood away, and closes a connection that goes on [Q-146]', () => {
     const room = make();
     const ann = room.join('ann');
     for (let i = 0; i < 250; i++) ann.say(add(1));

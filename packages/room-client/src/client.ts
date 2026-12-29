@@ -40,6 +40,7 @@ export class RoomClient {
   readonly #people = createStore<readonly Person[]>([]);
   readonly #room = createStore<RoomInfo | null>(null);
   readonly #listeners = new Map<string, Set<(message: RoomOut) => void>>();
+  readonly #byteListeners = new Set<(bytes: Uint8Array) => void>();
   /** Said, not yet confirmed. */
   readonly #outbox = new Map<string, { message: Sent<RoomIn>; at: number; done: (taken: boolean) => void }>();
 
@@ -73,6 +74,11 @@ export class RoomClient {
     return () => set.delete(heard);
   }
 
+  onBytes(listener: (bytes: Uint8Array) => void): () => void {
+    this.#byteListeners.add(listener);
+    return () => this.#byteListeners.delete(listener);
+  }
+
   join() {
     if (this.#connection) return;
     this.#status.set({ is: 'joining' });
@@ -90,6 +96,11 @@ export class RoomClient {
     if (this.#status.get().is !== 'here' || !this.#connection) return false;
     this.#connection.send(JSON.stringify(message));
     return true;
+  }
+
+  /** Bytes, now or not at all: false when there is no connection, or it can't keep up. For voices. */
+  sendBytes(bytes: Uint8Array<ArrayBuffer>): boolean {
+    return this.#status.get().is === 'here' && (this.#connection?.sendBytes?.(bytes) ?? false);
   }
 
   /** Says something that must arrive, once, also when the connection breaks in between (a chat line). */
@@ -143,6 +154,11 @@ export class RoomClient {
       },
       heard: (frame) => {
         if (isMine()) this.#heard(frame);
+      },
+      heardBytes: (bytes) => {
+        if (!isMine()) return;
+        this.#heardAt = this.#timers.now();
+        for (const listener of this.#byteListeners) listener(bytes);
       },
       closed: (code) => {
         if (isMine()) this.#closed(code);

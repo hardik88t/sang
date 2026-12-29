@@ -1,0 +1,75 @@
+// A film in a room, as the people in it see it.
+import type { Locator, Page } from '@playwright/test';
+import { gaps, summary, takePictures, watchPictures } from '../measure/instep.ts';
+import type { Person } from './person.ts';
+
+/** What the film itself is doing on this page. */
+export const film = (page: Page) =>
+  page.evaluate(() => {
+    const video = document.querySelector<HTMLVideoElement>('[data-film] video');
+    // Before the film is there, a player may already say where it will start.
+    return video && video.readyState > 1
+      ? { second: video.currentTime, plays: !video.paused, silent: video.muted, width: video.videoWidth }
+      : { second: 0, plays: false, silent: true, width: 0 };
+  });
+export const second = async (page: Page) => (await film(page)).second;
+export const plays = async (page: Page) => (await film(page)).plays;
+
+/** Opens a menu's line, or the button for it: a menu on a laptop, a sheet on a phone. */
+export async function choose(page: Page, name: string | RegExp) {
+  await page.getByRole('menuitem', { name }).or(page.getByRole('button', { name })).click();
+}
+const search = (page: Page) => page.getByRole('searchbox', { name: 'Search, or paste a link' });
+
+/** Pastes a link into the room and plays it for everyone. */
+export async function putOn({ page }: Person, link: string) {
+  if (!(await search(page).isVisible())) await openAdd(page);
+  await search(page).fill(link);
+  await page.getByRole('button', { name: 'Play it now for everyone' }).click();
+}
+/** Pastes a link and puts it at the end of the queue. */
+export async function addToQueue({ page }: Person, link: string) {
+  if (!(await search(page).isVisible())) await openAdd(page);
+  await search(page).fill(link);
+  await page.getByRole('button', { name: 'Add it to the queue' }).click();
+}
+export async function openAdd(page: Page) {
+  const first = page.getByRole('button', { name: 'Paste a link' });
+  if (await first.isVisible()) return first.click();
+  await page.getByRole('main').getByRole('button', { name: /^More/ }).first().click();
+  await choose(page, 'Add videos to the queue');
+}
+
+/** The controls in sight: with a finger on a phone, a moving mouse on a laptop. */
+export async function wake(page: Page) {
+  const button = page.getByRole('main').getByRole('button', { name: 'Film settings' });
+  const box = await page.locator('[data-stage]').boundingBox();
+  if (!box) throw new Error('No film on this page');
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 4 };
+  if (await shows(button)) return;
+  if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) await page.touchscreen.tap(at.x, at.y);
+  else {
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.move(at.x + 5, at.y);
+  }
+}
+/** Seen, and not only there: controls that went away are still in the page. */
+export const shows = (it: Locator) =>
+  it.evaluate((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }), undefined, {
+    timeout: 1_000,
+  });
+
+/** Nothing is on its way any more: what fades in is hard to read until it's there. */
+export const settled = (page: Page) =>
+  page.evaluate(async () => {
+    const moving = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(moving.map((a) => a.finished));
+  });
+
+/** Milliseconds between two people's pictures, while both watch for `ms`. */
+export async function apart(a: Page, b: Page, ms = 2_000) {
+  await Promise.all([watchPictures(a), watchPictures(b)]);
+  await a.waitForTimeout(ms);
+  const [one, two] = await Promise.all([takePictures(a), takePictures(b)]);
+  return summary(gaps(one, two));
+}

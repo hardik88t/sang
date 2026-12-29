@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FakePlayer } from './player.ts';
-import { apart, Device, FAR, House, must, NEAR, type Net, World, worst } from './world.ts';
+import { apart, Device, FAR, FakePlayer, House, must, NEAR, type Net, World, worst } from '../src/testing/index.ts';
 
 describe.each([
   ['a room that stays awake', false],

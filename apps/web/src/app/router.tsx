@@ -152,6 +152,11 @@ const adminLog = createRoute({
 const room = createRoute({
   getParentRoute: () => inside,
   path: '/r/$id',
+  /** What to put in the room's queue on the way in: a video, or a playlist. */
+  validateSearch: ({ add, playlist }: Record<string, unknown>): { add?: string; playlist?: string } => ({
+    ...(typeof add === 'string' && { add }),
+    ...(typeof playlist === 'string' && { playlist }),
+  }),
   component: page(async () => {
     // What it goes into is a part of its own (app/Root.tsx). Without that there is no room to show.
     const [room] = await Promise.all([import('@/features/room/RoomPage.tsx'), import('@/features/room/RoomHost.tsx')]);

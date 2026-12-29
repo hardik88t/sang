@@ -227,6 +227,33 @@ describe('what a page may say', () => {
     for (let i = 0; i < 200; i++) ann.say(add(1));
     expect(ann.closed).toBe(CLOSE.tooMuch);
   });
+
+  it('passes bytes to the parts, at the pace of a voice, and keeps nothing for them', () => {
+    const got: string[] = [];
+    const echo: MakePart = (ctx) => ({
+      name: 'echo',
+      accepts: {},
+      restore() {},
+      snapshot: () => null,
+      message() {},
+      bytes(from, bytes) {
+        got.push(`${from.account} ${bytes.length}`);
+        for (const { id } of ctx.members()) if (id !== from.id) ctx.sendBytes(id, bytes);
+      },
+    });
+    const room = make({ parts: [echo] });
+    const [ann, bob] = [room.join('ann'), room.join('bob')];
+    const { saves } = room;
+    ann.sayBytes(new Uint8Array([1, 2, 3]));
+    ann.sayBytes(new Uint8Array(1_001));
+    expect([got, bob.heardBytes, ann.heardBytes]).toEqual([['ann 3'], [new Uint8Array([1, 2, 3])], []]);
+    for (let i = 0; i < 500; i++) ann.sayBytes(new Uint8Array(1));
+    expect(got).toHaveLength(60);
+    room.advance(500);
+    for (let i = 0; i < 500; i++) ann.sayBytes(new Uint8Array(1));
+    expect(got).toHaveLength(90);
+    expect([ann.closed, room.saves]).toEqual([null, saves]);
+  });
 });
 
 it('is not woken without end by a part that never moves on', () => {

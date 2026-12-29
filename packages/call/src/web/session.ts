@@ -104,6 +104,8 @@ export class CallSession {
     };
     this.#peers = new Peers({
       signal: (to, data) => void room.send({ t: 'call.signal', to, data }),
+      through: (ids) => void room.send({ t: 'call.through', ids }),
+      voice: (bytes) => void room.sendBytes(bytes),
       iceServers: opts.iceServers,
       tracks: () => ({ audio: this.#devices.mic.track, video: this.#devices.cam.track }),
     });
@@ -111,6 +113,7 @@ export class CallSession {
       room.status.subscribe(() => this.#roomMoved()),
       room.on('call.seats', ({ seats }) => this.#seats(seats)),
       room.on('call.signal', ({ from, data }) => this.#peers.receive(from, data)),
+      room.onBytes((bytes) => this.#peers.receiveBytes(bytes)),
       room.on('call.off', ({ what, by }) => this.#turnedOff(what, by)),
       room.on('call.full', ({ max }) => this.#refused(`Call is full (${max} max)`)),
       room.on('call.closed', () => this.#refused('Calls are off in this room')),
@@ -193,7 +196,7 @@ export class CallSession {
 
   /** From a tap, when the browser held the sound back. */
   hear(): void {
-    this.#peers.voices.play();
+    this.#peers.hear();
   }
 
   // ---- what the page notices ----

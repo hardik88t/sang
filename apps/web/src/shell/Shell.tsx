@@ -63,8 +63,7 @@ export function Shell() {
   useEffect(() => {
     if (!settled) return undefined;
     return whenQuiet(() => {
-      // One that doesn't come is asked for again when it's opened, and that says so.
-      for (const get of Object.values(CODE)) get().catch(() => {});
+      for (const get of Object.values(CODE)) get().catch(() => {}); // It is asked for again when it's opened.
     });
   }, [settled]);
   return (

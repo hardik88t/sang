@@ -23,6 +23,12 @@ it('chat, reactions and the call go on after the room slept', async () => {
   b.say({ t: 'call.join', mic: true, cam: false, video: false });
   b.say({ t: 'call.signal', to: id, data: { k: 'want', fps: 6 } });
   await a.wait('call.signal');
+  // A voice through the room, though it slept: bytes, with the speaker's seat number in front.
+  b.say({ t: 'call.through', ids: [id] });
+  await a.wait('call.seats', (m) => m.seats[1]?.through?.[0] === id);
+  await evictDurableObject(await objectOf(room.id));
+  a.ws.send(new Uint8Array([0, 7, 1, 2, 3]));
+  await expect.poll(() => b.bytes).toEqual([[0, 0, 0, 1, 0, 7, 1, 2, 3]]);
   a.say({ t: 'chat.say', key: 'three', text: 'still here' });
   await b.wait('chat.line', (m) => m.line.text === 'still here');
 });

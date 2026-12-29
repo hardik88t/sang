@@ -9,6 +9,7 @@ import { makeCall } from '../src/part.ts';
 
 export function startRoom(pass: ((data: Signal) => Promise<Signal>) | null = null) {
   const lines: string[] = [];
+  let pieces = 0;
   const sockets = new Map<string, WebSocket>();
   let seats: Extract<CallOut, { t: 'call.seats' }>['seats'] = [];
   let wake: NodeJS.Timeout | undefined;
@@ -35,6 +36,10 @@ export function startRoom(pass: ((data: Signal) => Promise<Signal>) | null = nul
           }
           sockets.get(socket)?.send(frame);
         },
+        sendBytes: (socket, bytes) => {
+          pieces++;
+          sockets.get(socket)?.send(bytes);
+        },
         close: (socket, code) => sockets.get(socket)?.close(code),
         lastHeard: Date.now,
         save: () => {},
@@ -60,7 +65,8 @@ export function startRoom(pass: ((data: Signal) => Promise<Signal>) | null = nul
     const name = new URL(request.url ?? '', 'http://room').searchParams.get('name') ?? '';
     sockets.set(socket, ws);
     core.open({ socket, account: name, name, at: Date.now() });
-    ws.on('message', (raw) => {
+    ws.on('message', (raw, isBinary) => {
+      if (isBinary) return core.heardBytes(socket, new Uint8Array(raw as Buffer));
       const frame = String(raw);
       if (frame === PING) return ws.send(PONG);
       if (!pass) return core.heard(socket, frame);
@@ -75,6 +81,8 @@ export function startRoom(pass: ((data: Signal) => Promise<Signal>) | null = nul
     lines,
     port: (server.address() as AddressInfo).port,
     seats: () => seats,
+    /** How many pieces of voice went through it. */
+    pieces: () => pieces,
     /** As when everything about the room is lost: nobody is known any more. */
     restart: () => {
       const open = [...sockets.values()];

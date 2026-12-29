@@ -1,3 +1,4 @@
+import { createStore } from '@sang/kit';
 import { useEffect, useSyncExternalStore } from 'react';
 
 /** How a room lies in the window.
@@ -11,19 +12,28 @@ const WIDE = '(min-width: 1000px) and (min-height: 560px)';
 const FLAT = '(orientation: landscape) and (max-height: 559px)';
 const LYING = '(orientation: landscape)';
 
+/** Only the film, on all of the screen. Also where the browser can't do that itself, or it isn't a browser. */
+export const filled = createStore(false);
+
 function now(): RoomLayout {
   const is = (query: string) => matchMedia(query).matches;
-  if (document.fullscreenElement) return is(LYING) ? 'side' : 'tall';
+  if (filled.get() || document.fullscreenElement) return is(LYING) ? 'side' : 'tall';
   if (is(WIDE)) return 'wide';
   return is(FLAT) ? 'side' : 'upright';
 }
 function listen(tell: () => void) {
   const queries = [WIDE, FLAT, LYING].map((query) => matchMedia(query));
   for (const query of queries) query.addEventListener('change', tell);
-  document.addEventListener('fullscreenchange', tell);
+  const changed = () => {
+    if (!document.fullscreenElement) filled.set(false); // left with Escape, or the phone's own gesture
+    tell();
+  };
+  document.addEventListener('fullscreenchange', changed);
+  const off = filled.subscribe(tell);
   return () => {
+    off();
     for (const query of queries) query.removeEventListener('change', tell);
-    document.removeEventListener('fullscreenchange', tell);
+    document.removeEventListener('fullscreenchange', changed);
   };
 }
 export const useRoomLayout = (): RoomLayout => useSyncExternalStore(listen, now);

@@ -12,9 +12,11 @@ out="build/phone"
 export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
 mkdir -p "$out" "$ANDROID_AVD_HOME"
 
+# Google's servers sometimes cut the phone (over a gigabyte) off halfway: the second time fetches what is missing.
 # Not a pipe: "yes" is cut off at the end, and that would count as a failure.
-"$tools/sdkmanager" --install platform-tools emulator "$image" > "$out/sdk.log" 2>&1 < <(yes 2> /dev/null) ||
-  { tr '\r' '\n' < "$out/sdk.log" | tail -20; exit 1; }
+fetch() { "$tools/sdkmanager" --install platform-tools emulator "$image" > "$out/sdk.log" 2>&1 < <(yes 2> /dev/null); }
+fetch || fetch || { tr '\r' '\n' < "$out/sdk.log" | tail -20; exit 1; }
+echo "Fetched after $SECONDS s"
 echo no | "$tools/avdmanager" create avd --force --name phone --package "$image" --device pixel_6 > /dev/null
 
 "$sdk/emulator/emulator" -avd phone -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 \

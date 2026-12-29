@@ -43,9 +43,9 @@ print="$(openssl pkcs12 -in "$folder/sang.p12" -passin "file:$folder/password" -
 # Not a secret: the site shows it so that Android opens room links in the app.
 gh variable set SANG_APP_FINGERPRINT --repo "$repo" --env "$place" --body "$print"
 
-# The last build stopped where the key was missing. Let it go on now.
-run="$(gh run list --repo "$repo" --workflow android.yml --branch claude/project-thread-jhenbk --status success \
-  --limit 1 --json databaseId --jq '.[0].databaseId' 2> /dev/null || true)"
+# The newest build stopped where the key was missing. Let it go on now. Never an older one: that would send out an old app.
+run="$(gh run list --repo "$repo" --workflow android.yml --branch claude/project-thread-jhenbk --limit 1 \
+  --json databaseId,conclusion --jq '.[] | select(.conclusion == "success") | .databaseId' 2> /dev/null || true)"
 job="$([ -z "$run" ] || gh run view "$run" --repo "$repo" --json jobs --jq '.jobs[] | select(.name == "release") | .databaseId' 2> /dev/null || true)"
 if [ -n "$job" ] && gh run rerun --repo "$repo" --job "$job" > /dev/null 2>&1; then
   next="The app is being built now and is on the beta in about ten minutes."

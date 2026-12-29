@@ -9,6 +9,12 @@ import org.junit.Test
 
 /** A film no page can play, in a real room: the app's picture lies under the room's own people, effects and buttons. */
 class RoomFilmTest : OnRealSite() {
+    override fun after() {
+        super.after()
+        device.setOrientationNatural()
+        device.unfreezeRotation()
+    }
+
     @Test fun aFilmForTheAppsPlayerGoesOnUnderTheRoom() = TestSite(instrumentation.context.assets, port = 5174).use {
         send("http://localhost:5173/watch/${filmOf("cleo", "film.mkv")}")
         until("the app plays it", 60) { second() > 1 }
@@ -23,10 +29,16 @@ class RoomFilmTest : OnRealSite() {
         allowCalls()
         press("Start a call")
         until("the phone knows of the call") { Session.call.value?.mic == true }
+        tap(".sang-circle-face") // a picked circle has its buttons
         press("Turn your camera on")
         until("the camera's picture is in the circle") { js("[...document.querySelectorAll('.sang-circle video')].some((v) => v.videoWidth > 0 && v.currentTime > 0)") == true }
-        tap("section[aria-label='Reactions'] .sang-bar-list button")
         picture("room-film")
+
+        device.setOrientationLeft()
+        until("the page lies on its side") { js("innerWidth > innerHeight") == true }
+        tap("section[aria-label='Reactions'] .sang-bar-list button")
+        until("the reaction flies over the film") { js("!!document.querySelector('[data-stage] .sang-float')") == true }
+        picture("room-film-sideways")
         val then = second()
         until("the film goes on under it all") { second() > then + 2 && filmShows() }
         note("In a room with a call the film dropped ${onPlayer { videoDecoderCounters?.droppedBufferCount }} pictures of ${onPlayer { videoDecoderCounters?.renderedOutputBufferCount }}")

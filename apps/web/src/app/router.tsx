@@ -63,6 +63,8 @@ const framed = createRoute({
   id: 'framed',
   loader: ({ context }) => void context.queryClient.prefetchQuery(roomsQuery),
   component: page(() => import('@/shell/Shell.tsx'), 'Shell'),
+  // For an address below one that is there, such as a playlist's without its end. The shell has the page's <main>.
+  notFoundComponent: NotFound,
 });
 const home = createRoute({
   getParentRoute: () => framed,

@@ -18,7 +18,7 @@ export const levelOf = (i: SQL): SQL =>
 
 // Each of these gives the same columns: video_id, title, since, by, level, folder, hidden, place.
 
-const mine = (me: Viewer): SQL =>
+export const mine = (me: Viewer): SQL =>
   sql`SELECT i.video_id, i.title, i.added_at AS since, NULL AS "by", ${levelOf(sql`i`)} AS level, NULL AS folder,
       0 AS hidden, 0 AS place FROM items i WHERE i.owner_id = ${me.id}`;
 
@@ -61,10 +61,23 @@ const all = (me: Viewer): SQL =>
 
 const TITLE = sql`COALESCE(mi.title, x.title, v.title)`;
 
-export const rowsOf = (me: Viewer, from: SQL, more: { closed?: boolean; where: SQL; end: SQL }): SQL =>
+/** The newest first: that's the one they think of. */
+const within = (me: Viewer): SQL =>
+  sql`(SELECT json_group_array(name) FROM (SELECT ip.name FROM playlist_videos iv JOIN playlists ip ON ip.id = iv.playlist_id
+    WHERE iv.video_id = v.id AND ip.owner_id = ${me.id} ORDER BY iv.added_at DESC, ip.id))`;
+
+interface More {
+  /** Asks for each whether they can still open it. */
+  closed?: boolean;
+  /** Says for each which of their playlists it's in. */
+  within?: boolean;
+  where: SQL;
+  end: SQL;
+}
+export const rowsOf = (me: Viewer, from: SQL, more: More): SQL =>
   sql`SELECT v.id AS key, ${TITLE} AS title, v.kind, v.ref, v.info, v.fails, mi.id IS NOT NULL AS mine, x."by", x.level,
       x.since, NULLIF(x.folder, '') AS folder, x.hidden, x.place, g.position AS at, g.duration AS length, g.watched,
-      ${more.closed ? sql`NOT ${openVideo(me)}` : sql`0`} AS closed
+      ${more.within ? within(me) : sql`NULL`} AS within, ${more.closed ? sql`NOT ${openVideo(me)}` : sql`0`} AS closed
     FROM (${from}) x JOIN videos v ON v.id = x.video_id
     LEFT JOIN items mi ON mi.owner_id = ${me.id} AND mi.video_id = v.id
     LEFT JOIN progress g ON g.user_id = ${me.id} AND g.video_id = v.id
@@ -87,7 +100,7 @@ const matches = (q: string): SQL[] =>
     .slice(0, 6)
     .map((word) => sql`instr(lower(${TITLE} || ' ' || COALESCE(x.folder, '')), lower(${word})) > 0`);
 
-const inNoPlaylist = (me: Viewer): SQL =>
+export const inNoPlaylist = (me: Viewer): SQL =>
   sql`NOT EXISTS (SELECT 1 FROM playlist_videos nv JOIN playlists np ON np.id = nv.playlist_id
     WHERE nv.video_id = v.id AND np.owner_id = ${me.id})`;
 
@@ -114,9 +127,13 @@ export async function listVideos(db: Db, me: Viewer, asked: Asked) {
   const after = readCursor(asked.cursor);
   const past = sql.raw(up ? '>' : '<');
   if (order === 'new' && !played && asked.sort && asked.sort !== 'new')
-    return byName(db, me, { from, where: sql.join(wanted, sql` AND `), up: asked.sort === 'az', after });
+    return byName(db, me, {
+      ...{ from, where: sql.join(wanted, sql` AND `), up: asked.sort === 'az', after },
+      within: asked.in === 'mine',
+    });
   const page = rowsOf(me, from, {
     closed: asked.in === 'history',
+    within: asked.in === 'mine',
     where: sql.join(
       [
         ...wanted,
@@ -146,7 +163,7 @@ export async function listVideos(db: Db, me: Viewer, asked: Asked) {
 const NAMES = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 /** A page of `from` by name. Their names are read each time, and only this page's videos with all there is to them. */
-async function byName(db: Db, me: Viewer, { from, where, up, after }: Named) {
+async function byName(db: Db, me: Viewer, { from, where, within, up, after }: Named) {
   const all = await db.all<Name>(sql`SELECT key, title FROM (${rowsOf(me, from, { where, end: sql`` })})`);
   const compare = (a: Name, b: Name) =>
     (NAMES.compare(a.title, b.title) || (a.key < b.key ? -1 : Number(a.key > b.key))) * (up ? 1 : -1);
@@ -155,7 +172,7 @@ async function byName(db: Db, me: Viewer, { from, where, up, after }: Named) {
   const start = last ? all.findIndex((name) => compare(name, last) > 0) : 0;
   const page = start < 0 ? [] : all.slice(start, start + PAGE);
   const rows = await db.all<VideoRow>(
-    rowsOf(me, from, { where: sql`v.id IN ${inList(page.map(({ key }) => key))}`, end: sql`` }),
+    rowsOf(me, from, { within, where: sql`v.id IN ${inList(page.map(({ key }) => key))}`, end: sql`` }),
   );
   const found = new Map(rows.map((row) => [row.key, toVideo(row)]));
   const end = page.at(-1);
@@ -172,6 +189,7 @@ interface Name {
 interface Named {
   from: SQL;
   where: SQL;
+  within: boolean;
   up: boolean;
   after: ReturnType<typeof readCursor>;
 }

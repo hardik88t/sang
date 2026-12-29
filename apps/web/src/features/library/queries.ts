@@ -83,6 +83,7 @@ export function editVideos(keys: Iterable<string>, edit: (video: VideoCard) => V
     (home) =>
       home && {
         going: all(home.going),
+        loose: all(home.loose),
         shared: all(home.shared),
         playlists: home.playlists.map((one) => ({ ...one, videos: all(one.videos) })),
       },

@@ -135,6 +135,13 @@ describe('lists', () => {
     expect(await titles(ann, 'mine', { level: 'public' })).toEqual(['two']);
     await ann.call(playlists.create, { name: 'Listed', visibility: 'unlisted', keys: [one?.key ?? ''] });
     expect(await titles(ann, 'mine', { loose: 'yes' })).toEqual(['two', 'three']);
+    // Of their own it's said which playlists they are in, in either order of the list.
+    await ann.call(playlists.create, { name: 'Night', keys: [one?.key ?? ''] });
+    for (const sort of ['new', 'az'] as const) {
+      const { videos: listed } = await ann.call(library.videos, { in: 'mine', sort });
+      const within = Object.fromEntries(listed.map((v) => [v.title, v.within.toSorted()]));
+      expect(within).toEqual({ '100% Fun_ny': ['Listed', 'Night'], two: [], three: [] });
+    }
     expect(await titles(ann, 'mine', { level: 'unlisted' })).toEqual(['100% Fun_ny']);
   });
 });
@@ -270,10 +277,11 @@ describe('a playlist that follows a folder', () => {
 
 describe('Home', () => {
   const home = async (who: Visitor) => {
-    const { going, playlists: lists, shared } = await who.call(library.home, {});
+    const { going, playlists: lists, loose, shared } = await who.call(library.home, {});
     const named = (videos: { title: string }[]) => videos.map((v) => v.title);
     return {
       going: named(going),
+      loose: named(loose),
       shared: named(shared),
       lists: lists.map(({ list, videos }) => [list.name, ...named(videos)]),
     };
@@ -289,6 +297,7 @@ describe('Home', () => {
     await add(ben, ['four'], { visibility: 'public' });
     expect(await home(ann)).toEqual({
       going: [],
+      loose: [],
       shared: ['four'],
       lists: [
         ['Newer', 'three'],
@@ -309,6 +318,16 @@ describe('Home', () => {
     expect((await ann.call(library.videos, { in: 'shared' })).videos).toMatchObject([
       { title: 'four', visibility: 'public', by: 'ben' },
     ]);
-    expect(await home(ben)).toEqual({ going: [], shared: [], lists: [] });
+    expect(await home(ben)).toEqual({ going: [], loose: ['four'], shared: [], lists: [] });
+  });
+
+  it('has their videos that are in no playlist, until they begin them or put them in one', async () => {
+    const { videos } = await add(ann, ['one', 'two', 'three', 'four']);
+    const [one = '', two = '', three = ''] = videos.map((v) => v.key);
+    expect((await home(ann)).loose.toSorted()).toEqual(['four', 'one', 'three', 'two']);
+    await ann.call(routes.films.progress, { key: one, at: 60, length: 60 });
+    await ann.call(routes.films.progress, { key: two, at: 20, length: 60 });
+    await ann.call(playlists.create, { name: 'Night', keys: [three] });
+    expect(await home(ann)).toEqual({ going: ['two'], loose: ['four'], shared: [], lists: [['Night', 'three']] });
   });
 });

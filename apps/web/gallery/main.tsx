@@ -84,7 +84,7 @@ function App() {
     <>
       <Frame
         path={path}
-        me={{ name: 'asha' }}
+        me={{ name: 'asha', admin: true }}
         rooms={state === 'empty' ? [] : ROOMS}
         playlists={state === 'empty' ? [] : PLAYLISTS}
         downloading={1}

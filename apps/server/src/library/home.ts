@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { openVideo } from '../access/videos.ts';
 import { batch, read } from '../core/batch.ts';
 import type { Db } from '../core/db.ts';
-import { going, history, inPlaylists, rowsOf, shared } from './lists.ts';
+import { going, history, inNoPlaylist, inPlaylists, mine, rowsOf, shared } from './lists.ts';
 import { selectPlaylists } from './playlists.ts';
 import { type PlaylistRow, toPlaylist, toVideo, type VideoRow } from './rows.ts';
 
@@ -20,8 +20,15 @@ export async function forHome(db: Db, me: Viewer): Promise<RouteOutput<typeof ro
       SELECT video_id FROM playlist_videos WHERE playlist_id = p.id
       UNION ALL SELECT video_id FROM source_videos WHERE source_id = p.source_id)), p.created_at)`;
   const newest = sql`ORDER BY x.since DESC, v.id DESC LIMIT ${FILMS}`;
-  const [middle, others, lists] = await batch(db, [
+  const unseen = sql`NOT COALESCE(g.watched, 0)`;
+  const [middle, loose, others, lists] = await batch(db, [
     read<VideoRow>(rowsOf(me, history(me), { where: sql`${going} AND ${openVideo(me)}`, end: newest })),
+    read<VideoRow>(
+      rowsOf(me, mine(me), {
+        where: sql`${inNoPlaylist(me)} AND ${unseen} AND NOT COALESCE(g.position, 0)`,
+        end: newest,
+      }),
+    ),
     read<VideoRow>(rowsOf(me, shared(me), { where: sql`true`, end: newest })),
     read<PlaylistRow>(selectPlaylists(me, sql`p.owner_id = ${me.id} ORDER BY ${used} DESC LIMIT ${PLAYLISTS}`)),
   ]);
@@ -31,7 +38,7 @@ export async function forHome(db: Db, me: Viewer): Promise<RouteOutput<typeof ro
         lists.map((list) =>
           read<VideoRow>(
             rowsOf(me, inPlaylists(me, sql`p.id = ${list.id}`), {
-              where: sql`NOT x.hidden AND NOT COALESCE(g.watched, 0)`,
+              where: sql`NOT x.hidden AND ${unseen}`,
               end: sql`ORDER BY x.place, v.id LIMIT ${FILMS}`,
             }),
           ),
@@ -44,6 +51,7 @@ export async function forHome(db: Db, me: Viewer): Promise<RouteOutput<typeof ro
       const videos = inside[i] ?? [];
       return videos.length ? [{ list: toPlaylist(me, row), videos: videos.map(toVideo) }] : [];
     }),
+    loose: loose.map(toVideo),
     shared: others.map(toVideo),
   };
 }

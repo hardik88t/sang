@@ -20,7 +20,17 @@ const saved = (key: string, more: Partial<FilmHere> = {}): FilmHere => ({
   ...more,
 });
 const card = (key: string, more: Partial<VideoCard> = {}) =>
-  ({ key, title: `Now ${key}`, length: 60, at: 0, watched: false, site: 'link', closed: false, ...more }) as VideoCard;
+  ({
+    key,
+    title: `Now ${key}`,
+    length: 60,
+    at: 0,
+    watched: false,
+    site: 'link',
+    closed: false,
+    within: [],
+    ...more,
+  }) as VideoCard;
 const page = (films: FilmHere[], more: Partial<Parameters<typeof downloadsOf>[0]> = {}) =>
   downloadsOf({
     ...{ films, all: films as SavedFilm[], cards: new Map(), free: null, tidy: true, now: NOW, acts: () => nothing },
@@ -35,13 +45,13 @@ beforeEach(() => {
 it('says how long each film stays', () => {
   const subs = (films: FilmHere[], tidy = true) => page(films, { tidy }).here.map(({ sub }) => sub);
   const seen = (days: number) => saved(`${days}`, { kept: false, used: NOW - days * DAY });
-  expect(subs([saved('a')])).toEqual(['100 B · Stays until you delete it']);
+  expect(subs([saved('a')])).toEqual(['Stays until you delete it · 100 B']);
   expect(subs([seen(0), seen(3.5), seen(6.5)])).toEqual([
-    '100 B · Goes in 7 days if you don’t watch it',
-    '100 B · Goes in 4 days if you don’t watch it',
-    '100 B · Goes today',
+    'Goes in 7 days if you don’t watch it · 100 B',
+    'Goes in 4 days if you don’t watch it · 100 B',
+    'Goes today · 100 B',
   ]);
-  expect(subs([seen(3)], false)).toEqual(['100 B · Saved while you watched']);
+  expect(subs([seen(3)], false)).toEqual(['Saved while you watched · 100 B']);
 });
 
 it('puts what comes now first, then the one that was asked for first', () => {

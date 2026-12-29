@@ -31,6 +31,8 @@ export interface HomeData {
   going: readonly FilmView[];
   /** The pinned or last used ones, with their first films. */
   playlists: ReadonlyArray<PlaylistView & { films: readonly FilmView[] }>;
+  /** Their own that are in no playlist: a link they added a minute ago is here. */
+  loose: readonly FilmView[];
   shared: readonly FilmView[];
 }
 export interface HomeProps {
@@ -67,7 +69,7 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
         {(d) => {
           const live = d.rooms.filter((r) => r.here.length > 0);
           const quiet = d.rooms.filter((r) => r.here.length === 0);
-          const films = d.going.length > 0 || d.playlists.length > 0 || d.shared.length > 0;
+          const films = [d.going, d.playlists, d.loose, d.shared].some((some) => some.length > 0);
           if (!d.rooms.length && !films) return <FirstTime onNewRoom={onNewRoom} {...first} />;
           return (
             <>
@@ -116,6 +118,16 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
                   ))}
                 </Shelf>
               ))}
+              {d.loose.length > 0 && (
+                <Shelf
+                  title="Your videos"
+                  more={{ href: '/library?tab=videos&loose=true', label: 'your videos in no playlist' }}
+                >
+                  {d.loose.map((f) => (
+                    <FilmCard key={f.id} film={f} menu={menuOf(f)} />
+                  ))}
+                </Shelf>
+              )}
               {d.shared.length > 0 && (
                 <Shelf title="Shared with you" more={{ href: '/library?tab=shared', label: 'shared with you' }}>
                   {d.shared.map((f) => (

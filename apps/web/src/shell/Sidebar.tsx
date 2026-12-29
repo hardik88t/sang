@@ -1,4 +1,4 @@
-import { Download, ListVideo, Plus, Search } from 'lucide-react';
+import { Download, HardDrive, ListVideo, Plus, Search, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cx, Emblem, Face, type Icon, Link, Mark, people, type RoomView } from '@/ui';
 import { PLACES, type Place } from './places.ts';
@@ -6,7 +6,7 @@ import { PLACES, type Place } from './places.ts';
 export interface SidebarProps {
   path: string;
   place: Place | null;
-  me: { name: string; note?: string };
+  me: { name: string; note?: string; admin?: boolean };
   /** Live ones first, then the last used. The first six are shown. */
   rooms: readonly RoomView[];
   playlists: ReadonlyArray<{ id: string; name: string; href: string }>;
@@ -60,8 +60,17 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => (
   </section>
 );
 
+/** For who runs this Sang. */
+const ADMIN = [
+  { href: '/admin', label: 'Admin', icon: ShieldCheck },
+  { href: '/admin/storage', label: 'Storage', icon: HardDrive },
+];
+
 /** On anything wider than a phone: names from 1200 px, a rail of icons below that. */
 export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd, onSearch }: SidebarProps) {
+  // The last that begins like it: /admin/log is part of Admin, /admin/storage isn't.
+  const shown = me.admin ? ADMIN.findLast((page) => path.startsWith(page.href)) : undefined;
+  const isYou = place === 'you' && path !== '/you/downloads' && !shown;
   return (
     <nav
       aria-label="Main"
@@ -119,6 +128,12 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
           >
             Downloads
           </Item>
+          {me.admin &&
+            ADMIN.map((page) => (
+              <Item key={page.href} href={page.href} on={page === shown} icon={page.icon}>
+                {page.label}
+              </Item>
+            ))}
         </ul>
         {rooms.length > 0 && (
           <Group title="Rooms">
@@ -157,9 +172,9 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
       </div>
       <Link
         href="/you"
-        aria-current={place === 'you' && path !== '/you/downloads' ? 'page' : undefined}
+        aria-current={isYou ? 'page' : undefined}
         title={me.name}
-        className={cx(ITEM, 'mt-4 h-13 shrink-0', place === 'you' && path !== '/you/downloads' && 'bg-raised')}
+        className={cx(ITEM, 'mt-4 h-13 shrink-0', isYou && 'bg-raised')}
       >
         <Face name={me.name} size={32} />
         <span className={WORDS}>

@@ -45,11 +45,11 @@ export function HomePage() {
         .map(savedView),
     [saved],
   );
-  const known = films.state === 'ready' ? films.data : { going: [], playlists: [], shared: [] };
+  const known = films.state === 'ready' ? films.data : { going: [], playlists: [], loose: [], shared: [] };
   const going = filmMenu(known.going, { ...around, list: 'going' });
   const alone = (videos: readonly VideoCard[]): FilmView[] =>
     videos.map((video) => filmView(video, { here: around.here[video.key] }));
-  const others = filmMenu([...known.playlists.flatMap((one) => one.videos), ...known.shared], around);
+  const others = filmMenu([...known.playlists.flatMap((one) => one.videos), ...known.loose, ...known.shared], around);
   return (
     <Home
       of={
@@ -63,6 +63,7 @@ export function HomePage() {
                   filmView(video, { place: { list: list.id }, here: around.here[video.key] }),
                 ),
               })),
+              loose: alone(data.loose),
               shared: alone(data.shared),
             }))
           : rooms

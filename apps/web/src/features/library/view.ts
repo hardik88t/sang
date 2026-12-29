@@ -31,12 +31,17 @@ const COMING: Partial<Record<Here, string>> = {
   failed: 'The download stopped',
 };
 
+/** "In Friday films and 2 more": which of their playlists it's in. */
+const inThem = ([first, ...more]: readonly string[]): string | undefined =>
+  first && `In ${first}${more.length ? ` and ${more.length} more` : ''}`;
+
 /** Where it's from and what's special about it. `inside`: the playlist it's shown in says the rest. */
 function about(video: VideoCard, inside: boolean, here?: Here): string {
   const said = [
     here && COMING[here],
     video.hidden && 'Hidden',
     video.folder,
+    inThem(video.within),
     video.by && `Shared by ${video.by}`,
     !video.folder && SITE[video.site],
     !inside && video.mine && video.visibility && video.visibility !== 'private' && LEVEL[video.visibility].label,

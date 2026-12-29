@@ -42,7 +42,7 @@ test('a film from the Library is downloaded, and plays from Home without a conne
   await expect(page.getByRole('main').getByRole('img', { name: 'On this device' })).toBeVisible();
   await asha.open('/you/downloads');
   await expect(here(page)).toHaveCount(1);
-  await expect(here(page)).toContainText(/MB · Stays until you delete it/);
+  await expect(here(page)).toContainText(/Stays until you delete it · .* MB/);
 
   asha.line.set('cut');
   await page.goto('about:blank');

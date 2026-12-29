@@ -1,8 +1,20 @@
 import { Library, Link2 } from 'lucide-react';
 import { Button, Emblem } from '@/ui';
+import { useStage } from './stage.ts';
 
 /** On the stage while nothing is on. */
 export function NoFilm({ room, onPick, onLink }: { room: string; onPick: () => void; onLink: () => void }) {
+  // In the corner of another page there is room for which room it is, and the whole of it is one button back.
+  if (useStage().mini)
+    return (
+      <div className="flex size-full items-center gap-3 bg-surface px-4 text-text">
+        <Emblem name={room} size={44} />
+        <div className="min-w-0">
+          <p className="truncate font-medium">{room}</p>
+          <p className="text-label text-muted">Nothing on yet</p>
+        </div>
+      </div>
+    );
   return (
     <div className="grid size-full place-items-center overflow-hidden bg-surface p-4 text-center text-text [container-type:size]">
       {/* Low down in a small box: the circles lie along its top. */}

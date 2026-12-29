@@ -361,13 +361,14 @@ export function Screen({
             total: COPIES.length,
             used: 33.4e9,
             limit: 40e9,
+            converting: { used: 5400, limit: 21_600 },
             people: [
               { name: 'asha', bytes: 11.3e9 },
               { name: 'mira', bytes: 14.4e9 },
               { name: 'theo', bytes: 7.7e9 },
             ],
           },
-          { copies: [], total: 0, used: 0, limit: 40e9, people: [] },
+          { copies: [], total: 0, used: 0, limit: 40e9, converting: null, people: [] },
         )}
         onPlay={nope}
         onShrink={nope}

@@ -119,6 +119,7 @@ export function StoragePage() {
           total: d.total,
           used: d.used,
           limit: d.limit,
+          converting: d.converting,
           people: d.people,
           ...(d.more ? more : {}),
         }))}

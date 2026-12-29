@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
-import { type Ask, type JobNote, JobRunner, type Ports, realClock } from '@sang/film-jobs';
+import { type Ask, type JobNote, JobRunner, type Ports, reachOf, realClock } from '@sang/film-jobs';
 import type { Env } from '../core/env.ts';
 import { bookOf } from './book.ts';
+import { CONVERTER, keepUp } from './converter.ts';
 import { report } from './jobs.ts';
 
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -24,6 +25,11 @@ export interface NewJob {
 export class FilmJob extends DurableObject<Env> {
   #runner: Promise<JobRunner> | null = null;
 
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    void ctx.blockConcurrencyWhile(() => keepUp(ctx));
+  }
+
   /** Made when it's first needed: it has to know the site, which is in the object's storage after a restart. */
   #job(): Promise<JobRunner> {
     this.#runner ??= this.#make();
@@ -33,6 +39,11 @@ export class FilmJob extends DurableObject<Env> {
     const { env, ctx } = this;
     if (!env.FILMS || !env.SITE_SECRET) throw new Error('This Sang keeps no films');
     const site = (await ctx.storage.get<string>('site')) ?? '';
+    const reach = async () => {
+      const job = await runner.load();
+      if (!job) throw new Error('There is no job');
+      return reachOf(job);
+    };
     const ports: Ports = {
       store: ctx.storage,
       bucket: env.FILMS,
@@ -43,10 +54,11 @@ export class FilmJob extends DurableObject<Env> {
         ...(env.DRIVE_KEY ? { drive: { api: DRIVE, key: env.DRIVE_KEY, referer: `${site}/` } } : {}),
       },
       secret: `film-print\n${env.SITE_SECRET}`,
-      box: null,
+      box: CONVERTER.of(ctx, reach),
       report: report('job'),
     };
-    return new JobRunner(ports);
+    const runner = new JobRunner(ports);
+    return runner;
   }
 
   async begin({ site, ...job }: NewJob): Promise<void> {

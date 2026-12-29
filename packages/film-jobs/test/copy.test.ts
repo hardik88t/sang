@@ -3,7 +3,7 @@ import { messageOf } from '../src/failure.ts';
 import { siteOf } from '../src/site.ts';
 import { sure } from '../src/sure.ts';
 import { Taker } from '../src/taker.ts';
-import { aLook, audio, CHUNK } from './box.ts';
+import { aLook, audio, CHUNK } from '../src/testing.ts';
 import { sum, until } from './kit.ts';
 import {
   asMp4,
@@ -335,6 +335,29 @@ describe('a converter with problems', () => {
     expect(film()).toMatchObject({ state: 'ready', type: 'video/x-matroska', note: 'converter_down' });
     expect(kept()).toBe(sum(mkv));
     nothingLeft();
+  });
+
+  it('stops the converter in the middle of its work when the month’s time is used up', async () => {
+    const job = await w.start(copy('/other'), {
+      setUp: (box) => {
+        box.look = mkvLook;
+        box.behave = (t) => {
+          if (t.do !== 'film') return undefined;
+          w.budget = 90; // seconds: less than it would need, had it not stopped getting anywhere
+          return 'gets stuck';
+        };
+      },
+    });
+    await w.over(job);
+    expect(film()).toMatchObject({ state: 'ready', type: 'video/x-matroska', note: 'budget_spent' });
+    expect(w.budget).toBeGreaterThan(-60);
+    await settled(w, job);
+    expect(sure(w.places.get(job)).box.isUp).toBe(false);
+    // The next film isn't even looked at.
+    const next = await w.start(copy(), { film: 'b' });
+    await w.over(next);
+    expect(film('b')).toMatchObject({ state: 'ready', note: 'budget_spent' });
+    expect(sure(w.places.get(next)).box.starts).toEqual([]);
   });
 
   it('nobody hears about a poster that couldn’t be made', async () => {

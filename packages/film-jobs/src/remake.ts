@@ -67,8 +67,7 @@ export async function pieces(ctx: Making): Promise<Next> {
   const { seconds } = sure(work.look);
   const rates = plan(ctx);
   while (remake.pieces.length <= all.length) {
-    // The month's converter time counts for this, not for copying: this is what takes hours.
-    if (!(await book.spend(job.id, 0))) throw new Fail('budget_spent');
+    if (!(await book.mayEncode())) throw new Fail('budget_spent');
     const i = remake.pieces.length;
     const from = i ? sure(all[i - 1]).from : 0;
     const to = all[i]?.from ?? null;

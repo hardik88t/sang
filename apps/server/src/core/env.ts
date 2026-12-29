@@ -31,6 +31,8 @@ export interface Env {
   RELEASES_FROM: string;
   /** The bucket for films kept in Sang. */
   FILMS?: R2Bucket;
+  /** "yes" when the converter's container runs beside `JOBS`. Written by scripts/config.ts. */
+  CONVERTER?: string;
   /** "yes" on a developer's own machine and in tests: sign in by name only. */
   DEV_SIGN_IN?: string;
 }
@@ -39,6 +41,10 @@ declare global {
   namespace Cloudflare {
     // What `import { env } from 'cloudflare:workers'` gives in tests.
     interface Env extends SangEnv {}
+    // What `ctx.exports` has: everything index.ts exports.
+    interface GlobalProps {
+      mainModule: typeof import('../index.ts');
+    }
   }
 }
 type SangEnv = Env;

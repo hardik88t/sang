@@ -6,9 +6,9 @@ import { type Ask, isOver, type JobNote } from '../src/job.ts';
 import type { Clock } from '../src/ports.ts';
 import { JobRunner } from '../src/runner.ts';
 import { sure } from '../src/sure.ts';
+import { CHUNK, type Converter, converter } from '../src/testing.ts';
 import { type Held, LIMITS, type Limits, type Ports } from '../src/work.ts';
 import type { ZipFilm } from '../src/zip.ts';
-import { CHUNK, type Converter, converter } from './box.ts';
 import { hurried, type MemoryBucket, type MemoryStore, memoryBucket, memoryStore, until } from './kit.ts';
 
 const BUSY = new Set(['queued', 'running', 'waiting']);
@@ -39,8 +39,9 @@ export interface World {
   /** How many jobs may run at once, and how many bytes there's room for. */
   atOnce: number;
   most: number;
-  /** Converter seconds left this month. */
+  /** Converter seconds left this month, and how many of them aren't for making pictures again. */
   budget: number;
+  spare: number;
   spent: number;
   reports: unknown[];
   /** Restarts a job's object right after it writes something down for the nth time. */
@@ -110,6 +111,7 @@ export function world({ times = 2000, limits = {} }: { times?: number; limits?: 
       w.budget -= seconds;
       return w.budget > 0;
     },
+    mayEncode: async () => w.budget > w.spare,
     async twin(film, print) {
       return [...w.films.values()].find((f) => f.id !== film && f.print === print)?.id ?? null;
     },
@@ -237,6 +239,7 @@ export function world({ times = 2000, limits = {} }: { times?: number; limits?: 
     atOnce: 10,
     most: Infinity,
     budget: 1e9,
+    spare: 0,
     spent: 0,
     reports: [],
     restartAt: () => false,

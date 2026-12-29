@@ -1,6 +1,10 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
+import { type File, slices } from '@sang/film-jobs';
+import { converter, type Converter as StandIn } from '@sang/film-jobs/testing';
 import { type KeptFilm, routes } from '@sang/protocol';
+import { vi } from 'vitest';
+import { CONVERTER } from '../src/kept/converter.ts';
 import { eventually, objectOf, type Seat, type Visitor } from './helpers.ts';
 
 // For the tests of films kept in Sang.
@@ -34,3 +38,32 @@ export async function putOn(room: string, seat: Seat, key: string, title = 'Harb
 }
 export const files = async () => (await env.FILMS?.list())?.objects.map(({ key }) => key) ?? [];
 export const rows = async <T>(sql: string) => (await env.DB.prepare(sql).all<T>()).results;
+
+/** Every job from now on has a converter that makes no films, but reads and writes what the real one would. */
+export function withConverter(setUp: (box: StandIn) => void = () => {}) {
+  const boxes: StandIn[] = [];
+  const { FILMS } = env;
+  if (!FILMS) throw new Error('There is no bucket');
+  const shelf = {
+    put: (key: string, bytes: ArrayBuffer | Uint8Array) => FILMS.put(key, bytes),
+    async whole(file: File) {
+      const bytes = new Uint8Array(file.size);
+      let at = 0;
+      for (const { key, offset, length } of slices(file, 0, file.size - 1)) {
+        const part = await FILMS.get(key, { range: { offset, length } });
+        if (!part) throw new Error('A part of the film is gone');
+        bytes.set(await part.bytes(), at);
+        at += length;
+      }
+      return bytes;
+    },
+  };
+  vi.spyOn(CONVERTER, 'isOn').mockReturnValue(true);
+  vi.spyOn(CONVERTER, 'of').mockImplementation(() => {
+    const box = converter(shelf, { sleep: () => scheduler.wait(1) });
+    setUp(box);
+    boxes.push(box);
+    return box;
+  });
+  return boxes;
+}

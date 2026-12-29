@@ -89,7 +89,7 @@ describe('looking at a film', () => {
 });
 
 describe('making an MP4', () => {
-  it('keeps every sound track and caption, with its index in front and nothing left over', async () => {
+  it('keeps every sound track and caption, with its index in front and nothing left over [Q-175]', async () => {
     const captions = [0, 1].map((n) => ({ n, key: `films/a-${n}.vtt` }));
     const far: number[] = [];
     const at = (seconds: number, of: number | null) => far.push(seconds / (of ?? 0));
@@ -120,6 +120,18 @@ describe('making an MP4', () => {
     const objects = [...on.bucket.memory.files.keys()].filter((k) => k.startsWith('films/a/'));
     expect(objects.length).toBe(1 + Math.ceil((size - head) / on.settings.chunk));
     expect(await on.left()).toEqual([]);
+  });
+
+  it('has an index that’s bigger than a part of it, as a film of many hours does [Q-167]', async () => {
+    const tiny = await lab({ chunk: 4096 });
+    const long = await tiny.film('long.mkv', [...picture('64x64'), ...TONE, ...words('-t 60'), ...X264]);
+    const made = await tiny.make({ do: 'film', in: long, out: 'films/long', captions: [], partial: false });
+    const file = await tiny.save(made.file, 'long.mp4');
+    const top = (await fs.readFile(file)).subarray(0, made.file?.head);
+    expect(top.length).toBeGreaterThan(3 * 4096);
+    expect(await complaints(file)).toBe('');
+    expect((await frames(file)).length).toBe(60 * 24);
+    await tiny.stop();
   });
 
   it('gets by when the storage fails now and then', async () => {

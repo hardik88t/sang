@@ -9,6 +9,10 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
 | --- | --- |
 | `packages/film-jobs` | every rule of the work: what to do with which file, going on after a break, what may be cleared |
 | `apps/server/src/kept/FilmJob.ts` | one Durable Object for each piece of work. Its alarm keeps it going |
+| `kept/converter.ts` | the container with ffmpeg (`apps/converter`): starts it, as big as the work needs, and stops it |
+| `kept/ConverterBucket.ts` | the bucket as the converter sees it: the files of its own job, and nothing else |
+| `kept/hours.ts` | how long the converter may work in a month |
+| `kept/extras.ts` | captions and the picture that came with a film |
 | `kept/book.ts` | what the work needs from the database: places, space, the same film twice, the finished film |
 | `kept/space.ts` | the 50 GB, what goes when, deleting |
 | `kept/chores.ts` | every ten minutes: what mustn't depend on anybody having Sang open |
@@ -20,6 +24,7 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
 
 - `kept`: a film Sang has, or is getting. `videos.kept_id` points to it, so two links to one film share it.
 - `film_jobs`: what each piece of work last said of itself. The truth is in its Durable Object; this is for lists.
+- `converter_time`: how many seconds of processor time each month took.
 - `leaving`: files to erase, and when. A trigger puts a film's folder here when its row goes, whoever deleted it.
 
 ## The rules
@@ -39,3 +44,22 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
 - `version` names the bytes of a film. An untouched copy keeps the version of the original, so nobody loads it again; a
   changed one gets a new version, and rooms go on with it at the same second.
 - An address that is out of date gets 410, and the page asks for a new one.
+
+## Converting
+
+A film that not every browser plays, such as an MKV, one with DTS or AC-3 sound, or a stream in pieces, becomes one MP4
+with every sound track. Its captions come out as files of their own. The picture is only made again when nothing plays it.
+
+- The converter is a container that belongs to the Durable Object of one job, and stops with it. It works on one task at a
+  time, and reads and writes the bucket in parts, so a film never has to fit on its disk.
+- **It is never bigger than today's Sang's**: 1 processor for copying things over, 4 or 8 for making pictures. A bigger one
+  costs more, so the owner says so first.
+- **The month has a limit**, `HOURS.month` in `kept/hours.ts`: about 6 hours of one processor are in Cloudflare's plan, and
+  an hour more costs $0.07. Four fifths are for making pictures, the rest for quick work. When it's used up, the converter
+  stops, films are kept as they come, and the video's page and Storage say so. The first of the month starts anew.
+- Films come from strangers, and so does what ffmpeg reads. That's why the container has no internet and no keys: all it
+  reaches is `ConverterBucket`, which reads the film it works on and changes only what this job made.
+- The deploy finds its image by what's in it, and builds it only when that changed or a new month began, for the fixes of
+  ffmpeg and Node: `apps/server/scripts/converter-image.ts`.
+- There is no converter in development. To try it on a machine with Docker, build `apps/converter/Dockerfile` from the top
+  folder, and put `containers` (see `scripts/config.ts`) and `"CONVERTER": "yes"` in a copy of `wrangler.jsonc`.

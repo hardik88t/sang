@@ -7,8 +7,11 @@ A push to the rebuild's base branch runs the checks and, when all pass, `.github
 2. The database is made if it isn't there, and gets its new migrations. The two buckets are made by hand, once, because
    GitHub's key for Cloudflare may not: `npx wrangler r2 bucket create sang-beta-films --location apac`, and the same for
    `sang-beta-app`. Without them a deploy stops before anything goes live.
-3. The Worker goes live. Durable Objects start again: pages come back by themselves within a second or two.
-4. `/api/health` is asked until the new version answers. If it doesn't, the version before is put back.
+3. The converter's image is looked up in Cloudflare's registry, under a name made of what's in it. When it isn't there,
+   because `apps/converter` changed or a new month began, it is built, which takes about two minutes more. If that fails,
+   the Worker goes live without it, with a warning: films are then kept as they come.
+4. The Worker goes live. Durable Objects start again: pages come back by themselves within a second or two.
+5. `/api/health` is asked until the new version answers. If it doesn't, the version before is put back.
 
 The beta has its own Worker, database, rooms and bucket. It shares nothing with the Sang on `main`, whose nightly job
 deletes every film in its bucket that its own database doesn't know. The one thing the beta asks there is whether a name and

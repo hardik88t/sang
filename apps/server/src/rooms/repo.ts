@@ -1,0 +1,143 @@
+import { randomId } from '@sang/kit';
+import type { RoomCard, RoomDetails, Viewer } from '@sang/protocol';
+import { SITE_RULES } from '@sang/room';
+import { and, desc, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
+import { type RoomRole, roomRole } from '../access/rooms.ts';
+import { type Db, database } from '../core/db.ts';
+import type { Env } from '../core/env.ts';
+import { gone } from '../core/errors.ts';
+import { type RoomNow, roomMembers, roomPlaylists, rooms, users } from '../db/schema/index.ts';
+import type { About } from './RoomObject.ts';
+
+export type RoomRow = typeof rooms.$inferSelect;
+export interface FoundRoom {
+  room: RoomRow;
+  owner: string;
+  role: RoomRole;
+}
+const MOST_LISTED = 100;
+
+/** The end of a room's address: its name, so people know what a link is, and letters nobody can guess. */
+export function newLink(name: string): string {
+  const slug = name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24)
+    .replace(/-+$/, '');
+  return `${slug || 'room'}-${randomId(8)}`;
+}
+
+const ownRow = (viewer: Viewer) => and(eq(roomMembers.roomId, rooms.id), eq(roomMembers.userId, viewer.id));
+
+/** The room behind a link, if this person may be in it. */
+export async function findRoom(db: Db, viewer: Viewer, link: string): Promise<FoundRoom> {
+  const [row] = await db
+    .select({ room: rooms, owner: users.username, is: roomMembers.is })
+    .from(rooms)
+    .innerJoin(users, eq(users.id, rooms.ownerId))
+    .leftJoin(roomMembers, ownRow(viewer))
+    .where(eq(rooms.link, link));
+  const role = row && roomRole(viewer, row.room, row.is);
+  return row && role ? { room: row.room, owner: row.owner, role } : gone('room');
+}
+
+/** Yours, those you were added to, those you have been in and may still enter, and the public ones. */
+export async function listRooms(db: Db, viewer: Viewer): Promise<RoomCard[]> {
+  const wanted = or(
+    eq(rooms.ownerId, viewer.id),
+    eq(rooms.visibility, 'public'),
+    and(eq(rooms.visibility, 'unlisted'), eq(roomMembers.is, 'visitor')),
+    eq(roomMembers.is, 'added'),
+  );
+  const notBlocked = or(isNull(roomMembers.is), ne(roomMembers.is, 'blocked'), eq(rooms.ownerId, viewer.id));
+  const rows = await db
+    .select({ room: rooms, owner: users.username })
+    .from(rooms)
+    .innerJoin(users, eq(users.id, rooms.ownerId))
+    .leftJoin(roomMembers, ownRow(viewer))
+    .where(and(wanted, notBlocked))
+    .orderBy(desc(rooms.usedAt))
+    .limit(MOST_LISTED);
+  return rows.map(({ room, owner }) => toCard(room, room.ownerId === viewer.id ? null : owner));
+}
+
+const toCard = (room: RoomRow, owner: string | null): RoomCard => ({
+  id: room.link,
+  name: room.name,
+  visibility: room.visibility,
+  owner,
+  kept: room.kept,
+  maxPeople: room.maxPeople,
+  people: room.now.people,
+  film: room.now.film,
+  usedAt: room.usedAt,
+});
+
+export async function details(db: Db, viewer: Viewer, { room, owner, role }: FoundRoom): Promise<RoomDetails> {
+  // A guest sees the room, not who else may enter it.
+  const mayLook = role === 'owner';
+  const [people, playlists] = await db.batch([
+    db
+      .select({ name: users.username, is: roomMembers.is })
+      .from(roomMembers)
+      .innerJoin(users, eq(users.id, roomMembers.userId))
+      .where(and(eq(roomMembers.roomId, room.id), inArray(roomMembers.is, ['added', 'blocked'])))
+      .orderBy(users.username),
+    db
+      .select({ id: roomPlaylists.playlistId })
+      .from(roomPlaylists)
+      .where(eq(roomPlaylists.roomId, room.id))
+      .orderBy(roomPlaylists.position),
+  ]);
+  const named = (is: 'added' | 'blocked') => (mayLook ? people.filter((p) => p.is === is).map((p) => p.name) : []);
+  return {
+    ...toCard(room, room.ownerId === viewer.id ? null : owner),
+    role,
+    rules: room.rules,
+    site: SITE_RULES,
+    playlists: room.chosen ? playlists.map((p) => p.id) : null,
+    added: named('added'),
+    blocked: named('blocked'),
+  };
+}
+
+export const about = (room: RoomRow): About => ({
+  key: room.id,
+  kept: room.kept,
+  config: { id: room.link, name: room.name, site: SITE_RULES, own: room.rules, maxPeople: room.maxPeople },
+});
+
+/** What someone is to a room, in one row: being added ends being blocked, and the other way round. */
+export async function setMember(db: Db, roomId: string, userId: number, is: 'added' | 'blocked') {
+  const changedAt = Date.now();
+  await db
+    .insert(roomMembers)
+    .values({ roomId, userId, is, changedAt })
+    .onConflictDoUpdate({ target: [roomMembers.userId, roomMembers.roomId], set: { is, changedAt } });
+}
+
+/** They are in now: the room stays in their list. */
+export async function cameIn(db: Db, room: RoomRow, viewer: Viewer) {
+  const now = Date.now();
+  const used = db.update(rooms).set({ usedAt: now }).where(eq(rooms.id, room.id));
+  if (room.ownerId === viewer.id) return void (await used);
+  await db.batch([
+    used,
+    db
+      .insert(roomMembers)
+      .values({ roomId: room.id, userId: viewer.id, is: 'visitor', openedAt: now, changedAt: now })
+      .onConflictDoUpdate({ target: [roomMembers.userId, roomMembers.roomId], set: { openedAt: now } }),
+  ]);
+}
+
+const byKey = (key: string): SQL => eq(rooms.id, key);
+export async function writeNow(env: Env, key: string, now: RoomNow) {
+  await database(env).update(rooms).set({ now, usedAt: Date.now() }).where(byKey(key));
+}
+export async function forgetRoom(env: Env, key: string) {
+  await database(env)
+    .delete(rooms)
+    .where(and(byKey(key), sql`${rooms.kept} = 0`));
+}

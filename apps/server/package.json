@@ -1,0 +1,29 @@
+{
+  "name": "@sang/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc && tsc -p tsconfig.node.json",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate --name change",
+    "config": "node scripts/config.ts"
+  },
+  "dependencies": {
+    "@sang/call": "workspace:*",
+    "@sang/kit": "workspace:*",
+    "@sang/moments": "workspace:*",
+    "@sang/protocol": "workspace:*",
+    "@sang/room": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.6",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "5.20261225.1",
+    "@types/node": "^24.0.0",
+    "drizzle-kit": "0.31.11",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  }
+}

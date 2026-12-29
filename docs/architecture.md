@@ -1,0 +1,131 @@
+# Architecture
+
+The agreement everybody who works on Sang builds to. Change it in the same pull request as the thing it describes.
+
+## Decisions
+
+| Question | Answer |
+| --- | --- |
+| Base branch | `claude/project-thread-jhenbk` in `hardik88t/sang`. A clean tree: the old code is not in it (read it on `main`). |
+| Your work | Branch from the base, push to your own branch, open a pull request **into the base branch, never into `main`** (a merge to `main` deploys the live site). Small pull requests, early and often. I merge. |
+| Live beta | A push to the base branch tests and deploys the beta address (own Worker, D1, R2, Durable Objects; nothing shared with the live site). |
+| The PC's Node server | Not in the rebuild (no PC in the design). It lives on in today's Sang. No name-only guests: everyone has an account. |
+| Language | TypeScript 7 strict everywhere, `noUncheckedIndexedAccess`. No plain JS. |
+| Tools | pnpm 10 workspace, Vite 8, React 19, TanStack Router + Query, Tailwind 4, Base UI, Hono 5, Drizzle on D1, zod (`zod/mini` in shared code), Vitest 5, `@cloudflare/vitest-plugin` for the Worker, Playwright, Biome for lint and format. |
+| Packages | Consumed as TypeScript source (`exports` point at `src/index.ts`), no build step. No React, DOM or Workers types in `packages/*` unless the table says so. |
+| File size | 400 lines at most, checked in CI. |
+| Addresses kept | `/r/:id`, `/invite/:code`, `/l/:key`, `/signin`, `/playlist/:id`, `/video/:id`, `/share`. |
+
+## Folders and owners
+
+```
+packages/
+  kit/            lead      store, backoff, ids, clock: small helpers everybody uses
+  protocol/       lead      HTTP contract + room messages (zod/mini). One file per area; you own your area's file
+  room/           lead      RoomCore: members, resume, parts, rules, wake-ups. Runs in the Durable Object, in solo, in tests
+  room-client/    lead      RoomClient: connect, resume, reconnect, outbox with acks, members store
+  sync/           playback  clock, playback part, queue part, follower, client side
+  call/           calls     call part (server), CallSession, PeerLink, sound (DOM allowed under src/web)
+  moments/        calls     chat part, reactions part, effects, marks, stage (DOM allowed under src/web)
+  library/ film-jobs/ device-films/   library
+  bridge/         android   the typed bridge: messages, capabilities, web side
+apps/
+  web/src/
+    app/          lead      entry, router, providers, api client, session of the room
+    ui/           design    tokens, primitives, sheets, menus, toasts, page states
+    shell/        design    bars, navigation, mini player's frame
+    screens/      design    home, rooms, library, playlist, video, you, settings, not found
+    features/
+      room/       lead      the watch screen: puts the areas' pieces together
+      playback/ queue/ cast/             playback
+      call/ chat/ reactions/ lights/ companion/ room-rules/    calls
+      library/ downloads/ storage/       library (data, stores and logic; the look comes from ui/)
+      auth/ admin/ account/              sign-in
+    sw/           library   service worker
+  server/src/
+    index.ts core/ rooms/ db/            lead (db/schema/<area>.ts belongs to the area)
+    auth/ admin/ access/ limits/         sign-in
+    library/ films/ jobs/ cast/ audio/   library
+  converter/      library   the ffmpeg container
+android/          android
+e2e/ tools/ .github/   tests (deploy workflow: lead)
+docs/             lead, each area its own file
+```
+
+You may read anything and propose changes anywhere, but change another owner's folder only through them or in a pull request they are told of.
+
+## The room
+
+`RoomCore` (`packages/room/src/core.ts`) is the host. It knows who is here and hands everything else to **parts**: playback,
+the queue, chat, reactions, the call. The contract is `packages/room/src/types.ts`; read it, it is short. In use:
+
+```ts
+export const makePlayback: MakePart = (ctx) => {
+  let state = START;
+  return {
+    name: 'playback',                 // never changes: its key in storage
+    accepts: playbackAccepts,         // packages/protocol/src/room/playback.ts
+    restore: (saved) => { state = (saved as State | undefined) ?? START; },
+    snapshot: () => state,
+    greet: () => [{ t: 'pb.state', ...state }],
+    message(member, message) { ...; ctx.changed(); ctx.send('all', ...); },
+    holds: (film) => state.film?.key === film,
+  };
+};
+```
+
+- **Add yours** to `apps/server/src/rooms/parts.ts`. Its messages go in your file under `packages/protocol/src/room/`, its
+  types with your prefix: `pb.` `q.` playback, `call.` `chat.` `react.` room experience, `room.` the room itself.
+- **Everything that lasts is in `snapshot()`.** The object sleeps between any two events. `new TestRoom({ sleepy: true })`
+  puts it to sleep after every step: run your tests both ways (`describe.each([false, true])`).
+- **Who is who.** `hello { resume? }` gets `welcome { id, resume, people, room, now }` and, in the same frame, every part's
+  `greet`. `id` stays for the visit; `resume` is secret. A connection that breaks keeps its seat for 30 s (8 s when the page
+  went away): the parts hear `away`, then `back` or `leave(…, 'gone' | 'left')`. `CLOSE` names the codes.
+- **Everything said in one step arrives as one frame**, after the state was stored.
+- **Slow work** goes through `ctx.ask`, whose questions are in `packages/protocol/src/room/asks.ts` and answers in
+  `apps/server/src/rooms/asks.ts`. When the answer comes, look again whether the room still wants it.
+- **Time.** `ctx.now()`, and `nextWake()`/`wake()` instead of timers.
+- **Solo** is the same room inside the page: `localRoom` in `@sang/room-client/local`.
+
+In the page, `RoomClient` (`packages/room-client`) connects and comes back by itself. `send` is now or never (play, seek);
+`deliver` arrives once, also after a break (a chat line). Features listen with `client.on('pb.state', …)` before `join()`.
+
+## HTTP
+
+`packages/protocol/src/http/<area>.ts` lists the routes as data:
+
+```ts
+change: route('PATCH', '/api/rooms/:id', { in: z.object({ … }), out: RoomDetails })
+```
+
+The server makes them work with `implement(app, routes.rooms.change, async ({ db, viewer, input }) => …)`; the page calls
+`api(routes.rooms.change, { id, name })`. Reading, the origin check, the session, limits, errors and headers happen once, in
+`apps/server/src/core/implement.ts`. **Only what `out` names leaves the server**, whatever a handler returns.
+
+- No `/api/` strings anywhere else. `auth` is `user` unless it says otherwise; `limit` says what a call counts against.
+- To say no: `refuse('gone', 'text for people')` or `gone('room')`. The page looks at `code`, never at the text.
+- A change answers with what changed, never with a whole list. Lists are paged.
+- **Access**: `apps/server/src/access` decides who may do what. Nobody else looks at `visibility` or `owner_id`.
+- **Signed addresses** (`core/sign.ts`): films, the converter, a TV, the Android downloader.
+- **Outside a room**: `notify(env, userId, event)` on the server, `userEvents` in the page (`/ws/me`).
+
+## Database
+
+Drizzle on D1. `apps/server/src/db/schema/<area>.ts` belongs to its area. `pnpm db:generate` writes the next migration;
+never edit one that is in the base branch. If two branches both added one, take the base's folder and generate yours again.
+A deploy migrates before the new code runs, so a migration must not break the code that is still live.
+
+## Design
+
+Tokens are CSS variables in `apps/web/src/ui/tokens.css`, exposed to Tailwind. The circles, rings, effects and emoji bar keep today's colours and curves exactly; everything else follows the design thread.
+
+## Tests
+
+| What | Where | Runs in |
+| --- | --- | --- |
+| Rules of a room, the page's logic | `packages/*/test`, `apps/web/test` | Node: `pnpm test` |
+| The Worker: routes, sockets, sleep, D1 | `apps/server/test` | the Workers runtime: `pnpm test:server` |
+| What people do, on phone and laptop sizes | `e2e/` | real browsers |
+
+Time never passes in a test: `FakeTimers`, `TestRoom.advance`. `Visitor` in `apps/server/test/helpers.ts` is one person's
+browser. A route nobody tests is found by `http.test.ts`, which walks through the contract.

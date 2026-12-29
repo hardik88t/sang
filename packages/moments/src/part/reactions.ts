@@ -1,34 +1,41 @@
-// The reactions over the film: passed on to everyone, and kept by place for the seek bar.
-import { oneEmoji } from '../emojis';
-import { withMark, type FilmMarks } from '../marks';
-import type { MomentsToPage, MomentsToRoom } from '../wire';
-import type { FilmClock, Member, RoomContext } from './host';
+import { type FilmMarks, type ReactIn, reactAccepts } from '@sang/protocol/room';
+import type { MakePart, RoomPart } from '@sang/room';
+import { oneEmoji } from '../emojis.ts';
+import { withMark } from '../marks.ts';
+import { onNow } from './onNow.ts';
 
-type In = Extract<MomentsToRoom, { t: `react.${string}` }>;
-
-export class ReactionsPart {
-  readonly name = 'react';
-  #marks: FilmMarks | null = null;
-
-  constructor(private readonly ctx: RoomContext<MomentsToPage>, private readonly clock: FilmClock) {}
-
-  restore(saved: FilmMarks | null | undefined): void { this.#marks = saved ?? null; }
-  snapshot(): FilmMarks | null { return this.#marks; }
-  greet(): MomentsToPage[] {
+/** The reactions over the film: passed on to everyone, and kept by place for the seek bar. */
+export const makeReactions: MakePart = (ctx) => {
+  let marks: FilmMarks | null = null;
+  const part: RoomPart<FilmMarks | null, ReactIn> = {
+    name: 'react',
+    accepts: reactAccepts,
+    restore: (saved) => {
+      marks = saved ?? null;
+    },
+    snapshot: () => marks,
     // Gone with the film.
-    return [{ t: 'react.marks', marks: this.#marks?.film === this.clock.film() ? this.#marks : null }];
-  }
-
-  // Each person picks their own reactions, so any one emoji will do. Works with the chat off.
-  message(me: Member, msg: In): void {
-    const emoji = oneEmoji(msg.emoji);
-    if (!emoji) return;
-    const film = this.clock.film();
-    const at = film ? Math.floor(this.clock.position()) : 0;
-    if (film) {
-      this.#marks = withMark(this.#marks, film, at, emoji);
-      this.ctx.changed();
-    }
-    this.ctx.send('all', { t: 'react.show', emoji, size: msg.size, from: { id: me.account, name: me.name }, nonce: msg.nonce, film, at });
-  }
-}
+    greet: () => [{ t: 'react.marks', marks: marks && marks.film === onNow(ctx)?.film ? marks : null }],
+    // Each person picks their own reactions, so any one emoji will do. Works with the chat off.
+    message({ account, name }, { emoji: picked, size, key }) {
+      const emoji = oneEmoji(picked);
+      if (!emoji) return;
+      const now = onNow(ctx);
+      const at = Math.floor(now?.at ?? 0);
+      if (now) {
+        marks = withMark(marks, now.film, at, emoji);
+        ctx.changed();
+      }
+      ctx.send('all', {
+        t: 'react.show',
+        emoji,
+        size,
+        key,
+        from: { account, name },
+        film: now?.film ?? null,
+        at,
+      });
+    },
+  };
+  return part;
+};

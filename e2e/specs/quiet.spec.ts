@@ -44,12 +44,13 @@ test('the film plays in step without sound, and the first tap brings the sound a
   await asksForTap(ravi);
   await expect.poll(() => second(ravi.page)).toBeGreaterThan(1);
   expect(await film(ravi.page)).toMatchObject({ plays: true, silent: true });
+  // A busy phone starts late and catches up within seconds. That isn't the tap's doing.
+  const between = async () => (await apart(asha.page, ravi.page, 500)).p95;
+  await expect.poll(between).toBeLessThan(80);
   await tapFilm(ravi.page);
   await expect.poll(async () => (await film(ravi.page)).silent).toBe(false);
-  const at = await second(asha.page);
-  await expect.poll(() => second(asha.page)).toBeGreaterThan(at + 1);
+  expect(await between()).toBeLessThan(120);
   expect([await plays(asha.page), await plays(ravi.page)]).toEqual([true, true]);
-  expect((await apart(asha.page, ravi.page, 500)).p95).toBeLessThan(120);
 });
 
 test('a YouTube video does the same', async ({ world, person }) => {

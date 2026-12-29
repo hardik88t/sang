@@ -255,7 +255,7 @@ export function createPlayer(options: PlayerOptions) {
     const loaded = screen?.loaded() ?? [];
     const before = clock.get().loaded;
     clock.set({ time, length, running, loaded: sameRanges(loaded, before) ? before : loaded });
-    if (at) sounds.follow(at);
+    sounds.follow(s.on === 'tv' ? undefined : at); // a TV sounds by itself
     drawCaptions(time, running && v ? v.rate : 0);
     const from = room.room.get()?.name;
     system.show(

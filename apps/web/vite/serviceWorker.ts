@@ -7,6 +7,8 @@ import { contract } from './contract.ts';
 const ROOT = path.dirname(import.meta.dirname);
 /** Parts larger than this are for films few people have. They're kept on the device once someone needed them. */
 const LARGE = 300_000;
+/** What clears the noise from voices. Without a connection there are no calls, so it comes with the first one. */
+const FOR_CALLS = /^assets\/rnnoise-/;
 /** For servers and robots, not for the app. */
 const NOT_NEEDED = new Set(['_headers', 'robots.txt']);
 
@@ -27,7 +29,7 @@ export function serviceWorker(): Plugin {
         if (entry?.type !== 'chunk' || page?.type !== 'asset') throw new Error('The app has no page or no main script');
         const first = new Set([entry.fileName, ...entry.imports]);
         const parts = files
-          .filter(({ fileName }) => fileName.startsWith('assets/') && !fileName.endsWith('.map'))
+          .filter(({ fileName: name }) => name.startsWith('assets/') && !name.endsWith('.map') && !FOR_CALLS.test(name))
           .filter((file) => {
             const size = file.type === 'chunk' ? file.code.length : file.source.length;
             return size <= LARGE || first.has(file.fileName);

@@ -121,7 +121,8 @@ export function FilmSettings({
   }, [step, player]);
 
   const caption = captions.list.find((c) => c.id === captions.on);
-  const sound = sounds.list.find((s) => s.id === sounds.on);
+  const onTv = movie.on === 'tv';
+  const sound = onTv ? undefined : sounds.list.find((s) => s.id === sounds.on);
   const { qualities } = movie;
   const quality = qualities.list[qualities.now];
   const link = (to: SettingsStep, icon: Option<string>['icon'], value: string) => (
@@ -207,34 +208,39 @@ export function FilmSettings({
         options={(Object.keys(CAPTION_SIZES) as CaptionSize[]).map((value) => ({ value, label: SIZE_WORDS[value] }))}
       />
     ),
-    sound: () => (
-      <>
-        <ChoiceList
-          label="Sound track"
-          value={sounds.on ?? ''}
-          onChange={(id) => void player.sounds.pick(id || null)}
-          options={[
-            { value: '', label: sounds.usual ?? 'The film’s own' },
-            ...sounds.list.map((s) => ({
-              value: s.id,
-              label: s.label,
-              ...(s.own ? { note: 'From this device' } : {}),
-            })),
-          ]}
-        />
-        {sounds.tracks === 'looking' && (
-          <p role="status" className="mt-2 text-label text-muted">
-            Looking for more in the file…
-          </p>
-        )}
-        <OwnFile
-          label="Use a sound file from this device"
-          accept="audio/*,.mka,.m4a,.ac3,.dts"
-          onFile={(file) => void player.sounds.addOwn(file.name, file)}
-        />
-        {sounds.on !== null && <Delay value={sounds.delay} onChange={player.sounds.setDelay} />}
-      </>
-    ),
+    sound: () =>
+      onTv ? (
+        <p className="text-muted">
+          A TV plays the film’s own sound. Another track plays again once the film is back on this device.
+        </p>
+      ) : (
+        <>
+          <ChoiceList
+            label="Sound track"
+            value={sounds.on ?? ''}
+            onChange={(id) => void player.sounds.pick(id || null)}
+            options={[
+              { value: '', label: sounds.usual ?? 'The film’s own' },
+              ...sounds.list.map((s) => ({
+                value: s.id,
+                label: s.label,
+                ...(s.own ? { note: 'From this device' } : {}),
+              })),
+            ]}
+          />
+          {sounds.tracks === 'looking' && (
+            <p role="status" className="mt-2 text-label text-muted">
+              Looking for more in the file…
+            </p>
+          )}
+          <OwnFile
+            label="Use a sound file from this device"
+            accept="audio/*,.mka,.m4a,.ac3,.dts"
+            onFile={(file) => void player.sounds.addOwn(file.name, file)}
+          />
+          {sounds.on !== null && <Delay value={sounds.delay} onChange={player.sounds.setDelay} />}
+        </>
+      ),
     quality: () => (
       <ChoiceList
         label="Picture quality"

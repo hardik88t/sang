@@ -5,8 +5,6 @@ import { readFile } from '../pieces/blocks.ts';
 export type Media = typeof Mediabunny;
 export interface MediaTools {
   media(): Promise<Media>;
-  /** What hands a film over in pieces. */
-  pieces(): Promise<typeof import('../pieces/feed.ts')>;
   /** A decoder the browser may lack, or an encoder for one that has none. */
   codec(name: 'ac3' | 'dts' | 'aac'): Promise<void>;
 }
@@ -21,7 +19,6 @@ const added = (name: string, add: () => Promise<void>): Promise<void> => {
 
 export const webTools: MediaTools = {
   media: () => import('mediabunny'),
-  pieces: () => import('../pieces/feed.ts'),
   codec: (name) =>
     added(name, async () => {
       if (name === 'ac3') (await import('@mediabunny/ac3')).registerAc3Decoder();

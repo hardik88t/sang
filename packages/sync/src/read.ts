@@ -80,6 +80,8 @@ function readQueue(v: unknown): QueueCommand | null {
   }
 }
 
+/** A browser's description of a connection is a few thousand letters long. */
+const PEER_MAX = 20_000;
 const WHY: readonly NotReady[] = ['load', 'tap', 'prepare', 'no'];
 
 /** A message about playback, checked. null when it isn't one, or makes no sense. */
@@ -113,6 +115,8 @@ export function readToRoom(v: unknown): ToRoom | null {
       const [turn, long] = [whole(v.turn), secs(v.secs)];
       return turn !== null && long ? { t: 'pb.length', turn, secs: long } : null;
     }
+    case 'pb.peer':
+      return typeof v.to === 'string' && v.to.length <= 64 && isObject(v.data) && JSON.stringify(v.data).length <= PEER_MAX ? { t: 'pb.peer', to: v.to, data: v.data } : null;
     case 'time': {
       if (typeof v.a !== 'number' || !Number.isFinite(v.a)) return null;
       const rtt = secs(v.rtt);

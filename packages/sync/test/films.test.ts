@@ -176,6 +176,34 @@ describe('a film shared from a device', () => {
   });
 });
 
+it('a film that plays on nobody’s device stands still', () => {
+  const p = createPlayback();
+  for (const id of ['a', 'b']) p.join({ id, name: id, person: id, plays: true }, 0);
+  const open = p.message('a', { t: 'q.cmd', id: 1, turn: 0, cmd: { do: 'put', item: { key: 'url:x', title: 'X' } } }, 0).find((e) => e.do === 'open');
+  p.opened((open as { id: number }).id, { key: 'url:x', title: 'X' }, 0);
+  const no = (id: string) => p.message(id, { t: 'pb.ready', cue: p.view(100).cue, ready: false, why: 'no' }, 100);
+  no('a');
+  expect(p.view(100).running).toBe(false);
+  no('b');
+  expect(p.view(60_000)).toMatchObject({ running: false, pos: 0, waiting: [], unable: [{ id: 'a' }, { id: 'b' }] });
+  p.message('b', { t: 'pb.ready', cue: p.view(0).cue, ready: true }, 60_000);
+  expect(p.view(60_000).running).toBe(true);
+});
+
+describe('the direct way to a shared film', () => {
+  it('is only between who shares it and who watches', () => {
+    const p = createPlayback();
+    for (const id of ['a', 'b', 'c']) p.join({ id, name: id, person: id, plays: true }, 1_000);
+    const peer = (from: string, to: string) => p.message(from, { t: 'pb.peer', to, data: { want: true } }, 1_000);
+    expect(peer('b', 'a')).toEqual([]);
+    p.message('a', { t: 'q.cmd', id: 1, turn: 0, cmd: { do: 'share', title: 'Holiday' } }, 1_000);
+    expect(peer('b', 'a')).toEqual([{ do: 'send', to: 'a', msg: { t: 'pb.peer', from: 'b', data: { want: true } } }]);
+    expect(peer('a', 'c')).toHaveLength(1);
+    expect(peer('b', 'c')).toEqual([]);
+    expect(peer('a', 'nobody')).toEqual([]);
+  });
+});
+
 describe('a copy that stopped partway', () => {
   it('pauses where it ends, and the queue stays', () => {
     const { world, room, a } = setup();

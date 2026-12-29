@@ -1,5 +1,5 @@
 import type { Driver, Film, Secs } from '@sang/sync';
-import type { Reason } from './reasons';
+import { WORDS, type Reason } from './reasons';
 
 export type Range = readonly [from: Secs, to: Secs];
 
@@ -45,6 +45,17 @@ export interface FilmSource {
   renew?(film: Opened): Promise<{ url: string; expires?: number }>;
   /** It can't be played on this device. */
   unable?(film: Film, why: Reason): void;
+  /** The address a TV can fetch it from. */
+  forTv?(film: Opened): Promise<{ url: string; type: string }>;
+}
+
+/** Why a film couldn't be opened. `message` is for the person. */
+export class CannotOpen extends Error {
+  readonly why: Reason;
+  constructor(why: Reason, message: string = WORDS[why]) {
+    super(message);
+    this.why = why;
+  }
 }
 
 /** What a player tells whoever runs it. */

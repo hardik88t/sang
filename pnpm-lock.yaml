@@ -131,16 +131,31 @@ importers:
 
   packages/player:
     dependencies:
+      '@mediabunny/aac-encoder':
+        specifier: ^1.66.8
+        version: 1.66.8(mediabunny@1.66.8)
+      '@mediabunny/ac3':
+        specifier: ^1.66.8
+        version: 1.66.8(mediabunny@1.66.8)
+      '@mediabunny/dts':
+        specifier: ^1.66.8
+        version: 1.66.8(mediabunny@1.66.8)
       '@sang/sync':
         specifier: workspace:*
         version: link:../sync
       hls.js:
         specifier: ^1.7.5
         version: 1.7.5
+      mediabunny:
+        specifier: ^1.66.8
+        version: 1.66.8
     devDependencies:
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
+      vite:
+        specifier: ^6.3.2
+        version: 6.4.6(jiti@2.7.0)(lightningcss@1.33.0)
       vitest:
         specifier: ^3.1.1
         version: 3.2.7(jiti@2.7.0)(lightningcss@1.33.0)

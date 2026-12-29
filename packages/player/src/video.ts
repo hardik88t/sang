@@ -84,7 +84,7 @@ export function createVideoScreen(el: HTMLVideoElement, hooks: ScreenHooks, { lo
       try { Hls = await loadHls(); } catch { if (me === run) void broke(NETWORK); return; }
       if (me !== run || !film || 'stream' in film) return;
       if (!Hls.isSupported()) { giveUp('format'); return; }
-      const h = hls = new Hls({ startPosition: at, backBufferLength: 60 });
+      const h = hls = new Hls({ startPosition: at, backBufferLength: 60, liveDurationInfinity: true });
       let mended = 0;
       h.on(Hls.Events.ERROR, (_, e) => {
         if (me !== run || !e.fatal) return;

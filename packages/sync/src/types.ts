@@ -112,6 +112,8 @@ export type ToRoom =
   | { t: 'pb.ready'; cue: number; ready: boolean; why?: NotReady; pct?: number }
   | { t: 'pb.ended'; turn: number }
   | { t: 'pb.length'; turn: number; secs: Secs }
+  /** Setting up the direct way between who shares a film and who watches it. Only those two ever see it. */
+  | { t: 'pb.peer'; to: string; data: unknown }
   | { t: 'time'; a: Ms; rtt?: number };
 
 /** From the room to a device. */
@@ -121,6 +123,7 @@ export type ToDevice =
   | ({ t: 'q' } & QueueView)
   /** The answer to a button; `no` says why it didn't happen. id 0: a video asked for earlier didn't open. */
   | { t: 'pb.ack'; id: number; no?: string }
+  | { t: 'pb.peer'; from: string; data: unknown }
   | { t: 'time'; a: Ms; b: Ms };
 
 export function positionAt(t: Timeline, now: Ms, length: Secs | null = null): Secs {

@@ -26,6 +26,8 @@ export interface ClientHooks {
   changed(): void;
   /** Something pressed here didn't happen, and why. '' when the connection was lost. */
   refused(why: string): void;
+  /** Word from the other end of a shared film. */
+  peer?(from: string, data: unknown): void;
 }
 
 interface Pending {
@@ -135,6 +137,9 @@ export function createPlaybackClient(hooks: ClientHooks) {
 
     receive(msg: ToDevice) {
       switch (msg.t) {
+        case 'pb.peer':
+          hooks.peer?.(msg.from, msg.data);
+          return;
         case 'time':
           clock.answered(msg.a, msg.b);
           return;

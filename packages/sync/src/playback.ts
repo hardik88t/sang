@@ -147,7 +147,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
     return {
       rev, turn, cue, ...line, playing, over,
       waiting: waiting(now),
-      unable: [...seats.values()].filter((s) => s.plays && !s.away && s.said?.cue === cue && s.said.why === 'no' && !s.said.ready).map(({ id, name }) => ({ id, name })),
+      unable: [...seats.values()].filter((s) => s.plays && !s.away && cannot(s)).map(({ id, name }) => ({ id, name })),
       hold, boost: boost && { id: boost.id, name: boost.name },
       pausedFor, length,
       opening: opening && { title: opening.item.title, by: opening.by?.name ?? '' },
@@ -192,8 +192,15 @@ export function createPlayback(saved: SavedPlayback | null = null) {
     return Math.min(LEAD.most, Math.max(LEAD.least, Math.round(far)));
   }
 
+  const cannot = (s: Seat) => s.said?.cue === cue && s.said.why === 'no' && !s.said.ready;
+  /** Everyone here tried, and none can play it: it doesn't run on for nobody. */
+  function nobodyCan(): boolean {
+    const here = [...seats.values()].filter((s) => s.plays && !s.away);
+    return here.length > 0 && here.every(cannot);
+  }
+
   function settle(now: Ms) {
-    const run = Boolean(film && playing && !over && !hold && !held(now).length);
+    const run = Boolean(film && playing && !over && !hold && !held(now).length && !nobodyCan());
     if (run === line.running) return;
     mark(now);
     line = { ...line, running: run, at: run ? now + lead() : now };
@@ -447,6 +454,10 @@ export function createPlayback(saved: SavedPlayback | null = null) {
       if (msg.t === 'time') {
         if (msg.rtt !== undefined) s.rtt = msg.rtt;
         return [{ do: 'send', to: id, msg: { t: 'time', a: msg.a, b: now } }];
+      }
+      if (msg.t === 'pb.peer') {
+        const between = film?.host && msg.to !== id && (film.host === id || film.host === msg.to) && seats.has(msg.to);
+        return between ? [{ do: 'send', to: msg.to, msg: { t: 'pb.peer', from: id, data: msg.data } }] : [];
       }
       if (msg.t === 'pb.cmd' || msg.t === 'q.cmd') {
         let no: string | void;

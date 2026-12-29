@@ -86,8 +86,11 @@ export interface RoomPart<State = unknown, In extends { t: string } = { t: strin
   nextWake?(): number | null;
   /** The room says something: only the chat listens. */
   said?(text: string): void;
-  /** Is this film part of what happens here? Then whoever is here may open it. */
-  holds?(film: string): boolean;
+  /**
+   * The accounts that brought this film here, if it's part of what happens here. Anyone can name a film, so the
+   * server opens it for whoever is here only while one of these may open it themselves.
+   */
+  broughtBy?(film: string): string[];
   /** What the lobby shows. */
   film?(): RoomSummary['film'];
 }

@@ -214,9 +214,9 @@ export class RoomObject extends DurableObject<Env> {
     }
   }
 
-  /** Is this person here, and is this film played or queued here? */
-  holds(account: string, film: string): boolean {
-    return this.#with((core) => core.holds(account, film)) ?? false;
+  /** Who put this film on or in the queue here? Nobody, to someone who isn't in the room. */
+  broughtBy(account: string, film: string): string[] {
+    return this.#with((core) => core.broughtBy(account, film)) ?? [];
   }
 
   /** A film has a new version, such as a finished copy: if it is on here, everyone goes on with that one. */

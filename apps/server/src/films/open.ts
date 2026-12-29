@@ -47,13 +47,26 @@ export async function readFilm(db: Db, me: Pick<Viewer, 'id' | 'role'>, key: str
   return row ?? null;
 }
 
-/** The film, for someone who may see it: it's shared with them, or it's on or next in a room they're in now. */
+/** The same for the account of this name, if they may see it by themselves. */
+export async function filmOf(db: Db, username: string, key: string): Promise<FilmRow | null> {
+  const [person] = await db.all<Pick<Viewer, 'id' | 'role'>>(
+    sql`SELECT id, role FROM users WHERE username = ${username}`,
+  );
+  const film = person ? await readFilm(db, person, key) : null;
+  return film?.open ? film : null;
+}
+
+/**
+ * The film, for someone who may see it: it's shared with them, or it's on or next in a room they're in now, brought
+ * there by someone who may see it. Without that last part, naming a film in a room of one's own would open it.
+ */
 export async function filmFor(env: Env, db: Db, me: Viewer, key: string, room?: string): Promise<FilmRow> {
   const film = await readFilm(db, me, key);
   if (film?.open) return film;
   if (film && room) {
     const { room: found } = await findRoom(db, me, room);
-    if (await env.ROOMS.get(env.ROOMS.idFromName(found.id)).holds(me.username, key)) return film;
+    for (const account of await env.ROOMS.get(env.ROOMS.idFromName(found.id)).broughtBy(me.username, key))
+      if (await filmOf(db, account, key)) return film;
   }
   return gone('video');
 }

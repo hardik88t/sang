@@ -7,7 +7,8 @@ import { onTheirPages } from './rules.ts';
 // Who may play a video and see what it is, as conditions for a query. Someone may when
 //   it's in their Library, or someone shares it by itself, or
 //   it's in a playlist they may open and isn't hidden there.
-// What is on or next in a room is open to whoever is in that room now: films/open.ts asks the room.
+// What is on or next in a room is open to whoever is in that room now, while whoever brought it may play it
+// themselves: films/open.ts asks the room.
 
 export const itemsAs = (name: string) => alias(items, name);
 export type Items = ReturnType<typeof itemsAs>;

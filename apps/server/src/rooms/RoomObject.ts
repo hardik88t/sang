@@ -218,6 +218,11 @@ export class RoomObject extends DurableObject<Env> {
     return this.#with((core) => core.holds(account, film)) ?? false;
   }
 
+  /** The same for many at once: those of them that they may. */
+  holding(account: string, films: readonly string[]): string[] {
+    return this.#with((core) => films.filter((film) => core.holds(account, film))) ?? [];
+  }
+
   /** The room is no more. */
   async close() {
     this.#with((core) => core.only(() => false, CLOSE.gone));

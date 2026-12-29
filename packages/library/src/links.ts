@@ -4,12 +4,22 @@ export type SourceKind = 'drive_folder' | 'youtube_playlist' | 'zip';
 export type FilmKind = 'drive' | 'youtube' | 'link';
 
 export type Pasted =
-  | { is: 'film'; kind: FilmKind; ref: string /** Seconds: a YouTube link may name a moment. */; from?: number }
+  | {
+      is: 'film';
+      kind: FilmKind;
+      ref: string;
+      /** Seconds: a YouTube link may name a moment. */
+      from?: number;
+      /** The YouTube playlist it was opened from. */
+      list?: string;
+    }
   | { is: 'source'; kind: SourceKind; ref: string };
 
 const DRIVE_ID = /^[\w-]{20,}$/;
 const YT_ID = /^[\w-]{11}$/;
 const YT_LIST = /^[\w-]{2,64}$/;
+/** Mixes made up on the spot, and lists that only their owner can open. */
+const NO_LIST = /^(RD|UL|(WL|LL|LM|HL)$)/;
 const MOST_LINK = 2000;
 const LINK = /https?:\/\/[^\s"'<>]+/i;
 /** Without the comma or full stop of the sentence it was in. */
@@ -54,6 +64,11 @@ function youTubeVideo(u: URL, host: string): string | null {
   return isYouTubeId(id) ? id : null;
 }
 
+function youTubeList(u: URL): string | null {
+  const id = u.searchParams.get('list');
+  return id && YT_LIST.test(id) && !NO_LIST.test(id) ? id : null;
+}
+
 /** 90, 90s, 1m30s, 1h2m. */
 function seconds(text: string | null | undefined): number {
   const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(text ?? '');
@@ -77,14 +92,14 @@ export function readLink(text: string): Pasted | null {
   const site = host.replace(/^(www|m|music)\./, '');
   if (site === 'youtu.be' || site === 'youtube.com' || site === 'youtube-nocookie.com') {
     const video = youTubeVideo(u, site);
+    const list = youTubeList(u);
     if (video) {
       const from = seconds(
         u.searchParams.get('t') ?? u.searchParams.get('start') ?? /(?:^#|&)t=([^&]+)/.exec(u.hash)?.[1],
       );
-      return { is: 'film', kind: 'youtube', ref: video, ...(from ? { from } : {}) };
+      return { is: 'film', kind: 'youtube', ref: video, ...(from ? { from } : {}), ...(list ? { list } : {}) };
     }
-    const list = u.searchParams.get('list');
-    if (list && YT_LIST.test(list)) return { is: 'source', kind: 'youtube_playlist', ref: list };
+    if (list) return { is: 'source', kind: 'youtube_playlist', ref: list };
   }
   if (u.href.length > MOST_LINK) return null;
   if (/\.zip$/i.test(u.pathname)) return { is: 'source', kind: 'zip', ref: u.href };

@@ -225,3 +225,48 @@ describe('a playlist that follows a folder', () => {
     expect(list).toMatchObject({ videos: 15, source: { partial: 'limit', page: link } });
   });
 });
+
+describe('Home', () => {
+  const home = async (who: Visitor) => {
+    const { going, playlists: lists, shared } = await who.call(library.home, {});
+    const named = (videos: { title: string }[]) => videos.map((v) => v.title);
+    return {
+      going: named(going),
+      shared: named(shared),
+      lists: lists.map(({ list, videos }) => [list.name, ...named(videos)]),
+    };
+  };
+
+  it('has what they were watching, what’s left of their playlists, and what others share', async () => {
+    const got = await add(ann, ['one', 'two', 'three']);
+    const [one = '', two = '', three = ''] = got.videos.map((v) => v.key);
+    const { id } = await ann.call(playlists.create, { name: 'Older', keys: [one, two, three] });
+    await ann.call(playlists.create, { name: 'Newer', keys: [three] });
+    await ann.call(playlists.create, { name: 'Empty' });
+    const ben = await new Visitor().signIn('ben');
+    await add(ben, ['four'], { visibility: 'public' });
+    expect(await home(ann)).toEqual({
+      going: [],
+      shared: ['four'],
+      lists: [
+        ['Newer', 'three'],
+        ['Older', 'one', 'two', 'three'],
+      ],
+    });
+    // Watching something brings its playlist to the front, and what's watched makes room.
+    await ann.call(routes.films.progress, { key: one, at: 60, length: 60 });
+    await ann.call(routes.films.progress, { key: two, at: 20, length: 60 });
+    await ann.call(playlists.hide, { id, keys: [three], hidden: true });
+    expect(await home(ann)).toMatchObject({
+      going: ['two'],
+      lists: [
+        ['Older', 'two'],
+        ['Newer', 'three'],
+      ],
+    });
+    expect((await ann.call(library.videos, { in: 'shared' })).videos).toMatchObject([
+      { title: 'four', visibility: 'public', by: 'ben' },
+    ]);
+    expect(await home(ben)).toEqual({ going: [], shared: [], lists: [] });
+  });
+});

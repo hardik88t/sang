@@ -96,6 +96,45 @@ describe('saying when it’s ready', () => {
   });
 });
 
+describe('catching up by speed', () => {
+  /** How long it takes until it's in step, in ms, and the fastest it went. */
+  function catchUp(off: number, startsLate: boolean) {
+    const follower = createFollower();
+    const player = { time: 100, paused: true, seeking: false, ready: true, ended: false, length: 600, rate: 1 };
+    let pos = 100;
+    let fastest = 1;
+    const step = (now: number) => {
+      const room = { pos, running: true, startsIn: 0, rate: 1, cue: 1 };
+      for (const order of follower.step(room, player, now)) {
+        if (order.do === 'rate') player.rate = order.rate;
+        if (order.do === 'play') player.paused = false;
+      }
+      fastest = Math.max(fastest, player.rate);
+    };
+    step(0);
+    if (!startsLate) for (let now = 250; now <= 20_000; now += 250) step(now);
+    player.time -= off;
+    for (let ms = 250; ms < 30_000; ms += 250) {
+      pos += 0.25;
+      player.time += 0.25 * player.rate;
+      step((startsLate ? 0 : 20_000) + ms);
+      if (pos - player.time < 0.045) return { ms, fastest };
+    }
+    return { ms: Number.POSITIVE_INFINITY, fastest };
+  }
+
+  it('one that started late is in step within a few seconds', () => {
+    const late = catchUp(0.3, true);
+    expect(late.ms).toBeLessThan(5_000);
+    expect(late.fastest).toBeLessThanOrEqual(1.1);
+  });
+  it('in the middle of a film it goes gently', () => {
+    const later = catchUp(0.3, false);
+    expect(later.fastest).toBeLessThanOrEqual(1.05);
+    expect(later.ms).toBeLessThan(12_000);
+  });
+});
+
 describe('YouTube, which only takes its own speeds', () => {
   it('two that stand still never show places further apart than two that move [Q-350]', () => {
     // One a little behind the room, one a little ahead, each as far off as it may stay.

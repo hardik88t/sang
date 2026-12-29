@@ -60,12 +60,16 @@ const END_S = 0.5;
 /** Its picture stood still anyway, so from here a jump shows less than catching up. */
 const AFTER_STALL_S = 0.3;
 
+/** A busy device starts late. Until this long after a start nobody has settled into the sound yet: it may catch up sooner. */
+const STARTING_MS = 5_000;
+
 /** How much faster or slower, by how far off: too small to hear at first. */
 const speedFor = (off: Secs) => (off > 1 ? 0.12 : off > 0.4 ? 0.08 : off > 0.15 ? 0.05 : off > 0.08 ? 0.03 : 0.015);
 
 /** The speed that brings it nearer: its own next step up or down, or a touch faster or slower. */
-function towards(off: Secs, rate: number, steps?: readonly number[]): number {
-  if (!steps) return Math.round(rate * (1 - speedFor(Math.abs(off)) * Math.sign(off)) * 1000) / 1000;
+function towards(off: Secs, rate: number, starting: boolean, steps?: readonly number[]): number {
+  const by = Math.min(0.12, speedFor(Math.abs(off)) * (starting ? 2 : 1));
+  if (!steps) return Math.round(rate * (1 - by * Math.sign(off)) * 1000) / 1000;
   return (off < 0 ? steps.find((s) => s > rate) : steps.findLast((s) => s < rate)) ?? rate;
 }
 const middle = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0;
@@ -79,6 +83,7 @@ export function createFollower(limits: FollowLimits = VIDEO) {
   let lately: Secs[] = []; // how far off it was the last few times
   let asked: number | null = null; // the speed last asked for
   let stalled = false; // it had nothing to show the last time
+  let startedAt: Ms | null = null; // when it last began to move
   let onLoaded = false; // where it last went, film was loaded already. Not so when it starts
 
   return {
@@ -98,6 +103,8 @@ export function createFollower(limits: FollowLimits = VIDEO) {
       const end = player.length ?? Number.POSITIVE_INFINITY;
       const target = Math.min(end, room.pos);
       const moving = room.running && room.startsIn <= 0;
+      startedAt = moving ? (startedAt ?? now) : null;
+      const starting = startedAt !== null && now - startedAt < STARTING_MS;
       const setRate = (rate: number) => {
         if (Math.abs(player.rate - rate) < 0.001 || asked === rate) return;
         asked = rate;
@@ -152,7 +159,7 @@ export function createFollower(limits: FollowLimits = VIDEO) {
           const was = correcting;
           correcting = was ? far > calm : lately.length === over && Math.abs(middle(lately)) > from;
           if (was && !correcting) lately = [];
-          setRate(correcting ? towards(off, room.rate, steps) : room.rate);
+          setRate(correcting ? towards(off, room.rate, starting, steps) : room.rate);
         } else setRate(room.rate);
       }
 

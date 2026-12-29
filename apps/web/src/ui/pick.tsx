@@ -62,10 +62,11 @@ export function PickBar({
     <div
       role="toolbar"
       aria-label="With the picked videos"
+      data-picking
       className="fixed inset-x-0 bottom-0 z-35 border-line border-t bg-surface pb-(--safe-b) shadow-float side:bottom-6 side:left-[calc(var(--side-w)+var(--edge-x))] side:w-fit side:rounded-full side:border side:px-2 side:pb-0"
     >
       <div className="flex flex-col side:flex-row side:items-center side:gap-1">
-        <div className="flex items-center gap-1 pr-1 pl-(--edge-x) side:pl-3">
+        <div className="flex h-12 items-center gap-1 pr-1 pl-(--edge-x) side:h-11 side:pl-3">
           <output className="numbers flex-1 font-semibold text-label side:mr-2">{n} picked</output>
           <Button small look="quiet" onClick={picking.all}>
             All
@@ -80,7 +81,7 @@ export function PickBar({
               disabled={!n}
               onClick={a.onClick}
               className={cx(
-                'flex h-14 flex-1 flex-col items-center justify-center gap-0.5 font-semibold text-micro -outline-offset-4 active:bg-raised disabled:opacity-45 side:h-11 side:flex-row side:gap-2 side:rounded-full side:px-4 side:text-label mouse:hover:bg-raised',
+                'flex h-14 flex-1 flex-col items-center justify-center gap-0.5 font-semibold text-micro -outline-offset-4 active:bg-raised disabled:opacity-45 side:h-11 side:flex-none side:flex-row side:gap-2 side:rounded-full side:px-4 side:text-label mouse:hover:bg-raised',
                 a.danger && 'text-bad',
               )}
             >

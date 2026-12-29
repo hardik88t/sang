@@ -15,13 +15,27 @@ class PageTest : OnTestPage() {
         val hello = ask("call('app.hello')") as JSONObject
         assertEquals(1, hello.getInt("bridge"))
         assertTrue(hello.getJSONArray("can").toString().contains("save-films"))
-        assertTrue(site.agent, Regex("""SangApp/\d+""").containsMatchIn(site.agent))
+        assertTrue("${site.agents}", saysApp("/"))
         until("the insets come") { heard("insets").isNotEmpty() }
         val top = heard("insets").last().getInt("top")
         assertTrue("$top", top in 16..80)
         note("Android ${Build.VERSION.SDK_INT}, WebView ${hello.getString("webview")}, can ${hello.getJSONArray("can")}")
         note("env(safe-area-inset-top): " + js("(() => { const d = document.createElement('div'); d.style.paddingTop = 'env(safe-area-inset-top)'; document.body.append(d); return getComputedStyle(d).paddingTop })()") + ", insets: $top")
         picture("page")
+    }
+
+    private fun saysApp(path: String) = Regex("""SangApp/\d+""").containsMatchIn(site.agents[path].orEmpty())
+
+    /** The site only allows films from the phone when it hears that it's the app, also when a service worker asks for the page. */
+    @Test fun aServiceWorkerSaysItIsTheAppToo() {
+        ask("navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => 1)")
+        site.agents.clear()
+        js("location.reload()")
+        until("the worker asked") { "/from-the-worker" in site.agents }
+        page()
+        note("Through a service worker the page says it's the app: ${saysApp("/")}, the worker by itself: ${saysApp("/from-the-worker")}")
+        ask("navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((one) => one.unregister()))).then(() => 1)")
+        assertTrue("${site.agents}", saysApp("/"))
     }
 
     @Test fun framesNeverSeeTheApp() {

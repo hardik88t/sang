@@ -111,9 +111,14 @@ class Folder implements FilmDisk {
     const [oldest] = this.#open.keys();
     if (oldest !== undefined && this.#open.size >= MOST_OPEN) this.#close(oldest);
     const file = await (await this.#place()).getFileHandle(`${piece}.part`, { create });
-    const handle = await file.createSyncAccessHandle();
-    this.#open.set(piece, handle);
-    return handle;
+    opening.add(file);
+    try {
+      const handle = await file.createSyncAccessHandle();
+      this.#open.set(piece, handle);
+      return handle;
+    } finally {
+      opening.delete(file);
+    }
   }
 
   #close(piece: number) {
@@ -121,6 +126,12 @@ class Folder implements FilmDisk {
     this.#open.delete(piece);
   }
 }
+
+/**
+ * Files on their way open. Chrome forgets to answer when it tidies its memory in that moment and nobody holds on to the
+ * file (its bug 598654578), and then nothing of the film comes any more.
+ */
+const opening = new Set<FileSystemFileHandle>();
 
 const isFull = (error: unknown) => error instanceof DOMException && error.name === 'QuotaExceededError';
 

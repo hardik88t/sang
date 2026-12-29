@@ -225,21 +225,19 @@ const floats = (page: Page) => film(page).locator('.sang-float');
 const sizeOf = (float: Locator) =>
   float.locator('.sang-float-emoji').evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
 
-/** Lets go as soon as it has grown this far. The page does it itself: seen from here, on a busy machine, it's too late. */
-const letGoAt = (emoji: Locator, scale: number) =>
-  emoji.evaluate(
-    (el, wanted) =>
-      new Promise<void>((done) => {
-        const look = new MutationObserver(() => {
-          if (document.querySelector<HTMLElement>('.sang-held-emoji')?.style.scale !== wanted) return;
-          look.disconnect();
-          el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-          done();
-        });
-        look.observe(document.body, { childList: true, subtree: true, attributes: true });
-      }),
-    String(scale),
-  );
+/**
+ * From now on the page lets go by itself as soon as it has grown this far: seen from here, on a busy machine, it's too
+ * late. To be called before the press, or it may have grown already.
+ */
+const willLetGoAt = (emoji: Locator, scale: number) =>
+  emoji.evaluate((el, wanted) => {
+    const look = new MutationObserver(() => {
+      if (document.querySelector<HTMLElement>('.sang-held-emoji')?.style.scale !== wanted) return;
+      look.disconnect();
+      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    });
+    look.observe(document.body, { childList: true, subtree: true, attributes: true });
+  }, String(scale));
 
 test('a tap flies up small; held it grows under the finger, and flies big, then huge [Q-447]', async ({
   person,
@@ -266,12 +264,11 @@ test('a tap flies up small; held it grows under the finger, and flies big, then 
     [2.6, 102],
   ] as const) {
     await page.mouse.move(cx, cy);
-    const letGo = letGoAt(emoji, scale);
+    await willLetGoAt(emoji, scale);
     await page.mouse.down();
-    await letGo;
+    await expect.poll(() => sizeOf(floats(ravi.page).last())).toBe(size);
     await page.mouse.up();
     await expect(held).toHaveCount(0);
-    await expect.poll(() => sizeOf(floats(ravi.page).last())).toBe(size);
     await expect.poll(() => css(floats(ravi.page).last(), '--seen')).toBe('0.7');
   }
 });

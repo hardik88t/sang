@@ -56,10 +56,8 @@ test('a YouTube video gets another language, which everyone in the room can pick
   expect(await problemsOn(page)).toEqual([]);
 
   await page.getByRole('button', { name: 'Watch in a room' }).click();
-  await page
-    .getByRole('dialog')
-    .getByRole('link', { name: /Film night/ })
-    .click();
+  // By its address: another test's public room can have the same name.
+  await page.getByRole('dialog').locator(`a[href^="/r/${id}"]`).click();
   await ravi.open(`/r/${id}`);
   const youTube = ravi.page.frameLocator('iframe[src*="youtube-nocookie"]').locator('video');
   await expect.poll(() => youTube.evaluate((it: HTMLVideoElement) => it.currentTime)).toBeGreaterThan(1);

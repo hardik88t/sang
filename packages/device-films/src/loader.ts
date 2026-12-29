@@ -1,8 +1,9 @@
-import { backoff, type Timers } from '@sang/kit';
-import { type Head, look, Trouble, type Why } from './answer.ts';
+import { backoff } from '@sang/kit';
+import { look, Trouble, type Why } from './answer.ts';
 import { PIECE, pieceAt, pieceEnd, pieceStart } from './pieces.ts';
 import { type Loading, plan } from './plan.ts';
-import { gapFrom, type Run, type Runs, reach, total, withoutRun, withRun } from './runs.ts';
+import type { Answer, Known, LoaderPorts, Sink } from './ports.ts';
+import { gapFrom, type Run, reach, total, withoutRun, withRun } from './runs.ts';
 
 const KB = 1024;
 /** What goes to the player at once. */
@@ -20,47 +21,6 @@ const FULL_MS = 60_000;
 const INDEX = 16 * KB * KB;
 /** How far beyond the player a film comes that isn't to be here whole. */
 const AHEAD = 64 * KB * KB;
-
-export interface Answer extends Head {
-  body: AsyncIterable<Uint8Array>;
-}
-
-/** One film's place on this device. */
-export interface Disk {
-  /** Throws `Trouble('full')` when it doesn't fit. */
-  write(piece: number, at: number, bytes: Uint8Array): Promise<void>;
-  read(piece: number, at: number, length: number): Promise<Uint8Array>;
-  /** It's whole: it never changes again, and others may read it. */
-  finish(piece: number): Promise<void>;
-  drop(piece: number): Promise<void>;
-}
-
-export interface LoaderPorts {
-  timers: Timers;
-  disk: Disk;
-  /** Where the film is now. `stale` was refused: another one, or the same when there's no other. */
-  address(stale: string | null): Promise<string>;
-  /** Bytes from `from` on, up to `to` or the end. */
-  get(url: string, from: number, to: number | null, signal: AbortSignal): Promise<Answer>;
-  /** Clears other films. False when none may go. */
-  makeRoom(): Promise<boolean>;
-  /** Something is different: what's here, or what's wrong. */
-  changed(): void;
-}
-
-export interface Known {
-  size: number | null;
-  etag: string | null;
-  have: Runs;
-}
-
-/** Where the player's bytes go. */
-export interface Sink {
-  /** Resolves when it wants more. */
-  give(bytes: Uint8Array): Promise<void>;
-  /** They can't come from here: it has to ask the film's site itself, from this byte on. */
-  pass(at: number): void;
-}
 
 interface Request extends Loading {
   stop: AbortController;
@@ -242,10 +202,13 @@ export class Loader {
     const unwatch = this.#watch(request);
     let wrong: unknown = null;
     try {
-      const answer = await this.#ask(request);
+      const { url, answer } = await this.#ask(request);
       const { size, etag } = this.#known;
-      const now = look(answer, { from, to: Number.isFinite(to) && to !== size ? to : null, size, etag });
-      this.#known = { ...this.#known, ...now };
+      const site = siteOf(url);
+      const isSame = site === this.#known.site;
+      const asked = { from, to: Number.isFinite(to) && to !== size ? to : null, size, etag: isSame ? etag : null };
+      const now = look(answer, asked);
+      this.#known = { ...this.#known, ...now, site };
       request.to = Math.min(request.to, now.size);
       for await (const bytes of answer.body) {
         if (request.stop.signal.aborted) break;
@@ -268,14 +231,14 @@ export class Loader {
   }
 
   /** An address can run out while the film stays the same. */
-  async #ask({ at, to, stop }: Request): Promise<Answer> {
+  async #ask({ at, to, stop }: Request): Promise<{ url: string; answer: Answer }> {
     const end = Number.isFinite(to) && to !== this.#known.size ? to : null;
     const url = await this.#ports.address(null);
     stop.signal.throwIfAborted();
     const answer = await this.#ports.get(url, at, end, stop.signal);
-    if (![401, 403, 404, 410].includes(answer.status)) return answer;
+    if (![401, 403, 404, 410].includes(answer.status)) return { url, answer };
     const fresh = await this.#ports.address(url);
-    return fresh === url ? answer : this.#ports.get(fresh, at, end, stop.signal);
+    return { url: fresh, answer: fresh === url ? answer : await this.#ports.get(fresh, at, end, stop.signal) };
   }
 
   async #keep(request: Request, bytes: Uint8Array) {
@@ -394,3 +357,6 @@ export class Loader {
     this.#resting?.();
   }
 }
+
+/** Empty for an address of Sang's own. */
+const siteOf = (url: string) => /^https?:\/\/[^/]+/.exec(url)?.[0] ?? '';

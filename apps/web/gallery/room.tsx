@@ -1,6 +1,7 @@
 import {
   ArrowUp,
   Captions,
+  Download,
   ListVideo,
   Lock,
   Maximize,
@@ -59,7 +60,7 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
         addVideos: nope,
         playLink: nope,
         saveQueue: nope,
-        download: nope,
+        download: { label: 'Download', icon: Download, note: 'To watch without internet, in Sang', onSelect: nope },
         share,
         details: () => go('/rooms/friday'),
         level: nope,

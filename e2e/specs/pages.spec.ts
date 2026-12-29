@@ -67,6 +67,13 @@ const PLACES: Place[] = [
     script: 180,
   },
   {
+    name: 'Downloads',
+    path: () => '/you/downloads',
+    ready: (page) => page.getByRole('link', { name: 'Pick a film' }).waitFor(),
+    // The part that looks at what's on the device is 45 of these. It isn't waited for on any other page.
+    script: 215,
+  },
+  {
     name: 'Library',
     path: async (visitor) => {
       await stock(visitor);

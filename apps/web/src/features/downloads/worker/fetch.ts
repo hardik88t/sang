@@ -1,7 +1,7 @@
 // A film's bytes from its own site, and the small files that go with it.
 import { type Answer, Trouble } from '@sang/device-films';
 import { isOpened } from '../wire.ts';
-import { extrasOf } from './folders.ts';
+import { extrasOf } from './place.ts';
 import type { FilmRow } from './rows.ts';
 
 /** Is there a site that answers, though not to a page of ours? */

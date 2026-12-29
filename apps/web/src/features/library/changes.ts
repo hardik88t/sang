@@ -1,27 +1,14 @@
-import { type PlaylistDetails, type RouteInput, type RouteOutput, routes, type VideoCard } from '@sang/protocol';
-import type { InfiniteData } from '@tanstack/react-query';
-import { api, sentence } from '@/app/api.ts';
+import { type PlaylistDetails, routes, type VideoCard } from '@sang/protocol';
+import { api } from '@/app/api.ts';
 import { queryClient } from '@/app/queries.ts';
 import { count, say } from '@/ui';
+import { doIt } from './doIt.ts';
 import { videosIn } from './playlistFrom.ts';
-import { editVideos, refresh, videoQuery, videosQuery } from './queries.ts';
+import { editVideos, videoQuery } from './queries.ts';
 
 // What people do with videos, shown at once and put right if the server says no.
 
 const { library, playlists } = routes;
-
-/** True when it was done. The person is told when it wasn't. */
-async function doIt(work: () => Promise<unknown>): Promise<boolean> {
-  try {
-    await work();
-    return true;
-  } catch (error) {
-    say(sentence(error), { bad: true });
-    return false;
-  } finally {
-    refresh();
-  }
-}
 
 export function markWatched(keys: readonly string[], watched: boolean) {
   editVideos(keys, (video) => ({ ...video, watched }));
@@ -96,23 +83,4 @@ export async function takeOut(playlist: { id: string; name: string }, keys: read
 export function hideVideos(playlist: string, keys: readonly string[], hidden: boolean) {
   editVideos(keys, (video) => ({ ...video, hidden }), playlist);
   return doIt(() => api(playlists.hide, { id: playlist, keys: [...keys], hidden }));
-}
-
-type Videos = InfiniteData<RouteOutput<typeof library.videos>, string>;
-/** From one place in the playlist to another, both counted among what's shown. */
-export function moveVideo(playlist: string, from: number, to: number) {
-  const { queryKey } = videosQuery({ in: playlist as RouteInput<typeof library.videos>['in'] });
-  const data = queryClient.getQueryData<Videos>(queryKey);
-  const all = data?.pages.flatMap((page) => page.videos) ?? [];
-  const [moved] = all.splice(from, 1);
-  if (!data || !moved || from === to) return;
-  all.splice(to, 0, moved);
-  let at = 0;
-  const pages = data.pages.map((page) => {
-    const videos = all.slice(at, at + page.videos.length);
-    at += videos.length;
-    return { ...page, videos };
-  });
-  queryClient.setQueryData<Videos>(queryKey, { ...data, pages });
-  void doIt(() => api(playlists.move, { id: playlist, key: moved.key, after: all[to - 1]?.key ?? null }));
 }

@@ -5,5 +5,5 @@
     "types": [],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src/sw", "src/features/downloads/worker"]
+  "include": ["src/sw", "src/features/downloads/worker", "test/workers"]
 }

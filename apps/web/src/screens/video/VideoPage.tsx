@@ -3,8 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useGo } from '@/app/go.ts';
 import { orNone, shown } from '@/app/loaded.ts';
+import { device, type FilmHere } from '@/features/downloads/device.ts';
+import { canDownload, download } from '@/features/downloads/menu.ts';
+import { jobOf } from '@/features/downloads/shown.ts';
+import { useFilmsHere } from '@/features/downloads/useDevice.ts';
 import { copyOf, keepFilm, keptQuery, letFilmGo } from '@/features/kept/kept.ts';
-import { markWatched, takeOffShared, takeOut } from '@/features/library/changes.ts';
+import { change } from '@/features/library/doIt.ts';
 import { libraryAt, playlistAt, watchAt } from '@/features/library/places.ts';
 import { videoQuery } from '@/features/library/queries.ts';
 import { SITE, troubleOf } from '@/features/library/view.ts';
@@ -34,25 +38,44 @@ export function VideoPage() {
         title: one.title,
         done: () => leave('videos'),
       });
-    else void takeOffShared([one]).then(() => leave('shared'));
+    else void change((it) => it.takeOffShared([one]).then(() => leave('shared')));
   });
+  const here = useFilmsHere()?.find((film) => film.key === key);
+  const keep = () => video && download(video);
   return (
     <Video
-      of={shown(of, (one) => one && { ...dataOf(one), ...(copy ? { copy } : {}) })}
-      onCopy={(keep) => void (keep ? keepFilm(key) : letFilmGo(key))}
+      of={shown(
+        of,
+        (one) =>
+          one && {
+            ...dataOf(one),
+            ...(canDownload(one) || here ? { device: onDevice(here, keep) } : {}),
+            ...(copy ? { copy } : {}),
+          },
+      )}
+      onDownload={(on) => (on ? keep() : void device.remove(key))}
+      onCopy={(on) => void (on ? keepFilm(key) : letFilmGo(key))}
+      {...(here?.state === 'done' ? { onExport: () => void device.toFile(key, here.film?.title ?? 'Film') } : {})}
       onPlay={(from) => go(watchAt(key, from === 'start' ? { at: 0 } : {}))}
       onRoom={act(({ title }) => sheets.open({ is: 'intoRoom', bring: { title, what: { add: key } } }))}
       onRename={act((one) => sheets.open({ is: 'renameVideo', video: one }))}
-      onWatched={(on) => void markWatched([key], on)}
+      onWatched={(on) => void change((it) => it.markWatched([key], on))}
       onLevel={act((one) => sheets.open({ is: 'videoLevel', video: one }))}
       onPlaylist={act(({ title }) => sheets.open({ is: 'save', saving: { title, keys: [key] } }))}
       onOutOf={(id) => {
         const list = video?.playlists.find((one) => one.id === id);
-        if (list) void takeOut(list, [key]);
+        if (list) void change((it) => it.takeOut(list, [key]));
       }}
       {...(video && (video.mine || (video.by && video.visibility === 'unlisted')) ? { onRemove: remove } : {})}
     />
   );
+}
+
+function onDevice(film: FilmHere | undefined, keep: () => void): VideoData['device'] {
+  if (!film) return { state: 'none' };
+  if (film.state === 'done')
+    return { state: 'here', ...(film.kept ? {} : { note: 'Plays without internet. Sang saved it while you watched' }) };
+  return { state: 'part', job: jobOf(film, { keep, pause: () => void device.pause(film.key) }) };
 }
 
 function dataOf(video: VideoDetails): VideoData {

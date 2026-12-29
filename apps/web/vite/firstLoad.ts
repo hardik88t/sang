@@ -39,6 +39,12 @@ const FIRST: First[] = [
   framed(/^\/rooms\/([^/]+)$/, 'screens/rooms/RoomDetailsPage.tsx', '/api/rooms/$1'),
   framed(/^\/you$/, 'screens/you/YouPage.tsx'),
   framed(/^\/you\/settings$/, 'screens/you/SettingsPage.tsx'),
+  {
+    at: /^\/you\/downloads$/,
+    // Without it, nothing is known of what is here.
+    modules: ['shell/Shell.tsx', 'screens/you/DownloadsPage.tsx', 'features/downloads/films.ts'],
+    asks: ['/api/rooms'],
+  },
   framed(/^\/you\/account$/, 'features/account/AccountPage.tsx', '/api/account/sessions'),
   framed(
     /^\/admin$/,

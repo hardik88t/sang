@@ -1,10 +1,13 @@
 // What waits until the first page is up: keeping the app and the films on this device.
 import { router } from '@/app/router.tsx';
 import { say } from '@/ui';
+import { comingHere } from './coming.ts';
+import { filmsHere } from './device.ts';
 import { deviceFilms } from './films.ts';
+import { type Here, hereOf, isComing } from './here.ts';
 import { keepShell, newVersion } from './shell.ts';
 
-/** Nobody wants to hear of a new version in the middle of a film. */
+/** Nobody wants to hear of a new version, or of another film, in the middle of one. */
 const isWatching = () => /^\/(r|watch)\//.test(router.state.location.pathname);
 
 export function start() {
@@ -19,4 +22,34 @@ export function start() {
   newVersion.subscribe(tell);
   router.subscribe('onResolved', tell);
   tell();
+  tellOfDownloads();
 }
+
+/** The Downloads page shows how each of them goes. */
+const isListed = () => router.state.location.pathname === '/you/downloads';
+/** A download ends long after someone asked for it, and on another page. */
+function tellOfDownloads() {
+  let before: ReadonlyMap<string, Here> | null = null;
+  const count = () => {
+    const theirs = (filmsHere.get() ?? []).filter(deviceFilms.isMine);
+    comingHere.set(theirs.filter((film) => isComing(hereOf(film))).length);
+  };
+  // Another person may have signed in.
+  router.subscribe('onResolved', count);
+  filmsHere.subscribe(() => {
+    count();
+    const films = filmsHere.get();
+    if (!films) return;
+    const isSeen = document.visibilityState === 'visible' && !isWatching() && !isListed();
+    for (const film of before && isSeen ? films.filter(deviceFilms.isMine) : []) {
+      // A short one is here before anyone heard that it was coming.
+      const [was = 'waiting', is] = [before?.get(film.key), hereOf(film)];
+      if (!isComing(was) || !film.film) continue;
+      const { title } = film.film;
+      if (is === 'kept') say(`“${title}” is on this device now`);
+      if (is === 'failed') say(`“${title}” stopped downloading`, { bad: true, action: SEE });
+    }
+    before = new Map(films.map((film) => [film.key, hereOf(film)]));
+  });
+}
+const SEE = { label: 'See why', onClick: () => void router.navigate({ to: '/you/downloads' }) };

@@ -18,19 +18,25 @@ const rulesNow = ({ tidy, wifiOnly }: KeepRules): Rules => ({
   sparing: wifiOnly && connection()?.type === 'cellular',
 });
 
-export function browserKeeper(first: KeepRules): Keeper {
+/** `broken`: called when it turns out that this browser can't after all. */
+export function browserKeeper(first: KeepRules, broken: () => void): Keeper {
   const films = createStore<readonly SavedFilm[] | null>(null);
   const page = crypto.randomUUID();
   const channel = new BroadcastChannel(CHANNEL);
+  /** The worker that does the work, once it's known. Told to it alone, orders arrive once and one after another. */
+  let owner: string | null = null;
   /** Orders without an answer. Said again when another worker takes over. */
   const waiting = new Map<string, { order: Order; done: (out: unknown) => void }>();
   /** What plays here. A new worker knows nothing of it. */
   const playing = new Map<string, Order>();
   let worker: Worker | null = null;
+  let isBroken = false;
   let rules = first;
   let n = 0;
 
-  const say = (id: string, order: Order) => channel.postMessage({ id, page, order } satisfies Post);
+  const say = (id: string, order: Order) => {
+    if (owner) channel.postMessage({ id, page, to: owner, order } satisfies Post);
+  };
   function order(what: Order): Promise<unknown> {
     start();
     const id = `${page} ${n++}`;
@@ -52,7 +58,15 @@ export function browserKeeper(first: KeepRules): Keeper {
         waiting.get(data.re)?.done(data.out);
         waiting.delete(data.re);
       }
-      if ('owner' in data) {
+      if ('broken' in data) {
+        isBroken = true;
+        broken();
+        films.set([]);
+        for (const { done } of waiting.values()) done('network');
+        waiting.clear();
+      }
+      if ('owner' in data && data.owner !== owner) {
+        owner = data.owner;
         for (const what of playing.values()) if (![...waiting.values()].some((one) => one.order === what)) order(what);
         for (const [id, { order: what }] of waiting) say(id, what);
       }
@@ -64,13 +78,14 @@ export function browserKeeper(first: KeepRules): Keeper {
       if (data && 'read' in data) worker?.postMessage(data, [...ports]);
     });
     navigator.serviceWorker.startMessages();
-    void order({ do: 'tell' });
+    channel.postMessage({ hello: page } satisfies Post);
   }
 
   return {
     films,
     start,
     async play({ key, version, film, url, room, who }: ToPlay, ms: number): Promise<Playing | null> {
+      if (isBroken) return null;
       const player = `${page} ${n++}`;
       const what: Order = { do: 'play', player, play: { key, version, film, url, room, who } };
       const leave = () => {
@@ -88,6 +103,9 @@ export function browserKeeper(first: KeepRules): Keeper {
     keep: (film) => void order({ do: 'keep', ...film }),
     pause: (key) => void order({ do: 'pause', key }),
     remove: async (key, who) => void (await order({ do: 'remove', key, who })),
+    toFile: async (key, name) => (await import('./toFile.ts')).toFile(key, name),
+    // What a browser says of its space is made up: Chrome always finds 10 GB more.
+    free: async () => null,
     rule(to) {
       rules = to;
       if (worker) tellRules();

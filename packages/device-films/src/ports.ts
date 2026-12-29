@@ -1,9 +1,51 @@
 import type { Timers } from '@sang/kit';
-import type { Why } from './answer.ts';
+import type { Head, Why } from './answer.ts';
 import type { RowStore } from './ledger.ts';
-import type { Answer, Disk } from './loader.ts';
 import type { Row, State } from './row.ts';
 import type { Runs } from './runs.ts';
+
+export interface Answer extends Head {
+  body: AsyncIterable<Uint8Array>;
+}
+
+/** One film's place on this device. */
+export interface Disk {
+  /** Throws `Trouble('full')` when it doesn't fit. */
+  write(piece: number, at: number, bytes: Uint8Array): Promise<void>;
+  read(piece: number, at: number, length: number): Promise<Uint8Array>;
+  /** It's whole: it never changes again, and others may read it. */
+  finish(piece: number): Promise<void>;
+  drop(piece: number): Promise<void>;
+}
+
+export interface LoaderPorts {
+  timers: Timers;
+  disk: Disk;
+  /** Where the film is now. `stale` was refused: another one, or the same when there's no other. */
+  address(stale: string | null): Promise<string>;
+  /** Bytes from `from` on, up to `to` or the end. */
+  get(url: string, from: number, to: number | null, signal: AbortSignal): Promise<Answer>;
+  /** Clears other films. False when none may go. */
+  makeRoom(): Promise<boolean>;
+  /** Something is different: what's here, or what's wrong. */
+  changed(): void;
+}
+
+export interface Known {
+  size: number | null;
+  etag: string | null;
+  /** The site that gave that tag. Another one, such as Sang with its own copy, has its own for the same file. */
+  site: string | null;
+  have: Runs;
+}
+
+/** Where the player's bytes go. */
+export interface Sink {
+  /** Resolves when it wants more. */
+  give(bytes: Uint8Array): Promise<void>;
+  /** They can't come from here: it has to ask the film's site itself, from this byte on. */
+  pass(at: number): void;
+}
 
 /** Its `write` leaves a piece alone that is whole already: the row may not have said so before the browser was killed. */
 export interface FilmDisk extends Disk {

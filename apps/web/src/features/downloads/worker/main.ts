@@ -14,6 +14,7 @@ declare const self: DedicatedWorkerGlobalScope;
 
 const channel = new BroadcastChannel(CHANNEL);
 const post = (message: Post) => channel.postMessage(message);
+const me = crypto.randomUUID();
 
 let last: Rules | null = null;
 let ruled: () => void = () => {};
@@ -68,15 +69,19 @@ async function obey(films: Shelf<KnownFilm>, page: string, order: Order): Promis
       return films.rule(order.rules);
     case 'poke':
       return films.poke();
-    case 'tell':
-      return post({ news: films.films });
   }
 }
 
+function introduce(films: Shelf<KnownFilm>) {
+  post({ owner: me });
+  post({ news: films.films });
+}
+
 channel.onmessage = async ({ data }: MessageEvent<Post>) => {
+  if ('hello' in data && shelf) introduce(shelf);
   if (!('order' in data)) return;
   if (data.order.do === 'rule') rule(data.order.rules);
-  if (!shelf) return;
+  if (!shelf || data.to !== me) return;
   watch(data.page);
   const out = await obey(shelf, data.page, data.order).catch(() => 'network');
   post({ re: data.id, out: out ?? null });
@@ -84,7 +89,7 @@ channel.onmessage = async ({ data }: MessageEvent<Post>) => {
 
 void navigator.locks.request(OWNER, async () => {
   await hasRules;
-  shelf = await Shelf.open<KnownFilm>(
+  const opening = Shelf.open<KnownFilm>(
     {
       timers: realTimers,
       newId: () => crypto.randomUUID(),
@@ -99,7 +104,12 @@ void navigator.locks.request(OWNER, async () => {
     },
     last ?? { tidy: false, sparing: false },
   );
-  post({ owner: true });
+  try {
+    shelf = await opening;
+  } catch {
+    return post({ broken: true });
+  }
+  introduce(shelf);
   // Until this tab closes.
   await new Promise(() => {});
 });

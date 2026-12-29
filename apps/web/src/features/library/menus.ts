@@ -21,7 +21,9 @@ import { queryClient } from '@/app/queries.ts';
 import { shareLink } from '@/app/share.ts';
 import type { Sheets } from '@/shell/sheets.ts';
 import { type FilmView, LEVEL, type MenuGroups, say } from '@/ui';
-import { forgetPlayed, hideVideos, markWatched, takeOffShared, takeOut } from './changes.ts';
+import type { AllHere } from '../downloads/here.ts';
+import { canDownload, deleteLine, downloadLine, fileLine } from '../downloads/menu.ts';
+import { change } from './doIt.ts';
 import { sharedAt, videoAt } from './places.ts';
 import { videoQuery } from './queries.ts';
 
@@ -31,6 +33,8 @@ export interface Around {
   go: ReturnType<typeof useGo>;
   /** They run this Sang. */
   admin: boolean;
+  /** Which of their films are on this device. */
+  here: AllHere;
   /** The list it's shown in. */
   list?: 'history' | 'going';
   /** Or the playlist, when they may change it. */
@@ -46,15 +50,16 @@ export function filmMenu(videos: Iterable<VideoCard>, around: Around): (film: Fi
   };
 }
 
-function videoMenu(video: VideoCard, { sheets, go, admin, list, playlist }: Around): MenuGroups {
+function videoMenu(video: VideoCard, { sheets, go, admin, list, playlist, ...around }: Around): MenuGroups {
   const { key, title, mine, by, watched, visibility } = video;
   const forget = list && {
     label: list === 'history' ? 'Remove from history' : 'Take off Continue',
     icon: X,
     note: 'Sang forgets how far you got',
-    onSelect: () => void forgetPlayed([key]),
+    onSelect: () => void change((it) => it.forgetPlayed([key])),
   };
-  if (video.closed) return [[forget]];
+  const here = around.here[key];
+  if (video.closed) return [[fileLine(video, here)], [forget, deleteLine(video, here)]];
   return [
     [
       { label: 'Details', icon: Info, onSelect: () => go(videoAt(key)) },
@@ -71,9 +76,10 @@ function videoMenu(video: VideoCard, { sheets, go, admin, list, playlist }: Arou
       {
         label: watched ? 'Not watched' : 'Watched',
         icon: watched ? Undo2 : CheckCheck,
-        onSelect: () => void markWatched([key], !watched),
+        onSelect: () => void change((it) => it.markWatched([key], !watched)),
       },
     ],
+    [canDownload(video) && downloadLine(video, here), fileLine(video, here)],
     [
       mine && { label: 'Rename', icon: Pencil, onSelect: () => sheets.open({ is: 'renameVideo', video }) },
       mine && {
@@ -92,13 +98,13 @@ function videoMenu(video: VideoCard, { sheets, go, admin, list, playlist }: Arou
       playlist && {
         label: video.hidden ? 'Show to others' : 'Hide from others',
         icon: video.hidden ? Eye : EyeOff,
-        onSelect: () => void hideVideos(playlist.id, [key], !video.hidden),
+        onSelect: () => void change((it) => it.hideVideos(playlist.id, [key], !video.hidden)),
       },
       playlist &&
         !playlist.follows && {
           label: `Take out of ${playlist.name}`,
           icon: ListMinus,
-          onSelect: () => void takeOut(playlist, [key]),
+          onSelect: () => void change((it) => it.takeOut(playlist, [key])),
         },
       forget,
       by !== null &&
@@ -106,8 +112,9 @@ function videoMenu(video: VideoCard, { sheets, go, admin, list, playlist }: Arou
           label: 'Take off my list',
           icon: X,
           note: 'Its link opens it again',
-          onSelect: () => void takeOffShared([video]),
+          onSelect: () => void change((it) => it.takeOffShared([video])),
         },
+      deleteLine(video, here),
       mine && {
         label: 'Remove from Library',
         icon: Trash2,

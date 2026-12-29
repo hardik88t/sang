@@ -4,8 +4,9 @@ A push to the rebuild's base branch runs the checks and, when all pass, `.github
 
 1. `apps/server/scripts/config.ts` writes `apps/server/wrangler.deploy.jsonc` from `wrangler.jsonc`: the address, the
    database's id and the version. That file is never committed.
-2. The database and the bucket for films are made if they aren't there, and the database gets its new migrations. Without
-   the bucket Sang works, and films play from their own links only.
+2. The database is made if it isn't there, and gets its new migrations. The two buckets are made by hand, once, because
+   GitHub's key for Cloudflare may not: `npx wrangler r2 bucket create sang-beta-films --location apac`, and the same for
+   `sang-beta-app`. Without them a deploy stops before anything goes live.
 3. The Worker goes live. Durable Objects start again: pages come back by themselves within a second or two.
 4. `/api/health` is asked until the new version answers. If it doesn't, the version before is put back.
 

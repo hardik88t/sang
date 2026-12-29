@@ -97,8 +97,10 @@ computer, and gives GitHub a copy that only builds of the main branches can use.
 installs a new one, so the folder it names belongs in two places.
 
 The key is given only to the `release` job of `.github/workflows/android.yml`. After a push to the base branch, and once the
-emulated phones are green, `apps/server/scripts/build-app.ts` builds and signs it, and `release-app.ts` puts it out, unless the
-signature isn't the known one. They're two steps, so that what builds the app can't reach the site, and the other way round.
+emulated phones are green, `apps/server/scripts/build-app.ts` builds and signs it, and `release-app.ts` brings it to the site,
+unless the signature isn't the known one. They're two steps, so that what brings it never has the key. The site takes it from
+that job only: GitHub signs a note that says which job is asking (`apps/server/src/phone/release.ts`), so no key for this is
+kept anywhere. A number that is there already is never given to another file, and the newest never goes back to a lower one.
 The site then answers at:
 
 | Address | For |

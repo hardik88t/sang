@@ -32,7 +32,7 @@ export function RoomSheets({
   busy: boolean;
   error: string | null;
   onChange: (what: RoomChange, then?: () => void) => void;
-  onPerson: (what: PersonChange) => void;
+  onPerson: (what: PersonChange, then?: () => void) => void;
   onDelete: () => void;
 }) {
   const is = (one: RoomSheet) => open && which === one;
@@ -79,7 +79,7 @@ export function RoomSheets({
         names={room.added}
         busy={busy}
         error={error}
-        onAdd={(name) => onPerson({ how: 'addPerson', name })}
+        onAdd={(name, then) => onPerson({ how: 'addPerson', name }, then)}
         onRemove={(name) => onPerson({ how: 'removePerson', name })}
       />
       <PeopleSheet
@@ -89,7 +89,7 @@ export function RoomSheets({
         names={room.blocked}
         busy={busy}
         error={error}
-        onAdd={(name) => onPerson({ how: 'block', name })}
+        onAdd={(name, then) => onPerson({ how: 'block', name }, then)}
         onRemove={(name) => onPerson({ how: 'unblock', name })}
       />
       <Confirm

@@ -102,7 +102,7 @@ export function RoomDetailsPage() {
           busy={change.isPending || person.isPending}
           error={failed ? sentence(failed) : null}
           onChange={(what, then) => change.mutate(what, { onSuccess: then })}
-          onPerson={(what) => person.mutate(what)}
+          onPerson={(what, then) => person.mutate(what, { onSuccess: then })}
           onDelete={() => remove.mutate()}
         />
       )}

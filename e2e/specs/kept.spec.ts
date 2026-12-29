@@ -86,12 +86,11 @@ test('the admin sees what the copies take, keeps one for good, and deletes one w
   await page.getByRole('combobox', { name: 'Added by' }).selectOption(ravi.name);
   await expect(page.getByText('Goes in 24 hours')).toHaveCount(2);
   const choose = async (name: string | RegExp, what: string) => {
+    // The one before fades out, and has the same things in it.
+    await expect(page.getByRole('menu').or(page.getByRole('dialog'))).toHaveCount(0);
     await page.getByRole('button', { name }).click();
     const action = { name: new RegExp(`^${what}`) };
-    const button = page.getByRole('menuitem', action).or(page.getByRole('dialog').getByRole('button', action));
-    await button.click();
-    // The next menu opens only once this one is gone.
-    await expect(button).toHaveCount(0);
+    await page.getByRole('menuitem', action).or(page.getByRole('dialog').getByRole('button', action)).click();
   };
   await choose('More for harbour', 'Keep for good');
   await expect(page.getByText('Kept for good')).toBeVisible();

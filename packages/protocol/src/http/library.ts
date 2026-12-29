@@ -23,6 +23,8 @@ export const VideoCard = z.object({
   thumb: z.nullable(z.string()),
   /** Seconds. */
   length: z.nullable(z.number()),
+  /** Bytes, when its site says. */
+  size: z.nullable(z.number()),
   /** Seconds in: where they left it. */
   at: z.number(),
   watched: z.boolean(),

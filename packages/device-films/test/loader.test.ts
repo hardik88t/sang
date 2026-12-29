@@ -298,7 +298,7 @@ describe('a device without space', () => {
     expect(world.wrong(loader.known.have)).toBeNull();
   });
 
-  it('lets the player go on by itself when nothing fits, and saves again once there is space [Q-446]', async () => {
+  it('lets the player go on by itself when nothing fits, and saves again once there is space [Q-406] [Q-446]', async () => {
     const world = new World(SIZE);
     world.space = 0;
     const loader = world.loader();

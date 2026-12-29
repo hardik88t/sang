@@ -62,6 +62,15 @@ describe('opening a film', () => {
     });
   });
 
+  it('says which film a device has to look into first: an MKV, and not an MP4 [Q-488]', async () => {
+    net.files.set('two mkv', 6000);
+    for (const [name, ready] of [
+      ['one', 'as-is'],
+      ['two mkv', 'check'],
+    ] as const)
+      expect(await ann.call(films.open, { key: await add(driveLink(name)) })).toMatchObject({ ready });
+  });
+
   it('asks the site when a player couldn’t, and says what’s wrong or what’s new [Q-191, Q-192, Q-194]', async () => {
     const key = await add(driveLink('one'));
     net.files.set('one', 7000);

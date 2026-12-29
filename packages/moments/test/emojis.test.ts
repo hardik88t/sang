@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EMOJIS, EMOJI_CHOICES, oneEmoji } from '../src/emojis.ts';
 
-describe('one emoji', () => {
+describe('one emoji [Q-436]', () => {
   it.each(['😂', '❤️', '❤️‍🔥', '👨‍👩‍👧', '🇮🇳', '#️⃣', '👋🏽'])('is %s', (e) => {
     expect(oneEmoji(` ${e} `)).toBe(e);
   });

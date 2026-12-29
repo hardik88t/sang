@@ -39,6 +39,7 @@ export function toVideo(row: VideoRow): VideoCard {
     site: row.kind,
     thumb: row.closed ? null : thumbOf(row.kind, row.ref),
     length: info.duration ?? row.length,
+    size: row.closed ? null : info.size || null,
     at: row.at ?? 0,
     watched: Boolean(row.watched),
     failing: row.fails >= MOST_FAILS,

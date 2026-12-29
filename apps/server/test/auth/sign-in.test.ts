@@ -60,7 +60,7 @@ describe('making an account', () => {
     expect(link.path).toMatch(/^\/invite#[2-9a-z]{32}$/);
     const invite = wordOf(link);
     const ben = new Visitor();
-    expect(await ben.call(auth.lookAtLink, { word: invite })).toEqual({ is: 'invite' });
+    expect(await ben.call(auth.lookAtLink, { word: invite })).toEqual({ is: 'invite', from: 'olga' });
     expect(await ben.call(auth.signUp, { username: 'ben', password, invite })).toMatchObject({
       viewer: { username: 'ben', role: 'user' },
     });

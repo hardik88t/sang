@@ -5,7 +5,8 @@ Owner: the sign-in thread. Code: `apps/server/src/{auth,limits,access,admin,brin
 
 ## Who gets in
 
-- **By invite.** The admin makes a link, `/invite#word`. It works once, for 24 hours.
+- **By invite.** The admin makes a link, `/invite#word`. It works once, for 24 hours. With the switch `signUps` on, nobody
+  needs one.
 - **From the Sang before this one.** When the Worker has `LIVE` and `LIVE_SITE`, a name nobody has here yet is asked
   there. If the password is right there, the account is made here with the same name, password and role. That site is only
   asked, never changed. Someone who has an account here is never asked for there again.
@@ -26,6 +27,36 @@ To end one: take it out of the database, then `closeSockets(env, who, session)` 
 
 The pages are in `apps/web/src/features/auth`: `/signin`, `/invite`. On a developer's machine a name without a password is
 enough.
+
+## Who may do what
+
+`apps/server/src/access/rules.ts` is the whole rule, for rooms, playlists and films. Someone is the `owner`, a `manager` (the
+admin), a `guest`, or nothing: then the thing isn't there for them (`gone()`), and the answer doesn't say why.
+
+| | Who |
+| --- | --- |
+| open it | `public`: everyone. `unlisted`: whoever has its link, and those who opened it once. `private`: its owner, and people added to the room |
+| name and rules, remove it, send someone out, block | the owner, and the admin where they may open it |
+| its level, its link, who is added, a room's playlists | the owner alone |
+
+- A room is only ever named by its link. A playlist or a film needs its share key as well.
+- Someone who is blocked in a room sees nothing of it, the admin included.
+- The admin doesn't see private things. Their pages show what everyone's show.
+- A playlist chosen for a room counts while the room's owner may open it themselves.
+- Ask `may(kind, role, action)` or `must(...)`. A list uses `onTheirPages(...)`, the same rule as a `WHERE`.
+- Changing the rule means changing `test/access/rules.test.ts` too: it holds the rule once more, by person.
+
+## The admin
+
+`auth: 'admin'` in the contract; the code is in `apps/server/src/admin`. People, invites, sign-in links, the site's switches,
+every room, and a log of what admins did (90 days).
+
+- Nobody changes their own role or deletes their own account there, so there is always an admin left.
+- A room that isn't on the admin's own pages says only whose it is, its level and how many are inside. Its name isn't
+  in the log either. The admin can close it.
+- `readSettings(db)` gives the site's switches. A change reaches the rooms in use at once, the others when someone comes in.
+- Deleting an account ends its sessions, closes what it has open, deletes its rooms, then its row and all that is tied to
+  it. What an area keeps outside the database is deleted in `admin/remove.ts`.
 
 ## Limits
 

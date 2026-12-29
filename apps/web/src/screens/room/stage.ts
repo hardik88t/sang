@@ -1,0 +1,77 @@
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { RoomLayout } from './layout.ts';
+
+/** What can stand beside the film, or under it on an upright phone. */
+export type Side = 'chat' | 'queue' | 'people';
+
+/** What the frame tells whatever lies in it. */
+export interface Stage {
+  layout: RoomLayout;
+  /** The room is small, in a corner of another page. */
+  mini: boolean;
+  /** The controls are in sight. */
+  awake: boolean;
+  wake: () => void;
+  /** Out of sight at once: a tap on the film while they show. */
+  rest: () => void;
+  side: Side | null;
+  setSide: (side: Side | null) => void;
+}
+const none = () => {};
+export const StageContext = createContext<Stage>({
+  layout: 'wide',
+  mini: false,
+  awake: true,
+  wake: none,
+  rest: none,
+  side: null,
+  setSide: none,
+});
+export const useStage = (): Stage => use(StageContext);
+
+const FADE_AFTER = 2200;
+
+/** The controls come with a tap or a moving mouse and go again while the film runs. `stay`: it is paused,
+    or somebody is in the middle of something. */
+export function useAwake(stay: boolean) {
+  const [awake, setAwake] = useState(true);
+  const timer = useRef<number>(undefined);
+  const staying = useRef(stay);
+  staying.current = stay;
+  const wake = useCallback(() => {
+    window.clearTimeout(timer.current);
+    setAwake(true);
+    if (!staying.current) timer.current = window.setTimeout(() => setAwake(false), FADE_AFTER);
+  }, []);
+  const rest = useCallback(() => {
+    window.clearTimeout(timer.current);
+    setAwake(false);
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: play and pause both show them, and start the clock anew
+  useEffect(() => {
+    wake();
+    return () => window.clearTimeout(timer.current);
+  }, [stay, wake]);
+  return { awake, wake, rest };
+}
+
+/** Each way of lying in the window remembers its own side window. Lying down or going fullscreen starts with only the film. */
+export function useSide(layout: RoomLayout) {
+  const [open, setOpen] = useState<Record<RoomLayout, Side | null>>({
+    upright: 'chat',
+    wide: 'chat',
+    side: null,
+    tall: null,
+  });
+  const [was, setWas] = useState(layout);
+  if (was !== layout) {
+    setWas(layout);
+    setOpen((now) => ({ ...now, side: null, tall: null, upright: 'chat' }));
+  }
+  const setSide = useCallback(
+    // An upright room always has its chat: closing what lies over it goes back to it.
+    (side: Side | null) => setOpen((now) => ({ ...now, [layout]: side ?? (layout === 'upright' ? 'chat' : null) })),
+    [layout],
+  );
+  return useMemo(() => ({ side: open[layout], setSide }), [open, layout, setSide]);
+}

@@ -1,30 +1,87 @@
-/** The headers of every page. What a page may load is named here and nowhere else. */
-export function pageHeaders(request: Request): Record<string, string> {
-  // The Android app hands saved films to the page from the phone itself.
-  const phone = /\bSangApp\/\d+/.test(request.headers.get('user-agent') ?? '') ? ' http://127.0.0.1:*' : '';
-  const csp = [
-    "default-src 'self'",
-    "script-src 'self' https://www.youtube.com",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https:",
-    `media-src 'self' blob: https:${phone}`,
-    `connect-src 'self' https:${phone}`,
-    'frame-src https://www.youtube.com https://www.youtube-nocookie.com',
-    "worker-src 'self' blob:",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-  ].join('; ');
-  return {
-    'content-security-policy': csp,
-    // YouTube refuses to play for a page that doesn't say where it is.
-    'referrer-policy': 'strict-origin-when-cross-origin',
-    'x-content-type-options': 'nosniff',
-    'permissions-policy':
-      'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()',
-    'strict-transport-security': 'max-age=31536000',
-    'cross-origin-opener-policy': 'same-origin-allow-popups',
-    'cache-control': 'no-cache',
+// Owner: the sign-in thread. What the browser is told it may do on our pages. What isn't named here
+// can't run or load, so a mistake somewhere else has little to work with.
+
+const YOUTUBE = 'https://www.youtube-nocookie.com';
+
+const MAY_LOAD: Record<string, readonly string[]> = {
+  'default-src': ["'none'"],
+  'base-uri': ["'none'"],
+  'object-src': ["'none'"],
+  'form-action': ["'self'"],
+  // Nobody may show Sang inside their own page and lead someone's press onto it.
+  'frame-ancestors': ["'none'"],
+  // Others' scripts are named to their path: a whole site could hold anything.
+  'script-src': [
+    "'self'",
+    "'wasm-unsafe-eval'", // converters that run on the device are WebAssembly
+    'https://www.youtube.com/iframe_api',
+    'https://www.youtube.com/s/player/',
+    'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js',
+    'https://www.gstatic.com/cast/sdk/libs/sender/1.0/cast_framework.js',
+    'https://www.gstatic.com/eureka/clank/',
+  ],
+  'style-src': ["'self'", "'unsafe-inline'"], // positions and sizes are set from code
+  'img-src': [
+    ...["'self'", 'data:', 'blob:'],
+    ...['https://i.ytimg.com', 'https://drive.google.com', 'https://lh3.googleusercontent.com'],
+  ],
+  // A film can be on any site someone has a link to.
+  'media-src': ["'self'", 'blob:', 'https:'],
+  'connect-src': ["'self'", 'https:'],
+  'worker-src': ["'self'", 'blob:'],
+  'frame-src': [YOUTUBE],
+  'font-src': ["'self'"],
+  'manifest-src': ["'self'"],
+};
+
+const OURS = '(self)';
+const FILMS = `(self "${YOUTUBE}")`;
+const MAY_USE = {
+  camera: OURS,
+  microphone: OURS,
+  'screen-wake-lock': OURS,
+  autoplay: FILMS,
+  'encrypted-media': FILMS,
+  fullscreen: FILMS,
+  'picture-in-picture': FILMS,
+  'display-capture': '()',
+  geolocation: '()',
+  hid: '()',
+  midi: '()',
+  payment: '()',
+  serial: '()',
+  usb: '()',
+};
+const permissions = Object.entries(MAY_USE)
+  .map(([name, who]) => `${name}=${who}`)
+  .join(', ');
+
+/** The Android app plays saved films from a small server inside itself, on this device only. */
+const APP_FILMS = 'http://127.0.0.1:*';
+
+export function contentPolicy(url: URL, userAgent: string | null): string {
+  const app = /\bSangApp\/\d/.test(userAgent ?? '') ? [APP_FILMS] : [];
+  const more: Record<string, readonly string[]> = {
+    // Older Safari doesn't count a socket to the same host as 'self'.
+    'connect-src': [`${url.protocol === 'http:' ? 'ws' : 'wss'}://${url.host}`, ...app],
+    'media-src': app,
   };
+  return Object.entries(MAY_LOAD)
+    .map(([what, from]) => [what, ...from, ...(more[what] ?? [])].join(' '))
+    .join('; ');
 }
+
+/** For every answer that isn't a page. */
+export const FILE_HEADERS = { 'x-content-type-options': 'nosniff' };
+
+export const pageHeaders = (request: Request): Record<string, string> => ({
+  ...FILE_HEADERS,
+  'content-security-policy': contentPolicy(new URL(request.url), request.headers.get('user-agent')),
+  // Not `no-referrer`: YouTube refuses to play for a page that doesn't say where it is.
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': permissions,
+  'strict-transport-security': 'max-age=31536000',
+  // Casting opens a window of Google's that has to answer us.
+  'cross-origin-opener-policy': 'same-origin-allow-popups',
+  'cache-control': 'no-cache',
+});

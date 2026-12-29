@@ -51,7 +51,10 @@ export class Visitor {
       delete rest[name];
       return encodeURIComponent(value);
     });
-    const answer = await this.fetch(route.method, path, route.in && route.method !== 'GET' ? rest : undefined);
+    const inUrl = route.method === 'GET' || route.method === 'DELETE';
+    const given = Object.entries(rest).filter(([, value]) => value !== undefined);
+    const query = inUrl && given.length ? `?${new URLSearchParams(given.map(([k, v]) => [k, String(v)]))}` : '';
+    const answer = await this.fetch(route.method, path + query, route.in && !inUrl ? rest : undefined);
     return { status: answer.status, body: answer.status === 204 ? undefined : await answer.json() };
   }
 
@@ -59,6 +62,13 @@ export class Visitor {
     const { status, body } = await this.raw(route, input);
     if (status >= 400) throw new Error(`${status} ${JSON.stringify(body)}`);
     return body as RouteOutput<R>;
+  }
+
+  /** What a call was refused with. */
+  async no<R extends Route>(route: R, input: RouteInput<R>): Promise<{ status: number; text: string }> {
+    const { status, body } = await this.raw(route, input);
+    if (status < 400) throw new Error(`It went through: ${JSON.stringify(body)}`);
+    return { status, text: (body as { error: { text: string } }).error.text };
   }
 
   room = (name = 'Film night', more: object = {}) => this.call(routes.rooms.create, { name, ...more });

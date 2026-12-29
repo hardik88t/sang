@@ -1,0 +1,182 @@
+import { env } from 'cloudflare:workers';
+import { routes } from '@sang/protocol';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { answerRoom } from '../src/rooms/asks.ts';
+import { eventually, reset, Visitor } from './helpers.ts';
+import { driveId, driveLink, folderLink, Internet, youTubeId, youTubeLink } from './internet.ts';
+
+const { films, library, playlists } = routes;
+let net: Internet;
+let ann: Visitor;
+beforeEach(async () => {
+  net = new Internet();
+  net.files.set('one', 5000);
+  net.links.set('https://films.example/a.mp4', 200);
+  ann = await new Visitor().signIn('ann');
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await reset();
+});
+const add = async (link: string, who = ann) => (await who.call(library.add, { links: [link] })).videos[0]?.key ?? '';
+const history = async (who: Visitor, where: 'history' | 'going' = 'history') =>
+  (await who.call(library.videos, { in: where })).videos;
+
+describe('opening a film', () => {
+  it('says all a player needs, without asking anyone', async () => {
+    const [drive, tube, link] = [
+      await add(driveLink('one')),
+      await add(youTubeLink('song')),
+      await add('https://films.example/a.mp4'),
+    ];
+    const before = net.asked.length;
+    expect(await ann.call(films.open, { key: drive })).toMatchObject({
+      key: drive,
+      version: 'md5-one-5000',
+      title: 'one',
+      length: 60,
+      kind: 'file',
+      url: `https://www.googleapis.com/drive/v3/files/${driveId('one')}?alt=media&supportsAllDrives=true&key=a%20key`,
+      expires: null,
+      size: 5000,
+      mime: 'video/mp4',
+      ready: 'as-is',
+      at: 0,
+    });
+    expect(await ann.call(films.open, { key: tube })).toMatchObject({ kind: 'youtube', youtube: youTubeId('song') });
+    expect(await ann.call(films.open, { key: link })).toMatchObject({
+      kind: 'file',
+      url: 'https://films.example/a.mp4',
+      size: 5_000_000,
+      ready: 'as-is',
+    });
+    expect(net.asked.length).toBe(before);
+    expect(await answerRoom(env, 'film.open', { key: drive, account: 'ann' })).toEqual({
+      ok: true,
+      key: drive,
+      title: 'one',
+      kind: 'film',
+      version: 'md5-one-5000',
+      length: 60,
+      thumb: expect.stringContaining(driveId('one')),
+    });
+  });
+
+  it('asks the site when a player couldn’t, and says what’s wrong or what’s new', async () => {
+    const key = await add(driveLink('one'));
+    net.files.set('one', 7000);
+    const { version } = await ann.call(films.open, { key });
+    const again = await ann.call(films.open, { key, again: true });
+    expect(again).toMatchObject({ version: 'md5-one-7000', size: 7000 });
+    expect(await ann.no(films.address, { key, version })).toMatchObject({
+      status: 404,
+      text: expect.stringMatching(/changed/),
+    });
+    expect(await ann.call(films.address, { key, version: again.version })).toMatchObject({ expires: null });
+
+    net.files.set('one', false);
+    const failing = async () => (await ann.call(library.video, { key })).failing;
+    expect((await ann.no(films.open, { key, again: true })).text).toMatch(/isn’t shared/);
+    // Everyone in a room reports the same moment: it counts once.
+    await ann.no(films.open, { key, again: true });
+    expect(await failing()).toBe(false);
+    await env.DB.prepare('UPDATE videos SET failed_at = 1').run();
+    await ann.no(films.open, { key, again: true });
+    expect(await failing()).toBe(true);
+    net.files.set('one', 7000);
+    await ann.call(films.open, { key, again: true });
+    expect(await failing()).toBe(false);
+  });
+
+  it('puts what someone plays in their Library, once, unless they have it in something they follow', async () => {
+    const key = await add(driveLink('one'));
+    await ann.call(library.change, { key, visibility: 'public' });
+    const ben = await new Visitor().signIn('ben');
+    await ben.call(films.open, { key });
+    const mine = async () =>
+      (await ben.call(library.videos, { in: 'mine' })).videos.map((v) => [v.title, v.visibility]);
+    expect(await eventually(async () => ((await mine()).length ? await mine() : null))).toEqual([['one', 'private']]);
+    net.folders.set('show', ['a']);
+    const list = (await ben.call(library.add, { links: [folderLink('show')] })).playlists[0]?.id ?? '';
+    const inside = (await ben.call(library.videos, { in: list as 'mine' })).videos[0]?.key ?? '';
+    await ben.call(films.open, { key: inside });
+    await scheduler.wait(50);
+    expect(await mine()).toHaveLength(1);
+  });
+});
+
+describe('where someone is', () => {
+  it('is kept, newest last, and shows in the history and what they were in the middle of', async () => {
+    const [one, song] = [await add(driveLink('one')), await add(youTubeLink('song'))];
+    const now = Date.now();
+    await ann.call(films.progress, { key: one, at: 20.7, length: 60.2, when: now - 5000 });
+    await ann.call(films.progress, { key: song, at: 5, when: now - 1000 });
+    expect((await history(ann)).map((v) => [v.key, v.at, v.length])).toEqual([
+      [song, 5, null],
+      [one, 20, 60],
+    ]);
+    // One that was kept while offline comes late, and one from a clock that runs ahead counts as now.
+    await ann.call(films.progress, { key: one, at: 3, when: now - 60_000 });
+    expect((await ann.call(films.open, { key: one })).at).toBe(20);
+    await ann.call(films.progress, { key: one, at: 55, when: now + 9e9 });
+    expect((await history(ann))[0]).toMatchObject({ key: one, at: 55, watched: true });
+    expect((await history(ann))[0]?.when).toBeLessThanOrEqual(Date.now());
+    expect((await history(ann, 'going')).map((v) => v.key)).toEqual([song]);
+    expect((await ann.call(films.open, { key: one })).at).toBe(0);
+    await ann.call(library.forgetPlayed, { key: one });
+    expect((await history(ann)).map((v) => v.key)).toEqual([song]);
+    expect((await ann.call(library.videos, { in: 'mine' })).videos).toHaveLength(2);
+  });
+
+  it('can be marked by hand, and taking the mark off keeps their place', async () => {
+    const [one, song] = [await add(driveLink('one')), await add(youTubeLink('song'))];
+    await ann.call(films.progress, { key: one, at: 20, length: 60 });
+    await ann.call(library.watched, { keys: [one, song], watched: true });
+    const state = async () =>
+      (await ann.call(library.videos, { in: 'mine', sort: 'az' })).videos.map((v) => [v.watched, v.at]);
+    expect(await state()).toEqual([
+      [true, 20],
+      [true, 0],
+    ]);
+    // A mark alone was never watched here, so it isn't history.
+    expect(await history(ann)).toHaveLength(1);
+    await ann.call(library.watched, { keys: [one, song], watched: false });
+    expect(await state()).toEqual([
+      [false, 20],
+      [false, 0],
+    ]);
+  });
+
+  it('comes from the room for everyone in it, also for a film that was never theirs', async () => {
+    const key = await add(driveLink('one'));
+    const ben = await new Visitor().signIn('ben');
+    await answerRoom(env, 'progress.save', { accounts: ['ann', 'ben', 'nobody'], key, at: 30, length: 60 });
+    expect((await history(ann))[0]).toMatchObject({ at: 30, closed: false });
+    expect(await history(ben)).toMatchObject([{ title: 'one', at: 30, closed: true, thumb: null }]);
+    expect(await history(ben, 'going')).toEqual([]);
+  });
+
+  it('isn’t kept for a film they can’t see', async () => {
+    const key = await add(driveLink('one'));
+    const ben = await new Visitor().signIn('ben');
+    await ben.call(films.progress, { key, at: 5 });
+    await ben.call(library.watched, { keys: [key], watched: true });
+    expect(await history(ben)).toEqual([]);
+    const { n } = (await env.DB.prepare('SELECT count(*) AS n FROM progress').first<{ n: number }>()) ?? { n: -1 };
+    expect(n).toBe(0);
+  });
+});
+
+it('a list that’s getting old is asked for again in the background, by one of its visitors', async () => {
+  net.folders.set('show', ['a']);
+  const id = (await ann.call(library.add, { links: [folderLink('show')] })).playlists[0]?.id ?? '';
+  net.folders.set('show', ['a', 'b']);
+  const seen = async () => (await ann.call(library.videos, { in: id as 'mine' })).videos.length;
+  expect(await seen()).toBe(1);
+  await env.DB.prepare('UPDATE sources SET checked_at = 1').run();
+  const before = net.asked.length;
+  await Promise.all([seen(), seen(), seen()]);
+  await eventually(async () => (await seen()) === 2);
+  expect(net.asked.length - before).toBe(2); // the folder and its files, once
+  expect((await ann.call(playlists.get, { id })).videos).toBe(2);
+});

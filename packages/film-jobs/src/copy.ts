@@ -14,7 +14,7 @@ import type { CopyWork, Tail } from './job.ts';
 import { publish } from './make.ts';
 import { partsIn, pullLanes, pullThrough } from './pull.ts';
 import { type Site, siteOf } from './site.ts';
-import { indexAfter, isPlain, printOf, sniff } from './sniff.ts';
+import { indexAfter, isPlain, proofOf, sniff } from './sniff.ts';
 import { sure } from './sure.ts';
 import { Taker } from './taker.ts';
 import type { Ctx, Next } from './work.ts';
@@ -58,7 +58,7 @@ export async function open(ctx: Copy): Promise<Next> {
     const size = answer.size || (taker.over ? first.length : 0);
     // A squeezed film's first bytes say nothing yet.
     if (!isSqueezed(work)) {
-      const elsewhere = await meet(ctx, first, size);
+      const elsewhere = await meet(ctx, first, size, answer.whole ? null : site);
       if (elsewhere) return elsewhere;
     }
     if (work.format === 'mp4' && !answer.whole && size) work.tail = await tailOf(ctx, site, indexAfter(first), size);
@@ -81,7 +81,7 @@ export async function open(ctx: Copy): Promise<Next> {
 }
 
 /** The first bytes say what it is. Returns where to go on, when that isn't simply getting the rest. */
-async function meet(ctx: Copy, first: Uint8Array, size: number): Promise<Next | null> {
+async function meet(ctx: Copy, first: Uint8Array, size: number, site: Site | null): Promise<Next | null> {
   const {
     work,
     job,
@@ -95,7 +95,7 @@ async function meet(ctx: Copy, first: Uint8Array, size: number): Promise<Next | 
   if (!format || format === 'page' || format === 'zip' || format === 'hls')
     throw new Fail('not_video', format ?? 'unknown');
   work.format = format;
-  work.print = await printOf(size, first);
+  work.print = site && (await printAt(ctx, site, first, size));
   const twin = work.print ? await book.twin(job.film, work.print) : null;
   if (twin) {
     await book.merge(job.film, twin, { convert: work.convert });
@@ -104,6 +104,23 @@ async function meet(ctx: Copy, first: Uint8Array, size: number): Promise<Next | 
   // While an MP4 is made of it, both files are there.
   if (size) await ctx.room(size * (needsMaking(ctx) ? 2 : 1));
   return null;
+}
+
+/** What tells the same film at another link. Null when the site doesn't send parts of it: then it's copied anyway. */
+async function printAt(ctx: Copy, site: Site, first: Uint8Array, size: number): Promise<string | null> {
+  try {
+    return await proofOf(size, first, ctx.ports.secret, async (from, length) => {
+      const { body } = await site.ask(from, from + length - 1, ctx.signal);
+      const taker = new Taker(body, ctx.limits.stallMs);
+      const bytes = await taker.take(length);
+      taker.stop();
+      return bytes;
+    });
+  } catch (err) {
+    ctx.check();
+    if (err instanceof Fail || err instanceof Trouble) return null;
+    throw err;
+  }
 }
 
 /** Does it send any part of the file? Asks for the second one, and keeps it. */
@@ -242,7 +259,7 @@ export async function inflate(ctx: Copy): Promise<Next> {
     for (let n = 0, got = 0; got < size; n++) {
       const bytes = await taker.take(chunk);
       if (n === 0) {
-        const elsewhere = await meet(ctx, bytes, size);
+        const elsewhere = await meet(ctx, bytes, size, null);
         if (elsewhere) return elsewhere;
       }
       got += bytes.length;

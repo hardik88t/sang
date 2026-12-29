@@ -69,8 +69,32 @@ Mouse and finger differ by variant, not by width: `mouse:`, `touch:`. `calm:` is
 
 `LinkProvider` gives `ui` the router's link; `ui` itself knows no router.
 
+## The room
+
+`screens/room/RoomFrame` is the room's window. It knows nothing of rooms or players; every part comes in through a slot, and
+`/r/friday` in the gallery shows it with stand-ins (`?paused`, `?film=none`, `?alone`, `?notice=wait`, `?ended=full`;
+`/library?mini=1` for the small one).
+
+| Shape | When | What |
+| --- | --- | --- |
+| `upright` | a phone, a small window | film, one line for film and room, chat. Queue and people come over the chat |
+| `side` | a phone on its side, fullscreen on anything wide | only the film; one window beside it when asked for |
+| `tall` | fullscreen on an upright phone | only the film, in the middle; its controls in the black around it. The chat comes from below |
+| `wide` | from 1000 × 560 | bar, film, its title, what comes next; chat, queue or people in a card beside it |
+| small | `mini` | the film alone, in the corner it was pulled to, over any page |
+
+- **All shapes are the same elements**, with other classes. Moving the film to another parent would start it anew.
+- From the bottom up: `stage`, `floating` (reactions, effects; can't be touched), the bar and `controls`, `notice`, `over`
+  (emoji bar, pop-ups), and `circles` over the whole window.
+- **Nothing lies at the film's top right**: the circles start there. Lock, settings and captions sit along the bottom.
+- The frame decides when the controls go (2.2 s, never while `running` is false or `busy`) and what is open beside the film.
+  The parts read it: `useStage()` gives `layout awake wake rest side setSide mini`, `--foot` the height the controls take now.
+- `notice` is for what the room waits for. `say` is for what happened. People coming and going are a line in the chat.
+- `RoomEnded` says why there is no room any more and offers the way on. `roomMenu` is the room's `⋮`: watch, room, yours.
+
 ## Checks
 
 `pnpm --filter @sang/web looks` opens every screen, on a phone and a laptop, dark and light, and fails when axe finds
 something, a finger can't hit a control (44 px), the page scrolls sideways, there isn't exactly one h1, or the console has an
-error. `moves.spec.ts` walks through sheets, menus, Back, picking, reordering and search with the keyboard.
+error. `moves.spec.ts` walks through sheets, menus, Back, picking, reordering and search with the keyboard. `room.spec.ts` turns
+the phone, makes the room small and wide, and checks that the film is still the same one.

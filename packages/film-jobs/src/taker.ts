@@ -51,7 +51,7 @@ export class Taker {
         ? err
         : new Trouble('link', `The connection dropped (${err instanceof Error ? err.message : err})`);
     } finally {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
     }
   }
 

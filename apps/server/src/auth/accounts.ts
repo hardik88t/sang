@@ -6,8 +6,8 @@ import { hashPassword } from './password.ts';
 import { newSession } from './sessions.ts';
 import { hashWord } from './words.ts';
 
-/** What lets a new account in. `first`: nobody has one yet, and this one runs Sang. */
-export type Entry = { by: 'invite'; word: string } | { by: 'first' };
+/** What lets a new account in. `open`: anyone may, says the admin. `first`: nobody has one yet, and this one runs Sang. */
+export type Entry = { by: 'invite'; word: string } | { by: 'open' } | { by: 'first' };
 export type Refusal = 'name_taken' | 'invite_gone' | 'not_first';
 
 /**
@@ -29,10 +29,11 @@ export async function signUp(
     isNull(links.usedAt),
     gt(links.expiresAt, now),
   );
-  const mayEnter =
-    entry.by === 'invite'
-      ? exists(db.select({ id: links.id }).from(links).where(invite))
-      : notExists(db.select({ id: users.id }).from(users));
+  const mayEnter = {
+    invite: exists(db.select({ id: links.id }).from(links).where(invite)),
+    first: notExists(db.select({ id: users.id }).from(users)),
+    open: sql`1`,
+  }[entry.by];
   const role = entry.by === 'first' ? 'admin' : 'user';
   // The hash has a salt nobody else has, so this finds the account only if it's the one just made.
   const made = db

@@ -4,8 +4,11 @@ import { devRoutes } from './auth/dev.ts';
 import { authRoutes } from './auth/routes.ts';
 import type { Env } from './core/env.ts';
 import { errorResponse, Refused } from './core/errors.ts';
-import { pageHeaders } from './core/headers.ts';
+import { FILE_HEADERS, pageHeaders } from './core/headers.ts';
 import type { App } from './core/implement.ts';
+import { filmRoutes } from './films/routes.ts';
+import { playlistRoutes } from './library/playlist-routes.ts';
+import { videoRoutes } from './library/video-routes.ts';
 import { phoneRoutes } from './phone/routes.ts';
 import { roomRoutes } from './rooms/routes.ts';
 import { userRoutes } from './users/notify.ts';
@@ -19,6 +22,9 @@ authRoutes(app);
 devRoutes(app);
 adminRoutes(app);
 roomRoutes(app);
+videoRoutes(app);
+playlistRoutes(app);
+filmRoutes(app);
 userRoutes(app);
 phoneRoutes(app);
 
@@ -35,7 +41,7 @@ app.get('/version.json', (c) =>
   Response.json({ version: c.env.VERSION }, { headers: { 'cache-control': 'no-store' } }),
 );
 
-for (const path of ['/api/*', '/ws/*', '/app/*', '/.well-known/*'])
+for (const path of ['/api/*', '/ws/*', '/app/*', '/media/*', '/.well-known/*'])
   app.all(path, () => errorResponse(new Refused('gone', 'There is nothing at this address'), path));
 
 // Everything else is the web app: its own files, or the page for any other address.
@@ -43,7 +49,7 @@ app.get('*', async (c) => {
   const file = await c.env.ASSETS.fetch(c.req.raw);
   const isPage = file.headers.get('content-type')?.startsWith('text/html');
   const answer = new Response(file.body, file);
-  for (const [name, value] of Object.entries(isPage ? pageHeaders(c.req.raw) : { 'x-content-type-options': 'nosniff' }))
+  for (const [name, value] of Object.entries(isPage ? pageHeaders(c.req.raw) : FILE_HEADERS))
     answer.headers.set(name, value);
   return answer;
 });

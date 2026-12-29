@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Fail, Trouble } from '../src/failure.ts';
+import { openLink, webAddress } from '../src/link.ts';
 import { partsIn, pullLanes, pullThrough } from '../src/pull.ts';
-import { siteOf, webAddress } from '../src/site.ts';
+import { siteOf } from '../src/site.ts';
 import { Taker } from '../src/taker.ts';
 import { bytesOf, type Film, type FilmSite, filmSite, hurried, sum, until } from './kit.ts';
 
@@ -246,10 +247,33 @@ describe('asking a site', () => {
       'https://10.0.0.1/a',
       'https://[::1]/a',
       'https://box.internal/a',
+      'https://box.internal./a',
+      'https://films.example.com:22/a',
       'https://me:pw@films.example.com/a',
       'nonsense',
     ]) {
       expect(() => webAddress(bad), bad).toThrow(Fail);
     }
+  });
+
+  it('goes where a link sends it, unless that’s no place for us', async () => {
+    const asked: string[] = [];
+    const sends = (to: Record<string, string>) => async (url: string) => {
+      asked.push(url);
+      return to[url] ? new Response(null, { status: 302, headers: { Location: to[url] } }) : new Response('film');
+    };
+    const first = 'https://films.example.com/a';
+    const { res, url } = await openLink(
+      sends({ [first]: '/b', 'https://films.example.com/b': '//cdn.example/c' }),
+      first,
+    );
+    expect([url, await res.text()]).toEqual(['https://cdn.example/c', 'film']);
+    asked.length = 0;
+    for (const bad of ['http://films.example.com/b', 'https://10.0.0.1/', 'https://metadata.internal./', 'file:///etc'])
+      await expect(openLink(sends({ [first]: bad }), first), bad).rejects.toBeInstanceOf(Fail);
+    expect(new Set(asked)).toEqual(new Set([first]));
+    asked.length = 0;
+    await expect(openLink(sends({ [first]: first }), first)).rejects.toMatchObject({ code: 'link_gone' });
+    expect(asked).toHaveLength(6);
   });
 });

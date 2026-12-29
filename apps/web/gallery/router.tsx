@@ -11,7 +11,7 @@ addEventListener('popstate', tell);
 export function go(href: string, replace = false) {
   const keep = new URLSearchParams(location.search);
   const to = new URL(href, location.href);
-  for (const k of ['state', 'theme']) if (keep.has(k)) to.searchParams.set(k, keep.get(k) as string);
+  for (const k of ['state', 'theme', 'mini', 'paused']) if (keep.has(k)) to.searchParams.set(k, keep.get(k) as string);
   if (replace) history.replaceState(history.state, '', to);
   else {
     history.pushState(null, '', to);

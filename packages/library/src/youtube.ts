@@ -9,7 +9,7 @@ const FEED_HOLDS = 15;
 const NOT_THERE = 'YouTube says that playlist doesn’t exist or is private. On YouTube, make it unlisted or public.';
 
 /** Why only the newest videos of a playlist are listed. */
-export type Partial = 'nokey' | 'off' | 'blocked' | 'limit' | 'refused' | 'long';
+export type PartialWhy = 'nokey' | 'off' | 'blocked' | 'limit' | 'refused' | 'long';
 
 export interface YouTubeFilm {
   id: string;
@@ -38,7 +38,7 @@ export async function youTubeTitle(id: string, fetch: Fetch): Promise<string> {
 const nameOf = (x: unknown) => tidy(textOf(x), 200) || 'YouTube video';
 
 /** What the key can't do is no reason to go without: YouTube's own feed has the newest. */
-function whyNot({ status, data }: Answer): Partial {
+function whyNot({ status, data }: Answer): PartialWhy {
   const said = JSON.stringify(data.error ?? {});
   if (/accessNotConfigured|SERVICE_DISABLED/i.test(said)) return 'off';
   if (/API_KEY_|API key/i.test(said)) return 'blocked';
@@ -49,7 +49,7 @@ export async function youTubePlaylist(
   id: string,
   google: Google,
   { most = 1000 } = {},
-): Promise<Listed<YouTubeFilm> & { partial: Partial | null }> {
+): Promise<Listed<YouTubeFilm> & { partial: PartialWhy | null }> {
   if (/^(WL|LL|HL)$/.test(id))
     throw new Problem(
       'wrong',
@@ -69,8 +69,8 @@ async function fromApi(
   google: Google,
   key: string,
   most: number,
-): Promise<(Listed<YouTubeFilm> & { partial: Partial | null }) | Partial> {
-  const get = async (what: string, query: Record<string, string>): Promise<Record<string, unknown> | Partial> => {
+): Promise<(Listed<YouTubeFilm> & { partial: PartialWhy | null }) | PartialWhy> {
+  const get = async (what: string, query: Record<string, string>): Promise<Record<string, unknown> | PartialWhy> => {
     const answer = await askJson(google, `${API}/${what}?${new URLSearchParams({ ...query, key })}`, 'YouTube');
     if (answer.status === 404) throw new Problem('gone', NOT_THERE);
     return answer.ok ? answer.data : whyNot(answer);
@@ -117,7 +117,7 @@ const unXml = (text: string) =>
   });
 const field = (xml: string, name: string) => unXml(new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)?.[1] ?? '');
 
-async function fromFeed(id: string, fetch: Fetch, why: Partial) {
+async function fromFeed(id: string, fetch: Fetch, why: PartialWhy) {
   let res: Response;
   try {
     res = await fetch(`${FEED}?playlist_id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(15_000) });

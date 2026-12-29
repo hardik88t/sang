@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { SANG } from '../kit/beta.ts';
 import { deploy, NEWER } from '../kit/deploy.ts';
 import { hasFilm, isWhole, settles } from '../kit/device.ts';
-import { GOOD } from '../kit/line.ts';
+import { GOOD, SLOW_4G } from '../kit/line.ts';
 import { whileTidying } from '../kit/memory.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test, type World } from '../kit/test.ts';
@@ -67,6 +67,47 @@ for (const state of ['cut', 'silent'] as const)
     await expect(page.getByText(asha.name).filter({ visible: true }).first()).toBeVisible();
     expect(Date.now() - began).toBeLessThan(4000);
   });
+
+test('someone’s first film has a slow connection to itself, and the app is kept after it', async ({
+  world,
+  person,
+}) => {
+  const asha = await person('asha', { line: SLOW_4G });
+  const { page } = asha;
+  const { key } = await hasFilm(asha, world, 'Lantern');
+  const kept = () =>
+    page.evaluate(async () => {
+      const shelves = await Promise.all((await caches.keys()).map((name) => caches.open(name)));
+      return (await Promise.all(shelves.map((one) => one.keys()))).flat().map(({ url }) => new URL(url).pathname);
+    });
+  // Only the whole app has it, no page asks for it.
+  const hasApp = async () => (await kept()).includes('/icons/icon-512.png');
+  const hadApp: boolean[] = [];
+  await page.exposeFunction('playsThrough', async () => void hadApp.push(await hasApp()));
+  await page.addInitScript(() =>
+    document.addEventListener('canplaythrough', () => (window as unknown as { playsThrough(): void }).playsThrough(), {
+      capture: true,
+      once: true,
+    }),
+  );
+  await asha.open(`/watch/${key}`);
+  await expect.poll(() => hadApp, { timeout: 15_000 }).toEqual([false]);
+  asha.line.shape = GOOD;
+  await settles(asha);
+  expect(await hasApp()).toBe(true);
+  // Clearing voices takes as much as half of the rest. It comes with the first call.
+  expect((await kept()).filter((path) => path.includes('rnnoise'))).toEqual([]);
+});
+
+test('a browser that keeps nothing plays a film from its site at once', async ({ world, person }) => {
+  const asha = await person('asha', { keeps: false });
+  const { page } = asha;
+  const { key, path } = await hasFilm(asha, world, 'Lagoon');
+  const known = page.waitForResponse(/\/open$/).then(() => Date.now());
+  const asked = page.waitForRequest(`**${path}`).then(() => Date.now());
+  await asha.open(`/watch/${key}`);
+  expect((await asked) - (await known)).toBeLessThan(1500);
+});
 
 test.describe('after a deploy', () => {
   let undo: () => void = () => {};

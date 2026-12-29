@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { betaDomain, writeConfig } from './config.ts';
+import { keysOf } from './keys.ts';
 
 const NAME = 'sang-beta';
 const folder = `${import.meta.dirname}/..`;
@@ -13,6 +14,16 @@ function wrangler(args: string[], input?: string): string {
     encoding: 'utf8',
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'inherit'],
     ...(input === undefined ? {} : { input }),
+  });
+}
+/** The keys go along with the code: never in a file, nor on a command line. */
+function deployWith(keys: Record<string, string>, config: string) {
+  // `cat`, because Node's own way in is a socket, and wrangler can't open that as a file.
+  const command = 'cat | npx wrangler deploy --secrets-file /dev/stdin -c "$0"';
+  execFileSync('sh', ['-c', command, config], {
+    cwd: folder,
+    input: JSON.stringify(keys),
+    stdio: ['pipe', 'ignore', 'inherit'],
   });
 }
 const wranglerJson = <T>(args: string[]): T => JSON.parse(wrangler(args)) as T;
@@ -104,7 +115,9 @@ const config = writeConfig({
 });
 const before = liveVersion(config);
 wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', config]);
-wrangler(['deploy', '-c', config]);
+const keys = await keysOf('beta');
+if (Object.keys(keys).length) deployWith(keys, config);
+else wrangler(['deploy', '-c', config]);
 if (
   !wranglerJson<{ name: string }[]>(['secret', 'list', '--format', 'json', '-c', config]).some(
     (s) => s.name === 'SITE_SECRET',

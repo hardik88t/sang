@@ -22,10 +22,15 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # lets the run prove to Infisical which branch it is for: scripts/keys.ts
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
+      INFISICAL_PROJECT: ${{ vars.INFISICAL_PROJECT }}
+      INFISICAL_IDENTITY: ${{ vars.INFISICAL_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup

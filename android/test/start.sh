@@ -34,5 +34,7 @@ until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; do
 done
 echo "Started after $SECONDS s"
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global $scale 0; done
+# Android's own card "Viewing full screen" comes once on a phone and would lie on the film in the tests.
+"$adb" shell settings put secure immersive_mode_confirmations confirmed
 "$adb" shell svc power stayon false
 "$adb" logcat -c || true

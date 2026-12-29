@@ -141,6 +141,8 @@ test('a film whose site says no stops, says why, and lets the others go on', asy
   await asha.open('/library?tab=videos');
   await pick(page, 'Refused', /^Download\b/);
   await pick(page, 'Harbour', /^Download\b/);
+  // Another page loaded in the same second would come before what was asked for on this one.
+  await expect.poll(() => saved(page)).toHaveLength(2);
   await asha.open('/you/downloads');
   await expect(here(page)).toContainText('Harbour');
   await expect(part(page, 'Not finished')).toContainText('Its site says no for now');

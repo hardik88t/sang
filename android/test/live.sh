@@ -19,16 +19,18 @@ wanted="$(tr -d ':' <<< "${SANG_APP_FINGERPRINT:?}" | tr 'A-F' 'a-f')"
 "$adb" shell wm dismiss-keyguard
 "$adb" shell svc power stayon true
 "$adb" shell monkey -p $app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+# On a phone that has just started, "uiautomator" gives up when the screen isn't still for a second: it leaves no file, and
+# doesn't call that a failure. So it's asked again until it has seen the page.
+look() { "$adb" shell 'rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml 2>&1; cat /sdcard/screen.xml 2>&1' || true; }
 end=$((SECONDS + 90))
 screen=
 until [[ "$screen" == *'Sign in to Sang'* ]]; do
   if [ $SECONDS -gt $end ]; then
     echo "::error::The app is open, but the site's first page isn't in it. It says:"
-    grep -oE '(text|content-desc)="[^"]+"' <<< "$screen" | sort -u || true
+    grep -oE '(text|content-desc)="[^"]+"' <<< "$screen" | sort -u || echo "$screen"
     exit 1
   fi
   sleep 1
-  "$adb" shell uiautomator dump /sdcard/screen.xml > /dev/null 2>&1 || continue
-  screen="$("$adb" shell cat /sdcard/screen.xml)"
+  screen="$(look)"
 done
 echo "Version $("$adb" shell dumpsys package $app | sed -n 's/.*versionName=//p' | head -1) opens the beta: $(stat -c %s build/live.apk) bytes, signed with $print"

@@ -1,6 +1,7 @@
 package app.sang.watch
 
 import android.graphics.Color
+import android.view.WindowInsets
 import kotlin.math.roundToInt
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -36,6 +37,7 @@ class RoomFilmTest : OnRealSite() {
 
         device.setOrientationLeft()
         until("the page lies on its side") { js("innerWidth > innerHeight") == true }
+        until("the phone's clock is gone from the film") { activity.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.statusBars()) == false }
         tap("section[aria-label='Reactions'] .sang-bar-list button")
         until("the reaction flies over the film") { js("!!document.querySelector('[data-stage] .sang-float')") == true }
         picture("room-film-sideways")
@@ -45,9 +47,9 @@ class RoomFilmTest : OnRealSite() {
 
         device.pressHome()
         until("the small window is there") { activity.isInPictureInPictureMode }
-        picture("room-film-small-window")
         val small = second()
         until("it goes on there") { second() > small + 2 }
+        picture("room-film-small-window")
     }
 
     private fun <T> onPlayer(what: androidx.media3.exoplayer.ExoPlayer.() -> T): T? {

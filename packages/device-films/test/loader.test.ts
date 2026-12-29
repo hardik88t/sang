@@ -227,6 +227,18 @@ describe('a site', () => {
     expect(loader.done).toBe(true);
   });
 
+  it('that said no to a try from before someone asked again is asked once more', async () => {
+    const world = new World(SIZE);
+    world.fault = (_asked, n) => (n === 1 ? { status: 403 } : undefined);
+    const loader = world.loader();
+    loader.start('whole');
+    await world.pass(1000, () => world.asked.length === 1);
+    expect(loader.why).toBeNull();
+    loader.poke();
+    await world.pass(10_000, () => loader.done);
+    expect([loader.done, world.asked.length]).toEqual([true, 2]);
+  });
+
   it('that wants us to wait is left alone for as long as it says', async () => {
     const world = new World(SIZE);
     world.fault = (_asked, n) => (n === 1 ? { status: 429, retryAfter: 30 } : undefined);

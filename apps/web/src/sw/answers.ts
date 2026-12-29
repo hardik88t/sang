@@ -25,8 +25,8 @@ export async function keepMe(): Promise<void> {
  */
 export async function answer(request: Request, wait: (work: Promise<unknown>) => void): Promise<Response> {
   const isMe = new URL(request.url).pathname === ME;
-  const coming = fetch(request).then(async (response) => {
-    const cache = await caches.open(ANSWERS);
+  // Opened when it's asked, not when it's answered: if they sign out in between, this goes with the cache they had.
+  const coming = Promise.all([caches.open(ANSWERS), fetch(request)]).then(async ([cache, response]) => {
     if (response.ok) await cache.put(request.url, response.clone()).catch(() => {});
     if (response.status === 401) await caches.delete(ANSWERS);
     return response;

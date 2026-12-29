@@ -53,7 +53,9 @@ it('comes back after a break and says so, but not after signing out', () => {
   expect(lines.length).toBeGreaterThan(2);
   channel.poke();
   const before = lines.length;
+  heard.mockClear();
   last().events.closed(CLOSE.signedOut);
   timers.advance(120_000);
   expect(lines).toHaveLength(before);
+  expect(heard).toHaveBeenCalledExactlyOnceWith({ t: 'signedOut' });
 });

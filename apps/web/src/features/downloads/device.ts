@@ -5,7 +5,7 @@ import { createStore, type Readable } from '@sang/kit';
 import type { PlayableFilm } from '@sang/protocol';
 import { ApiError } from '@/app/api.ts';
 import { native } from '@/app/native.ts';
-import { type FilmCard, isOpened, type KnownFilm, type SavedFilm } from './wire.ts';
+import { type FilmCard, type KnownFilm, nameFor, type SavedFilm } from './wire.ts';
 
 export type { FilmCard, SavedFilm, Why };
 
@@ -29,18 +29,20 @@ export const filmsHere: Readable<readonly SavedFilm[] | null> = films;
 /** For the part that keeps them. */
 export const tellFilms = films.set;
 
-export type FilmHere = SavedFilm & {
+export type FilmHere = Omit<SavedFilm, 'film'> & {
+  /** By the name this person gave it. */
+  film: (KnownFilm & Pick<FilmCard, 'title'>) | null;
   /** Bytes of it that are here. */
   bytes: number;
 };
-/** By the name this person gave it. */
-const named = (film: KnownFilm | null, who: string) =>
-  isOpened(film) ? { ...film, title: film.own[who]?.title ?? film.title } : film;
 /** Who may see what: on a shared device, each person their own. */
 export const mine = (all: readonly SavedFilm[], who: string): FilmHere[] =>
   all
     .filter((film) => film.who.includes(who))
-    .map((film) => ({ ...film, film: named(film.film, who), bytes: total(film.have) }))
+    .map(({ film, ...one }) => ({
+      ...{ ...one, bytes: total(one.have) },
+      film: film && { ...film, title: nameFor(film, who) },
+    }))
     // One that was opened and never got anywhere isn't here.
     .filter((film) => film.bytes > 0 || film.kept);
 
@@ -87,6 +89,12 @@ export const device = {
   keep: async (key: string, more: { card?: FilmCard; room?: string } = {}) => (await keeping())?.keep(key, more),
   pause: async (key: string) => (await keeping())?.pause(key),
   remove: async (key: string) => (await keeping())?.remove(key),
+  /** All that this person has here. Only when it's gone may the page forget who they are. */
+  async removeAll(who: string) {
+    await looked(who);
+    const theirs = (films.get() ?? []).filter((film) => film.who.includes(who));
+    await Promise.all(theirs.map(({ key }) => device.remove(key)));
+  },
   /** Bytes left, or null when this device doesn't say. */
   free: async () => (await (await keeping())?.free()) ?? null,
   toFile: async (key: string, title: string) => (await keeping())?.toFile(key, title),

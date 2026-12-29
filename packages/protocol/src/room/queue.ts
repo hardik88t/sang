@@ -1,13 +1,9 @@
 import * as z from 'zod/mini';
 import type { Accepts, MessageOf } from './envelope.ts';
+import { SHARED } from './numbers.ts';
 import { Count, MemberId, Secs } from './playback.ts';
 
 // Owner: the playback thread. Types start with `q.`.
-
-/** Videos waiting at once, and as many remembered from before. */
-export const QUEUE_MAX = 50;
-/** The key of a film shared from a device starts so. Nobody can ask for one by its key. */
-export const SHARED = 'shared:';
 
 const text = (most: number) =>
   z.pipe(

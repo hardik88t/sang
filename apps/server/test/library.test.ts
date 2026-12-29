@@ -252,6 +252,17 @@ describe('a playlist that follows a folder', () => {
     const list = await ann.call(playlists.get, { id });
     expect(list).toMatchObject({ videos: 15, source: { partial: 'limit', page: link } });
   });
+
+  it('of YouTube that went private isn’t given to someone new from what Sang knows [Q-204]', async () => {
+    net.lists.set('PLlist', ['a', 'b']);
+    const link = 'https://www.youtube.com/playlist?list=PLlist';
+    const id = (await ann.call(library.add, { links: [link] })).playlists[0]?.id ?? '';
+    net.lists.delete('PLlist');
+    const ben = await new Visitor().signIn('ben');
+    expect(await ben.call(library.add, { links: [link] })).toMatchObject({ playlists: [], videos: [], problems: [{}] });
+    expect(await ben.call(library.home, {})).toMatchObject({ playlists: [] });
+    expect(await titles(ann, id)).toHaveLength(2);
+  });
 });
 
 describe('Home', () => {

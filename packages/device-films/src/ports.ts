@@ -75,6 +75,8 @@ export interface ShelfPorts<Film> {
   open(key: string, room: string | null): Promise<Found<Film>>;
   /** What is known of a film now, and what of before stays: somebody else on this device may have opened it then. */
   join(before: Film | null, now: Film): Film;
+  /** The same film once this person has it here no more. */
+  without(film: Film, who: string): Film;
   /** Another address for the same file. Throws `Trouble('changed')` when there's another file now. */
   address(row: Row<Film>): Promise<string>;
   get(url: string, from: number, to: number | null, signal: AbortSignal): Promise<Answer>;

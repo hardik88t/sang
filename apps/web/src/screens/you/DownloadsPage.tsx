@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useRouteContext } from '@tanstack/react-router';
 import { useEffect, useMemo } from 'react';
 import { native } from '@/app/native.ts';
 import { prefs, setPref } from '@/app/prefs.ts';
@@ -19,6 +20,7 @@ const knowsWifi = () =>
   Boolean(native().films) || Boolean((navigator as { connection?: { type?: string } }).connection?.type);
 
 export function DownloadsPage() {
+  const { viewer } = useRouteContext({ from: '/inside' });
   const around = useAround();
   const { tidy, wifiOnly } = useStore(prefs);
   const films = useFilmsHere();
@@ -59,9 +61,7 @@ export function DownloadsPage() {
       tidy={tidy}
       onTidy={(on) => setPref('tidy', on)}
       wifiOnly={knowsWifi() ? { on: wifiOnly, set: (on) => setPref('wifiOnly', on) } : undefined}
-      onDeleteAll={() => {
-        for (const { key } of films ?? []) void device.remove(key);
-      }}
+      onDeleteAll={() => void device.removeAll(viewer.username)}
     />
   );
 }

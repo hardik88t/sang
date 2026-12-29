@@ -306,6 +306,8 @@ describe('downloads', () => {
     void device.play('c', 'one', { film: 'Noor’s', who: 'noor' });
     await device.pass(100);
     expect(known()).toBe('Maya’s, Leo’s, Noor’s');
+    await device.shelf.remove('one', 'leo');
+    expect(known()).toBe('Maya’s, Noor’s');
   });
 
   it('belong to whoever asked, and stay for the others', async () => {

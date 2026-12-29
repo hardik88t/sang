@@ -1,8 +1,6 @@
 import { routes } from '@sang/protocol';
 import { QueryCache, QueryClient } from '@tanstack/react-query';
-import { ANSWERS } from '@/sw/names.ts';
 import { ApiError, ask } from './api.ts';
-import { leaveRoom } from './room.ts';
 
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -32,11 +30,3 @@ export const meQuery = { ...ask(routes.auth.me, {}), staleTime: 5 * 60_000 };
 /** The rooms someone sees. Here because the first page asks for them before its code is there.
     Who is inside changes all the time, so every page that shows them asks again; the two seconds are for that first page. */
 export const roomsQuery = { ...ask(routes.rooms.list, {}), staleTime: 2_000, refetchInterval: 15_000 };
-
-/** Someone signed in or out: nothing the page knew, and no room it was in, belongs to them. */
-export function forgetEverything() {
-  leaveRoom();
-  queryClient.clear();
-  // What the service worker kept to show without a connection.
-  if ('caches' in globalThis) void caches.delete(ANSWERS);
-}

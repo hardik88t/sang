@@ -1,6 +1,7 @@
 import type { Me } from '@sang/protocol';
 import { useLocation, useRouter } from '@tanstack/react-router';
-import { forgetEverything, meQuery, queryClient } from '@/app/queries.ts';
+import { meQuery, queryClient } from '@/app/queries.ts';
+import { forgetEverything } from '@/app/whoIsHere.ts';
 
 /** What stands after the # in an invite or a sign-in link: browsers never send that part to a server. */
 export const useWord = () => useLocation({ select: (location) => location.hash });

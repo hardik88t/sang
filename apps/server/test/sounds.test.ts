@@ -322,3 +322,17 @@ it('puts a video from a folder they follow in their Library [Q-276]', async () =
   await ann.call(playlists.change, { id: list, visibility: 'public' });
   expect(await audio(ben)).toHaveLength(1);
 });
+
+it('is heard by who added it to a film from a friend’s zip, for as long as they may see that film', async () => {
+  net.folders.set('show', ['Pilot']);
+  const list = (await ann.call(library.add, { links: [folderLink('show')] })).playlists[0]?.id ?? '';
+  key = (await ann.call(library.videos, { in: list as 'mine' })).videos[0]?.key ?? '';
+  await env.DB.prepare("UPDATE videos SET kind = 'zip', ref = 'a-zip/' || id WHERE id = ?").bind(key).run();
+  await ann.call(playlists.change, { id: list, visibility: 'public' });
+  await ben.call(playlists.create, { name: 'Saved', keys: [key] });
+  const id = await bring(ben, key);
+  expect((await ben.call(sounds.get, { key })).sounds).toMatchObject([{ id, by: null }]);
+  expect((await ann.call(sounds.get, { key })).sounds).toEqual([]);
+  await ann.call(playlists.change, { id: list, visibility: 'private' });
+  expect((await ben.no(sounds.get, { key })).status).toBe(404);
+});

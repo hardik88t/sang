@@ -2,6 +2,7 @@ import type { Native } from '@sang/bridge/web';
 import { createStore, type Readable, realTimers, type Timers } from '@sang/kit';
 import type { RoomClient } from '@sang/room-client';
 import { ALONE, connectPlayback, createEngine, createPlaybackClient, type Secs } from '@sang/sync';
+import { fetched } from '@/ui';
 import { createTvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
 import { createAct } from './act.ts';
@@ -174,7 +175,7 @@ export function createPlayer(options: PlayerOptions) {
       sounds.reset(film.audio ?? [], inFile && film.kind === 'file' ? (film.file ?? film.url) : null);
     },
     async suit(film) {
-      const { suit } = await import('./inside/suit.ts');
+      const { suit } = await fetched(() => import('./inside/suit.ts'));
       return suit(film, { language: keep.get('sound-language'), askApp: phone.look });
     },
     suited({ sound, mute, app }) {

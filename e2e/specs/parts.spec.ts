@@ -1,8 +1,10 @@
 // The app comes in parts, each fetched when it's needed. Sometimes one can't be had.
 import type { Page } from '@playwright/test';
 import { SANG } from '../kit/beta.ts';
+import { makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test } from '../kit/test.ts';
+import { plays, putOn } from '../kit/watching.ts';
 
 /** In a room, which goes on in its corner while they look at other pages. */
 async function inRoomInCorner(who: Person) {
@@ -83,6 +85,18 @@ test.describe('once a newer Sang has taken its place', () => {
     await expect(corner(page)).toBeVisible();
     await page.getByRole('button', { name: 'Load again' }).click();
     await expect(title(page, 'Rooms')).toBeVisible();
+  });
+
+  test('a film whose sound needs a part that is gone plays, and says why it has none', async ({ world, person }) => {
+    const asha = await person('asha', { keeps: false });
+    const { page } = asha;
+    await asha.open(`/r/${(await asha.makeRoom()).id}`);
+    await putOn(asha, world.films.add('Harbour.mp4', makeFilm('one minute').file));
+    await expect.poll(() => plays(page)).toBe(true);
+    await replace(page);
+    await putOn(asha, world.films.add('Ferry.mkv', makeFilm('MKV with AC-3').file, 'video/x-matroska'));
+    await expect(page.getByText('This film’s sound or picture can’t play yet. There’s a new Sang.')).toBeVisible();
+    await expect.poll(() => plays(page)).toBe(true);
   });
 });
 

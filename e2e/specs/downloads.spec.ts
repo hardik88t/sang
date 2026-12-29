@@ -7,7 +7,7 @@ import { hasFilm, saved, settles } from '../kit/device.ts';
 import { makeFilm } from '../kit/film.ts';
 import { hold } from '../kit/picking.ts';
 import { expect, test } from '../kit/test.ts';
-import { choose, plays, second, wake } from '../kit/watching.ts';
+import { choose, film, plays, second, wake } from '../kit/watching.ts';
 
 /** A sheet that closes takes a step back in the history. Opening an address before that is cut off by it. */
 const sheetGone = (page: Page) => expect.poll(() => page.evaluate(() => Boolean(history.state?.sangLayer))).toBe(false);
@@ -51,6 +51,30 @@ test('a film from the Library is downloaded, and plays from Home without a conne
   await page.getByRole('link', { name: 'Harbour' }).click();
   await expect.poll(() => plays(page)).toBe(true);
   await expect.poll(() => second(page)).toBeGreaterThan(1);
+});
+
+test('an MKV that was only downloaded has its sound without a connection', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { key } = await hasFilm(asha, world, 'Harbour', 'MKV with AC-3');
+  await asha.open(`/video/${key}`);
+  await settles(asha);
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect(page.getByText('Plays without internet', { exact: true })).toBeVisible({ timeout: 15_000 });
+  // What plays it is large, and comes with the first film that's downloaded.
+  const kept = () =>
+    page.evaluate(async () => {
+      const found = await Promise.all((await caches.keys()).map(async (name) => (await caches.open(name)).keys()));
+      return found
+        .flat()
+        .map(({ url }) => url)
+        .filter((url) => url.includes('mediabunny-')).length;
+    });
+  await expect.poll(kept).toBe(3);
+  asha.line.set('cut');
+  await page.goto('about:blank');
+  await asha.open(`/watch/${key}`);
+  await expect.poll(async () => (await film(page)).sound).toBeGreaterThan(0);
 });
 
 test('Home shows what’s here while Sang can’t be reached, and all of it with one tap', async ({ world, person }) => {

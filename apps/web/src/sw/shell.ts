@@ -8,6 +8,8 @@ declare const SHELL: {
   build: string;
   /** What opening Sang and playing a film that's here takes. */
   needed: readonly string[];
+  /** Large parts, for the films a browser can't play by itself. */
+  films: readonly string[];
   /** The page's script, as the page names it. A page without it is of another build. */
   main: string;
 };
@@ -22,7 +24,15 @@ const isShell = (name: string) => name.startsWith(SHELLS);
 export async function fill(): Promise<void> {
   const cache = await caches.open(mine);
   if (await cache.match(PAGE)) return;
-  const fetchInto = async (path: string) => {
+  await fetchInto(cache, SHELL.needed);
+  const page = await fetch(PAGE, { cache: 'no-cache' });
+  // In the middle of a deploy the page and this script can be of two builds. The next visit tries again.
+  if (!page.ok || !(await page.clone().text()).includes(SHELL.main)) throw new Error('The page is of another build');
+  await cache.put(PAGE, page);
+}
+
+async function fetchInto(cache: Cache, paths: readonly string[]): Promise<void> {
+  const one = async (path: string) => {
     if (await cache.match(path)) return;
     // Most files are the same as in the build before.
     const known = path.startsWith('/assets/') ? await caches.match(path) : undefined;
@@ -30,12 +40,11 @@ export async function fill(): Promise<void> {
     if (!answer.ok) throw new Error(`${path}: ${answer.status}`);
     await cache.put(path, answer);
   };
-  await Promise.all(SHELL.needed.map(fetchInto));
-  const page = await fetch(PAGE, { cache: 'no-cache' });
-  // In the middle of a deploy the page and this script can be of two builds. The next visit tries again.
-  if (!page.ok || !(await page.clone().text()).includes(SHELL.main)) throw new Error('The page is of another build');
-  await cache.put(PAGE, page);
+  await Promise.all(paths.map(one));
 }
+
+/** Without them a film kept on this device could play without its sound where there's no connection. */
+export const fillForFilms = async () => fetchInto(await caches.open(mine), SHELL.films);
 
 /** The build before stays too: a tab that has it open may still ask for a part. */
 export async function forgetOld(): Promise<void> {

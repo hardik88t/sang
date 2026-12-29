@@ -3,6 +3,7 @@
 // device it's shared from. Until a screen has it, the room hears why this device isn't ready.
 import type { Film, NotReady } from '@sang/protocol';
 import { type Driver, type DriverState, type Engine, type PlaybackClient, type Secs, VIDEO } from '@sang/sync';
+import { Unfetched } from '@/ui';
 import type { TvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
 import type { Suited } from './inside/suit.ts';
@@ -167,6 +168,9 @@ export function createShowing(p: ShowingParts) {
   }
   async function onVideo(film: Opened) {
     if (film.kind === 'file' && (film.check || how)) return suit(film, run);
+    asItIs(film);
+  }
+  function asItIs(film: Opened) {
     video.load({ url: film.url, hls: film.kind === 'hls', at: client.position() });
     use(video, 'video');
   }
@@ -180,7 +184,14 @@ export function createShowing(p: ShowingParts) {
     } catch (err) {
       if (me !== run) return;
       if (err instanceof CannotOpen) fail(err.why, err.message);
-      else fail(broke ?? 'unknown');
+      else if (!(err instanceof Unfetched)) fail(broke ?? 'unknown');
+      else if (broke) fail(err.replaced ? 'update' : 'offline');
+      else if (now.stage === 'on') p.said(`This film’s sound or picture can’t play yet. ${err.message}`);
+      else {
+        // The browser may well play it by itself. If something is missing then, it's looked into once more.
+        looked = false;
+        asItIs(film);
+      }
       return;
     }
     if (me !== run) return;

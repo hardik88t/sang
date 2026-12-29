@@ -4,7 +4,7 @@ import { answer, isKept, keepMe } from './answers.ts';
 import { orKept } from './extras.ts';
 import { film } from './film.ts';
 import type { Tell } from './names.ts';
-import { fill, forgetOld, isPart, page, part } from './shell.ts';
+import { fill, fillForFilms, forgetOld, isPart, page, part } from './shell.ts';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -20,6 +20,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   const told = event.data as Tell;
   if (told === 'fill') event.waitUntil(Promise.allSettled([fill(), keepMe()]));
+  if (told === 'films') event.waitUntil(fillForFilms().catch(() => {}));
   if (told === 'take over') event.waitUntil(self.skipWaiting());
 });
 

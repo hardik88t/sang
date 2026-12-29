@@ -5,6 +5,7 @@
 import { realTimers } from '@sang/kit';
 import { type DriverState, type Secs, VIDEO } from '@sang/sync';
 import type HlsType from 'hls.js';
+import { fetched, Unfetched } from '@/ui';
 import type { Feed } from './inside/suit.ts';
 import { createMending } from './mend.ts';
 import { namedTimers } from './named.ts';
@@ -32,7 +33,7 @@ export interface Quality {
   bitrate: number;
 }
 
-const loadHlsJs = () => import('hls.js').then((m) => m.default);
+const loadHlsJs = async () => (await fetched(() => import('hls.js'))).default;
 
 export function createVideoScreen(
   el: HTMLVideoElement,
@@ -95,8 +96,8 @@ export function createVideoScreen(
       let Hls: typeof HlsType;
       try {
         Hls = await loadHls();
-      } catch {
-        if (me === run) broke(NETWORK);
+      } catch (error) {
+        if (me === run) lacksPart(error);
         return;
       }
       if (me !== run || !film || 'stream' in film) return;
@@ -132,8 +133,9 @@ export function createVideoScreen(
         failed: (error) => {
           if (me !== run) return;
           console.warn('Film:', error);
-          // Its site or the way there, or else what's in the file.
-          broke(error instanceof NoFile ? NETWORK : undefined);
+          // A part of Sang; its site or the way there; or else what's in the file.
+          if (error instanceof Unfetched) lacksPart(error);
+          else broke(error instanceof NoFile ? NETWORK : undefined);
         },
       }) ?? null;
   }
@@ -144,6 +146,12 @@ export function createVideoScreen(
     hooks.failed(why);
     hooks.changed();
   };
+
+  /** A part of Sang that this film needs couldn't be fetched. */
+  function lacksPart(error: unknown) {
+    if (error instanceof Unfetched && error.replaced) giveUp('update');
+    else broke(NETWORK);
+  }
 
   /** Something went wrong: mend it if that can be done, or say what it is. */
   function broke(code: number | undefined, known?: Reason) {

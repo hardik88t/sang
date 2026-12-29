@@ -1,5 +1,6 @@
 // Finds how a film can be played by this browser. Fetched only for a film that needs it: it brings the media tools.
 import type { PlayerLook } from '@sang/bridge';
+import { Unfetched } from '@/ui';
 import { type FeedOptions, feedPieces } from '../pieces/feed.ts';
 import { type MediaTools, webTools } from '../sound/tools.ts';
 import { CannotOpen, type Opened } from '../types.ts';
@@ -33,20 +34,25 @@ export interface SuitTools {
 
 /**
  * Looks inside the film. The page plays what it plays well by itself; the app's own player has the rest, where there
- * is one. Throws when nothing here can show its picture.
+ * is one. Throws when nothing here can show its picture, and `Unfetched` when what it takes to look can't be had.
  */
 export async function suit(
   { url, file, mime, captions, length = null }: Pick<Opened, 'url' | 'file' | 'mime' | 'captions' | 'length'>,
   { language, askApp = null, tools = webTools, can = browserCan() }: SuitTools,
 ): Promise<Suited> {
+  let missing: Unfetched | null = null;
   const [inside, app]: [Inside | null, PlayerLook | null] = await Promise.all([
     // null: its site lets only a player in, or this isn't a kind of file the page can read.
-    lookInside(file ?? url, tools).catch(() => null),
+    lookInside(file ?? url, tools).catch((error: unknown) => {
+      if (error instanceof Unfetched) missing = error;
+      return null;
+    }),
     // The app gets no file that only this page has.
     askApp && !file ? askApp(url, mime).catch(() => null) : null,
   ]);
   const plan = inside && planFor(inside, can, language);
   if (app && isForApp(app, plan, Boolean(captions?.length))) return { ...AS_IT_IS, app };
+  if (missing) throw missing;
   if (!plan) return AS_IT_IS; // the <video> has the last word
   if (plan.do === 'nothing')
     throw new CannotOpen(

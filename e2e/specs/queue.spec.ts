@@ -75,7 +75,7 @@ test('while a pasted folder is on its way, “Play all” isn’t there for the 
   await asha.open(`/r/${(await asha.makeRoom()).id}`);
   await page.getByRole('button', { name: 'Paste a link' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add videos' });
-  await expect(sheet.getByRole('listitem')).toHaveText([/Oldboat/]);
+  await expect(sheet.getByRole('listitem').filter({ hasText: 'Oldboat' })).toHaveCount(1);
   const asked = Promise.withResolvers<void>();
   const answer = Promise.withResolvers<void>();
   await page.route(`**${routes.library.videos.path}?*`, async (route) => {

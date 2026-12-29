@@ -164,6 +164,8 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   name. The last answers of the server are kept for a slow connection, and who is signed in also for none.
   `forgetEverything()` (`app/whoIsHere.ts`) clears them. There is no service worker in `pnpm dev`. The first time, the whole app comes only once
   a film that starts can play to its end (`comesFirst` in `ui/quiet.ts`): on a slow line it held the film up for seconds.
+  What plays films a browser can't play by itself is over a megabyte. It comes with the first film that's kept here, and again
+  with every new build. Where it can't be had, the film plays as it is and says why something of it is missing (`Unfetched`).
 
 ## HTTP
 

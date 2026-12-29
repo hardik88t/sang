@@ -5,8 +5,7 @@ import { RoomClient } from '@sang/room-client';
 import { localRoom } from '@sang/room-client/local';
 import { describe, expect, it } from 'vitest';
 import { connectPlayback, createEngine, createPlaybackClient, makePlayback } from '../src/index.ts';
-import { FakePlayer } from './player.ts';
-import { Device, House, must, World } from './world.ts';
+import { Device, FakePlayer, House, must, World } from '../src/testing/index.ts';
 
 /** What stays on the device when the page goes. */
 interface Kept {

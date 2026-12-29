@@ -5,8 +5,10 @@ import { FakeTimers, type Timers } from '@sang/kit';
 import type { Asks, Item, OpenedFilm, PlaybackOut, PlaybackState, QueueOut } from '@sang/protocol';
 import { type Caller, type MakePart, type Member, RoomCore, SITE_RULES } from '@sang/room';
 import { type ConnectionEvents, RoomClient } from '@sang/room-client';
-import { connectPlayback, createEngine, createPlaybackClient, makePlayback, type PlaybackRoom } from '../src/index.ts';
+import { connectPlayback, createEngine, createPlaybackClient, makePlayback, type PlaybackRoom } from '../index.ts';
 import { FakePlayer } from './player.ts';
+
+export { FakePlayer };
 
 declare const structuredClone: <T>(v: T) => T;
 

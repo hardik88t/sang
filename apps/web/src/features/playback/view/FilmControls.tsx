@@ -17,6 +17,7 @@ import { clock as clockText, say, useMedia } from '@/ui';
 import type { TvState } from '../../cast/tv.ts';
 import type { Playback } from '../playback.ts';
 import type { Player } from '../player/player.ts';
+import { saysSomething } from './Cover.tsx';
 import { SeekBar } from './SeekBar.tsx';
 import { Sound, type SoundButton } from './Sound.tsx';
 
@@ -77,6 +78,7 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
   const caption = useSelect(player.captions.state, (c) => c.on !== null);
   const captions = useSelect(player.captions.state, (c) => c.list.length > 0);
   const on = useSelect(player.movie, (m) => m.on);
+  const covered = useSelect(player.movie, saysSomething);
   const tv = useStore(player.tv?.state ?? noTv);
   const locked = useSelect(look, (l) => l.locked);
   const finger = useMedia('(pointer: coarse)');
@@ -91,6 +93,7 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
       playing={playing}
       over={Boolean(view?.over)}
       alone={playback.alone}
+      covered={covered}
       onToggle={() => player.do({ do: 'toggle' })}
       time={time}
       seek={!upright && <SeekBar playback={playback} marks={marks} />}
@@ -143,6 +146,7 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
             />
           )}
           <FilmButton
+            ref={playback.corner}
             label={full ? 'Leave fullscreen' : 'Fullscreen'}
             icon={full ? Minimize : Maximize}
             onClick={() => onFull(!full)}

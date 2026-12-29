@@ -1,13 +1,12 @@
 import type { Native } from '@sang/bridge/web';
-import { lazy, type ReactNode, useState } from 'react';
-import { Later } from '@/app/Later.tsx';
+import { type ReactNode, useState } from 'react';
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { filled } from '@/screens/room/layout.ts';
 import type { FilmHead } from '@/screens/room/RoomBar.tsx';
 import type { RoomFrameProps } from '@/screens/room/RoomFrame.tsx';
 import { useStage } from '@/screens/room/stage.ts';
 import { UpNext } from '@/screens/room/UpNext.tsx';
-import { span, useBackLayer } from '@/ui';
+import { later, span, useBackLayer } from '@/ui';
 import { type FilmCard, QueuePanel } from '../../queue/QueuePanel.tsx';
 import type { Playback } from '../playback.ts';
 import { FilmControls } from './FilmControls.tsx';
@@ -19,9 +18,9 @@ import type { SoundButton } from './Sound.tsx';
 import { useKeys } from './useKeys.ts';
 
 // Behind a tap, so not in the way of the film's first second.
-const FilmSettings = lazy(async () => ({ default: (await import('./FilmSettings.tsx')).FilmSettings }));
-const KeysSheet = lazy(async () => ({ default: (await import('./Keys.tsx')).KeysSheet }));
-const AddVideos = lazy(async () => ({ default: (await import('../../queue/AddVideos.tsx')).AddVideos }));
+const FilmSettings = later(async () => (await import('./FilmSettings.tsx')).FilmSettings);
+const KeysSheet = later(async () => (await import('./Keys.tsx')).KeysSheet);
+const AddVideos = later(async () => (await import('../../queue/AddVideos.tsx')).AddVideos);
 
 export interface FilmOptions {
   playback: Playback;
@@ -139,15 +138,14 @@ export function useFilm(o: FilmOptions): {
     over: film && <Seam playback={playback} marks={o.marks} />,
     sheets: (
       <>
-        <Later when={useSelect(look, (l) => l.settings !== null)}>
-          <FilmSettings playback={playback} more={o.settings} />
-        </Later>
-        <Later when={useSelect(look, (l) => l.keys)}>
-          <KeysSheet playback={playback} />
-        </Later>
-        <Later when={adding}>
-          <AddVideos open={adding} onClose={() => setAdding(false)} player={player} room={o.room} alone={alone} />
-        </Later>
+        <FilmSettings
+          open={useSelect(look, (l) => l.settings !== null)}
+          onClose={() => look.set({ settings: null })}
+          playback={playback}
+          more={o.settings}
+        />
+        <KeysSheet open={useSelect(look, (l) => l.keys)} onClose={() => look.set({ keys: false })} />
+        <AddVideos open={adding} onClose={() => setAdding(false)} player={player} room={o.room} alone={alone} />
       </>
     ),
     addVideos: add,

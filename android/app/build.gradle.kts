@@ -2,6 +2,26 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+/** Builds the decoders that come with the app (../decoders), only when something there changed. */
+@CacheableTask
+abstract class BuildDecoders : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val source: ConfigurableFileCollection
+    @get:Input abstract val processors: ListProperty<String>
+    @get:Input abstract val ndkVersion: Property<String>
+    @get:Internal abstract val ndk: DirectoryProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
+    @get:Inject abstract val run: ExecOperations
+
+    @TaskAction fun build() {
+        val script = source.files.single { it.name == "build.sh" }
+        run.exec {
+            environment("ANDROID_NDK", ndk.get().asFile.path)
+            commandLine(listOf(script.path, out.get().asFile.path) + processors.get())
+        }
+    }
+}
+
 /** The site this build shows. It isn't written down here: this repository is public. */
 val siteOrigin = providers.gradleProperty("sang.origin")
     .orElse(providers.environmentVariable("SANG_ORIGIN"))
@@ -15,6 +35,7 @@ android {
     namespace = "app.sang.watch"
     compileSdk = 37
     buildToolsVersion = "37.0.0"
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "app.sang.watch"
@@ -81,6 +102,15 @@ android {
     packaging.resources.excludes += setOf("META-INF/*.version", "META-INF/**/LICENSE*", "kotlin/**", "DebugProbesKt.bin")
 }
 
+val buildDecoders = tasks.register<BuildDecoders>("buildDecoders") {
+    source.from("../decoders/build.sh", "../decoders/decoders.c")
+    // All of them, for the test build and the real one. Each takes what `abiFilters` says.
+    processors = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    ndkVersion = android.ndkVersion
+    ndk = androidComponents.sdkComponents.ndkDirectory
+}
+androidComponents.onVariants { it.sources.jniLibs?.addGeneratedSourceDirectory(buildDecoders, BuildDecoders::out) }
+
 dependencies {
     implementation(project(":core"))
     implementation(libs.coroutines.android)
@@ -92,7 +122,6 @@ dependencies {
     implementation(libs.cast.framework)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
-    implementation(libs.nextlib)
     constraints {
         implementation(libs.androidx.fragment) { because("Cast brings one so old that asking for permissions can fail") }
     }

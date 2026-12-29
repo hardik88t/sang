@@ -38,7 +38,7 @@ film av1.opus.mkv "${av1[@]}" "${eight[@]}" -- "${stereo[@]}" -c:a libopus
 film av1-10.ac3.mkv "${av1[@]}" "${ten[@]}" -- -c:a ac3
 film vp9.flac.mkv -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -crf 45 -b:v 0 "${eight[@]}" -- "${stereo[@]}" -c:a flac
 film mpeg4.mp3.avi -c:v mpeg4 -vtag XVID -q:v 8 "${eight[@]}" -- "${stereo[@]}" -c:a libmp3lame
-film mpeg2.ac3.ts -c:v mpeg2video -q:v 8 "${eight[@]}" -- -c:a ac3
+film mpeg2.ac3.ts -c:v mpeg2video -q:v 8 -aspect 4:3 "${eight[@]}" -- -c:a ac3
 film h264.dts.ts "${h264[@]}" "${eight[@]}" -- -c:a dca -strict -2
 
 # Two sounds and four kinds of captions in one file. Those of a DVD say themselves when they end.

@@ -154,6 +154,7 @@ class Handlers(private val activity: MainActivity, private val app: SangApp) {
         calls.on(Calls.playerSound) { nothing { player.sound(it) } }
         calls.on(Calls.playerCaptions) { nothing { player.captions(it) } }
         calls.on(Calls.playerPlace) { nothing { under.place(it) } }
+        calls.on(Calls.playerPicture) { player.picture(it) }
         calls.on(Calls.playerClose) {
             nothing {
                 player.close()

@@ -239,7 +239,9 @@ export class RoomCore {
     let seat = hello.resume ? this.#members.byResume(hello.resume, account) : undefined;
     const returning = seat !== undefined;
     if (seat) {
-      const old = this.#members.bind(seat, socket);
+      // Held up on its way: this page gave up on it, and is here on a newer one.
+      if (caller.at < seat.connectedAt) return this.#drop(socket, CLOSE.silent, 'Too late');
+      const old = this.#members.bind(seat, caller);
       if (old) this.#ports.close(old, CLOSE.replaced, 'Open on a newer connection');
       Object.assign(seat, about);
     } else {
@@ -251,7 +253,7 @@ export class RoomCore {
       if (!accounts.has(account) && accounts.size >= this.info().rules.maxPeople) {
         return this.#drop(socket, CLOSE.full, 'The room is full');
       }
-      seat = this.#members.add(about, socket, now);
+      seat = this.#members.add(about, caller, now);
     }
     this.#callers.delete(socket);
     this.#dirty.add('seats');

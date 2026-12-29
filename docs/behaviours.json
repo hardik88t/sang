@@ -148,7 +148,8 @@
   {
     "id": "Q-160",
     "area": "sign-in",
-    "does": "call relay: only signed-in people get servers, with the relay when it is set up"
+    "does": "call relay: only signed-in people get servers, with the relay when it is set up",
+    "dropped": "There is no relay to set up any more. When two devices can’t reach each other, their voices go through the room itself, which only the people in it can use. Pictures need a direct way."
   },
   {
     "id": "Q-161",
@@ -298,7 +299,8 @@
   {
     "id": "Q-206",
     "area": "library",
-    "does": "migration 0009: folders outside a playlist become playlists for the same people, and nothing else changes"
+    "does": "migration 0009: folders outside a playlist become playlists for the same people, and nothing else changes",
+    "dropped": "The new Sang has a database of its own. What people had comes along with their first sign-in."
   },
   { "id": "Q-207", "area": "library", "does": "hosted libraries: Drive folders, each room its own" },
   {
@@ -311,7 +313,12 @@
     "area": "library",
     "does": "hosted media: your own video’s name, and many deleted or marked at once"
   },
-  { "id": "Q-210", "area": "library", "does": "migration 0005 turns each library’s Drive folders into media items" },
+  {
+    "id": "Q-210",
+    "area": "library",
+    "does": "migration 0005 turns each library’s Drive folders into media items",
+    "dropped": "The new Sang has a database of its own. What people had comes along with their first sign-in."
+  },
   {
     "id": "Q-211",
     "area": "library",
@@ -341,7 +348,8 @@
   {
     "id": "Q-217",
     "area": "library",
-    "does": "migration 0007 adds what people had watched to their Library, and changes nothing else"
+    "does": "migration 0007 adds what people had watched to their Library, and changes nothing else",
+    "dropped": "The new Sang has a database of its own. What people had comes along with their first sign-in."
   },
   {
     "id": "Q-218",
@@ -475,7 +483,8 @@
   {
     "id": "Q-255",
     "area": "access",
-    "does": "migration 0006: everything that exists comes through, owned by who made it"
+    "does": "migration 0006: everything that exists comes through, owned by who made it",
+    "dropped": "The new Sang has a database of its own, so nothing is changed in place. Someone’s videos, playlists and places come along with their first sign-in; rooms are made anew."
   },
   {
     "id": "Q-256",
@@ -542,7 +551,8 @@
   {
     "id": "Q-270",
     "area": "library",
-    "does": "a copy the old code began, one long stream, carries on from the parts it finished"
+    "does": "a copy the old code began, one long stream, carries on from the parts it finished",
+    "dropped": "The new Sang has a storage of its own, without copies the old code began."
   },
   {
     "id": "Q-271",
@@ -552,12 +562,14 @@
   {
     "id": "Q-272",
     "area": "sign-in",
-    "does": "passwords: PBKDF2 with a salt per user, checked in constant time (100,000 rounds, SHA-256)"
+    "does": "passwords: PBKDF2 with a salt per user, checked in constant time (100,000 rounds, SHA-256)",
+    "dropped": "Passwords are kept with scrypt instead, which costs a guesser far more. Each one still has a salt of its own, and a wrong one still takes as long as a right one."
   },
   {
     "id": "Q-273",
     "area": "sign-in",
-    "does": "the site's switches: defaults, overrides, never uploads (calls, voice, chat, guests on; `maxPeople` 8, `callMax` 4; `uploads` can't be turned on)"
+    "does": "the site's switches: defaults, overrides, never uploads (calls, voice, chat, guests on; `maxPeople` 8, `callMax` 4; `uploads` can't be turned on)",
+    "dropped": "The admin still decides on calls, chat, and how many people fit in a room and in a call, but it starts at 20 and 8 instead of 8 and 4. Voice goes with calls. There are no guests and no uploads to switch."
   },
   {
     "id": "Q-274",
@@ -842,7 +854,12 @@
     "area": "moments",
     "does": "marks: shows the top emoji of each piece of the bar, and only the busiest pieces"
   },
-  { "id": "Q-354", "area": "playback", "does": "media items: go from the key a room plays to an item and back" },
+  {
+    "id": "Q-354",
+    "area": "playback",
+    "does": "media items: go from the key a room plays to an item and back",
+    "dropped": "A video has an id of its own now. Nothing is packed into an address or a key."
+  },
   { "id": "Q-356", "area": "playback", "does": "media items: sort by name, and keep the newest-first order otherwise" },
   {
     "id": "Q-357",
@@ -907,7 +924,12 @@
   },
   { "id": "Q-370", "area": "pages", "does": "downloads prefs: has the 7-day cleanup on" },
   { "id": "Q-371", "area": "pages", "does": "emoji bar prefs: defaults the on-screen bar to the more opaque setting" },
-  { "id": "Q-372", "area": "pages", "does": "emoji bar prefs: keeps what was picked when the bar had two parts" },
+  {
+    "id": "Q-372",
+    "area": "pages",
+    "does": "emoji bar prefs: keeps what was picked when the bar had two parts",
+    "dropped": "What a device kept for the old Sang stays at its old address."
+  },
   { "id": "Q-373", "area": "pages", "does": "emoji bar prefs: takes a bar of any length, each emoji once" },
   {
     "id": "Q-374",
@@ -1066,13 +1088,20 @@
   {
     "id": "Q-420",
     "area": "library",
-    "does": "encodeVideoKey / decodeVideoKey: round-trips plain keys, URLs with query strings, and Unicode paths"
+    "does": "encodeVideoKey / decodeVideoKey: round-trips plain keys, URLs with query strings, and Unicode paths",
+    "dropped": "A video has an id of its own now. Nothing is packed into an address or a key."
   },
-  { "id": "Q-421", "area": "library", "does": "encodeVideoKey / decodeVideoKey: rejects malformed keys" },
+  {
+    "id": "Q-421",
+    "area": "library",
+    "does": "encodeVideoKey / decodeVideoKey: rejects malformed keys",
+    "dropped": "A video has an id of its own now. Nothing is packed into an address or a key."
+  },
   {
     "id": "Q-422",
     "area": "library",
-    "does": "video addresses: prefers the item’s own id, and the encoded key when there is none"
+    "does": "video addresses: prefers the item’s own id, and the encoded key when there is none",
+    "dropped": "A video has an id of its own now. Nothing is packed into an address or a key."
   },
   {
     "id": "Q-423",
@@ -1217,7 +1246,12 @@
     "area": "playback",
     "does": "video call: at most four people, and setup messages only between people in it (`callMax` 2 to 8, default 4)"
   },
-  { "id": "Q-531", "area": "playback", "does": "the link of a film’s key" },
+  {
+    "id": "Q-531",
+    "area": "playback",
+    "does": "the link of a film’s key",
+    "dropped": "A video has an id of its own now. Nothing is packed into an address or a key."
+  },
   {
     "id": "Q-532",
     "area": "playback",

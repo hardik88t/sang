@@ -26,13 +26,13 @@ describe('what a link is', () => {
     [`https://docs.google.com/file/d/${DRIVE}/edit`],
     [`https://drive.usercontent.google.com/download?id=${DRIVE}`],
     [`Watch this: https://drive.google.com/file/d/${DRIVE}/view?usp=sharing tonight`],
-  ])('a Drive file: %s', (link) => expect(readLink(link)).toEqual(drive));
+  ])('a Drive file: %s [Q-151]', (link) => expect(readLink(link)).toEqual(drive));
 
   it.each([
     [`https://drive.google.com/drive/folders/${DRIVE}?usp=sharing`],
     [`https://drive.google.com/drive/u/0/folders/${DRIVE}`],
     [`https://drive.google.com/embeddedfolderview?id=${DRIVE}#list`],
-  ])('a Drive folder: %s', (link) =>
+  ])('a Drive folder: %s [Q-482]', (link) =>
     expect(readLink(link)).toEqual({ is: 'source', kind: 'drive_folder', ref: DRIVE }),
   );
 
@@ -48,9 +48,11 @@ describe('what a link is', () => {
     [`https://music.youtube.com/watch?v=${YT}&list=RD`, 0],
     [`Check this out https://youtu.be/${YT} lol`, 0],
     [`https://www.youtube.com/watch?v=${YT}#t=1h2m3s`, 3723],
-  ])('a YouTube video: %s', (link, from) => expect(readLink(link)).toEqual(from ? { ...youTube, from } : youTube));
+  ])('a YouTube video: %s [Q-153]', (link, from) =>
+    expect(readLink(link)).toEqual(from ? { ...youTube, from } : youTube),
+  );
 
-  it('a YouTube playlist, but a video’s link that names one is the video', () => {
+  it('a YouTube playlist, but a video’s link that names one is the video [Q-195]', () => {
     expect(readLink('https://www.youtube.com/playlist?list=PLabc-123')).toEqual({
       is: 'source',
       kind: 'youtube_playlist',
@@ -64,7 +66,7 @@ describe('what a link is', () => {
     }
   });
 
-  it('a zip, and anything else is a plain link', () => {
+  it('a zip, and anything else is a plain link [Q-152, Q-154, Q-259]', () => {
     expect(readLink('https://example.com/a/Show.ZIP?k=1')).toEqual({
       is: 'source',
       kind: 'zip',

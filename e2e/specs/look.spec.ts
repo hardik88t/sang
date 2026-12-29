@@ -3,6 +3,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
+import { comeIn } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
 import { film as playing, putOn } from '../kit/watching.ts';
 
@@ -25,7 +26,7 @@ const circles = (page: Page) => page.locator('[data-call-circle]');
 
 async function inCall(...people: [Person, ...Person[]]) {
   const { id } = await people[0].makeRoom();
-  await Promise.all(people.map((one) => one.open(`/r/${id}`)));
+  await comeIn(id, ...people);
   for (const { page } of people) await page.getByRole('button', { name: /^(Start a call|Join the call)/ }).click();
   for (const { page } of people) {
     await expect(circles(page)).toHaveCount(people.length);
@@ -147,7 +148,7 @@ test('holding your own circle while muted talks, until you let go', async ({ per
 /** The bar is there while the chat isn’t. */
 async function withBar(who: Person, ...others: Person[]) {
   const { id } = await who.makeRoom();
-  for (const one of [who, ...others]) await one.open(`/r/${id}`);
+  await comeIn(id, who, ...others);
   return closeChat(who);
 }
 async function closeChat({ page }: Person) {
@@ -201,7 +202,10 @@ const floats = (page: Page) => film(page).locator('.sang-float');
 const sizeOf = (float: Locator) =>
   float.locator('.sang-float-emoji').evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
 
-test('a tap flies up small; held it grows under the finger, and flies big, then huge', async ({ person, isMobile }) => {
+test('a tap flies up small; held it grows under the finger, and flies big, then huge [Q-447]', async ({
+  person,
+  isMobile,
+}) => {
   test.skip(isMobile, 'With a mouse');
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   const { page } = asha;
@@ -310,7 +314,7 @@ test('six laughs from more than one person shake the picture', async ({ world, p
   await expect(asha.page.locator('[data-film]')).toHaveCSS('transform', 'none');
 });
 
-test('in the dark theme light fills the bars beside the picture, or lies around the film', async ({
+test('in the dark theme light fills the bars beside the picture, or lies around the film [Q-441, Q-416]', async ({
   world,
   person,
   isMobile,

@@ -74,6 +74,16 @@ jobs:
           name: browser-${{ matrix.screen }}-${{ matrix.part }}
           path: playwright-report
           retention-days: 7
+  # Pages in a real browser that call each other, over a road that gets cut: packages/call/README.md.
+  call:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @sang/call test:browser
+        env:
+          SANG_CHROMIUM: /usr/bin/google-chrome
   # Every screen in all its states, on made-up data: docs/design.md.
   screens:
     runs-on: ubuntu-latest
@@ -97,7 +107,7 @@ jobs:
   # The one to wait for. A job that was left out on purpose is fine, a stopped one isn't.
   all:
     if: always()
-    needs: [code, server, converter, build, browser, screens, secrets]
+    needs: [code, server, converter, build, browser, call, screens, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

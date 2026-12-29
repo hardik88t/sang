@@ -17,7 +17,7 @@ describe.each([
   const keys = (list: Array<{ key: string }>) => list.map((x) => x.key).join(' ');
 
   describe('putting a film on', () => {
-    it('the last one asked for plays, however long each takes to open', () => {
+    it('the last one asked for plays, however long each takes to open [Q-391]', () => {
       const { world, room, a, b } = setup();
       room.openMs = (key) => (key === 'slow' ? 4_000 : 300);
       a.put('slow');
@@ -70,7 +70,7 @@ describe.each([
       d.client.press({ do: 'seek', to: 3_594 });
     };
 
-    it('moves on once when everyone’s film ends', () => {
+    it('moves on once when everyone’s film ends [Q-113]', () => {
       const { world, room, a, b } = setup();
       a.put('one');
       world.run(2_000);
@@ -125,7 +125,7 @@ describe.each([
       expect(room.on()?.key).toBe('two');
     });
 
-    it('two people changing it at once each change what they meant to', () => {
+    it('two people changing it at once each change what they meant to [Q-376]', () => {
       const { world, room, a, b } = setup();
       a.client.ask({ do: 'add', items: items('one', 'two', 'three', 'four') });
       world.run(500);
@@ -136,7 +136,7 @@ describe.each([
       expect(keys(room.queue().items)).toBe('four two three');
     });
 
-    it('going back to an earlier one puts the ones after it in the queue again', () => {
+    it('going back to an earlier one puts the ones after it in the queue again [Q-111, Q-112]', () => {
       const { world, room, a } = setup();
       a.client.ask({
         do: 'put',

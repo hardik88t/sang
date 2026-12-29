@@ -1,4 +1,4 @@
-import { routes } from '@sang/protocol';
+import { CLOSE, routes } from '@sang/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { reset, Visitor } from './helpers.ts';
 
@@ -23,7 +23,7 @@ describe('the way in', () => {
   // Every route of the contract is asked for by nobody, so a new one can't be forgotten.
   const all = Object.values(routes).flatMap((area) => Object.values(area));
   it.each(all.filter((r) => r.auth !== 'none').map((r) => [r.method, r.path] as const))(
-    '%s %s needs a sign-in',
+    '%s %s needs a sign-in [Q-155]',
     async (method, path) => {
       const page = new Visitor();
       const answer = await page.fetch(
@@ -35,6 +35,15 @@ describe('the way in', () => {
       expect(await answer.json()).toMatchObject({ error: { code: 'signed_out' } });
     },
   );
+
+  it.each(['/ws/rooms/film-night-abcdefgh', '/ws/me'])('%s needs one too [Q-155]', async (path) => {
+    const { status, webSocket } = await new Visitor().fetch('GET', path, undefined, { upgrade: 'websocket' });
+    expect(status).toBe(101);
+    // A page can only read the number a connection closes with: this one says to sign in.
+    const closed = new Promise<number>((done) => webSocket?.addEventListener('close', ({ code }) => done(code)));
+    webSocket?.accept();
+    expect(await closed).toBe(CLOSE.signedOut);
+  });
 
   it('takes a change only from our own page', async () => {
     const page = await new Visitor().signIn();

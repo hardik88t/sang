@@ -90,7 +90,7 @@ function together(tv: ReturnType<typeof tvOf>, room: RoomNow) {
 const playing = (pos = 0): RoomNow => ({ running: true, playing: true, pos, rate: 1 });
 
 describe('a TV follows the room', () => {
-  it('starts, says it is ready once, and stays without a jump', () => {
+  it('starts, says it is ready once, and stays without a jump [Q-322]', () => {
     const tv = tvOf();
     const x = together(tv, playing());
     expect(Math.abs(x.run(60))).toBeLessThan(1.5);
@@ -98,7 +98,7 @@ describe('a TV follows the room', () => {
     expect(tv.seeks).toBe(0);
   });
 
-  it('goes where the room goes, and learns how late the TV is', () => {
+  it('goes where the room goes, and learns how late the TV is [Q-323]', () => {
     const tv = tvOf({ slow: 2500 });
     const room = playing();
     const x = together(tv, room);
@@ -112,7 +112,7 @@ describe('a TV follows the room', () => {
     expect(x.news.filter((n) => 'pressed' in n)).toEqual([]);
   });
 
-  it('pauses and plays with the room, on the same second', () => {
+  it('pauses and plays with the room, on the same second [Q-324]', () => {
     const tv = tvOf();
     const room = playing(50);
     tv.set(50);
@@ -127,7 +127,7 @@ describe('a TV follows the room', () => {
     expect(x.news).toEqual([{ loading: false }]);
   });
 
-  it('has the room wait when it runs out of film, not for its own jump', () => {
+  it('has the room wait when it runs out of film, not for its own jump [Q-325]', () => {
     const tv = tvOf({ slow: 3000 });
     const room = playing();
     const x = together(tv, room);
@@ -149,7 +149,7 @@ describe('a TV follows the room', () => {
     expect(tv.orders).not.toContain('pause');
   });
 
-  it('passes on the TV’s own remote', () => {
+  it('passes on the TV’s own remote [Q-326]', () => {
     const tv = tvOf();
     const room = playing();
     const x = together(tv, room);
@@ -164,7 +164,7 @@ describe('a TV follows the room', () => {
     expect(x.news.at(-1)).toEqual({ pressed: 'play' });
   });
 
-  it('takes the room’s speed, and stops asking a TV that can’t', () => {
+  it('takes the room’s speed, and stops asking a TV that can’t [Q-327]', () => {
     const fast = tvOf();
     const room = { ...playing(), rate: 1.5 };
     expect(Math.abs(together(fast, room).run(60))).toBeLessThan(1.5);
@@ -174,7 +174,7 @@ describe('a TV follows the room', () => {
     expect(slow.orders.filter((o) => o === 'rate')).toHaveLength(3);
   });
 
-  it('says once that the film ended, was stopped or can’t play', () => {
+  it('says once that the film ended, was stopped or can’t play [Q-328]', () => {
     for (const [idle, over] of [
       ['FINISHED', 'ended'],
       ['CANCELLED', 'stopped'],
@@ -190,7 +190,7 @@ describe('a TV follows the room', () => {
   });
 });
 
-it('has an MKV tried as an MP4', () => {
+it('has an MKV tried as an MP4 [Q-332]', () => {
   expect(castType('video/x-matroska')).toBe('video/mp4');
   expect(castType('video/webm')).toBe('video/webm');
 });

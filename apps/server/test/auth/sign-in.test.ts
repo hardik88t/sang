@@ -52,7 +52,7 @@ describe('making an account', () => {
     });
   });
 
-  it('takes an invite once, and only the admin makes one', async () => {
+  it('takes an invite once, and only the admin makes one [Q-440]', async () => {
     const { olga, ana } = await two();
     expect(await signedIn(ana)).toBe('ana');
     expect(await no(ana, admin.invite, {})).toMatchObject({ status: 403 });

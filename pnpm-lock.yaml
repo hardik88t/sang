@@ -59,6 +59,9 @@ importers:
       '@sang/safe-url':
         specifier: workspace:*
         version: link:../../packages/safe-url
+      '@sang/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261225.1)
@@ -232,6 +235,25 @@ importers:
         version: link:../room
 
   packages/safe-url: {}
+
+  packages/sync:
+    dependencies:
+      '@sang/kit':
+        specifier: workspace:*
+        version: link:../kit
+      '@sang/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@sang/room':
+        specifier: workspace:*
+        version: link:../room
+      '@sang/room-client':
+        specifier: workspace:*
+        version: link:../room-client
+    devDependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
 
   tools:
     devDependencies:

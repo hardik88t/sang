@@ -1,0 +1,22 @@
+{
+  "name": "@sang/sync",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./room": "./src/room/part.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@sang/kit": "workspace:*",
+    "@sang/protocol": "workspace:*",
+    "@sang/room": "workspace:*",
+    "@sang/room-client": "workspace:*"
+  },
+  "devDependencies": {
+    "zod": "catalog:"
+  }
+}

@@ -8,6 +8,17 @@ import { route } from './route.ts';
 export const Viewer = z.object({ id: z.number(), username: z.string(), role: Role, trusted: z.boolean() });
 export type Viewer = z.infer<typeof Viewer>;
 
+/** What couldn't come over from the Sang before this one. */
+export const Stayed = z.object({
+  /** Playlists that show a zip, by name: that Sang doesn't say which zip. */
+  zips: z.array(z.string()),
+  /** Films it has only in its own storage. */
+  films: z.number(),
+  /** Playlists whose folder or list didn't open just then. */
+  failed: z.number(),
+});
+export type Stayed = z.infer<typeof Stayed>;
+
 export const Me = z.object({
   viewer: z.nullable(Viewer),
   /** Only you see this; null when signed out. */
@@ -15,6 +26,7 @@ export const Me = z.object({
     z.object({
       /** What became of your things on the Sang before this one. none: you had none there. */
       bringing: z.enum(['none', 'waiting', 'done', 'failed']),
+      stayed: z.nullable(Stayed),
       /** You came in by a sign-in link just now, and may set a password without knowing the old one. */
       mayReset: z.boolean(),
     }),
@@ -96,6 +108,8 @@ export const auth = {
     /** `password`: the one you have now. Left out only while `mayReset`. */
     in: z.object({ password: z.optional(Password), next: Password }),
   }),
+  /** Brings your things over from the Sang before once more. `password`: the one you had there. */
+  bring: route('POST', '/api/account/bring', { limit: 'signIn', in: z.object({ password: Password }) }),
   /** Your account and all that is yours goes, for good. A POST, so that the password is in no address. */
   remove: route('POST', '/api/account/remove', { in: z.object({ password: Password }) }),
 

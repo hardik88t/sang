@@ -14,6 +14,8 @@ export const LONGEST = 365 * DAY;
 const NOTE_EVERY = 60 * 60_000;
 /** After a sign-in link: how long a new password may be set without the old one. */
 const RESET = 15 * 60_000;
+/** Bringing someone's things over is over by then, one way or the other. */
+const BRINGING_MS = 2 * 60_000;
 
 /** A session to insert, and the word that goes in its cookie. */
 export async function newSession(userId: number, device: string, now: number, how: 'password' | 'link' = 'password') {
@@ -93,10 +95,16 @@ export async function readOwn(db: Db, session: string, now: number) {
     .select({
       viewer: { id: users.id, username: users.username, role: users.role, trusted: users.trusted },
       bringing: users.bringing,
+      stayed: users.stayed,
+      since: users.createdAt,
       resetUntil: sessions.resetUntil,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(eq(sessions.id, session));
-  return row ? { viewer: row.viewer, account: { bringing: row.bringing, mayReset: row.resetUntil > now } } : null;
+  if (!row) return null;
+  // The work after an answer is stopped when it takes too long, and then nobody is left to say so.
+  const stopped = row.bringing === 'waiting' && now - row.since > BRINGING_MS;
+  const bringing = stopped ? ('failed' as const) : row.bringing;
+  return { viewer: row.viewer, account: { bringing, stayed: row.stayed, mayReset: row.resetUntil > now } };
 }

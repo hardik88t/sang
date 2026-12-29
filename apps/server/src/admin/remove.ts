@@ -3,6 +3,7 @@ import { closeSockets } from '../auth/sockets.ts';
 import { database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { rooms } from '../db/schema/index.ts';
+import { cleanUp } from '../library/bring.ts';
 import { isLastAdmin, removeRow, signOutEverywhere, type Who } from './people.ts';
 
 /**
@@ -17,5 +18,7 @@ export async function removeAccount(env: Env, who: Who): Promise<'removed' | 'la
   await closeSockets(env, who);
   const theirs = await db.delete(rooms).where(eq(rooms.ownerId, who.id)).returning({ id: rooms.id });
   await Promise.all(theirs.map(({ id }) => env.ROOMS.get(env.ROOMS.idFromName(id)).close()));
-  return (await removeRow(db, who.id)) ? 'removed' : 'last_admin';
+  if (!(await removeRow(db, who.id))) return 'last_admin';
+  await cleanUp(env);
+  return 'removed';
 }

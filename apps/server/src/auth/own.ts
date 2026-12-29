@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import type { LiveSang, LiveSession, NotLet } from '../bring/live.ts';
 import type { Db } from '../core/db.ts';
 import { links, sessions, users } from '../db/schema/index.ts';
 import { giveBackTry, takeTry } from '../limits/attempts.ts';
@@ -24,6 +25,22 @@ export async function isOwnPassword(
   const right = await checkPassword(password, row?.passHash ?? null);
   if (right) await giveBackTry(db, who.username, address, now);
   return right;
+}
+
+/** Signs in on the Sang before this one with the password typed for there. Counted here like a sign-in, too. */
+export async function signInThere(
+  db: Db,
+  live: LiveSang,
+  username: string,
+  password: string,
+  address: string,
+  now: number,
+): Promise<LiveSession | NotLet> {
+  const ms = await takeTry(db, username, address, now);
+  if (ms > 0) return { why: 'wait', ms };
+  const there = await live.signIn(username, password, address);
+  if (!('why' in there)) await giveBackTry(db, username, address, now);
+  return there;
 }
 
 /** Sets a new password and ends every other session; says which, so their sockets can be closed. */

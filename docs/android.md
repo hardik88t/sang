@@ -109,9 +109,8 @@ The site then answers at:
 
 A build in this repository's own log or downloads would give the site's address away, so the app is only ever on the site.
 
-The app updates itself without asking, so nothing unknown may get into a build. Gradle refuses every library that isn't in
-`android/gradle/verification-metadata.xml` with the same checksum. After a change in `libs.versions.toml`, delete that file and
-make it again on Linux:
+The app updates itself without asking, so nothing unknown may get into a build. Gradle refuses every library whose checksum isn't
+in `android/gradle/verification-metadata.xml`. After a change in `libs.versions.toml` this adds the new ones, on Linux:
 
 ```
 ./gradlew --write-verification-metadata sha256 -Psang.origin=https://sang.example \

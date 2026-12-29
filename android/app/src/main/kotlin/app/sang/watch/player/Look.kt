@@ -14,6 +14,7 @@ import app.sang.core.bridge.PlayerLook
 import app.sang.core.bridge.SoundTrack
 
 /** The tracks of one kind, in the order of the file. Android has them by which decoder takes them; their names are numbers. */
+@OptIn(UnstableApi::class)
 fun Tracks.of(kind: Int): List<Tracks.Group> =
     groups.filter { it.type == kind }.sortedBy { it.mediaTrackGroup.id.toIntOrNull() ?: 0 }
 

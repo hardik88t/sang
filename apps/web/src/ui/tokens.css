@@ -1,0 +1,16 @@
+/* Owner: the design thread. These few keep the pages readable until theirs are in. */
+@theme {
+  --color-page: light-dark(#ffffff, #0b0b0d);
+  --color-text: light-dark(#17171a, #f2f2f4);
+  --color-soft: light-dark(#5d5d66, #a3a3ad);
+  --color-line: light-dark(#e2e2e7, #2a2a30);
+  --color-raised: light-dark(#f5f5f7, #17171b);
+  --color-accent: light-dark(#17171a, #f2f2f4);
+  --color-on-accent: light-dark(#ffffff, #0b0b0d);
+}
+
+:root {
+  color-scheme: dark light;
+  background: var(--color-page);
+  color: var(--color-text);
+}

@@ -31,8 +31,9 @@ test('the film goes to a TV in the room’s time, does as the room does, and com
   await expect(asha.page.getByText('Playing on Living room TV')).toBeVisible();
   await expect.poll(async () => (await onTv(asha.page)).second).toBeGreaterThan(2);
   const off = async () => Math.abs((await onTv(asha.page)).second - (await second(ravi.page)));
+  // While the TV loads, the room waits for it.
+  await expect.poll(() => plays(ravi.page)).toBe(true);
   await expect.poll(off).toBeLessThan(1.5);
-  expect(await plays(ravi.page)).toBe(true);
   expect(await film(asha.page)).toMatchObject({ plays: false });
   expect((await onTv(asha.page)).volume).toBe(0.3); // the TV's own, as it was
 

@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { CHUNK } from '@sang/film-jobs/converter';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { words } from '../src/run.ts';
@@ -8,6 +9,8 @@ import { complaints } from './seen.ts';
 
 const MB = 1024 * 1024;
 const WAITING = 32 * MB;
+/** An object comes in this often: 320 MB a second. Without a network, ffmpeg writes all of a film before it's first looked at. */
+const NETWORK_MS = 25;
 
 let on: Lab;
 beforeAll(async () => {
@@ -41,7 +44,12 @@ it('makes a film much larger than the disk it gets, also when the bucket is slow
   ]);
   let most = 0;
   let slow: Promise<void> | undefined;
+  let network = Promise.resolve();
   on.bucket.before = async (asked) => {
+    if (asked.startsWith('GET')) {
+      network = network.then(() => wait(NETWORK_MS));
+      return network;
+    }
     if (!asked.startsWith('PUT')) return;
     // The first few aren't answered for so long that ffmpeg could write all of the film meanwhile.
     slow ??= standsStill();

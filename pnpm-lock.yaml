@@ -140,7 +140,23 @@ importers:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)
 
+  packages/film-jobs:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+
   packages/kit: {}
+
+  packages/library:
+    dependencies:
+      '@sang/film-jobs':
+        specifier: workspace:*
+        version: link:../film-jobs
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
 
   packages/protocol:
     dependencies:

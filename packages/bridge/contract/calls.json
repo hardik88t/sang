@@ -140,7 +140,7 @@
   {
     "call": "films.export",
     "args": { "key": "drive:abc", "version": "v1", "name": "A film.mp4" },
-    "value": { "where": "Movies/Sang/A film.mp4" }
+    "value": { "where": "Movies/Sang" }
   },
   { "call": "cast.state", "args": {}, "value": { "state": "available" } },
   { "call": "cast.pick", "args": {}, "value": { "state": "connecting", "tv": "Living room" } },

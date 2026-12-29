@@ -118,7 +118,7 @@ class PhoneFilms(private val context: Context, scope: CoroutineScope) : FetchHos
             resolver.delete(place, null, null)
             throw BridgeFailure(if (freeSpace() <= 0) ErrorCode.NO_SPACE else ErrorCode.FAILED, e.message.orEmpty())
         }
-        FilmExported("${Environment.DIRECTORY_MOVIES}/Sang/$name")
+        FilmExported("${Environment.DIRECTORY_MOVIES}/Sang")
     }
 
     private suspend fun <T> background(what: suspend () -> T): T = withContext(Dispatchers.IO) { what() }

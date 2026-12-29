@@ -1,3 +1,4 @@
+import { LIMITS } from '@sang/film-jobs';
 import { routes } from '@sang/protocol';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { eventually, reset, Visitor } from './helpers.ts';
@@ -9,14 +10,17 @@ import { add, files, keep, MB, putOn, rows, until, withConverter } from './keepi
 const { films, kept, library } = routes;
 const LINK = 'https://films.example/harbour.mp4';
 const NEW = 'https://more.example/again.mp4';
-const CHUNK = 8 * MB;
-const film = filmOf(20 * MB);
+/** Smaller than in real life, so there is little to carry and compare. */
+const CHUNK = MB;
+const REAL = LIMITS.chunk;
+const film = filmOf(2.5 * CHUNK);
 const HALF = { pct: 80, until: 1920 };
 
 let net: Internet;
 let ann: Visitor;
 let ben: Visitor;
 beforeEach(async () => {
+  LIMITS.chunk = CHUNK;
   net = new Internet();
   net.zips.set(LINK, film);
   withConverter((box) => {
@@ -26,6 +30,7 @@ beforeEach(async () => {
   ben = await new Visitor().signIn('ben');
 });
 afterEach(async () => {
+  LIMITS.chunk = REAL;
   vi.restoreAllMocks();
   await reset();
 });

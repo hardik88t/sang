@@ -39,6 +39,28 @@ for (const name of ['MKV with AC-3', 'MKV with DTS', 'MP4 with AC-3', 'TS file']
   });
 
 // Without a device that saves the film, the player asks its site itself.
+test('back near its beginning, once all of its end is here', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { seconds } = makeFilm('MKV with AC-3');
+  await roomWith([asha], link(world, 'MKV with AC-3'));
+  await expect.poll(() => second(page)).toBeGreaterThan(1);
+  await wake(page);
+  await pressLine(page, 0.8);
+  const missing = () =>
+    page.locator('[data-film] video').evaluate((el) => {
+      const { buffered, duration } = el as HTMLVideoElement;
+      return buffered.length ? duration - buffered.end(buffered.length - 1) : duration;
+    });
+  await expect.poll(() => second(page)).toBeGreaterThan(seconds * 0.8);
+  await expect.poll(missing).toBeLessThan(0.5);
+
+  await wake(page);
+  await pressLine(page, 0.1);
+  await expect.poll(() => second(page)).toBeLessThan(seconds / 2);
+  await expect.poll(() => second(page)).toBeGreaterThan(seconds * 0.1 + 1);
+});
+
 test('no part of such a film is fetched twice', async ({ world, person }) => {
   const asha = await person('asha', { keeps: false });
   const asked: number[][] = [];

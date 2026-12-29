@@ -4,21 +4,20 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/ui/theme.css';
 import { installTouchHold, Toasts } from '@/ui';
-import { fetchFirstPage, watchFirstPage } from './firstPage.ts';
+import { watchFirstPage } from './firstPage.ts';
 import { watchInstall } from './install.ts';
 import { watchPage } from './lifecycle.ts';
 import { watchTheme } from './prefs.ts';
 import { queryClient } from './queries.ts';
 import { router } from './router.tsx';
 
-fetchFirstPage();
 watchTheme();
 installTouchHold();
 watchPage();
 watchInstall();
-watchFirstPage();
 const root = document.getElementById('app');
-if (root)
+if (root) {
+  watchFirstPage(root);
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
@@ -27,3 +26,4 @@ if (root)
       </QueryClientProvider>
     </StrictMode>,
   );
+}

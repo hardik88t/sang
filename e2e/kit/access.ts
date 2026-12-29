@@ -45,9 +45,15 @@ function tooSmall(thumb: number): string[] {
     const [x, y] = [left + width / 2, top + height / 2];
     // Something lies over it: then this isn't what a finger meets now.
     if (!mine(x, y)) continue;
-    // A pixel short of the edge, for controls that start at half a pixel.
-    const reach = thumb / 2 - 1;
-    if ([mine(x - reach, y), mine(x + reach, y), mine(x, y - reach), mine(x, y + reach)].includes(false)) {
+    /** How far a finger can be off to both sides, in pixels. */
+    const reach = (right: number, down: number) => {
+      let length = 1;
+      for (const way of [-1, 1])
+        for (let i = 1; i < thumb && mine(x + way * i * right, y + way * i * down); i++) length++;
+      return length;
+    };
+    // A pixel less, for controls that start at half a pixel.
+    if (reach(1, 0) < thumb - 1 || reach(0, 1) < thumb - 1) {
       found.push(
         `${control.tagName.toLowerCase()} "${(control.ariaLabel ?? control.textContent ?? '').trim().slice(0, 40)}" ${Math.round(width)}×${Math.round(height)}`,
       );

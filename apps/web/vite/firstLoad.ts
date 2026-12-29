@@ -1,0 +1,96 @@
+/// <reference lib="dom" />
+import type { Plugin } from 'vite';
+
+/**
+ * What the first page needs, by its address: the parts of the app and the answers of the server it
+ * begins with. Without this the browser learns of each only after the main script ran, one round trip
+ * after the other. Who is here, every page asks: that one is in index.html.
+ */
+interface First {
+  at: RegExp;
+  modules: string[];
+  asks: string[];
+}
+/** The pages inside the frame, which shows the rooms beside them. */
+const framed = (at: RegExp, page: string, ...asks: string[]): First => ({
+  at,
+  modules: ['shell/Shell.tsx', page],
+  asks: [...asks, '/api/rooms'],
+});
+const FIRST: First[] = [
+  framed(/^\/$/, 'screens/home/HomePage.tsx'),
+  framed(/^\/rooms$/, 'screens/rooms/RoomsPage.tsx'),
+  framed(/^\/rooms\/([^/]+)$/, 'screens/rooms/RoomDetailsPage.tsx', '/api/rooms/$1'),
+  framed(/^\/you$/, 'screens/you/YouPage.tsx'),
+  framed(/^\/you\/settings$/, 'screens/you/SettingsPage.tsx'),
+  framed(/^\/you\/account$/, 'features/account/AccountPage.tsx', '/api/account/sessions'),
+  framed(
+    /^\/admin$/,
+    'features/admin/AdminPage.tsx',
+    ...['people', 'invites', 'settings', 'rooms'].map((what) => `/api/admin/${what}`),
+  ),
+  framed(/^\/admin\/log$/, 'features/admin/AdminLogPage.tsx', '/api/admin/log'),
+  {
+    at: /^\/r\/([^/]+)$/,
+    modules: ['features/room/RoomPage.tsx', 'features/room/RoomHost.tsx'],
+    asks: ['/api/rooms/$1'],
+  },
+  { at: /^\/signin$/, modules: ['features/auth/SignInPage.tsx'], asks: [] },
+  { at: /^\/invite$/, modules: ['features/auth/InvitePage.tsx'], asks: [] },
+];
+
+/** Runs in the page, before the main script has come. */
+function begin(first: [pattern: string, scripts: string[], asks: string[]][]) {
+  const { pathname } = location;
+  const [pattern = '', scripts = [], asks = []] = first.find(([at]) => new RegExp(at).test(pathname)) ?? [];
+  const fetchNow = (address: string, how: Partial<HTMLLinkElement>) =>
+    document.head.append(Object.assign(document.createElement('link'), { href: address, ...how }));
+  for (const script of scripts) fetchNow(script, { rel: 'modulepreload' });
+  for (const ask of asks)
+    fetchNow(pathname.replace(new RegExp(pattern), ask), { rel: 'preload', as: 'fetch', crossOrigin: '' });
+}
+
+export function firstLoad(): Plugin {
+  let address = '';
+  return {
+    name: 'first-load',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter((file) => file.type === 'chunk');
+      /** This file and all it stands on. */
+      const withAll = (file: string, found = new Set<string>()): Set<string> => {
+        const chunk = bundle[file];
+        if (chunk?.type !== 'chunk' || found.has(file)) return found;
+        found.add(file);
+        for (const next of chunk.imports) withAll(next, found);
+        return found;
+      };
+      const coming = new Set(chunks.filter(({ isEntry }) => isEntry).flatMap(({ fileName }) => [...withAll(fileName)]));
+      const scriptsOf = (module: string) => {
+        const chunk = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith(`/src/${module}`));
+        if (!chunk) throw new Error(`${module} is no part of the app: see FIRST in vite/firstLoad.ts`);
+        return [...withAll(chunk.fileName)];
+      };
+      const first = FIRST.map(({ at, modules, asks }) => [
+        at.source,
+        [...new Set(modules.flatMap(scriptsOf))].filter((file) => !coming.has(file)).map((file) => `/${file}`),
+        asks,
+      ]);
+      const listed = FIRST.flatMap(({ modules }) => modules);
+      for (const { facadeModuleId, isDynamicEntry } of chunks) {
+        const page = isDynamicEntry && facadeModuleId?.match(/\/src\/(.*Page\.tsx)$/)?.[1];
+        if (page && !listed.includes(page))
+          throw new Error(`${page} comes up late: add it to FIRST in vite/firstLoad.ts`);
+      }
+      const file = this.emitFile({
+        type: 'asset',
+        name: 'first.js',
+        source: `(${begin})(${JSON.stringify(first)})`,
+      });
+      address = `/${this.getFileName(file)}`;
+    },
+    transformIndexHtml: () => [
+      { tag: 'script', attrs: { src: address, async: true }, injectTo: 'head-prepend' as const },
+    ],
+  };
+}

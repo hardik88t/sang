@@ -86,7 +86,8 @@ class Upload {
         ffmpeg.goOn();
         isPaused = false;
       }
-      await Promise.race([...this.going, ...(isReady ? [] : [ffmpeg.news()])]);
+      // Also while objects are on their way: on a slow network, ffmpeg would fill the disk behind them.
+      await Promise.race([...this.going, ...(isPaused || isOver ? [] : [ffmpeg.news()])]);
     }
     await Promise.all(this.going);
   }

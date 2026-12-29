@@ -4,7 +4,7 @@ import { devRoutes } from './auth/dev.ts';
 import { authRoutes } from './auth/routes.ts';
 import type { Env } from './core/env.ts';
 import { errorResponse, Refused } from './core/errors.ts';
-import { FILE_HEADERS, pageHeaders } from './core/headers.ts';
+import { pageHeaders } from './core/headers.ts';
 import type { App } from './core/implement.ts';
 import { filmRoutes } from './films/routes.ts';
 import { playlistRoutes } from './library/playlist-routes.ts';
@@ -39,16 +39,27 @@ app.get('/version.json', (c) =>
   Response.json({ version: c.env.VERSION }, { headers: { 'cache-control': 'no-store' } }),
 );
 
-for (const path of ['/api/*', '/ws/*', '/app/*', '/media/*', '/.well-known/*'])
+// The last four get here only when there is no such file, as for a page that is older than this Sang.
+// Answered with the page, as other addresses are, a browser would keep that as its script for a year.
+const NOTHING = [
+  '/api/*',
+  '/ws/*',
+  '/app/*',
+  '/media/*',
+  '/.well-known/*',
+  '/assets/*',
+  '/icons/*',
+  '/fonts/*',
+  '/emoji/*',
+];
+for (const path of NOTHING)
   app.all(path, () => errorResponse(new Refused('gone', 'There is nothing at this address'), path));
 
-// Everything else is the web app: its own files, or the page for any other address.
+// Every other address is a page of the web app, which is one file.
 app.get('*', async (c) => {
-  const file = await c.env.ASSETS.fetch(c.req.raw);
-  const isPage = file.headers.get('content-type')?.startsWith('text/html');
-  const answer = new Response(file.body, file);
-  for (const [name, value] of Object.entries(isPage ? pageHeaders(c.req.raw) : FILE_HEADERS))
-    answer.headers.set(name, value);
+  const page = await c.env.ASSETS.fetch(new URL('/', c.req.url), c.req.raw);
+  const answer = new Response(page.body, page);
+  for (const [name, value] of Object.entries(pageHeaders(c.req.raw))) answer.headers.set(name, value);
   return answer;
 });
 

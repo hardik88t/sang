@@ -1,65 +1,7 @@
 import type { Signal } from '@sang/protocol/room';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { linkBase, PeerLink, quietWhenSilent } from '../../src/web/link.ts';
-
-class Pc {
-  static made: Pc[] = [];
-  connectionState = 'new';
-  signalingState = 'stable';
-  localDescription: { type: string; sdp: string } | null = null;
-  remoteDescription: { type: string; sdp: string } | null = null;
-  onconnectionstatechange: (() => void) | null = null;
-  onicecandidate: ((e: { candidate: { toJSON(): object } | null }) => void) | null = null;
-  added: unknown[] = [];
-  restarts = 0;
-  offers = 0;
-  lanes: { direction: string; sender: object; receiver: { track: { kind: string } } }[] = [];
-  constructor() {
-    Pc.made.push(this);
-  }
-  addTransceiver(kind: string) {
-    const lane = {
-      direction: 'recvonly',
-      sender: { replaceTrack: async () => {}, getParameters: () => ({}) },
-      receiver: { track: { kind } },
-    };
-    this.lanes.push(lane);
-    return lane;
-  }
-  getTransceivers() {
-    return this.lanes;
-  }
-  async createOffer({ iceRestart }: { iceRestart: boolean }) {
-    if (iceRestart) this.restarts++;
-    return { type: 'offer', sdp: `offer ${++this.offers}` };
-  }
-  async createAnswer() {
-    return { type: 'answer', sdp: `answer to ${this.remoteDescription?.sdp}` };
-  }
-  async setLocalDescription(d: { type: string; sdp: string }) {
-    this.localDescription = d;
-    this.signalingState = d.type === 'offer' ? 'have-local-offer' : 'stable';
-  }
-  async setRemoteDescription(d: { type: string; sdp: string }) {
-    if (this.connectionState === 'closed') throw new Error('closed');
-    this.remoteDescription = d;
-    this.signalingState = d.type === 'offer' ? 'have-remote-offer' : 'stable';
-    if (!this.lanes.length) {
-      this.addTransceiver('audio');
-      this.addTransceiver('video');
-    }
-  }
-  async addIceCandidate(c: unknown) {
-    this.added.push(c);
-  }
-  close() {
-    this.connectionState = 'closed';
-  }
-  is(state: string) {
-    this.connectionState = state;
-    this.onconnectionstatechange?.();
-  }
-}
+import { aBrowser, Pc } from './browser.ts';
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const last = () => Pc.made.at(-1) as Pc;
@@ -88,17 +30,14 @@ const answer = (gen: number, turn: number): Signal => ({
 
 describe('one connection', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    Pc.made = [];
-    vi.stubGlobal('RTCPeerConnection', Pc);
-    vi.stubGlobal('RTCRtpReceiver', { getCapabilities: () => null });
+    aBrowser();
   });
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it('the caller offers, the other only answers', async () => {
+  it('the caller offers, the other only answers [Q-296, Q-298]', async () => {
     const a = link(true);
     const b = link(false);
     await pass(0);
@@ -165,7 +104,7 @@ describe('one connection', () => {
     expect([a.l.state, last().restarts, Pc.made.length]).toEqual(['connecting', 1, 1]);
   });
 
-  it('keeps trying: the same connection, a new one, then slower', async () => {
+  it('keeps trying: the same connection, a new one, then slower [Q-299]', async () => {
     const a = link(true);
     await pass(8_000 + 5_000 * 2);
     expect([Pc.made.length, last().restarts, a.l.state]).toEqual([1, 3, 'connecting']);

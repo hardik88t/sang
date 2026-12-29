@@ -32,6 +32,8 @@ export class TestRoom {
   readonly timers = new FakeTimers();
   readonly pages: TestPage[] = [];
   readonly errors: unknown[] = [];
+  /** How often it stored something. */
+  saves = 0;
   readonly #options: TestRoomOptions;
   readonly #store = new Map<string, unknown>();
   readonly #open = new Map<string, { page: TestPage; caller: Caller; heardAt: number }>();
@@ -74,13 +76,17 @@ export class TestRoom {
           const read = JSON.parse(frame) as RoomOut | RoomOut[];
           this.#open.get(socket)?.page.hear(Array.isArray(read) ? read : [read]);
         },
+        sendBytes: (socket, bytes) => void this.#open.get(socket)?.page.heardBytes.push(bytes.slice()),
         close: (socket, code) => {
           const open = this.#open.get(socket);
           this.#open.delete(socket);
           open?.page.ended(socket, code);
         },
         lastHeard: (socket) => this.#open.get(socket)?.heardAt ?? null,
-        save: (key, value) => void this.#store.set(key, structuredClone(value)),
+        save: (key, value) => {
+          this.saves += 1;
+          this.#store.set(key, structuredClone(value));
+        },
         wakeAt: (time) => {
           this.#wakeAt = time;
         },
@@ -121,12 +127,16 @@ export class TestRoom {
   }
 
   /** What a page says, or its connection ending. */
-  from(socket: string, what: { say: string } | { end: number }) {
+  from(socket: string, what: { say: string } | { bytes: Uint8Array } | { end: number }) {
     const open = this.#open.get(socket);
     if (!open) return;
     open.heardAt = this.timers.now();
     if ('end' in what) this.#open.delete(socket);
-    this.step((core) => ('say' in what ? core.heard(socket, what.say) : core.closed(socket, what.end)));
+    this.step((core) => {
+      if ('say' in what) core.heard(socket, what.say);
+      else if ('bytes' in what) core.heardBytes(socket, what.bytes);
+      else core.closed(socket, what.end);
+    });
   }
 
   join(account: string, about: Partial<Extract<RoomIn, { t: 'hello' }>> = {}): TestPage {
@@ -153,6 +163,7 @@ export class TestPage {
   readonly account: string;
   /** All it heard, oldest first. */
   heard: RoomOut[] = [];
+  heardBytes: Uint8Array[] = [];
   /** The code its connection was closed with. */
   closed: number | null = null;
   /** Its network is gone, but nobody noticed yet. */
@@ -183,6 +194,9 @@ export class TestPage {
   }
   raw(frame: string) {
     if (this.#socket) this.#room.from(this.#socket, { say: frame });
+  }
+  sayBytes(bytes: Uint8Array) {
+    if (this.#socket) this.#room.from(this.#socket, { bytes });
   }
 
   /** The connection breaks (1006), the page goes away (1001), or the person leaves (4000). */
@@ -220,5 +234,6 @@ export class TestPage {
   }
   clear() {
     this.heard = [];
+    this.heardBytes = [];
   }
 }

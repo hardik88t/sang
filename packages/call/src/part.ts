@@ -10,6 +10,7 @@ import {
   endsWith,
   NO_CALL,
   type Step,
+  voiceThrough,
 } from './seats.ts';
 
 /** What other parts may ask of the call. */
@@ -45,6 +46,10 @@ export const makeCall: MakePart = (ctx) => {
     snapshot: () => call,
     greet: () => [seats()],
     message: (member, message) => take(callMessage(call, member, message, rules(), (id) => nameIn(ctx, id))),
+    bytes(member, bytes) {
+      const voice = voiceThrough(call, member.id, bytes);
+      for (const id of voice.to) ctx.sendBytes(id, voice.bytes);
+    },
     away: (member) => become(callAway(call, member.id, true)),
     back: (member) => become(callAway(call, member.id, false)),
     leave: (member) => become(callLeft(call, member.id)),

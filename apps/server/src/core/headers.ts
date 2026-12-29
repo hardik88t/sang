@@ -71,11 +71,8 @@ export function contentPolicy(url: URL, userAgent: string | null): string {
     .join('; ');
 }
 
-/** For every answer that isn't a page. */
-export const FILE_HEADERS = { 'x-content-type-options': 'nosniff' };
-
 export const pageHeaders = (request: Request): Record<string, string> => ({
-  ...FILE_HEADERS,
+  'x-content-type-options': 'nosniff',
   'content-security-policy': contentPolicy(new URL(request.url), request.headers.get('user-agent')),
   // YouTube and Google Drive only play for a page that says where it is. The site is enough: a whole address may hold
   // a link that someone shared, and would then stand in our own logs with every request the page makes.

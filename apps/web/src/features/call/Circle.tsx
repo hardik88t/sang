@@ -13,6 +13,8 @@ export interface CircleProps {
   micOffBy: string | null;
   video: MediaStream | null;
   connecting: boolean;
+  /** Their pictures can't get here. */
+  onlyVoice: boolean;
   speaking: boolean;
   /** Holding it to talk, and live. */
   live: boolean;
@@ -37,8 +39,23 @@ const ARROWS: { [key: string]: { x: number; y: number } } = {
 };
 
 export function Circle(props: CircleProps) {
-  const { name, mine, mic, cam, micOffBy, video, connecting, speaking, live, picked, spot, onPick, onPlace, onTalk } =
-    props;
+  const {
+    name,
+    mine,
+    mic,
+    cam,
+    micOffBy,
+    video,
+    connecting,
+    onlyVoice,
+    speaking,
+    live,
+    picked,
+    spot,
+    onPick,
+    onPlace,
+    onTalk,
+  } = props;
   const box = useRef<HTMLDivElement>(null);
   const face = useRef<HTMLButtonElement>(null);
   const [moving, setMoving] = useState<'drag' | 'size' | undefined>();
@@ -141,8 +158,8 @@ export function Circle(props: CircleProps) {
         data-live={live || undefined}
         data-connecting={(connecting && !mine) || undefined}
         aria-expanded={picked}
-        aria-label={`${mine ? 'You' : name}: mic ${mic ? 'on' : 'off'}, camera ${cam ? 'on' : 'off'}${connecting && !mine ? ', connecting' : ''}`}
-        title={`${mine ? 'You' : name} · Drag to move · Tap for its buttons${mine && !mic ? ' · Hold to talk' : ''}`}
+        aria-label={`${mine ? 'You' : name}: mic ${mic ? 'on' : 'off'}, camera ${cam ? 'on' : 'off'}${connecting && !mine ? ', connecting' : ''}${onlyVoice ? ', voice only' : ''}`}
+        title={`${mine ? 'You' : name}${onlyVoice ? ' · Voice only: your devices can’t reach each other directly' : ''} · Drag to move · Tap for its buttons${mine && !mic ? ' · Hold to talk' : ''}`}
         onClick={(e) => {
           if (e.detail === 0) onPick();
         }}

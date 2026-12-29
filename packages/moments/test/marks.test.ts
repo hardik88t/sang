@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MARKS_KEEP, seekMarks, withMark } from '../src/marks.ts';
 
 describe('marks', () => {
-  it('adds reactions by place, and starts over with another film', () => {
+  it('adds reactions by place, and starts over with another film [Q-352]', () => {
     let m = withMark(null, 'a', 61, '😂');
     m = withMark(m, 'a', 64.9, '😂');
     m = withMark(m, 'a', 65, '😂');
@@ -17,7 +17,7 @@ describe('marks', () => {
     expect(withMark(m, 'b', 0, '🔥')).toEqual({ film: 'b', list: [[0, '🔥', 1]] });
   });
 
-  it('keeps so many, and the smallest one goes for a new one', () => {
+  it('keeps so many, and the smallest one goes for a new one [Q-117]', () => {
     const list = Array.from({ length: MARKS_KEEP }, (_, i): Mark => [i * 5, '😂', i === 7 ? 1 : 2]);
     const next: FilmMarks = withMark({ film: 'a', list }, 'a', 9_000, '🔥');
     expect(next.list).toHaveLength(MARKS_KEEP);
@@ -25,7 +25,7 @@ describe('marks', () => {
     expect(next.list.at(-1)).toEqual([9_000, '🔥', 1]);
   });
 
-  it('shows the top emoji of each piece of the bar, and only the busiest pieces', () => {
+  it('shows the top emoji of each piece of the bar, and only the busiest pieces [Q-353]', () => {
     expect(
       seekMarks(
         [

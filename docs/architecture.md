@@ -39,7 +39,7 @@ apps/
     features/
       room/       lead      the watch screen: puts the areas' pieces together
       playback/ queue/ cast/             playback
-      call/ chat/ reactions/ lights/ companion/ room-rules/    calls
+      call/ chat/ reactions/ lights/ companion/ together/      calls
       library/ downloads/ storage/       library (data, stores and logic; the look comes from ui/)
       auth/ admin/ account/              sign-in
     sw/           library   service worker

@@ -103,6 +103,15 @@ test('the admin trusts someone, signs them out, and it is written down [Q-157]',
     await expect(asha.page.getByText(did)).toBeVisible();
 });
 
+test('the admin sees where videos may come from, and that Google takes the key', async ({ person, world }) => {
+  const asha = await person('asha', { role: 'admin' });
+  await asha.open('/admin');
+  const part = asha.page.getByRole('region', { name: 'Where videos come from' });
+  await expect(part).toContainText(/Films and folders shared by link. Tried /);
+  await expect(part.getByRole('link', { name: /^Storage/ })).toBeVisible();
+  expect(await asha.page.content()).not.toContain(world.drive.key);
+});
+
 test('the admin closes a private room without being told whose evening it was [Q-253]', async ({ person }) => {
   const asha = await person('asha', { role: 'admin' });
   const ravi = await person('ravi');

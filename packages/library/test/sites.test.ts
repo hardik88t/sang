@@ -6,8 +6,10 @@ import {
   type Fetch,
   type Google,
   IsZip,
+  type KeyState,
   linkFilm,
   Problem,
+  tryKey,
   youTubePlaylist,
   youTubeTitle,
 } from '../src/index.ts';
@@ -34,6 +36,11 @@ const problem = async (work: Promise<unknown>) => {
   const { kind, message, maybe } = err as Problem;
   return { kind, message, maybe };
 };
+
+/** Google's way of saying no: an old reason, and a new one in the details. */
+const says = (detail: string, reason = 'forbidden') => ({
+  error: { errors: [{ reason }], details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: detail }] },
+});
 
 describe('a Drive file', () => {
   it('is asked for with Sang’s address, which its key needs', async () => {
@@ -69,7 +76,8 @@ describe('a Drive file', () => {
       'busy',
       /limiting/,
     ],
-    ['is refused by the key', json({ error: { status: 'PERMISSION_DENIED' } }, 403), 'off', /API key/],
+    ['is refused with the key', json(says('ACCESS_DENIED'), 403), 'off', /key for Drive.*Admin page/],
+    ['comes after the day’s share', json(says('', 'dailyLimitExceeded'), 403), 'busy', /in a day/],
     ['is refused otherwise', json({ error: { errors: [{ reason: 'odd' }] } }, 403), 'refused', /403, odd/],
     ['is a folder', json({ mimeType: FOLDER, name: 'x' }), 'wrong', /folder/],
     ['isn’t a video', json({ mimeType: 'application/pdf', name: 'x.pdf' }), 'wrong', /application\/pdf/],
@@ -220,6 +228,35 @@ describe('YouTube', () => {
     for (const list of ['WL', 'LL', 'RDabc']) expect((await problem(youTubePlaylist(list, g))).kind).toBe('wrong');
     expect(g.asked).toEqual([]);
     expect((await problem(youTubePlaylist('PLgone', g))).kind).toBe('gone');
+  });
+});
+
+describe('the key', () => {
+  it.each<[KeyState, number, unknown]>([
+    ['works', 404, says('', 'notFound')],
+    ['wrong', 400, says('API_KEY_INVALID', 'badRequest')],
+    ['site', 403, says('API_KEY_HTTP_REFERRER_BLOCKED')],
+    ['site', 403, says('ACCESS_DENIED')],
+    ['service', 403, says('SERVICE_DISABLED', 'accessNotConfigured')],
+    ['service', 403, says('API_KEY_SERVICE_BLOCKED')],
+    ['spent', 403, says('', 'dailyLimitExceeded')],
+    ['spent', 403, says('', 'quotaExceeded')],
+    ['busy', 403, says('', 'userRateLimitExceeded')],
+    ['busy', 429, {}],
+    ['silent', 503, {}],
+    ['refused', 403, says('CONSUMER_SUSPENDED')],
+  ])('%s, when Google says so with %i', async (state, status, body) => {
+    const g = google(() => json(body, status));
+    expect(await tryKey({ ...g, key: 'a key' })).toEqual({ drive: state, youtube: state });
+  });
+
+  it('is tried for Drive and for YouTube apart, and no answer is no refusal', async () => {
+    const g = google((url) => {
+      if (url.host.startsWith('youtube')) throw new TypeError('a key');
+      return json({ files: [] });
+    });
+    expect(await tryKey({ ...g, key: 'k&y' })).toEqual({ drive: 'works', youtube: 'silent' });
+    expect(g.asked.map((url) => url.searchParams.get('key'))).toEqual(['k&y', 'k&y']);
   });
 });
 

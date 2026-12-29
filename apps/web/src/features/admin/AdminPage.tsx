@@ -160,7 +160,12 @@ function useAdminData(q: string): Loaded<AdminData> {
   const invites = useQuery(ask(a.invites, {}));
   const settings = useQuery(settingsQuery);
   const rooms = useQuery({ ...ask(a.rooms, {}), refetchInterval: 15_000 });
-  // A line on the way to that page. Without an answer it's left out.
+  // What the server says of the key changes on its own, or once somebody has done what the page says.
+  const sources = useQuery({
+    ...ask(a.sources, {}),
+    refetchInterval: ({ state }) => (state.data?.drive === 'trying' ? 2_000 : 60_000),
+  });
+  // Only how full it is. Without an answer that's left out.
   const { data: films } = useQuery(ask(routes.storage.look, { n: 1 }));
   const [p, i, s, r] = [loaded(people), loaded(invites), loaded(settings), loaded(rooms)];
   if (p.state !== 'ready') return p;
@@ -177,6 +182,7 @@ function useAdminData(q: string): Loaded<AdminData> {
       invites: i.data.invites,
       rooms: r.data.rooms,
       settings: s.data,
+      sources: loaded(sources),
       ...(films ? { storage: `${bytes(films.used)} of ${bytes(films.limit)}` } : {}),
     },
   };

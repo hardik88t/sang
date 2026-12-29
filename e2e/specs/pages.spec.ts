@@ -94,6 +94,12 @@ const PLACES: Place[] = [
     script: 225,
   },
   {
+    name: 'Watching alone',
+    path: async (visitor) => `/watch/${(await stock(visitor)).video}`,
+    ready: (page) => page.getByRole('heading', { name: 'Harbour', level: 1 }).waitFor(),
+    script: 215,
+  },
+  {
     name: 'Account',
     path: () => '/you/account',
     ready: (page) => page.getByText('This device').waitFor(),

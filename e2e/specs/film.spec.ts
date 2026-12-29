@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import { routes } from '@sang/protocol';
-import { problemsOn } from '../kit/access.ts';
 import { makeFilm } from '../kit/film.ts';
 import { FAR } from '../kit/line.ts';
 import type { Person } from '../kit/person.ts';
@@ -13,6 +12,7 @@ import {
   apart,
   choose,
   film,
+  filmProblems,
   openAdd,
   plays,
   putOn,
@@ -87,6 +87,20 @@ test('someone whose film stops coming is waited for [Q-439]', async ({ world, pe
   silent.resolve();
   for (const { page } of [asha, ravi]) await expect.poll(() => plays(page), { timeout: 20_000 }).toBe(true);
   await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
+});
+
+test('alone in a room, a film that stops coming only says that it loads', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { id } = await asha.makeRoom();
+  await asha.open(`/r/${id}`);
+  await putOn(asha, link(world, 'Slow-canoe.mp4', 120, 4_000));
+  await expect.poll(() => second(page)).toBeGreaterThan(0.5);
+  await page.route('**/Slow-canoe.mp4', () => {}); // never answered
+  await wake(page);
+  await pressLine(page, 0.8);
+  await expect(page.getByText('Loading', { exact: true })).toBeVisible();
+  await expect(page.getByText('The others wait')).toHaveCount(0);
 });
 
 test('without a connection the film goes on, and is in step after [Q-513]', async ({ world, person }) => {
@@ -274,26 +288,21 @@ test('everybody can use what lies over the film', async ({ world, person }) => {
   const { page } = asha;
   const { id } = await asha.makeRoom();
   await asha.open(`/r/${id}`);
-  // The film's line is as thin as it looks on an upright phone: the whole film can be pulled instead.
-  const problems = async () => {
-    await settled(page);
-    return (await problemsOn(page)).filter(({ where }) => !/"Place in the film" \d+×24$/.test(where));
-  };
   await putOn(asha, link(world, 'Lighthouse.mp4'));
   await expect.poll(() => second(page)).toBeGreaterThan(0.5);
   await addToQueue(asha, link(world, 'Foghorn.mp4'));
   await expect(page.getByRole('listitem').filter({ hasText: 'Foghorn' })).toContainText('In the queue');
   await expect(page.getByText('In the queue: Foghorn')).toBeHidden({ timeout: 10_000 });
-  expect(await problems()).toEqual([]);
+  expect(await filmProblems(page)).toEqual([]);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await wake(page);
   await button(page, 'Pause for everyone').click();
   await button(page, 'Queue, 1 waiting').first().click();
-  expect(await problems()).toEqual([]);
+  expect(await filmProblems(page)).toEqual([]);
   await button(page, 'Film settings').click();
   await expect(page.getByRole('dialog', { name: 'Film settings' })).toBeVisible();
-  expect(await problems()).toEqual([]);
+  expect(await filmProblems(page)).toEqual([]);
 });
 
 test.describe('with a finger', () => {

@@ -5,8 +5,8 @@ import { deflateRawSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { siteOf } from '../src/site.ts';
 import { sure } from '../src/sure.ts';
+import { aLook, audio, CHUNK, type Converter, filmBytes } from '../src/testing.ts';
 import { listZip } from '../src/zip.ts';
-import { aLook, audio, CHUNK, type Converter, filmBytes } from './box.ts';
 import { bytesOf, type FilmSite, filmSite, sum, until } from './kit.ts';
 import { type World, world } from './world.ts';
 

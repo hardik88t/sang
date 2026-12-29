@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { FilmFacts } from '../src/book.ts';
 import { sure } from '../src/sure.ts';
-import { CHUNK, filmBytes } from './box.ts';
+import { CHUNK, filmBytes } from '../src/testing.ts';
 import { bytesOf, sum, until } from './kit.ts';
 import { asMp4, copy, film, fresh, isMkv, kept, mkv, nothingLeft, SIZE, site, w } from './stage.ts';
 

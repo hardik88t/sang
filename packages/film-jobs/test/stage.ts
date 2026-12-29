@@ -2,7 +2,7 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
 import { sure } from '../src/sure.ts';
-import { aLook, audio, CHUNK, type Converter, filmBytes } from './box.ts';
+import { aLook, audio, CHUNK, type Converter, filmBytes } from '../src/testing.ts';
 import { bytesOf, type FilmSite, filmSite, sum, until } from './kit.ts';
 import { type World, world } from './world.ts';
 

@@ -1,4 +1,5 @@
-// What Home says about the rooms.
+// What the pages say about the rooms, and who may open them.
+import { routes } from '@sang/protocol';
 import { expect, test } from '../kit/test.ts';
 
 test('a room made small is live on Home at once, with who is in it now', async ({ person }) => {
@@ -13,4 +14,34 @@ test('a room made small is live on Home at once, with who is in it now', async (
   await ravi.open(`/r/${id}`);
   await expect(pages.getByRole('link', { name: 'Join Monsoon night' })).toBeVisible({ timeout: 3_000 });
   await expect(pages.getByText(ravi.name).first()).toBeVisible();
+});
+
+test('each room says who can open it and whose it is [Q-432]', async ({ person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  await asha.makeRoom('Just me');
+  const { id } = await ravi.makeRoom('Open house');
+  await ravi.call(routes.rooms.change, { id, visibility: 'public' });
+  await asha.open('/rooms');
+  const row = (name: string) => asha.page.getByRole('main').getByRole('listitem').filter({ hasText: name });
+  await expect(row('Just me')).toContainText('Unlisted');
+  await expect(row('Just me')).not.toContainText('by ');
+  await expect(row('Open house').filter({ hasText: ravi.name })).toContainText(`Public · by ${ravi.name}`);
+});
+
+test('who can open a room: three choices, each explained, and the one that holds is marked [Q-427]', async ({
+  person,
+}) => {
+  const asha = await person('asha');
+  const { id } = await asha.makeRoom();
+  await asha.open(`/rooms/${id}`);
+  await asha.page.getByRole('button', { name: /^Who can open it/ }).click();
+  const sheet = asha.page.getByRole('dialog', { name: 'Who can open this room' });
+  const choice = (name: RegExp) => sheet.getByRole('radio', { name });
+  await expect(sheet.getByRole('radio')).toHaveCount(3);
+  await expect(choice(/^Private.*only you/i)).not.toBeChecked();
+  await expect(choice(/^Unlisted.*with the link/i)).toBeChecked();
+  await choice(/^Public.*everyone’s Home/i).click();
+  await expect(choice(/^Public/)).toBeChecked();
+  await asha.page.reload();
+  await expect(asha.page.getByRole('button', { name: /^Who can open it/ })).toContainText('Public');
 });

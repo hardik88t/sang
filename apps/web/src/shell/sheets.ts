@@ -4,7 +4,8 @@ import { createContext, use } from 'react';
 export interface Sheets {
   newRoom: () => void;
   add: () => void;
-  search: () => void;
+  /** `text`: already typed, such as a link shared from another app. */
+  search: (text?: string) => void;
 }
 const none = () => {};
 export const SheetsContext = createContext<Sheets>({ newRoom: none, add: none, search: none });

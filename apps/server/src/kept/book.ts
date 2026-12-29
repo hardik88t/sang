@@ -5,6 +5,7 @@ import { database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { kept } from '../db/schema/index.ts';
 import { inList } from '../library/rows.ts';
+import { count, HOURS, usedThisMonth } from './hours.ts';
 import { jobOf, report } from './jobs.ts';
 import { nudgeNext, takePlace } from './line.ts';
 import { eraseLeft, REPLACED_MS, takeSpace } from './space.ts';
@@ -74,8 +75,8 @@ export function bookOf(env: Env): Book {
 
     room: (film, bytes) => takeSpace(env, film, Math.ceil(bytes)),
 
-    // Nothing here can convert yet.
-    spend: () => Promise.resolve(false),
+    spend: async (_job, seconds) => (await count(db, seconds)) < HOURS.month,
+    mayEncode: async () => (await usedThisMonth(db)) < HOURS.month * HOURS.share,
 
     async twin(film, print) {
       // Two that are both on their way find each other: whoever asked first stays.

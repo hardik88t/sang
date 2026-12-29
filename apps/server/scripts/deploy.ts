@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { betaDomain, writeConfig } from './config.ts';
+import { imageOf } from './converter-image.ts';
 import { keysOf } from './keys.ts';
 
 const NAME = 'sang-beta';
@@ -37,6 +38,20 @@ function databaseId(): string {
   const made = find();
   if (!made) throw new Error('The database was not made');
   return made;
+}
+
+/** The program that converts films. Without it they stay as they come, and devices that can't play one say so. */
+async function converter(): Promise<string | null> {
+  const { CLOUDFLARE_ACCOUNT_ID: id, CLOUDFLARE_API_TOKEN: token } = process.env;
+  if (!id || !token) return null;
+  try {
+    return await imageOf({ id, token });
+  } catch (error) {
+    // Only what this script says itself: a program's own words may name the account.
+    const why = error instanceof Error && !('stderr' in error) ? error.message : 'it couldn’t be built';
+    console.warn(`::warning::Films aren’t converted with this version (${why}). May the token use Containers?`);
+    return null;
+  }
 }
 
 /** The Worker behind an address; null when Cloudflare doesn't say. */
@@ -113,6 +128,7 @@ const config = writeConfig({
   version,
   live: worker ? { domain: live, worker } : null,
   releasesFrom: `${process.env.GITHUB_REPOSITORY_ID} ${process.env.GITHUB_REF}`,
+  converter: await converter(),
 });
 const before = liveVersion(config);
 wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', config]);

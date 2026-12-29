@@ -1,5 +1,5 @@
 import type { FailureCode, File, FilmFacts, Half, JobKind, JobState, Step } from '@sang/film-jobs';
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { users } from './accounts.ts';
 import { at } from './columns.ts';
 
@@ -76,4 +76,10 @@ export const leaving = sqliteTable('leaving', {
   name: text('name').primaryKey(), // an object, or what a row of objects starts with
   bytes: integer('bytes').notNull(),
   at: at('at').notNull(), // not before
+});
+
+// How long the converter worked, for the month's limit: kept/hours.ts.
+export const converterTime = sqliteTable('converter_time', {
+  month: text('month').primaryKey(), // 2026-12
+  seconds: real('seconds').notNull(), // of one processor
 });

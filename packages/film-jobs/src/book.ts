@@ -49,8 +49,10 @@ export interface Book {
   ended(job: JobNote): Promise<void>;
   /** Makes sure the film may take so many bytes in all, clearing old films if it has to. False when that's too much. */
   room(film: string, bytes: number): Promise<boolean>;
-  /** Counts converter time against the month's. False when it's used up. */
-  spend(job: string, cpuSeconds: number): Promise<boolean>;
+  /** Counts processor time of the converter against the month's. False when that's used up: nothing goes on then. */
+  spend(job: string, seconds: number): Promise<boolean>;
+  /** Whether a picture may be made again, which takes hours. No longer when what's left is for films that need minutes. */
+  mayEncode(): Promise<boolean>;
   /** Another film that's the same file, here or on its way. */
   twin(film: string, print: string): Promise<string | null>;
   /** `film` turned out to be `twin`: every link to it means that one now, and it's gone. */

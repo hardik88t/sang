@@ -1,10 +1,9 @@
 // Made-up films, and a converter that does what the real one does to them.
 
-import type { AudioTrack, Look, Made, Task, TaskStatus } from '../src/converter-contract.ts';
-import { evenly, type File, keyOf } from '../src/file.ts';
-import type { Box, BoxSize, Clock } from '../src/ports.ts';
-import { sure } from '../src/sure.ts';
-import type { MemoryBucket } from './kit.ts';
+import type { AudioTrack, Look, Made, Task, TaskStatus } from './converter-contract.ts';
+import { evenly, type File, keyOf } from './file.ts';
+import type { Box, BoxSize, Bucket, Clock } from './ports.ts';
+import { sure } from './sure.ts';
 
 export const CHUNK = 64 * 1024;
 
@@ -94,13 +93,16 @@ const join = (parts: Uint8Array[]) => {
   return out;
 };
 
+/** Where it reads and writes. `whole`: all of a file, or an error when some of it isn't there. */
+export type Shelf = Pick<Bucket, 'put'> & { whole(file: File): Uint8Array | Promise<Uint8Array> };
+
 /** Doesn't make films, but reads and writes everything the real one would, and says so. */
-export function converter(bucket: MemoryBucket, clock: Clock): Converter {
+export function converter(bucket: Shelf, clock: Pick<Clock, 'sleep'>): Converter {
   const tasks = new Map<string, { status: TaskStatus }>();
   const times = new Map<string, number>();
-  const read = ({ size, spans }: { size: number; spans: (File & { at: number })[] }) => {
+  const read = async ({ size, spans }: { size: number; spans: (File & { at: number })[] }) => {
     const out = new Uint8Array(size);
-    for (const s of spans) out.set(bucket.whole(s), s.at);
+    for (const s of spans) out.set(await bucket.whole(s), s.at);
     return out;
   };
   const write = async (base: string, bytes: Uint8Array): Promise<File> => {
@@ -117,9 +119,9 @@ export function converter(bucket: MemoryBucket, clock: Clock): Converter {
     };
     switch (task.do) {
       case 'look':
-        return { look: lookAt(read(task.in)) };
+        return { look: lookAt(await read(task.in)) };
       case 'film': {
-        const bytes = read(task.in);
+        const bytes = await read(task.in);
         const share = task.partial ? sure(task.in.spans[0]).size / me.fullSize : 1;
         return {
           file: await write(task.out, join([text('MP4:'), bytes])),
@@ -129,35 +131,40 @@ export function converter(bucket: MemoryBucket, clock: Clock): Converter {
         };
       }
       case 'stream': {
-        const bytes = join([text('MP4:'), ...[...task.picture, ...task.sound.flatMap((s) => s.files)].map(read)]);
+        const bytes = join([
+          text('MP4:'),
+          ...(await Promise.all([...task.picture, ...task.sound.flatMap((s) => s.files)].map(read))),
+        ]);
         return { file: await write(task.out, bytes), look: lookAt(bytes), seconds: lookAt(bytes).seconds };
       }
       case 'captions':
-        read(task.in);
+        await read(task.in);
         return { captions: await captions(task.captions) };
       case 'poster':
-        read(task.in);
+        await read(task.in);
         await bucket.put(task.key, text('JPEG'));
         return { poster: task.key };
       case 'cuts': {
         const cuts = [];
-        const { seconds } = lookAt(read(task.in));
+        const { seconds } = lookAt(await read(task.in));
         for (let at = task.every; at < seconds - task.every / 2; at += task.every)
           cuts.push({ from: at, first: at + 0.02 });
         return { cuts, startsAt: 0 };
       }
       case 'piece': {
-        const to = task.to ?? lookAt(read(task.in)).seconds;
+        const to = task.to ?? lookAt(await read(task.in)).seconds;
         const label = text(`[${task.from}-${task.to ?? 'end'}]`);
         return {
           file: await write(task.out, join([label, new Uint8Array(Math.round((to - task.from) * me.perSecond))])),
         };
       }
       case 'sound':
-        read(task.in);
+        await read(task.in);
         return { file: await write(task.out, text(`[sound ${task.tracks.length}]`)) };
       case 'join': {
-        const bytes = join([...task.pieces.map((p) => read(p.in)), ...(task.sound ? [read(task.sound)] : [])]);
+        const bytes = join([
+          ...(await Promise.all([...task.pieces.map((p) => p.in), ...(task.sound ? [task.sound] : [])].map(read))),
+        ]);
         return { file: await write(task.out, bytes), seconds: lookAt(bytes).seconds, height: 720 };
       }
     }

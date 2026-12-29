@@ -59,7 +59,10 @@ export function copyOf(key: string, film: KeptFilm, now: number): VideoData['cop
   const size = film.bytes ? `${bytes(film.bytes)}, ` : '';
   return {
     state: state === 'coming' ? 'making' : 'kept',
-    note: `${size}${goesAt ? `deleted by itself ${until(goesAt, now)}` : 'here for good'}`,
+    note: [
+      `${size}${goesAt ? `deleted by itself ${until(goesAt, now)}` : 'here for good'}`,
+      ...(why ? [why] : []),
+    ].join('. '),
     fixed: !mine,
     ...(job ? { job } : {}),
   };

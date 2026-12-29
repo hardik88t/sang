@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { evenly, keyOf } from '../src/file.ts';
 import type { Ask } from '../src/job.ts';
 import { sure } from '../src/sure.ts';
-import { aLook, audio, CHUNK, type Converter, filmBytes } from './box.ts';
+import { aLook, audio, CHUNK, type Converter, filmBytes } from '../src/testing.ts';
 import { bytesOf, sum, until } from './kit.ts';
 import { type World, world } from './world.ts';
 
@@ -164,6 +164,25 @@ describe('making a film smaller', () => {
     expect(pieces(job(id).box).length).toBe(13);
     await settled(id);
     only();
+  });
+
+  it('begins no film when only the time for quick work is left, and finishes one whose picture is all made', async () => {
+    w.spare = Infinity;
+    const none = await w.start(shrink(), { setUp: usual });
+    expect(await w.over(none)).toMatchObject({ state: 'failed', why: 'budget_spent' });
+    expect(pieces(job(none).box)).toEqual([]);
+    await settled(none);
+    w.spare = 0;
+    const id = await w.start(shrink(), {
+      setUp: (box) => {
+        usual(box);
+        box.behave = (t) => {
+          if (t.do === 'sound') w.spare = Infinity;
+          return undefined;
+        };
+      },
+    });
+    expect(await w.over(id)).toMatchObject({ state: 'done' });
   });
 
   it('can go on after it failed for good, or be given up, which leaves nothing', async () => {

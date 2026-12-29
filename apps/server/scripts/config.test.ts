@@ -6,7 +6,13 @@ it('puts the beta beside the live address, never on it', () => {
   expect(() => betaDomain('example.com')).toThrow();
 });
 
-const beta = { domain: 'sang-beta.example.com', databaseId: 'id', version: 'v1', releasesFrom: '7 refs/heads/base' };
+const beta = {
+  domain: 'sang-beta.example.com',
+  databaseId: 'id',
+  version: 'v1',
+  releasesFrom: '7 refs/heads/base',
+  converter: null,
+};
 
 it('fills in what must not be in the repository, and shares nothing with the live Sang', () => {
   const config = configFor(readBase(), { ...beta, live: null });
@@ -22,6 +28,22 @@ it('fills in what must not be in the repository, and shares nothing with the liv
   });
   const text = JSON.stringify(config);
   for (const live of ['"sang-films', '"sang"', 'DEV_SIGN_IN']) expect(text).not.toContain(live);
+});
+
+it('runs the converter beside each film job, when there is one', () => {
+  const of = (converter: string | null) => configFor(readBase(), { ...beta, live: null, converter });
+  expect(of('image@sha256:1')).toMatchObject({
+    containers: [
+      {
+        class_name: 'FilmJob',
+        scheduling_policy: 'durable_object',
+        images: { converter: { image: 'image@sha256:1' } },
+      },
+    ],
+    vars: { CONVERTER: 'yes' },
+  });
+  expect(of(null)).not.toHaveProperty('containers');
+  expect(of(null).vars).not.toHaveProperty('CONVERTER');
 });
 
 it('can ask the live Sang who someone is, and nothing else there', () => {

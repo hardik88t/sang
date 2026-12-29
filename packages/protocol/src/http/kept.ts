@@ -17,7 +17,8 @@ export type FilmWork = z.infer<typeof FilmWork>;
 export const KeptFilm = z.object({
   /**
    * off: this Sang keeps no films. never: it can't keep this one, and `why` says so. none: nobody asked for it.
-   * coming: it isn't there yet. part: its link stopped, and it plays up to there. failed: `why` says what happened.
+   * coming: it isn't there yet. ready: with a `why`, that's why it's there only as it came, which not every device
+   * plays. part: its link stopped, and it plays up to there. failed: `why` says what happened.
    */
   state: z.enum(['off', 'never', 'none', 'coming', 'ready', 'part', 'failed']),
   why: z.nullable(z.string()),

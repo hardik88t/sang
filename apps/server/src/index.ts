@@ -16,6 +16,7 @@ import { phoneRoutes } from './phone/routes.ts';
 import { roomRoutes } from './rooms/routes.ts';
 import { userRoutes } from './users/notify.ts';
 
+export { ConverterBucket } from './kept/ConverterBucket.ts';
 export { FilmJob } from './kept/FilmJob.ts';
 export { RoomObject } from './rooms/RoomObject.ts';
 export { UserChannel } from './users/UserChannel.ts';

@@ -219,6 +219,7 @@ export class Ctx<W extends Work = Work> {
     } = this;
     if (!box) throw new Fail('converter_off');
     if (job.asked && job.asked.name !== name) await this.unask();
+    if (!(await book.spend(job.id, 0))) throw new Fail('budget_spent');
     const fresh = !job.asked;
     job.asked ??= { id: `${job.id}-${++job.count}`, name, out: out?.() ?? null };
     const { asked } = job;
@@ -260,7 +261,7 @@ export class Ctx<W extends Work = Work> {
       const now = clock.now();
       const seconds = (now - counted) / 1000;
       counted = now;
-      await book.spend(job.id, seconds * CPUS[size]);
+      return book.spend(job.id, seconds * CPUS[size]);
     };
     let movedAt = counted;
     let moved = -1;
@@ -299,7 +300,11 @@ export class Ctx<W extends Work = Work> {
           return await trouble('It got stuck');
         }
         await onPct?.(now.pct);
-        if (clock.now() - counted > COUNT_MS) await count();
+        if (clock.now() - counted > COUNT_MS && !(await count())) {
+          await box.down();
+          await this.unask();
+          throw new Fail('budget_spent');
+        }
         await clock.sleep(pause, this.signal);
         this.check();
       }
@@ -329,9 +334,17 @@ export class Ctx<W extends Work = Work> {
 /** All of a file, as the converter reads it. */
 export const whole = (file: File): Input => ({ size: file.size, spans: [{ ...file, at: 0 }] });
 
-/** What the converter may reach for a job: its own work, the film it works on, and the one it's made from. */
-export const mayReach = (job: Job, key: string): boolean =>
-  !key.includes('..') &&
-  (key.startsWith(`work/${job.id}/`) ||
-    key.startsWith(`films/${job.film}/`) ||
-    (job.work.kind === 'shrink' && key.startsWith(`films/${job.work.of}/`)));
+/** Which files are a job's: its own work, the film it works on, and the one that's made from. */
+export interface Reach {
+  id: string;
+  film: string;
+  /** Null when it's made from no other film. It may be read, not changed. */
+  of: string | null;
+}
+export const reachOf = ({ id, film, work }: Job): Reach => ({ id, film, of: work.kind === 'shrink' ? work.of : null });
+
+/** What the converter may do for a job: read those, and change only what this job made. */
+export const mayReach = ({ id, film, of }: Reach, method: string, key: string): boolean =>
+  key.startsWith(`work/${id}/`) ||
+  key.startsWith(`films/${film}/${id}-`) ||
+  (method === 'GET' && [film, of].some((one) => one !== null && key.startsWith(`films/${one}/`)));

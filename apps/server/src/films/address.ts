@@ -7,6 +7,7 @@ import type { Db } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { refuse } from '../core/errors.ts';
 import { readSigned, sign } from '../core/sign.ts';
+import { captionsOf, type Extra, sendExtra } from '../kept/extras.ts';
 import { keptFile, readKept, sendKept } from '../kept/files.ts';
 import { versionOf } from './mime.ts';
 import type { OpenFilm } from './open.ts';
@@ -24,6 +25,8 @@ interface MediaToken {
   session: string;
   /** Who may see the film by themselves: the person it's for, or whoever brought it to their room. */
   by: Pick<Viewer, 'id' | 'role'>;
+  /** Not the film itself, but this of what came with it. */
+  extra?: Extra;
 }
 
 /** Who asks, and from where. */
@@ -41,15 +44,37 @@ export async function addressOf(
   film: OpenFilm,
   { session, request }: Asker,
 ): Promise<{ url: string; expires: number | null }> {
-  const { kind, ref, key, by, kept } = film;
+  const { kind, ref, kept } = film;
   if (!kept && kind === 'drive') {
     if (!env.DRIVE_KEY) refuse('off', 'Drive links aren’t set up on this Sang (it needs a Drive API key).');
     return { url: driveAddress(ref, env.DRIVE_KEY ?? ''), expires: null };
   }
   if (!kept && kind !== 'zip') return { url: pageOf(kind, ref) ?? '', expires: null };
-  const says: MediaToken = { key, version: versionOf(film), session: session ?? '', by };
-  const token = await sign(env, MEDIA, says, ADDRESS_SECONDS);
-  return { url: `${new URL(request.url).origin}/media/${token}`, expires: Date.now() + ADDRESS_SECONDS * 1000 };
+  return { url: await signed(env, film, { session, request }), expires: Date.now() + ADDRESS_SECONDS * 1000 };
+}
+
+async function signed(env: Env, film: OpenFilm, { session, request }: Asker, extra?: Extra): Promise<string> {
+  const { key, by } = film;
+  const says: MediaToken = {
+    key,
+    version: versionOf(film),
+    session: session ?? '',
+    by,
+    ...(extra === undefined ? {} : { extra }),
+  };
+  return `${new URL(request.url).origin}/media/${await sign(env, MEDIA, says, ADDRESS_SECONDS)}`;
+}
+
+/** What came with a film that Sang keeps, at addresses like the film's own. */
+export async function extrasOf(env: Env, film: OpenFilm, asker: Asker) {
+  const kept = readKept(film.kept);
+  if (!kept) return { poster: null, captions: [], chapters: [] };
+  const address = (extra: Extra) => signed(env, film, asker, extra);
+  return {
+    poster: kept.poster && (await address('poster')),
+    captions: await captionsOf(kept, address),
+    chapters: kept.chapters ?? [],
+  };
 }
 
 /** Never says which of the reasons it was. */
@@ -69,7 +94,7 @@ export async function sendMedia(
 ): Promise<Response> {
   const says = await readSigned<MediaToken>(env, MEDIA, token);
   if (!says) return ended();
-  const { key, version, session, by } = says;
+  const { key, version, session, by, extra } = says;
   const [[holds], [zip]] = await batch(db, [
     read<{
       holds: number;
@@ -82,6 +107,7 @@ export async function sendMedia(
   ]);
   if (!holds?.holds || versionOf(holds) !== version) return ended();
   const kept = readKept(holds.kept);
+  if (extra !== undefined) return (kept && env.FILMS && (await sendExtra(env.FILMS, kept, extra))) || ended();
   if (kept && env.FILMS) return sendKept(env.FILMS, db, kept, request, later);
   return zip ? sendZipped(db, key, zip, request, later) : ended();
 }

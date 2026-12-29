@@ -172,19 +172,19 @@ describe.each([
       expect(apart(a, b, c)).toBeLessThan(0.1);
     });
 
-    it('a page loaded again, far away, is in step as soon as it shows the film', () => {
+    it.each([0, 300])('a page loaded again, far away, is in step soon after its first picture (%i ms)', (restMs) => {
       const { world, room, a, b } = two();
       a.put();
       world.run(60_000);
       const c = new Device(room, 'Meera', FAR, 700_000);
       // Its film takes a while to come, from the place it was told to start at.
       c.makePlayer = () => {
-        const p = new FakePlayer(world, 100, 40, 1_300);
+        const p = new FakePlayer(world, 100, 40, 1_300, restMs);
         p.seek(c.client.position());
         return p;
       };
       c.come();
-      world.run(3_600);
+      world.run(3_600 + restMs);
       expect(worst(world, 3_000, a, b, c)).toBeLessThan(0.2);
       expect(c.film.jumps).toBeLessThan(4);
     });

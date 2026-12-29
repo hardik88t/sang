@@ -1,0 +1,175 @@
+import { ChevronDown, ListVideo, Share2 } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Button, cx, Emblem, IconButton, type MenuGroups, MoreMenu, people } from '@/ui';
+import { useStage } from './stage.ts';
+
+export interface RoomHead {
+  id: string;
+  name: string;
+  /** Everyone inside, once each, you among them. */
+  here: readonly string[];
+  me: string;
+  /** This device's line to the room. */
+  line: 'good' | 'coming' | 'lost';
+}
+export interface FilmHead {
+  title: string;
+  /** "1 h 52 min · added by mira" */
+  facts?: string;
+}
+
+const DOT = { good: 'bg-ok', coming: 'bg-warn', lost: 'bg-live' } as const;
+
+/** "4 here · you, mira, leo and noor" */
+export function whoIsHere({ here, me }: Pick<RoomHead, 'here' | 'me'>): string {
+  const others = here.filter((name) => name !== me);
+  return others.length ? `${others.length + 1} here · ${people(['you', ...others], 4)}` : 'Only you here';
+}
+
+/** A number on a button: how many wait in the queue, how many are in the call. */
+export function Badge({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden
+      className="numbers absolute top-0 right-0 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-text px-1 font-bold text-bg text-micro"
+    >
+      {children}
+    </span>
+  );
+}
+
+function RoomFace({ room, size }: { room: RoomHead; size: number }) {
+  return (
+    <span className="relative shrink-0">
+      <Emblem name={room.name} size={size} />
+      <span
+        aria-hidden
+        className={cx('-right-0.5 -bottom-0.5 absolute size-3 rounded-full ring-2 ring-bg', DOT[room.line])}
+      />
+    </span>
+  );
+}
+
+/** Over the film on a laptop: where you are, who is here, how others get in. */
+export function RoomBar({
+  room,
+  menu,
+  onSmall,
+  onShare,
+}: {
+  room: RoomHead;
+  menu: MenuGroups;
+  onSmall: () => void;
+  onShare: () => void;
+}) {
+  const { side, setSide } = useStage();
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-2">
+      <IconButton label="Keep watching in a corner" icon={ChevronDown} onClick={onSmall} className="-ml-2" />
+      <button
+        type="button"
+        aria-pressed={side === 'people'}
+        onClick={() => setSide(side === 'people' ? null : 'people')}
+        className="tap flex h-12 min-w-0 items-center gap-3 rounded-field pr-3 text-left mouse:hover:bg-raised"
+      >
+        <RoomFace room={room} size={40} />
+        <span className="min-w-0">
+          <span className="block truncate font-voice text-heading leading-5">{room.name}</span>
+          <span className="block truncate text-muted text-small">{whoIsHere(room)}</span>
+        </span>
+      </button>
+      <span className="flex-1" />
+      <Button small icon={Share2} onClick={onShare}>
+        Share link
+      </Button>
+      <MoreMenu name={room.name} groups={menu} className="-mr-2" />
+    </header>
+  );
+}
+
+/** Under the film on an upright phone: one line for the film and the room, so the chat keeps the height. */
+export function RoomLine({
+  room,
+  film,
+  queued,
+  menu,
+}: {
+  room: RoomHead;
+  film: FilmHead | null;
+  queued: number;
+  menu: MenuGroups;
+}) {
+  const { side, setSide } = useStage();
+  const swap = (to: 'people' | 'queue') => () => setSide(side === to ? null : to);
+  return (
+    <header className="flex h-15 shrink-0 items-center border-line border-b bg-bg pr-1 pl-3">
+      <button
+        type="button"
+        aria-pressed={side === 'people'}
+        onClick={swap('people')}
+        className="flex h-full min-w-0 flex-1 items-center gap-3 text-left"
+      >
+        <RoomFace room={room} size={38} />
+        <span className="min-w-0">
+          <span className="block truncate font-voice text-heading leading-5">{film?.title ?? room.name}</span>
+          <span className="block truncate text-muted text-small">
+            {film
+              ? `${room.name} · ${room.here.length > 1 ? `${room.here.length} here` : 'only you'}`
+              : whoIsHere(room)}
+          </span>
+        </span>
+      </button>
+      <IconButton
+        label={queued ? `Queue, ${queued} waiting` : 'Queue'}
+        icon={ListVideo}
+        aria-pressed={side === 'queue'}
+        onClick={swap('queue')}
+        className={cx(side === 'queue' && 'bg-raised')}
+        dot={queued > 0 && <Badge>{queued}</Badge>}
+      />
+      <MoreMenu name={room.name} groups={menu} />
+    </header>
+  );
+}
+
+/** Over the film, at its top left. The right belongs to the circles, so nothing else ever lies there. */
+export function FilmBar({ room, film, onSmall }: { room: RoomHead; film: FilmHead | null; onSmall: () => void }) {
+  const { layout, side, setSide } = useStage();
+  return (
+    <div className="flex items-center gap-1 pt-[max(4px,var(--safe-t))] pl-[max(4px,env(safe-area-inset-left))]">
+      <IconButton
+        label="Keep watching in a corner"
+        icon={ChevronDown}
+        onClick={onSmall}
+        className="text-on-film mouse:hover:bg-white/15 active:bg-white/15"
+      />
+      {layout !== 'upright' && (
+        <button
+          type="button"
+          onClick={() => setSide(side === 'people' ? null : 'people')}
+          className="words-on-film max-w-[42vw] rounded-field px-1.5 py-1 text-left"
+        >
+          <span className="block truncate font-voice text-heading leading-5">{film?.title ?? room.name}</span>
+          <span className="block truncate text-small">
+            {film
+              ? `${room.name} · ${room.here.length > 1 ? `${room.here.length} here` : 'only you'}`
+              : whoIsHere(room)}
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Under the film on a laptop: what is on, and what can be done with it. */
+export function FilmLine({ film, actions }: { film: FilmHead; actions?: ReactNode }) {
+  return (
+    <div className="flex min-h-14 shrink-0 items-center gap-3 pt-3">
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate font-voice text-title leading-7">{film.title}</h2>
+        {film.facts && <p className="truncate text-muted text-small">{film.facts}</p>}
+      </div>
+      {actions}
+    </div>
+  );
+}

@@ -21,6 +21,8 @@ interface Shape {
   picture?: 'libx264' | 'libx265';
   /** AAC, or what discs and televisions have, which browsers don't play. */
   sound?: 'aac' | 'ac3' | 'dca' | 'truehd';
+  /** With five of them, only the one in the middle says something. */
+  channels?: 1 | 5;
 }
 
 const usual = { fps: 30, width: 640, height: 360, kbps: 400 };
@@ -35,6 +37,7 @@ const FILMS = {
   /** As high as an old television. */
   'one narrow minute': { ...usual, seconds: 60, height: 480 },
   'MKV with AC-3': { ...usual, seconds: 60, box: 'mkv', sound: 'ac3' },
+  'heavy MKV with five channels': { ...usual, seconds: 20, kbps: 4_000, box: 'mkv', sound: 'ac3', channels: 5 },
   'MKV with DTS': { ...usual, seconds: 30, box: 'mkv', sound: 'dca' },
   'MKV with TrueHD': { ...usual, seconds: 30, box: 'mkv', sound: 'truehd' },
   'MKV with HEVC': { ...usual, seconds: 8, box: 'mkv', picture: 'libx265' },
@@ -74,7 +77,9 @@ export function ownFilm(name: FilmName, into: string): string {
 // `pnpm --filter @sang/e2e films`
 if (import.meta.main) for (const name of Object.keys(FILMS)) makeFilm(name as FilmName);
 
-function ffmpegArgs({ seconds, fps, width, height, kbps, box, picture = 'libx264', sound = 'aac' }: Shape): string[] {
+function ffmpegArgs(shape: Shape): string[] {
+  const { seconds, fps, width, height, kbps, box, picture = 'libx264', sound = 'aac', channels = 1 } = shape;
+  const click = "'if(lt(mod(t,1),0.03),0.6*sin(2*PI*1000*t),0)'";
   return [
     '-y',
     '-loglevel',
@@ -86,7 +91,7 @@ function ffmpegArgs({ seconds, fps, width, height, kbps, box, picture = 'libx264
     '-f',
     'lavfi',
     '-i',
-    `aevalsrc='if(lt(mod(t,1),0.03),0.6*sin(2*PI*1000*t),0)':s=48000:d=${seconds}`,
+    `aevalsrc=${channels === 5 ? `0|0|${click}|0|0:c=5.0` : click}:s=48000:d=${seconds}`,
     '-c:v',
     picture,
     '-preset',

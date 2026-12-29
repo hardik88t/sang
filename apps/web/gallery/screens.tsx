@@ -18,7 +18,20 @@ import { Downloads } from '@/screens/you/Downloads.tsx';
 import { Settings } from '@/screens/you/Settings.tsx';
 import { You } from '@/screens/you/You.tsx';
 import { type FilmView, type Level, type Loaded, say } from '@/ui';
-import { COPIES, DAY, DETAILS, EVERY_ROOM, FILMS, GOING, NOW, PEOPLE, PLAYLISTS, ROOMS, SHARED } from './data.ts';
+import {
+  DAY,
+  DETAILS,
+  EVERY_ROOM,
+  FILMS,
+  GOING,
+  NOW,
+  PEOPLE,
+  PLAYLISTS,
+  ROOMS,
+  SHARED,
+  SOUND,
+  STORAGE,
+} from './data.ts';
 import { menuOf } from './menu.ts';
 import { go } from './router.tsx';
 
@@ -223,7 +236,7 @@ export function Screen({
                   job: { doing: 'Copying', state: 'running', part: 0.38, partly: 'plays up to 41 min', onCancel: nope },
                 },
                 device: { state: 'none' },
-                tracks: [{ id: 'hi', label: 'Hindi', note: 'Added by you' }],
+                sound: SOUND,
               }
             : null,
         )}
@@ -237,7 +250,7 @@ export function Screen({
         onCopy={nope}
         onDownload={nope}
         onExport={nope}
-        onTrack={nope}
+        onSound={nope}
         onRemove={() => go('/library')}
       />
     );
@@ -355,21 +368,7 @@ export function Screen({
         now={NOW}
         view={storage}
         onView={(c) => setStorage((s) => ({ ...s, ...c }))}
-        of={of(
-          {
-            copies: COPIES,
-            total: COPIES.length,
-            used: 33.4e9,
-            limit: 40e9,
-            converting: { used: 5400, limit: 21_600 },
-            people: [
-              { name: 'asha', bytes: 11.3e9 },
-              { name: 'mira', bytes: 14.4e9 },
-              { name: 'theo', bytes: 7.7e9 },
-            ],
-          },
-          { copies: [], total: 0, used: 0, limit: 40e9, converting: null, people: [] },
-        )}
+        of={of(STORAGE, { copies: [], total: 0, used: 0, limit: 40e9, sounds: 0, converting: null, people: [] })}
         onPlay={nope}
         onShrink={nope}
         onStopShrink={nope}

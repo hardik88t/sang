@@ -70,6 +70,8 @@ export interface StorageProps {
     total: number;
     used: number;
     limit: number;
+    /** What of it is people's own sound tracks. */
+    sounds: number;
     /** Seconds of converting this month. Null: nothing is converted here. */
     converting: { used: number; limit: number } | null;
     people: ReadonlyArray<{ name: string | null; bytes: number }>;
@@ -174,6 +176,7 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                     <span className="font-voice text-title">{bytes(d.used)}</span>{' '}
                     <span className="text-label text-muted">
                       of {bytes(d.limit)} · {count(d.total, 'copy', 'copies')}
+                      {d.sounds > 0 && ` · ${bytes(d.sounds)} of sound tracks`}
                     </span>
                   </p>
                   <Button small icon={Brush} busy={cleaning} onClick={act.onCleanUp}>

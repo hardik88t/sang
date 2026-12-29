@@ -13,7 +13,10 @@ function trouble(error: unknown, gone: 'gone' | 'changed'): Trouble {
   return new Trouble(code === 'gone' ? gone : 'refused');
 }
 
-export const infoOf = ({ url: _url, expires: _expires, ...film }: PlayableFilm): FilmInfo => film;
+export const infoOf = ({ url: _url, expires: _expires, who, audio, at, ...film }: PlayableFilm): FilmInfo => ({
+  ...film,
+  own: { [who]: { audio, at } },
+});
 
 interface Address {
   key: string;

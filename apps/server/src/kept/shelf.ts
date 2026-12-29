@@ -94,11 +94,14 @@ export async function lookAtStorage(env: Env, me: Viewer, { sort = 'new', by, pi
           AND ${pinned ? sql`c.keep IN ('month', 'forever')` : sql`true`}
         ORDER BY place LIMIT ${n + 1}) f
       LEFT JOIN videos v ON v.id = f.key ORDER BY f.place`),
-    read<{ total: number; used: number; converted: number }>(
-      sql`SELECT (SELECT count(*) FROM kept) AS total, ${taken} AS used, ${converted()} AS converted`,
+    read<{ total: number; used: number; sounds: number; converted: number }>(
+      sql`SELECT (SELECT count(*) FROM kept) AS total, ${taken} AS used, ${converted()} AS converted,
+        (SELECT COALESCE(SUM(bytes), 0) FROM sounds) AS sounds`,
     ),
-    read<Storage['people'][number]>(sql`SELECT u.username AS name, SUM(c.bytes) AS bytes, count(*) AS films
-      FROM kept c LEFT JOIN users u ON u.id = c.owner_id GROUP BY c.owner_id ORDER BY bytes DESC`),
+    read<Storage['people'][number]>(sql`SELECT u.username AS name, SUM(a.bytes) AS bytes, SUM(a.films) AS films
+      FROM (SELECT owner_id, bytes, 1 AS films FROM kept
+        UNION ALL SELECT i.owner_id, s.bytes, 0 FROM sounds s JOIN items i ON i.id = s.item_id) a
+      LEFT JOIN users u ON u.id = a.owner_id GROUP BY a.owner_id ORDER BY bytes DESC`),
   ]);
   const [now, converts] = [Date.now(), CONVERTER.isOn(env)];
   const answer: Storage = {
@@ -107,6 +110,7 @@ export async function lookAtStorage(env: Env, me: Viewer, { sort = 'new', by, pi
     total: all?.total ?? 0,
     used: all?.used ?? 0,
     limit: SPACE.most,
+    sounds: all?.sounds ?? 0,
     converting: converts ? { used: all?.converted ?? 0, limit: HOURS.month } : null,
     people,
   };

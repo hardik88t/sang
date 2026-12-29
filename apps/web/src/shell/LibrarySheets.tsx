@@ -5,7 +5,7 @@ import { api, ask as query, sentence } from '@/app/api.ts';
 import { useGo } from '@/app/go.ts';
 import { queryClient } from '@/app/queries.ts';
 import { shareLink } from '@/app/share.ts';
-import { forgetPlayed, removeVideos } from '@/features/library/changes.ts';
+import { forgetPlayed, removeSound, removeVideos } from '@/features/library/changes.ts';
 import { playlistAt, roomWith, sharedAt } from '@/features/library/places.ts';
 import { editVideos, playlistQuery, refresh, videoQuery } from '@/features/library/queries.ts';
 import { FOLLOWS } from '@/features/library/view.ts';
@@ -41,6 +41,8 @@ export function LibrarySheets(host: Host) {
       return <VideoLevel {...host} ask={ask} />;
     case 'removeVideos':
       return <RemoveVideos {...host} ask={ask} />;
+    case 'removeSound':
+      return <RemoveSound {...host} ask={ask} />;
     case 'renamePlaylist':
       return <RenamePlaylist {...host} ask={ask} />;
     case 'playlistLevel':
@@ -240,7 +242,19 @@ function RemoveVideos({ ask: { keys, title, from, done }, open, onClose }: Host<
     >
       {by
         ? `${title} goes out of ${by}’s Library and playlists, so nobody sees ${them} there any more.`
-        : `Also out of your playlists and your history. The ${keys.length > 1 ? 'videos themselves stay' : 'video itself stays'} where ${keys.length > 1 ? 'they are' : 'it is'}.`}
+        : `Also out of your playlists and your history, and sound tracks you added to ${them} go too. The ${keys.length > 1 ? 'videos themselves stay' : 'video itself stays'} where ${keys.length > 1 ? 'they are' : 'it is'}.`}
+    </Confirm>
+  );
+}
+
+function RemoveSound({ ask: { id, label }, open, onClose }: Host<'removeSound'>) {
+  const remove = () => {
+    onClose();
+    void removeSound(id);
+  };
+  return (
+    <Confirm open={open} title={`Remove ${label}?`} verb="Remove" onClose={onClose} onConfirm={remove}>
+      The file is deleted from Sang, so nobody hears it any more. To have it back you’d add it again.
     </Confirm>
   );
 }

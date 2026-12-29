@@ -9,13 +9,21 @@ export const OWNER = 'sang:films';
 /** Held by a page while it lives, so that the worker hears when it's gone. */
 export const pageLock = (page: string) => `sang:page:${page}`;
 
+/** What of a film is for one person alone, though others on this device have the same film. */
+type Own = Pick<PlayableFilm, 'audio' | 'at'>;
 /** What is kept of a film to play it without a connection. Its address isn't: it can hold a key. */
-export type FilmInfo = Omit<PlayableFilm, 'url' | 'expires'>;
+export type FilmInfo = Omit<PlayableFilm, 'url' | 'expires' | 'who' | keyof Own> & {
+  /** By account. */
+  own: Readonly<Partial<Record<string, Own>>>;
+};
 /** What a list shows of one that waits for its turn: Sang is asked for the rest when it comes. */
 export type FilmCard = Pick<FilmInfo, 'title' | 'length' | 'poster'>;
 export type KnownFilm = FilmInfo | FilmCard;
 export type SavedFilm = Saved<KnownFilm>;
-export const isOpened = (film: KnownFilm | null | undefined): film is FilmInfo => Boolean(film && 'kind' in film);
+export const isOpened = (film: KnownFilm | null | undefined): film is FilmInfo => Boolean(film && 'own' in film);
+/** The newest of a film, with what it was to everybody else here. */
+export const joined = (before: KnownFilm | null | undefined, now: KnownFilm): KnownFilm =>
+  isOpened(before) && isOpened(now) ? { ...now, own: { ...before.own, ...now.own } } : now;
 export const mimeOf = (film: KnownFilm | null) => (isOpened(film) && film.mime) || 'video/mp4';
 
 export type Order =

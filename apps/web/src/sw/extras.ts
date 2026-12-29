@@ -1,4 +1,5 @@
 // Posters, captions and sound that were kept with a film, for when there's no connection.
+import { extraAt } from '@/features/downloads/worker/place.ts';
 
 /** `bytes=5-9` or `bytes=5-`. Null for anything else. */
 export function rangeOf(header: string | null): { from: number; to: number | null } | null {
@@ -25,7 +26,7 @@ export async function orKept(request: Request): Promise<Response> {
   try {
     return await fetch(request);
   } catch (error) {
-    const kept = await caches.match(request.url);
+    const kept = await caches.match(extraAt(request.url));
     if (!kept) throw error;
     const range = rangeOf(request.headers.get('range'));
     if (!range) return kept;

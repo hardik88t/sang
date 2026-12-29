@@ -139,3 +139,9 @@ export async function objectOf(link: string) {
   if (!row) throw new Error('No such room');
   return env.ROOMS.get(env.ROOMS.idFromName(row.id));
 }
+
+/** An address Sang gave, without the site, as a page would ask for it. */
+export const pathOf = (url: string): string => {
+  const { pathname, search } = new URL(url);
+  return pathname + search;
+};

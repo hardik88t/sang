@@ -28,13 +28,14 @@ export const isWhole = async (page: Page) => {
 };
 
 /** The app and who they are is on their device: from now on Sang opens without a connection. */
-export async function settles({ page }: Person) {
+export async function settles({ page, name }: Pick<Person, 'page' | 'name'>) {
   const isHere = () =>
-    page.evaluate(async () => {
+    page.evaluate(async (name) => {
       const shell = (await caches.keys()).find((name) => name.startsWith('sang:shell:'));
       const page = shell && (await (await caches.open(shell)).match('/'));
-      return Boolean(navigator.serviceWorker.controller && page && (await caches.match('/api/me')));
-    });
+      const me = await (await caches.match('/api/me'))?.json();
+      return Boolean(navigator.serviceWorker.controller && page) && me?.viewer?.username === name;
+    }, name);
   await expect.poll(isHere).toBe(true);
 }
 

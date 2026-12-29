@@ -42,11 +42,15 @@ export const notHidden = (who: Who, p: Playlists, v: { id: SQLWrapper } = V): SQ
     FROM playlist_hidden ph WHERE ph.playlist_id = ${p.id} AND ph.video_id = ${v.id}))`;
 
 const [OF_ITEM, OF_LIST] = [itemsAs('ai'), playlistsAs('ap')];
-export const openVideo = (who: Who, v: Videos = V): SQL =>
-  sql`(EXISTS (SELECT 1 FROM items ai WHERE ai.video_id = ${v.id} AND ${listedItem(who, OF_ITEM)}
-      AND ${mayGive(sql`ai.owner_id`, v)})
+/** `giver`: thanks to this one alone, for what goes with a video only where its owner shares it. */
+export const openVideo = (who: Who, v: Videos = V, giver?: SQL): SQL => {
+  const from = (ownerId: SQL) => (giver ? sql`${ownerId} = ${giver}` : sql`true`);
+  return sql`(EXISTS (SELECT 1 FROM items ai WHERE ai.video_id = ${v.id} AND ${from(sql`ai.owner_id`)}
+      AND ${listedItem(who, OF_ITEM)} AND ${mayGive(sql`ai.owner_id`, v)})
     OR EXISTS (SELECT 1 FROM playlist_videos apv JOIN playlists ap ON ap.id = apv.playlist_id
-      WHERE apv.video_id = ${v.id} AND ${openPlaylist(who, OF_LIST)} AND ${mayGive(sql`ap.owner_id`, v)}
-        AND ${notHidden(who, OF_LIST, v)})
+      WHERE apv.video_id = ${v.id} AND ${from(sql`ap.owner_id`)} AND ${openPlaylist(who, OF_LIST)}
+        AND ${mayGive(sql`ap.owner_id`, v)} AND ${notHidden(who, OF_LIST, v)})
     OR EXISTS (SELECT 1 FROM source_videos asv JOIN playlists ap ON ap.source_id = asv.source_id
-      WHERE asv.video_id = ${v.id} AND ${openPlaylist(who, OF_LIST)} AND ${notHidden(who, OF_LIST, v)}))`;
+      WHERE asv.video_id = ${v.id} AND ${from(sql`ap.owner_id`)} AND ${openPlaylist(who, OF_LIST)}
+        AND ${notHidden(who, OF_LIST, v)}))`;
+};

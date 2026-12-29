@@ -15,8 +15,9 @@ export const SPACE = { most: 50e9 };
 /** A file that was replaced is still there this long, for whoever is in the middle of a part of it. */
 export const REPLACED_MS = 10 * 60_000;
 
-/** Everything there is and everything that was promised: films that are still coming count in full. */
-export const taken = sql`((SELECT COALESCE(SUM(bytes), 0) FROM kept) + (SELECT COALESCE(SUM(bytes), 0) FROM leaving))`;
+const besidesFilms = sql`((SELECT COALESCE(SUM(bytes), 0) FROM leaving) + (SELECT COALESCE(SUM(bytes), 0) FROM sounds))`;
+/** Everything there is and everything that was promised: what is still coming counts in full. */
+export const taken = sql`((SELECT COALESCE(SUM(bytes), 0) FROM kept) + ${besidesFilms})`;
 /**
  * Whether `more` fits for someone the admin trusts, or doesn't. Counted in the statement that takes the space, so
  * two films can never be promised the same.
@@ -101,12 +102,12 @@ interface FilmRow extends Staying {
  */
 export async function makeWay(env: Env, need = 0, trusted = true, film = ''): Promise<boolean> {
   await eraseLeft(env);
-  const [films, [left]] = await batch(database(env), [
+  const [films, [others]] = await batch(database(env), [
     filmsBesides(film),
-    read<{ bytes: number }>(sql`SELECT COALESCE(SUM(bytes), 0) AS bytes FROM leaving`),
+    read<{ bytes: number }>(sql`SELECT ${besidesFilms} AS bytes`),
   ]);
-  const limit = SPACE.most - (left?.bytes ?? 0);
-  const { go, fits: fit } = makeRoom(films, { limit, need, now: Date.now(), trusted });
+  const wanted = need + (others?.bytes ?? 0);
+  const { go, fits: fit } = makeRoom(films, { limit: SPACE.most, need: wanted, now: Date.now(), trusted });
   await deleteKept(env, go);
   return fit;
 }

@@ -42,9 +42,10 @@ async function strays(env: Env): Promise<Map<string, number>> {
   if (!env.FILMS) return new Map();
   const found = await everythingIn(env.FILMS);
   // Read after the bucket was: a film that came in between isn't on that list.
-  const [films, jobs, leaving] = await batch(database(env), [
+  const [films, jobs, sounds, leaving] = await batch(database(env), [
     read<Files>(sql`SELECT file, poster, captions, half FROM kept`),
     read<{ id: string; film: string }>(sql`SELECT id, film FROM film_jobs WHERE ended_at IS NULL`),
+    read<{ id: string }>(sql`SELECT id FROM sounds`),
     read<{ name: string }>(sql`SELECT name FROM leaving`),
   ]);
   const known = new Set([
@@ -56,6 +57,7 @@ async function strays(env: Env): Promise<Map<string, number>> {
         half: parse<FilmFacts['half']>(half),
       }).keys(),
     ]),
+    ...sounds.map(({ id }) => `sounds/${id}`),
     ...leaving.map(({ name }) => name),
   ]);
   const inUse = new Set([...jobs.flatMap(({ id, film }) => [`work/${id}`, `films/${film}`]), ...known]);

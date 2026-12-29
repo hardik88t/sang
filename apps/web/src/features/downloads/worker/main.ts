@@ -4,8 +4,9 @@
 import { type Rules, Shelf } from '@sang/device-films';
 import { realTimers } from '@sang/kit';
 import { addressOf, openFilm } from '../sites.ts';
-import { CHANNEL, type KnownFilm, type Order, OWNER, type Post, pageLock, type ReadAsk } from '../wire.ts';
-import { get, keepExtras } from './fetch.ts';
+import { CHANNEL, joined, type KnownFilm, type Order, OWNER, type Post, pageLock, type ReadAsk } from '../wire.ts';
+import { keepExtras } from './extras.ts';
+import { get } from './fetch.ts';
 import { clear, diskOf } from './folders.ts';
 import { serve } from './reads.ts';
 import { rows } from './rows.ts';
@@ -97,9 +98,10 @@ void navigator.locks.request(OWNER, async () => {
       disk: diskOf,
       clear,
       open: openFilm,
+      join: joined,
       address: addressOf,
       get,
-      known: (row) => void keepExtras(row).catch(() => {}),
+      known: (row) => void keepExtras(row),
       news: (news) => post({ news }),
     },
     last ?? { tidy: false, sparing: false },

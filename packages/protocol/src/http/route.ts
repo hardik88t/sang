@@ -29,6 +29,8 @@ export interface Route<
   in: I;
   /** What it answers; null for nothing (204). */
   out: O;
+  /** Its body is a piece of a file, as it is. */
+  bytes?: true;
 }
 
 /** Signed in people only, and a change counts as `write`, unless it says otherwise. */
@@ -47,6 +49,12 @@ export function route<
     out: (shape.out ?? null) as O,
   };
 }
+
+/** One that takes a piece of a file. */
+export const pieceRoute = <const P extends string>(method: 'PUT', path: P) => ({
+  ...route(method, path),
+  bytes: true as const,
+});
 
 /** `/api/rooms/:id/people/:name` takes `{ id, name }`. */
 export type PathParams<P extends string> = P extends `${string}:${infer Name}/${infer Rest}`

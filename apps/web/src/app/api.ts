@@ -26,12 +26,11 @@ export const sentence = (error: unknown): string =>
 
 const OFFLINE = 'Sang can\u2019t be reached. Check your connection';
 
+/** What a call takes. A route for a piece of a file takes that too. */
+type Given<R> = RouteInput<R> & (R extends { bytes: true } ? { body: Blob } : unknown);
+
 /** Calls a route of the contract. The only place in the app that knows an address of the server. */
-export async function api<R extends Route>(
-  route: R,
-  input: RouteInput<R>,
-  signal?: AbortSignal,
-): Promise<RouteOutput<R>> {
+export async function api<R extends Route>(route: R, input: Given<R>, signal?: AbortSignal): Promise<RouteOutput<R>> {
   const rest: Record<string, unknown> = { ...(input as object) };
   let address = route.path.replaceAll(/:(\w+)/g, (_all, name: string) => {
     const value = String(rest[name]);
@@ -48,6 +47,7 @@ export async function api<R extends Route>(
   try {
     answer = await fetch(address, {
       method: route.method,
+      ...(route.bytes ? { body: rest.body as Blob } : {}),
       ...(route.in && !inUrl ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(rest) } : {}),
       ...(signal ? { signal } : {}),
     });
@@ -67,7 +67,7 @@ export async function api<R extends Route>(
  * The same call as a query: `useQuery(ask(routes.rooms.list, {}))`.
  * Its key starts with the route's path, so `queryClient.invalidateQueries({ queryKey: [routes.rooms.list.path] })` is enough.
  */
-export const ask = <R extends Route>(route: R, input: RouteInput<R>) =>
+export const ask = <R extends Route>(route: R, input: Given<R>) =>
   queryOptions({
     queryKey: [route.path, input] as const,
     queryFn: ({ signal }) => api(route, input, signal),

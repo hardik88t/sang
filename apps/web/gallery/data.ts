@@ -1,8 +1,9 @@
 // Made-up films, rooms and people. Nothing here is anybody's.
 
 import type { Account, AdminRoom, RoomDetails } from '@sang/protocol';
-import type { CopyView } from '@/screens/admin/Storage.tsx';
-import type { FilmView, PlaylistView, RoomView } from '@/ui';
+import type { CopyView, StorageProps } from '@/screens/admin/Storage.tsx';
+import type { VideoData } from '@/screens/video/Video.tsx';
+import type { FilmView, Loaded, PlaylistView, RoomView } from '@/ui';
 
 const art = (n: string) => `/art/${n}.jpg`;
 const film = (id: string, title: string, length: number, more: Partial<FilmView> = {}): FilmView => ({
@@ -128,7 +129,7 @@ const copy = (id: keyof typeof FILMS, bytes: number, i: number, more: Partial<Co
   shrink: 'can',
   ...more,
 });
-export const COPIES: CopyView[] = [
+const COPIES: CopyView[] = [
   copy('lantern', 4.2e9, 0, { playing: true, libraries: 3 }),
   copy('snowline', 11.8e9, 1, { goesAt: null, keep: 'forever', by: 'mira' }),
   copy('tide', 7.1e9, 2, {
@@ -168,4 +169,28 @@ export const DETAILS: RoomDetails = {
   playlists: null,
   added: ['noor'],
   blocked: [],
+};
+
+export const STORAGE: StorageProps['of'] extends Loaded<infer Of> ? Of : never = {
+  copies: COPIES,
+  total: COPIES.length,
+  used: 33.4e9,
+  limit: 40e9,
+  sounds: 1.2e9,
+  converting: { used: 5400, limit: 21_600 },
+  people: [
+    { name: 'asha', bytes: 11.3e9 },
+    { name: 'mira', bytes: 14.4e9 },
+    { name: 'theo', bytes: 7.7e9 },
+  ],
+};
+
+/** Sound tracks people brought to a video, and one on its way. */
+export const SOUND: VideoData['sound'] = {
+  add: 'yes',
+  tracks: [
+    { id: 'hi', label: 'Hindi', note: '48 MB', mine: true },
+    { id: 'ta', label: 'Tamil', note: 'From ravi', mine: false },
+  ],
+  coming: [{ id: 1, label: 'English', job: { doing: 'Sending', state: 'running', part: 0.6, onCancel: () => {} } }],
 };

@@ -5,6 +5,8 @@ import { route } from './route.ts';
 /** Everything a player needs. */
 export const PlayableFilm = z.object({
   key: z.string(),
+  /** Whom it was opened for: `audio` and `at` are for them alone, also on a device that others use too. */
+  who: z.string(),
   /** Changes when the file behind the key does. Together they name a film on the device. */
   version: z.string(),
   title: z.string(),
@@ -33,8 +35,16 @@ export const PlayableFilm = z.object({
       chosen: z.boolean(),
     }),
   ),
-  /** Sound that isn't in the film itself. */
-  audio: z.array(z.object({ id: z.string(), label: z.string(), url: z.string() })),
+  /** Sound that isn't in the film itself: `sounds.ts`. */
+  audio: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      /** Three letters, as in a film's file. Null: its name doesn't say. */
+      language: z.nullable(z.string()),
+      url: z.string(),
+    }),
+  ),
   chapters: z.array(z.object({ at: z.number(), title: z.string() })),
   /** Where this person left it, in seconds. 0 when they watched it to the end. */
   at: z.number(),

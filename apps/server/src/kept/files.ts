@@ -1,4 +1,4 @@
-import { type FilmFacts, pour } from '@sang/film-jobs';
+import { type File, type FilmFacts, pour } from '@sang/film-jobs';
 import { sql } from 'drizzle-orm';
 import type { Db } from '../core/db.ts';
 import { answerWith, hasBody, replyTo } from '../films/reply.ts';
@@ -27,7 +27,21 @@ export const readKept = (text: string | null | undefined) => (text ? (JSON.parse
 /** Being watched is written down this often. */
 const USED_MS = 5 * 60_000;
 
-/** A film from the bucket, or the part of it that was asked for. */
+/** What is kept as a row of objects, or the part of it that was asked for. */
+export function sendObjects(
+  bucket: R2Bucket,
+  what: { file: File; size: number; type: string; tag: string },
+  request: Request,
+  later: (work: Promise<unknown>) => void,
+): Response {
+  const reply = replyTo(request, what);
+  if (!hasBody(request, reply)) return answerWith(reply, null);
+  const { readable, writable } = new FixedLengthStream(reply.to - reply.from + 1);
+  later(pour(bucket, what.file, reply.from, reply.to, writable));
+  return answerWith(reply, readable);
+}
+
+/** The same for a film, which stays longer for being watched. */
 export function sendKept(
   bucket: R2Bucket,
   db: Db,
@@ -35,11 +49,9 @@ export function sendKept(
   request: Request,
   later: (work: Promise<unknown>) => void,
 ): Response {
-  const reply = replyTo(request, { size: file.size, type, tag: version });
-  if (!hasBody(request, reply)) return answerWith(reply, null);
-  const { readable, writable } = new FixedLengthStream(reply.to - reply.from + 1);
-  later(pour(bucket, file, reply.from, reply.to, writable));
+  const answer = sendObjects(bucket, { file, size: file.size, type, tag: version }, request, later);
+  if (!answer.body) return answer;
   const now = Date.now();
   later(Promise.resolve(db.run(sql`UPDATE kept SET used_at = ${now} WHERE id = ${id} AND used_at < ${now - USED_MS}`)));
-  return answerWith(reply, readable);
+  return answer;
 }

@@ -140,6 +140,7 @@ export function StoragePage() {
           total: d.total,
           used: d.used,
           limit: d.limit,
+          sounds: d.sounds,
           converting: d.converting,
           people: d.people,
           ...(d.more ? more : {}),

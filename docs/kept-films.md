@@ -61,6 +61,20 @@ of its films is copied straight out of it, and nothing copies the zip itself. Fr
   itself for all who waited.
 - An address that is out of date gets 410, and the page asks for a new one.
 
+## Sound tracks people bring
+
+Another language for a video, also for a YouTube one, whose picture is never copied. The file comes from someone's device in
+pieces, `library/sounds.ts` has the rules, and the player plays it beside the muted film.
+
+- They take of the same space and never push it over its limit: up to 300 MB each, 20 for a video, 2 GB for a person and
+  10 GB for everybody, because they never go by themselves.
+- A track belongs to a video in someone's Library and goes with it. Whoever they share the video with hears it, and so does
+  a room they put it on in. What was only shared with them isn't theirs to pass on, so a room doesn't get it.
+- On a device several people use, each hears without a connection what was theirs to hear, and no one else's.
+- What a file is goes by its first bytes, never by its name, and it's sent as that and as nothing else.
+- One that nothing more came of for half an hour goes. Until then, sending goes on where it stopped.
+- Its address says the same name each time, so a device that saves the film with its tracks loads each of them once.
+
 ## Converting
 
 A film that not every browser plays, such as an MKV, one with DTS or AC-3 sound, or a stream in pieces, becomes one MP4

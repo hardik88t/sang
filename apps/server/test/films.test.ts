@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { routes } from '@sang/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answerRoom } from '../src/rooms/asks.ts';
-import { eventually, reset, Visitor } from './helpers.ts';
+import { eventually, pathOf, reset, Visitor } from './helpers.ts';
 import { driveId, driveLink, filmOf, folderLink, Internet, youTubeId, youTubeLink } from './internet.ts';
 
 const { films, library, playlists } = routes;
@@ -104,7 +104,7 @@ describe('opening a film', () => {
     expect([new URL(own).host, new URL(url).host]).toEqual(['www.googleapis.com', 'sang.test']);
     net.zips.set('one', filmOf(5000));
     const tv = (method: string, range?: string) =>
-      new Visitor().fetch(method, new URL(url).pathname, undefined, range ? { range } : {});
+      new Visitor().fetch(method, pathOf(url), undefined, range ? { range } : {});
 
     const some = await tv('GET', 'bytes=100-199');
     expect([some.status, some.headers.get('content-range')]).toEqual([206, 'bytes 100-199/5000']);

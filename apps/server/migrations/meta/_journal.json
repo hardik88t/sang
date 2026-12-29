@@ -57,6 +57,13 @@
       "when": 1798576810961,
       "tag": "0007_no_zip_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798578205858,
+      "tag": "0008_own_sounds",
+      "breakpoints": true
     }
   ]
 }

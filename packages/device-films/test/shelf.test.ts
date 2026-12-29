@@ -194,6 +194,10 @@ describe('downloads', () => {
     // Opened only when it's their turn, since each asks the server.
     expect(device.opened).toEqual(['three', 'two']);
     expect([...device.knew]).toEqual(['one', 'three', 'two']);
+    // The one that was only watched is whole too, but nobody downloaded it: until now.
+    expect([...device.whole]).toEqual(['three', 'two']);
+    save('one');
+    expect([...device.whole]).toEqual(['three', 'two', 'one']);
   });
 
   it('pause where they are, let the next one go, and carry on after it [Q-367]', async () => {
@@ -288,6 +292,20 @@ describe('downloads', () => {
     await device.until(() => device.state('two') === 'done');
     expect(['one', 'two'].map(device.state)).toEqual(['done', 'done']);
     expect(one.asked).toHaveLength(2);
+  });
+
+  it('keep what they were to somebody else here, also when their file is another one', async () => {
+    device.film('one', 3 * PIECE);
+    await device.on();
+    const known = () => device.shelf.films[0]?.film;
+    void device.play('a', 'one', { film: 'Maya’s', who: 'maya' });
+    void device.play('b', 'one', { film: 'Leo’s', who: 'leo' });
+    await device.pass(100);
+    expect(known()).toBe('Maya’s, Leo’s');
+    device.film('one', 3 * PIECE, 'v2');
+    void device.play('c', 'one', { film: 'Noor’s', who: 'noor' });
+    await device.pass(100);
+    expect(known()).toBe('Maya’s, Leo’s, Noor’s');
   });
 
   it('belong to whoever asked, and stay for the others', async () => {

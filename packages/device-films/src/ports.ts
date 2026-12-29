@@ -73,10 +73,12 @@ export interface ShelfPorts<Film> {
   clear(but: readonly string[]): Promise<void>;
   /** Asks the server for the film. Throws `Trouble`, also when it can't be saved. */
   open(key: string, room: string | null): Promise<Found<Film>>;
+  /** What is known of a film now, and what of before stays: somebody else on this device may have opened it then. */
+  join(before: Film | null, now: Film): Film;
   /** Another address for the same file. Throws `Trouble('changed')` when there's another file now. */
   address(row: Row<Film>): Promise<string>;
   get(url: string, from: number, to: number | null, signal: AbortSignal): Promise<Answer>;
-  /** What the film is just became known: for whatever else has to be here to play it. */
+  /** What the film is became known, or all of it is here now: for whatever else has to be here to play it. */
   known(row: Row<Film>): void;
   news(films: readonly Saved<Film>[]): void;
 }

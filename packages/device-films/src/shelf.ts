@@ -3,7 +3,7 @@ import { Ledger } from './ledger.ts';
 import { Loader } from './loader.ts';
 import { patient } from './patient.ts';
 import type { FilmDisk, Play, Rules, Saved, ShelfPorts, Sink } from './ports.ts';
-import { isDone, isStuck, type Row, spare, stale, stateOf } from './row.ts';
+import { isDone, isForGood, isStuck, type Row, spare, stale, stateOf, withName } from './row.ts';
 import { total } from './runs.ts';
 
 /** How often what is here gets written down. More is lost only when the browser is killed. */
@@ -98,7 +98,8 @@ export class Shelf<Film> {
     if (row.version !== null && row.version !== version) row = await this.#again(row);
     const { why } = row;
     const used = this.#ports.timers.now();
-    row = this.#set(row, { version, film, room, used, who: withName(row.who, who), why: null });
+    const known = this.#ports.join(row.film, film);
+    row = this.#set(row, { version, film: known, room, used, who: withName(row.who, who), why: null });
     this.#ports.known(row);
     const open = this.#take(row);
     open.players.add(player);
@@ -148,12 +149,13 @@ export class Shelf<Film> {
   keep(key: string, { film = null, room = null, who }: { film?: Film | null; room?: string | null; who: string }) {
     const row = this.#rows.find(key) ?? this.#add(key);
     this.#rest(row.id, null);
-    this.#set(row, {
+    const kept = this.#set(row, {
       ...{ kept: true, paused: false, why: null, used: this.#ports.timers.now(), who: withName(row.who, who) },
       film: row.film ?? film,
       room: room ?? row.room,
       queued: isDone(row) ? null : (row.queued ?? ++this.#order),
     });
+    if (isDone(kept)) this.#ports.known(kept);
     this.#open.get(row.id)?.loader.poke();
     this.#turn();
   }
@@ -293,7 +295,7 @@ export class Shelf<Film> {
     if (row.version !== null) open.url = await this.#ports.address(row);
     else {
       const { version, film, url } = await this.#ports.open(row.key, row.room);
-      this.#ports.known(this.#set(row, { version, film }));
+      this.#ports.known(this.#set(row, { version, film: this.#ports.join(row.film, film) }));
       open.url = url;
     }
     return open.url;
@@ -337,6 +339,7 @@ export class Shelf<Film> {
     if (why === 'changed') void this.#startOver(open);
     else if (!open.players.size && (isStuck(why) || (open.down ?? Number.POSITIVE_INFINITY) < timers.now() - DOWN_MS))
       this.#rest(open.id, why && (AGAIN_MS[why] ?? null));
+    if (done) this.#ports.known(this.#rows.get(open.id) ?? row);
     if (done || isStuck(why)) this.#turn();
     else this.#tell();
   }
@@ -394,6 +397,3 @@ export class Shelf<Film> {
     });
   }
 }
-
-const isForGood = (why: Why | null) => why === 'gone' || why === 'closed';
-const withName = (who: readonly string[], name: string) => (who.includes(name) ? who : [...who, name]);

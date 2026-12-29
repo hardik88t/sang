@@ -46,7 +46,8 @@ class App implements NativeFilms {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
-const infoOf = (key: string) => ({ key, title: `About ${key}`, size: 100, mime: 'video/mp4' }) as FilmInfo;
+const infoOf = (key: string, own: FilmInfo['own'] = {}) =>
+  ({ key, title: `About ${key}`, size: 100, mime: 'video/mp4', own }) as FilmInfo;
 const DAY = 24 * 3600_000;
 let app: App;
 let versions: Record<string, string>;
@@ -126,6 +127,21 @@ describe('films the app keeps', () => {
     await settle();
     expect(asked).toEqual(['address one']);
     expect(films.films.get()).toMatchObject([{ state: 'failed', why: 'refused' }]);
+  });
+
+  it('stay each person’s own on a shared phone, and playable when a list asks to keep them', async () => {
+    const films = open();
+    const url = 'https://films.test/one';
+    const own = (at: number) => ({ at, audio: [] });
+    const play = (who: string, at: number) =>
+      films.play({ key: 'one', version: 'v1', film: infoOf('one', { [who]: own(at) }), url, room: null, who }, 3000);
+    await play('maya', 5);
+    await play('leo', 9);
+    await play('maya', 7);
+    app.says('one', { state: 'done' });
+    films.keep({ key: 'one', film: { title: 'One', length: 60, poster: null }, room: null, who: 'leo' });
+    await settle();
+    expect(films.films.get()).toMatchObject([{ kept: true, film: { own: { maya: own(7), leo: own(9) } } }]);
   });
 
   it('make place for a new version of themselves', async () => {

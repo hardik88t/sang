@@ -134,12 +134,11 @@ export function FilmSettings({
         {link('speed', Gauge, view && view.rate !== 1 ? `${view.rate}×` : 'Normal')}
         {link('captions', Captions, captions.loading ? 'Loading…' : (caption?.label ?? 'Off'))}
         {link('size', TypeOutline, SIZE_WORDS[captionSize])}
-        {movie.on !== 'youtube' &&
-          link(
-            'sound',
-            AudioLines,
-            sound?.label ?? (movie.mute ? 'Can’t play here' : (sounds.usual ?? 'The film’s own')),
-          )}
+        {link(
+          'sound',
+          AudioLines,
+          sound?.label ?? (movie.mute ? 'Can’t play here' : (sounds.usual ?? 'The film’s own')),
+        )}
         {qualities.list.length > 1 && link('quality', SignalHigh, quality ? `${quality.height}p` : 'Automatic')}
         {movie.on !== 'youtube' && (
           <LinkRow

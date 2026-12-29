@@ -36,6 +36,10 @@ export type State = 'waiting' | 'saving' | 'paused' | 'failed' | 'done' | 'part'
 export const isDone = ({ size, have }: Pick<Row, 'size' | 'have'>) => size !== null && total(have) === size;
 /** The site or this device says no. With `network` it's only a matter of time. */
 export const isStuck = (why: Why | null) => why !== null && why !== 'network';
+/** Only a tap tries this one again. */
+export const isForGood = (why: Why | null) => why === 'gone' || why === 'closed';
+
+export const withName = (who: readonly string[], name: string) => (who.includes(name) ? who : [...who, name]);
 
 export function stateOf(row: Row, running: boolean): State {
   if (isDone(row)) return 'done';

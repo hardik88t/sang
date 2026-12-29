@@ -1,0 +1,34 @@
+name: Deploy the beta
+# Tests what was pushed and puts it on the beta address. Today's Sang has its own workflow on `main`.
+on:
+  push:
+    branches: [claude/project-thread-jhenbk]
+    paths-ignore: ["**/*.md", "android/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-beta
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Name the version
+        run: echo "VERSION=$(TZ=Asia/Kolkata date +%Y.%m.%d.%H%M)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - run: pnpm build
+      - run: node apps/server/scripts/deploy.ts

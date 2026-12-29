@@ -4,6 +4,8 @@ dist/
 coverage/
 test-results/
 playwright-report/
+# Films and the certificate the browser tests make for themselves
+e2e/.cache/
 *.log
 
 # Your own values

@@ -19,8 +19,11 @@ test('a call in the app: the phone knows of it, its buttons work, and leaving th
 
   await expect.poll(() => phone.asked('call.start')).toMatchObject({ title: 'Film night' });
   await expect.poll(() => phone.asked('pip.configure')).toMatchObject({ auto: true });
+  // The microphone opens a moment after the call has begun.
+  const told = async () => (await phone.asked('call.update')) ?? (await phone.asked('call.start'));
+  await expect.poll(told).toMatchObject({ mic: true });
   await phone.tell('call.button', { do: 'mic' });
-  await expect.poll(() => phone.asked('call.update')).toEqual({ mic: false, camera: false });
+  await expect.poll(told).toEqual({ mic: false, camera: false });
 
   // The app's window becomes small, and says so.
   const usual = asha.page.viewportSize();

@@ -2,7 +2,7 @@
 // If it doesn't, the version before goes back. Used by .github/workflows/deploy-beta.yml.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { APP_STORE, betaDomain, FILM_STORE, writeConfig } from './config.ts';
+import { betaDomain, writeConfig } from './config.ts';
 import { keysOf } from './keys.ts';
 
 const NAME = 'sang-beta';
@@ -37,42 +37,6 @@ function databaseId(): string {
   const made = find();
   if (!made) throw new Error('The database was not made');
   return made;
-}
-
-/** Where the Android app's file is kept, made the first time. Without it the site works, only the app isn't on it. */
-function appStore(): string | null {
-  const find = () =>
-    wranglerJson<{ id: string; title: string }[]>(['kv', 'namespace', 'list']).find((s) => s.title === APP_STORE)?.id;
-  try {
-    const found = find();
-    if (found) return found;
-    wrangler(['kv', 'namespace', 'create', APP_STORE]);
-    return find() ?? null;
-  } catch {
-    console.warn('::warning::There is no place for the Android app. May the token use Workers KV?');
-    return null;
-  }
-}
-
-/** Where films are kept, made the first time. Without it films play from their own links only. */
-function filmStore(): string | null {
-  const isThere = () => {
-    try {
-      wrangler(['r2', 'bucket', 'info', FILM_STORE, '--json']);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  if (isThere()) return FILM_STORE;
-  try {
-    wrangler(['r2', 'bucket', 'create', FILM_STORE, '--location', 'apac']);
-  } catch {
-    // Said below, unless it's there after all.
-  }
-  if (isThere()) return FILM_STORE;
-  console.warn('::warning::There is no bucket for films. May the token use R2?');
-  return null;
 }
 
 /** The Worker behind an address; null when Cloudflare doesn't say. */
@@ -148,8 +112,7 @@ const config = writeConfig({
   databaseId: databaseId(),
   version,
   live: worker ? { domain: live, worker } : null,
-  app: appStore(),
-  films: filmStore(),
+  releasesFrom: `${process.env.GITHUB_REPOSITORY_ID} ${process.env.GITHUB_REF}`,
 });
 const before = liveVersion(config);
 wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', config]);

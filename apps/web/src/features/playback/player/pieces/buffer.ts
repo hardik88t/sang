@@ -63,8 +63,9 @@ export function createBuffer(sb: SourceBuffer, el: HTMLMediaElement, later: () =
       clear: (offset) =>
         change(
           over,
-          () => sb.abort(),
+          // First, because it opens a film again that had come to its end: `abort` refuses one that has.
           () => sb.remove(0, Number.POSITIVE_INFINITY),
+          () => sb.abort(),
           () => {
             sb.timestampOffset = offset;
           },

@@ -92,7 +92,7 @@ export class World {
 
   loader(known: Partial<Known> = {}): Loader {
     return new Loader(
-      { size: this.#size, etag: null, have: [], ...known },
+      { size: this.#size, etag: null, site: null, have: [], ...known },
       {
         timers: this.timers,
         disk: this.disk,

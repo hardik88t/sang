@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, CircleArrowDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { cx } from './cx.ts';
 import { clock, hue } from './words.ts';
@@ -11,6 +11,8 @@ export interface StillProps {
   /** How far, 0 to 1. */
   progress?: number;
   watched?: boolean;
+  /** It's on this device, and plays without internet. */
+  here?: boolean | undefined;
   /** Load at once: pictures seen first. The rest wait until they're near. */
   eager?: boolean;
   /** Hide the title drawn on a film with no picture (when the title is right beside a small one). */
@@ -30,7 +32,7 @@ const SIZE = {
 
 /** A film's picture, 16:9. With no picture, or one that fails, its title on its own colour. */
 export function Still(props: StillProps) {
-  const { title, src, length, progress = 0, watched, eager, bare, size = 'full', className, children } = props;
+  const { title, src, length, progress = 0, watched, here, eager, bare, size = 'full', className, children } = props;
   const [broken, setBroken] = useState<string | null>(null);
   const has = src && broken !== src;
   const h = hue(title);
@@ -67,9 +69,10 @@ export function Still(props: StillProps) {
           <Check size={14} aria-hidden /> Watched
         </span>
       )}
-      {length ? (
-        <span className="numbers absolute right-2 bottom-2 rounded-chip bg-film-shade px-1.5 py-0.5 font-semibold text-micro text-on-film">
-          {clock(length)}
+      {length || here ? (
+        <span className="numbers absolute right-2 bottom-2 flex items-center gap-1 rounded-chip bg-film-shade px-1.5 py-0.5 font-semibold text-micro text-on-film">
+          {here && <CircleArrowDown size={14} role="img" aria-label="On this device" />}
+          {length ? clock(length) : null}
         </span>
       ) : null}
       {children}

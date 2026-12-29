@@ -1,6 +1,7 @@
 import type { Followed, PlaylistCard, Site, VideoCard } from '@sang/protocol';
 import type { FilmView, PlaylistView } from '@/ui';
 import { LEVEL } from '@/ui';
+import { type Here, isWhole } from '../downloads/here.ts';
 import { playlistAt, type WatchPlace, watchAt } from './places.ts';
 
 // What the server says of videos and playlists, as cards and rows show it.
@@ -16,9 +17,18 @@ export const FOLLOWS: Record<Followed, string> = {
 export const troubleOf = (video: VideoCard): string | undefined =>
   video.closed ? 'You can’t open it any more' : video.failing ? 'It didn’t open the last time' : undefined;
 
+/** What a download of it is doing. One that's done has a mark on its picture. */
+const COMING: Partial<Record<Here, string>> = {
+  waiting: 'Waiting to download',
+  saving: 'Downloading',
+  paused: 'Download paused',
+  failed: 'The download stopped',
+};
+
 /** Where it's from and what's special about it. `inside`: the playlist it's shown in says the rest. */
-function about(video: VideoCard, inside: boolean): string {
+function about(video: VideoCard, inside: boolean, here?: Here): string {
   const said = [
+    here && COMING[here],
     video.hidden && 'Hidden',
     video.folder,
     video.by && `Shared by ${video.by}`,
@@ -28,7 +38,10 @@ function about(video: VideoCard, inside: boolean): string {
   return said.filter(Boolean).join(' · ');
 }
 
-export function filmView(video: VideoCard, place?: WatchPlace): FilmView {
+export function filmView(
+  video: VideoCard,
+  { place, here }: { place?: WatchPlace; here?: Here | undefined } = {},
+): FilmView {
   const trouble = troubleOf(video);
   return {
     id: video.key,
@@ -38,7 +51,8 @@ export function filmView(video: VideoCard, place?: WatchPlace): FilmView {
     length: video.length,
     at: video.at,
     watched: video.watched,
-    sub: about(video, Boolean(place?.list)),
+    sub: about(video, Boolean(place?.list), here),
+    here: isWhole(here),
     ...(trouble ? { trouble } : {}),
   };
 }

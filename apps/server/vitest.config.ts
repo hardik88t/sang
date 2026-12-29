@@ -12,6 +12,7 @@ export default defineConfig({
           SITE_SECRET: 'only for tests',
           DRIVE_KEY: 'a key',
           SETUP_CODE: 'the setup code',
+          RELEASES_FROM: '7 refs/heads/base',
           TEST_MIGRATIONS: await readD1Migrations(`${import.meta.dirname}/migrations`),
         },
         // One file of tests makes more changes a minute than a person does.

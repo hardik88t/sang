@@ -7,6 +7,7 @@ import { errorResponse, Refused } from './core/errors.ts';
 import { pageHeaders } from './core/headers.ts';
 import type { App } from './core/implement.ts';
 import { filmRoutes } from './films/routes.ts';
+import { storageRoutes } from './kept/admin-routes.ts';
 import { doChores } from './kept/chores.ts';
 import { keptRoutes } from './kept/routes.ts';
 import { playlistRoutes } from './library/playlist-routes.ts';
@@ -29,6 +30,7 @@ videoRoutes(app);
 playlistRoutes(app);
 filmRoutes(app);
 keptRoutes(app);
+storageRoutes(app);
 userRoutes(app);
 phoneRoutes(app);
 

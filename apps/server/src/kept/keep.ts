@@ -1,6 +1,6 @@
-import { type FailureCode, isOver, type JobState, LIMITS, type Source, type Step, type ZipFilm } from '@sang/film-jobs';
+import { type FailureCode, LIMITS, type Source, type ZipFilm } from '@sang/film-jobs';
 import { randomId } from '@sang/kit';
-import type { FilmWork, KeptFilm, Viewer } from '@sang/protocol';
+import type { KeptFilm, Viewer } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
 import { batch, change, read } from '../core/batch.ts';
 import type { Db } from '../core/db.ts';
@@ -12,6 +12,7 @@ import { zipRow } from '../films/zipped.ts';
 import { jobOf } from './jobs.ts';
 import { deleteKept, fits, goesAt, isTrusted, makeWay, type Staying } from './space.ts';
 import { WORDS } from './words.ts';
+import { lastJob, readWork } from './work.ts';
 
 /** Someone may have this many on their way, those that wait for their turn too. */
 const MOST_COMING = 20;
@@ -33,43 +34,14 @@ interface KeptRow extends Staying {
   state: 'coming' | 'ready' | 'part' | 'failed';
   why: FailureCode | null;
   size: number | null;
+  job: string | null;
 }
 const readRow = async (db: Db, key: string): Promise<KeptRow | null> =>
   (
     await db.all<KeptRow>(sql`SELECT c.id, c.owner_id AS ownerId, c.state, c.why, c.file ->> '$.size' AS size, c.keep,
-      c.until, c.since, ${isTrusted} AS trusted
+      c.until, c.since, ${isTrusted} AS trusted, ${lastJob} AS job
     FROM videos v JOIN kept c ON c.id = v.kept_id LEFT JOIN users u ON u.id = c.owner_id WHERE v.id = ${key}`)
   )[0] ?? null;
-
-const DOING: Partial<Record<Step, FilmWork['doing']>> = {
-  open: 'copy',
-  carry: 'copy',
-  pull: 'copy',
-  inflate: 'copy',
-  stream: 'copy',
-  unpack: 'unpack',
-};
-interface JobRow {
-  kind: string;
-  state: JobState;
-  step: Step;
-  pct: number;
-  place: number;
-}
-/** What is being done to it now. A copy that's here only has to tidy up after itself. */
-async function workOn(db: Db, { id: film, state }: KeptRow): Promise<FilmWork | null> {
-  const [job] = await db.all<JobRow>(sql`SELECT j.kind, j.state, j.step, j.pct,
-      (SELECT count(*) FROM film_jobs q WHERE q.ended_at IS NULL AND q.user_id = j.user_id AND q.kind = j.kind
-        AND q.state = 'queued' AND q.created_at <= j.created_at) AS place
-    FROM film_jobs j WHERE j.film = ${film} ORDER BY j.created_at DESC LIMIT 1`);
-  if (!job || isOver(job.state) || (job.kind === 'copy' && state === 'ready')) return null;
-  return {
-    state: job.state as FilmWork['state'],
-    doing: job.kind === 'shrink' ? 'shrink' : (DOING[job.step] ?? 'convert'),
-    pct: job.pct,
-    place: job.state === 'queued' ? job.place : null,
-  };
-}
 
 /** How it stands with Sang's own copy of a film. */
 export async function keptOf(env: Env, db: Db, viewer: Viewer, film: FilmRow): Promise<KeptFilm> {
@@ -86,7 +58,7 @@ export async function keptOf(env: Env, db: Db, viewer: Viewer, film: FilmRow): P
     bytes: row.size,
     goesAt: row.state === 'failed' ? null : goesAt(row),
     mine: isTheirs(viewer, row),
-    work: await workOn(db, row),
+    work: readWork(row.job, row.state),
   };
 }
 const isTheirs = (viewer: Viewer, { ownerId }: KeptRow) => ownerId === viewer.id || viewer.role === 'admin';

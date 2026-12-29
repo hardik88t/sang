@@ -1,10 +1,10 @@
-// Puts the app that build-app.ts made where phones get it: the Worker's /app addresses.
-// Used by .github/workflows/android.yml. It never has the signing key, only the print that key leaves.
+// Brings the app that build-app.ts made to the site, which gives it to phones: src/phone/release.ts takes it in.
+// Used by .github/workflows/android.yml. It has no key at all, only the print the signing key leaves, and GitHub's
+// word that this is the release job.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { assetLinks, fingerprint, type Latest, newest } from './app-version.ts';
-import { APP_STORE } from './config.ts';
 import { betaSite, need, OUT } from './release.ts';
 
 const site = betaSite();
@@ -17,35 +17,32 @@ const signed = execFileSync(need('APKSIGNER'), ['verify', '--print-certs', apk],
 const print = /certificate SHA-256 digest: ([0-9a-f]{64})/.exec(signed)?.[1];
 if (!print || fingerprint(print) !== key) throw new Error('This is not signed with the key phones know');
 
-const wrangler = (args: string[]) =>
-  execFileSync('npx', ['wrangler', ...args], {
-    cwd: `${import.meta.dirname}/..`,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
+/** GitHub's signed note that says which job this is. It's good for this site only, and for some minutes. */
+async function note(): Promise<string> {
+  const answer = await fetch(`${need('ACTIONS_ID_TOKEN_REQUEST_URL')}&${new URLSearchParams({ audience: site })}`, {
+    headers: { authorization: `Bearer ${need('ACTIONS_ID_TOKEN_REQUEST_TOKEN')}` },
+    signal: AbortSignal.timeout(20_000),
   });
-
-const stores = JSON.parse(wrangler(['kv', 'namespace', 'list'])) as { id: string; title: string }[];
-const store = stores.find((s) => s.title === APP_STORE)?.id;
-if (!store) throw new Error('There is no place for the app yet; a deploy of the beta makes it');
-
-function upload(name: string, file: string) {
-  const metadata = JSON.stringify({ bytes: statSync(file).size });
-  const where = ['--namespace-id', store ?? '', '--remote'];
-  wrangler(['kv', 'key', 'put', name, '--path', file, '--metadata', metadata, ...where]);
+  if (!answer.ok) throw new Error(`GitHub gave no note: ${answer.status}`);
+  return ((await answer.json()) as { value: string }).value;
 }
 
-writeFileSync(`${OUT}/assetlinks.json`, JSON.stringify(assetLinks(key)));
-upload(`${latest.code}.apk`, apk);
-upload('assetlinks.json', `${OUT}/assetlinks.json`);
+async function bring(path: string, body: Uint8Array<ArrayBuffer> | string, headers: Record<string, string>) {
+  const answer = await fetch(`${site}${path}`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${await note()}`, ...headers },
+    body,
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!answer.ok) throw new Error(`The site didn't take ${path}: ${answer.status} ${await answer.text()}`);
+}
+
+await bring(latest.url, new Uint8Array(readFileSync(apk)), { 'x-sha256': latest.sha256 });
 // Last, because from here on phones ask for the file it names.
-upload('latest.json', `${OUT}/latest.json`);
+const news = JSON.stringify({ latest, links: assetLinks(key) });
+await bring('/app/latest.json', news, { 'content-type': 'application/json' });
 
-// Cloudflare may answer with the version before for a minute.
-const end = Date.now() + 180_000;
-while ((await newest(site))?.code !== latest.code) {
-  if (Date.now() > end) throw new Error('The site still names another version');
-  await new Promise((done) => setTimeout(done, 5000));
-}
+if ((await newest(site))?.code !== latest.code) throw new Error('The site names another version');
 const got = await fetch(`${site}${latest.url}`, { signal: AbortSignal.timeout(60_000) });
 const sum = createHash('sha256')
   .update(Buffer.from(await got.arrayBuffer()))

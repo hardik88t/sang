@@ -94,6 +94,11 @@ const share = createRoute({
     Object.fromEntries(['title', 'text', 'url'].flatMap((key) => (search[key] ? [[key, String(search[key])]] : []))),
   component: page(() => import('@/screens/search/SharePage.tsx'), 'SharePage'),
 });
+const downloads = createRoute({
+  getParentRoute: () => framed,
+  path: '/you/downloads',
+  component: page(() => import('@/screens/you/DownloadsPage.tsx'), 'DownloadsPage'),
+});
 const settings = createRoute({
   getParentRoute: () => framed,
   path: '/you/settings',
@@ -150,6 +155,11 @@ const adminLog = createRoute({
   getParentRoute: () => admins,
   path: '/admin/log',
   component: page(() => import('@/features/admin/AdminLogPage.tsx'), 'AdminLogPage'),
+});
+const storage = createRoute({
+  getParentRoute: () => admins,
+  path: '/admin/storage',
+  component: page(() => import('@/features/kept/StoragePage.tsx'), 'StoragePage'),
 });
 
 /** The room has the whole window to itself. */
@@ -208,8 +218,9 @@ export const router = createRouter({
         share,
         you,
         settings,
+        downloads,
         account,
-        admins.addChildren([admin, adminLog]),
+        admins.addChildren([admin, adminLog, storage]),
       ]),
       room,
       watch,

@@ -25,8 +25,10 @@ export interface Env {
   LIVE_SITE?: string;
   /** Google Drive's API key. */
   DRIVE_KEY?: string;
-  /** The Android app: its newest version and what the site says about it. */
-  APP?: KVNamespace;
+  /** The bucket with the Android app: its newest versions, and what the site says about them. */
+  APP: R2Bucket;
+  /** The repository's number and the branch whose release job may bring a new version: phone/release.ts. */
+  RELEASES_FROM: string;
   /** The bucket for films kept in Sang. */
   FILMS?: R2Bucket;
   /** "yes" on a developer's own machine and in tests: sign in by name only. */

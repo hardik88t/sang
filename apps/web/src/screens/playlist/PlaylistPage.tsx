@@ -6,8 +6,11 @@ import { api, sentence } from '@/app/api.ts';
 import { orNone, shown } from '@/app/loaded.ts';
 import { queryClient } from '@/app/queries.ts';
 import { shareLink } from '@/app/share.ts';
-import { markWatched, moveVideo, takeOffPlaylist, takeOut } from '@/features/library/changes.ts';
+import type { AllHere } from '@/features/downloads/here.ts';
+import { listDownload } from '@/features/downloads/many.ts';
+import { change } from '@/features/library/doIt.ts';
 import { filmMenu, playlistMenu } from '@/features/library/menus.ts';
+import { moveVideo } from '@/features/library/move.ts';
 import { libraryAt, sharedAt, watchAt } from '@/features/library/places.ts';
 import { playlistQuery, refresh } from '@/features/library/queries.ts';
 import { useAround } from '@/features/library/useAround.ts';
@@ -71,18 +74,18 @@ export function PlaylistPage() {
     if (start) go(watchAt(start.key, { list: id, shuffle: how === 'shuffle' }));
   };
   const onMany = (what: 'watched' | 'playlist' | 'remove', ids: readonly string[]) => {
-    if (what === 'watched') void markWatched(ids, true);
-    else if (what === 'remove') list && void takeOut(list, ids);
+    if (what === 'watched') void change((it) => it.markWatched(ids, true));
+    else if (what === 'remove') list && void change((it) => it.takeOut(list, ids));
     else sheets.open({ is: 'save', saving: { title: count(ids.length, 'video'), keys: ids } });
   };
   return (
     <Playlist
-      of={together(details, videos, look.isPending)}
+      of={together(details, videos, around.here, look.isPending)}
       menu={
         list
           ? playlistMenu(list, around, {
               onNewLink: () => newLink.mutate(),
-              onForget: () => void takeOffPlaylist(list).then((done) => done && leave()),
+              onForget: () => void change(async (it) => (await it.takeOffPlaylist(list)) && leave()),
               onDeleted: leave,
             })
           : []
@@ -92,6 +95,7 @@ export function PlaylistPage() {
       onAdd={() => list && sheets.open({ is: 'add', to: { id, name: list.name } })}
       onRefresh={() => look.mutate()}
       {...(list?.role === 'owner' ? { onLevel: () => sheets.open({ is: 'playlistLevel', list }) } : {})}
+      download={list ? listDownload(list, cards, around.here) : null}
       onMove={(from, to) => moveVideo(id, from, to)}
       onMany={onMany}
     />
@@ -102,6 +106,7 @@ export function PlaylistPage() {
 function together(
   details: Loaded<PlaylistDetails | null>,
   videos: Loaded<Videos>,
+  here: AllHere,
   checking: boolean,
 ): Loaded<PlaylistData | null> {
   if (details.state !== 'ready' || !details.data) return details as Loaded<null>;
@@ -111,7 +116,7 @@ function together(
   return shown(videos, ({ videos: cards, total: _, ...rest }) => ({
     ...playlistView(list),
     ...rest,
-    films: cards.map((video) => filmView(video, { list: list.id })),
+    films: cards.map((video) => filmView(video, { place: { list: list.id }, here: here[video.key] })),
     mine: list.role !== 'guest',
     level: list.visibility,
     length: list.length,

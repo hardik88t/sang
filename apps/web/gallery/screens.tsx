@@ -59,13 +59,11 @@ export function Screen({
   const [list, setList] = useState(PLAYLISTS[0]?.films ?? []);
   const empty = state === 'empty';
   const of = <T,>(data: T, none?: T): Loaded<T> =>
-    state === 'loading'
+    state === 'loading' || state === 'offline'
       ? { state }
-      : state === 'offline'
-        ? { state }
-        : state === 'failed'
-          ? { state, retry: nope }
-          : { state: 'ready', data: empty && none !== undefined ? none : data };
+      : state === 'failed'
+        ? { state, retry: nope }
+        : { state: 'ready', data: empty && none !== undefined ? none : data };
   const [, first, second] = path.split('/');
 
   if (path === '/') {
@@ -187,7 +185,7 @@ export function Screen({
         onPlay={nope}
         onAdd={onAdd}
         onRefresh={nope}
-        onDownload={nope}
+        download={{ label: 'Download', coming: false, onPress: nope }}
         onLevel={nope}
         onMany={nope}
         onMove={(a, b) =>
@@ -255,33 +253,46 @@ export function Screen({
         onSignOut={nope}
       />
     );
-  if (second === 'downloads') {
+  if (second === 'downloads')
     return (
       <Downloads
         of={of(
           {
             here: [FILMS.paper, { ...FILMS.orbit, sub: '2.6 GB' }],
             running: [
-              { film: FILMS.lantern, job: { doing: 'Downloading', state: 'running', part: 0.62, onCancel: nope } },
+              {
+                film: FILMS.lantern,
+                job: { doing: 'Downloading', state: 'running', part: 0.62, partly: '4 min left', onPause: nope },
+              },
             ],
             part: [
               {
+                film: FILMS.snowline,
+                job: { doing: 'Paused', state: 'paused', part: 0.4, onCarryOn: nope },
+              },
+              {
                 film: FILMS.desert,
-                job: { doing: '', state: 'failed', why: 'This device ran out of space at 77%.', onCarryOn: nope },
+                job: {
+                  doing: '',
+                  state: 'failed',
+                  why: 'This device is full. It goes on when there’s space.',
+                  onRetry: nope,
+                },
               },
             ],
             used: 3.4e9,
-            room: 12e9,
+            others: 1.2e9,
+            free: 41e9,
           },
-          { here: [], running: [], part: [], used: 0, room: 12e9 },
+          { here: [], running: [], part: [], used: 0, others: 0, free: null },
         )}
+        can
         menuOf={menuOf}
         tidy={kept}
         onTidy={setKept}
         onDeleteAll={nope}
       />
     );
-  }
   if (second === 'settings')
     return (
       <Settings
@@ -363,6 +374,7 @@ export function Screen({
         onStopShrink={nope}
         onKeep={nope}
         onOnlyMine={nope}
+        onRemove={nope}
         onDelete={nope}
         onCleanUp={nope}
       />

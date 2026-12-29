@@ -172,8 +172,11 @@ test('while the admin lets anyone in, a stranger makes an account and lands wher
   const { id } = await asha.makeRoom();
   await asha.open('/admin');
   const open = asha.page.getByRole('switch', { name: /Anyone can make an account/ });
+  // The switch moves at once, and the server hears of it a moment later.
+  const saved = asha.page.waitForResponse((r) => r.request().method() !== 'GET' && r.url().includes('/api/admin/'));
   await open.click();
   await expect(open).toBeChecked();
+  expect((await saved).ok()).toBe(true);
   try {
     await noor.open(`/r/${id}`);
     await noor.page.getByRole('button', { name: 'Make an account' }).click();

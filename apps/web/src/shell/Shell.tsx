@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useLocation, useRouteContext } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useStore } from '@/app/useStore.ts';
+import { comingHere } from '@/features/downloads/coming.ts';
 import { followLibrary, playlistsQuery } from '@/features/library/queries.ts';
 import { playlistView } from '@/features/library/view.ts';
 import { useRooms } from '@/screens/rooms/useRooms.ts';
@@ -25,6 +27,7 @@ export function Shell() {
   const { viewer } = useRouteContext({ from: '/inside' });
   const path = useLocation({ select: (l) => l.pathname });
   const rooms = useRooms();
+  const downloading = useStore(comingHere);
   const views = rooms.data ?? [];
   // Only a wide window has room for their names.
   const named = useMedia('(min-width: 1200px)');
@@ -72,6 +75,7 @@ export function Shell() {
         path={path}
         me={{ name: viewer.username }}
         rooms={views}
+        downloading={downloading}
         playlists={(lists?.playlists ?? []).filter((list) => list.mine).map(playlistView)}
         onAdd={sheets.add}
         onSearch={() => sheets.search()}

@@ -147,8 +147,13 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
 - **The player** asks `deviceFilms.source(film, room)` and gets `/film/KEY/VERSION`, or null: then it plays from the film's
   own address, as in browsers that keep nothing. The service worker answers that address: whole pieces from the files, the
   rest by way of a page's worker, and what neither has from the film's site. So a film never stops because saving did.
-- **On a shared device** a film belongs to the accounts that watched or downloaded it. Pages show `mine(films, name)`. Signing
-  out leaves them there.
+- **Pages** know of the films here through `features/downloads/device.ts`, which is small: `useFilmsHere()`, `useHere()` and
+  `filmHere(key)` for what's here, `device.keep/pause/remove` for what people do. What does the work (`films.ts`) comes by
+  itself, once the page is up. `hereOf(film)` is the one word for how a film stands, `menu.ts` the lines of ⋮ for it.
+- **On a shared device** a film belongs to the accounts that watched or downloaded it. Pages show `mine(films, name)`, and of
+  the others only the space they take. Signing out leaves them there, or takes them along: it asks.
+- **A film's site can change** while it's the same file, as when Sang's own copy takes over. What's here goes on from there:
+  the version, which Sang gives, says whether it's the same, and a site's tag (`etag`) counts only on that site.
 - **The app**: `src/sw` keeps each build as a whole. The server's page opens when it comes within 400 ms, so a new Sang is
   there right after a deploy; else the kept one does. "A new version is ready" is for a tab that's of an older build than
   the one kept. The service worker is built after the app (`vite/serviceWorker.ts`), since it has to know every file's

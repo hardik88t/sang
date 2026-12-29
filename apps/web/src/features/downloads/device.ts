@@ -9,10 +9,16 @@ import type { FilmCard, SavedFilm } from './wire.ts';
 
 export type { FilmCard, SavedFilm, Why };
 
+let works = true;
+/** Some browsers say only when it's tried. */
+export const cannotKeep = () => {
+  works = false;
+};
 /** False: this browser can't, so nothing offers it. */
 export const canKeep = () =>
   Boolean(native().films) ||
-  ('serviceWorker' in navigator &&
+  (works &&
+    'serviceWorker' in navigator &&
     'locks' in navigator &&
     'BroadcastChannel' in window &&
     typeof navigator.storage?.getDirectory === 'function');
@@ -37,14 +43,32 @@ export const mine = (all: readonly SavedFilm[], who: string): FilmHere[] =>
     // One that was opened and never got anywhere isn't here.
     .filter((film) => film.bytes > 0 || film.kept);
 
+/** What it answers when it has looked, which is soon after Sang opens. A device that never does has none. */
+export const looked = (who: string, ms = 3000) =>
+  new Promise<FilmHere[]>((resolve) => {
+    const tell = () => {
+      stop();
+      clearTimeout(late);
+      resolve(mine(films.get() ?? [], who));
+    };
+    const stop = films.subscribe(tell);
+    const late = setTimeout(tell, films.get() || !canKeep() ? 0 : ms);
+  });
+
+/** Asked for once: what's said to it by way of several requests for the same file doesn't arrive in order. */
+let part: Promise<typeof import('./films.ts').deviceFilms | null> | null = null;
 /** Null when it can't be had, or this browser can't keep files. */
-export const keeping = async () =>
-  canKeep()
-    ? import('./films.ts').then(
-        (part) => part.deviceFilms,
-        () => null,
-      )
-    : null;
+export async function keeping() {
+  if (!canKeep()) return null;
+  part ??= import('./films.ts').then(
+    ({ deviceFilms }) => deviceFilms,
+    () => {
+      part = null;
+      return null;
+    },
+  );
+  return part;
+}
 
 /** What Sang can't be asked about, this device may know. Throws what it was given when not. */
 export async function orKept(key: string, error: unknown): Promise<PlayableFilm> {
@@ -62,4 +86,7 @@ export const device = {
   keep: async (key: string, more: { card?: FilmCard; room?: string } = {}) => (await keeping())?.keep(key, more),
   pause: async (key: string) => (await keeping())?.pause(key),
   remove: async (key: string) => (await keeping())?.remove(key),
+  /** Bytes left, or null when this device doesn't say. */
+  free: async () => (await (await keeping())?.free()) ?? null,
+  toFile: async (key: string, title: string) => (await keeping())?.toFile(key, title),
 };

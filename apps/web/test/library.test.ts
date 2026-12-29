@@ -76,11 +76,13 @@ it('writes where to watch', () => {
 it('says what matters about a video, and only once', () => {
   expect(filmView(card()).sub).toBe('Google Drive');
   expect(filmView(card({ visibility: 'unlisted' })).sub).toBe('Google Drive · Unlisted');
-  expect(filmView(card({ visibility: 'unlisted' }), { list: 'p' }).sub).toBe('Google Drive');
+  expect(filmView(card({ visibility: 'unlisted' }), { place: { list: 'p' } }).sub).toBe('Google Drive');
   expect(filmView(card({ mine: false, by: 'ravi', visibility: 'public', site: 'youtube' })).sub).toBe(
     'Shared by ravi · YouTube',
   );
   expect(filmView(card({ folder: 'Season 2', hidden: true })).sub).toBe('Hidden · Season 2');
+  expect(filmView(card(), { here: 'saving' }).sub).toBe('Downloading · Google Drive');
+  expect(filmView(card(), { here: 'kept' })).toMatchObject({ sub: 'Google Drive', here: true });
   expect(filmView(card({ failing: true })).trouble).toBe('It didn’t open the last time');
   expect(filmView(card({ failing: true, closed: true })).trouble).toBe('You can’t open it any more');
 });

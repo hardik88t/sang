@@ -4,20 +4,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const folder = `${import.meta.dirname}/..`;
 
-/** Workers KV with the Android app's file. It's in Cloudflare's free part, and no clean-up of films ever touches it. */
-export const APP_STORE = 'sang-beta-app';
-
-/** The bucket for films kept in Sang. Never the one of today's Sang, whose clean-up deletes films it doesn't know. */
-export const FILM_STORE = 'sang-beta-films';
-
 export interface Target {
   domain: string;
   databaseId: string;
   version: string;
-  /** Where the Android app's file is kept; null when there is no such place. */
-  app: string | null;
-  /** The bucket for films; null when there is no such place. */
-  films: string | null;
+  /** The repository's number and the branch: only its release job may bring a new version of the Android app. */
+  releasesFrom: string;
   /** Today's Sang, for the first sign-in of people who have an account there: docs/sign-in.md. */
   live: { domain: string; worker: string } | null;
 }
@@ -25,8 +17,6 @@ export interface Target {
 interface Config {
   d1_databases: { database_id: string }[];
   vars: Record<string, string>;
-  kv_namespaces: { binding: string; id: string }[];
-  r2_buckets: { binding: string; bucket_name: string }[];
   routes?: { pattern: string; custom_domain: boolean }[];
   [key: string]: unknown;
 }
@@ -38,14 +28,17 @@ export function betaDomain(live: string): string {
   return `sang-beta.${rest}`;
 }
 
-export function configFor(base: Config, { domain, databaseId, version, live, app, films }: Target): Config {
+export function configFor(base: Config, { domain, databaseId, version, live, releasesFrom }: Target): Config {
   return {
     ...base,
     routes: [{ pattern: domain, custom_domain: true }],
     d1_databases: base.d1_databases.map((database) => ({ ...database, database_id: databaseId })),
-    kv_namespaces: app ? base.kv_namespaces.map((store) => ({ ...store, id: app })) : [],
-    r2_buckets: films ? base.r2_buckets.map((store) => ({ ...store, bucket_name: films })) : [],
-    vars: { ...base.vars, VERSION: version, ...(live ? { LIVE_SITE: `https://${live.domain}` } : {}) },
+    vars: {
+      ...base.vars,
+      VERSION: version,
+      RELEASES_FROM: releasesFrom,
+      ...(live ? { LIVE_SITE: `https://${live.domain}` } : {}),
+    },
     ...(live ? { services: [{ binding: 'LIVE', service: live.worker }] } : {}),
   };
 }

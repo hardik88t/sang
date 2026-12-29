@@ -77,6 +77,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: android-release
+    permissions:
+      contents: read
+      id-token: write # lets the job prove to the site that it is this one: src/phone/release.ts
     concurrency:
       group: android-release
       cancel-in-progress: false
@@ -96,7 +99,7 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - if: steps.key.outputs.there
         uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28 # v6
-      # Two steps, so that nothing that builds the app can reach the site, and nothing that reaches the site has the key.
+      # Two steps, so that what brings the app to the site never has the key.
       - if: steps.key.outputs.there
         run: |
           trap 'rm -f "$SANG_KEYSTORE"' EXIT
@@ -113,5 +116,3 @@ jobs:
         env:
           SANG_APP_FINGERPRINT: ${{ vars.SANG_APP_FINGERPRINT }}
           SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

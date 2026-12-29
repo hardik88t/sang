@@ -5,7 +5,6 @@ import type { File } from './file.ts';
 import type { Source } from './site.ts';
 import type { Format } from './sniff.ts';
 import { sure } from './sure.ts';
-import type { ZipFilm } from './zip.ts';
 
 // A job is one long piece of work on a film. It goes in small steps, and what
 // it has done is written down before the next one starts, so after a restart it
@@ -24,7 +23,7 @@ import type { ZipFilm } from './zip.ts';
 export type JobState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
 export const isOver = (state: JobState): boolean => state === 'done' || state === 'failed' || state === 'cancelled';
 
-export type JobKind = 'copy' | 'shrink' | 'zip';
+export type JobKind = 'copy' | 'shrink';
 
 export type Step =
   | 'open'
@@ -41,8 +40,7 @@ export type Step =
   | 'cuts'
   | 'pieces'
   | 'sound'
-  | 'join'
-  | 'unpack';
+  | 'join';
 
 /** The end of a file, fetched on its own: an MP4 may keep its index there. */
 export interface Tail {
@@ -120,16 +118,7 @@ export interface ShrinkWork {
   final?: File;
 }
 
-export interface ZipWork {
-  kind: 'zip';
-  url: string;
-  films: ZipFilm[];
-  next: number;
-  going: { film: string; job: string }[];
-  missed: number;
-}
-
-export type Work = CopyWork | ShrinkWork | ZipWork;
+export type Work = CopyWork | ShrinkWork;
 
 /** Something the converter is doing for the job. */
 export interface Asked {
@@ -142,8 +131,6 @@ export interface Job<W extends Work = Work> {
   id: string;
   film: string;
   who: string;
-  /** The zip it's part of. */
-  parent: string | null;
   work: W;
   state: JobState;
   step: Step;
@@ -169,41 +156,35 @@ export interface Job<W extends Work = Work> {
 export type Ask =
   | { kind: 'copy'; source: Source; convert?: boolean; half?: Half }
   /** Into `film`, which may be `of` itself: then the small one takes its place. */
-  | { kind: 'shrink'; of: string; from: File; goal: Goal; captions?: ShrinkWork['captions'] }
-  | { kind: 'zip'; url: string; films: ZipFilm[] };
+  | { kind: 'shrink'; of: string; from: File; goal: Goal; captions?: ShrinkWork['captions'] };
 
 export function newJob({
   id,
   film,
   who,
-  parent = null,
   ask,
   now,
 }: {
   id: string;
   film: string;
   who: string;
-  parent?: string | null;
   ask: Ask;
   now: number;
 }): Job {
   const work: Work =
     ask.kind === 'copy'
       ? { kind: 'copy', source: ask.source, convert: ask.convert ?? false, half: ask.half ?? null }
-      : ask.kind === 'shrink'
-        ? {
-            kind: 'shrink',
-            of: ask.of,
-            captions: ask.captions ?? [],
-            remake: { from: ask.from, goal: ask.goal, pieces: [] },
-          }
-        : { kind: 'zip', url: ask.url, films: ask.films, next: 0, going: [], missed: 0 };
-  const step: Step = ask.kind === 'zip' ? 'unpack' : ask.kind === 'shrink' ? 'look' : ask.half ? 'carry' : 'open';
+      : {
+          kind: 'shrink',
+          of: ask.of,
+          captions: ask.captions ?? [],
+          remake: { from: ask.from, goal: ask.goal, pieces: [] },
+        };
+  const step: Step = ask.kind === 'shrink' ? 'look' : ask.half ? 'carry' : 'open';
   return {
     id,
     film,
     who,
-    parent,
     work,
     step,
     state: 'queued',
@@ -233,17 +214,13 @@ const NO_USE = new Set<FailureCode>([
 
 /** Can a failed job go on from where it stopped, rather than start over? Only one with hours of work behind it. */
 export const canGoOn = (job: Job): boolean =>
-  job.state === 'failed' &&
-  !NO_USE.has(sure(job.why)) &&
-  job.work.kind !== 'zip' &&
-  (job.work.remake?.pieces.length ?? 0) > 0;
+  job.state === 'failed' && !NO_USE.has(sure(job.why)) && (job.work.remake?.pieces.length ?? 0) > 0;
 
 /** What the rest of Sang is told of a job. */
 export interface JobNote {
   id: string;
   film: string;
   who: string;
-  parent: string | null;
   kind: JobKind;
   state: JobState;
   step: Step;
@@ -261,7 +238,6 @@ export const noteOf = (job: Job): JobNote => ({
   id: job.id,
   film: job.film,
   who: job.who,
-  parent: job.parent,
   kind: job.work.kind,
   state: job.state,
   step: job.step,

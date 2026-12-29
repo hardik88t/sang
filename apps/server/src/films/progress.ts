@@ -28,8 +28,9 @@ const save = ({ key, at, length, when }: Place, who: SQL, may: SQL): SQL => {
       played_at = excluded.played_at, updated_at = excluded.updated_at
     WHERE excluded.updated_at >= progress.updated_at AND NOT progress.forgotten`;
 };
-/** It plays, so whatever was wrong with it is over. */
-const plays = (key: string) => sql`UPDATE videos SET fails = 0 WHERE id = ${key} AND fails > 0`;
+/** It plays, so whatever was wrong with it is over. Unless it's the half that Sang has, because its link is dead. */
+const plays = (key: string) => sql`UPDATE videos SET fails = 0 WHERE id = ${key} AND fails > 0
+  AND NOT EXISTS (SELECT 1 FROM kept WHERE id = videos.kept_id AND state = 'part')`;
 
 /** From someone's own page. Only for a film they may see: a place in it puts it in their history. */
 export async function saveOwnProgress(db: Db, me: Viewer, input: RouteChecked<typeof routes.films.progress>) {

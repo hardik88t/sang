@@ -1,13 +1,14 @@
-import { Problem, thumbOf } from '@sang/library';
+import { Problem, thumbOf, type VideoKind } from '@sang/library';
 import type { PlayableFilm, Viewer } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
 import { openVideo } from '../access/videos.ts';
-import { batch } from '../core/batch.ts';
+import { batch, change, read } from '../core/batch.ts';
 import type { Db } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { gone, Refused } from '../core/errors.ts';
 import type { VideoInfo } from '../db/schema/library.ts';
 import { keptFile, readKept } from '../kept/files.ts';
+import { tellOf } from '../kept/tell.ts';
 import { inList } from '../library/rows.ts';
 import { googleOf, lookUp, tell } from '../library/sites.ts';
 import { refreshSource } from '../library/sources.ts';
@@ -22,7 +23,7 @@ const ONE_FAILURE_MS = 30_000;
 
 export interface FilmRow {
   key: string;
-  kind: 'drive' | 'youtube' | 'link' | 'zip';
+  kind: VideoKind;
   ref: string;
   title: string;
   info: string;
@@ -112,11 +113,11 @@ export async function lookOnce(env: Env, db: Db, film: OpenFilm, request: Reques
 }
 
 /**
- * Asks its site again, after a player couldn't open it, and counts it when the film is what's wrong. One that Sang
- * keeps doesn't depend on its site any more.
+ * Asks its site again, after a player couldn't open it, and counts it when the film is what's wrong. From then on the
+ * half plays that Sang may have of it. A whole one that Sang keeps doesn't depend on its site any more.
  */
 export async function lookAgain(env: Env, db: Db, film: OpenFilm, request: Request): Promise<OpenFilm> {
-  if (film.kept) return film;
+  if (film.kept || film.kind === 'sang') return film;
   const google = googleOf(env, request);
   try {
     if (film.kind === 'zip') {
@@ -129,8 +130,16 @@ export async function lookAgain(env: Env, db: Db, film: OpenFilm, request: Reque
   } catch (error) {
     if (error instanceof Problem && error.kind === 'gone') {
       const now = Date.now();
-      await db.run(sql`UPDATE videos SET fails = fails + 1, failed_at = ${now}
-        WHERE id = ${film.key} AND failed_at < ${now - ONE_FAILURE_MS}`);
+      const [, [half]] = await batch(db, [
+        change(sql`UPDATE videos SET fails = fails + 1, failed_at = ${now}
+          WHERE id = ${film.key} AND failed_at < ${now - ONE_FAILURE_MS}`),
+        read<Pick<FilmRow, 'kept' | 'fails'>>(sql`SELECT ${keptFile} AS kept, v.fails FROM videos v
+          JOIN kept c ON c.id = v.kept_id WHERE v.id = ${film.key}`),
+      ]);
+      if (half?.kept) {
+        await tellOf(env, [film.key], []);
+        return { ...film, ...half };
+      }
     }
     return tell(error);
   }

@@ -41,11 +41,7 @@ export async function open(ctx: Copy): Promise<Next> {
     limits: { chunk, stallMs },
     signal,
   } = ctx;
-  if (work.source.kind === 'entry' && work.source.start === undefined) {
-    const zip = siteOf({ kind: 'link', url: work.source.url }, ctx.ports.site);
-    work.source = { ...work.source, start: await startOf(zip, work.source.film, signal) };
-    await ctx.save();
-  }
+  await findEntry(ctx);
   const held = work.source.kind === 'link' && live.held?.url === work.source.url ? live.held : null;
   live.held = null;
   const site = siteFor(ctx);
@@ -78,6 +74,15 @@ export async function open(ctx: Copy): Promise<Next> {
   } finally {
     if (!goesOn) taker.stop();
   }
+}
+
+/** Where in its zip the film starts, which only the zip itself says. */
+async function findEntry(ctx: Copy): Promise<void> {
+  const { source } = ctx.work;
+  if (source.kind !== 'entry' || source.start !== undefined) return;
+  const zip = siteOf({ kind: 'link', url: source.url }, ctx.ports.site);
+  ctx.work.source = { ...source, start: await startOf(zip, source.film, ctx.signal) };
+  await ctx.save();
 }
 
 /** The first bytes say what it is. Returns where to go on, when that isn't simply getting the rest. */
@@ -343,7 +348,7 @@ export async function carry(ctx: Copy): Promise<Next> {
   const had = sure(work.half);
   const at = Math.min(had.came * chunk, had.file.size);
   const from = Math.max(0, at - OVERLAP);
-  if (work.source.kind === 'entry') throw new Error('A film in a zip starts over');
+  await findEntry(ctx);
   const answer = await siteFor(ctx).ask(from, null, signal);
   const taker = new Taker(answer.body, stallMs);
   try {

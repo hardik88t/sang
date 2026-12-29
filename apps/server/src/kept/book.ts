@@ -5,8 +5,10 @@ import { database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { kept } from '../db/schema/index.ts';
 import { inList } from '../library/rows.ts';
+import { keep } from '../library/videos.ts';
 import { count, HOURS, usedThisMonth } from './hours.ts';
-import { jobOf, report } from './jobs.ts';
+import { report } from './jobs.ts';
+import { forgetOnlyHere, onlyHere } from './libraries.ts';
 import { nudgeNext, takePlace } from './line.ts';
 import { eraseLeft, REPLACED_MS, takeSpace } from './space.ts';
 import { ownersOf, tellOf, tellPeople, videosOf } from './tell.ts';
@@ -64,12 +66,12 @@ export function bookOf(env: Env): Book {
         change(sql`DELETE FROM kept WHERE id = ${film} AND state = 'coming' AND ${cancelled}`),
         change(sql`UPDATE kept SET state = 'failed', why = ${why}, since = ${Date.now()}
           WHERE id = ${film} AND state = 'coming'`),
+        forgetOnlyHere([film]),
         // One that can go on keeps what it has made so far, and the space for it.
         change(sql`UPDATE kept SET bytes = ${OWN_BYTES} WHERE id = ${film} AND NOT ${job.canGoOn ? 1 : 0}`),
       ]);
       await eraseLeft(env);
       await nudgeNext(env);
-      if (job.parent) await jobOf(env, job.parent).nudge().catch(report('nudge'));
       await tellPeople(env, videos, [Number(job.who)]);
     },
 
@@ -118,9 +120,16 @@ export function bookOf(env: Env): Book {
         await db.run(sql`INSERT INTO leaving (name, bytes, at) SELECT value ->> 0, value ->> 1, ${now + REPLACED_MS}
           FROM json_each(${JSON.stringify(gone)}) WHERE true ON CONFLICT DO NOTHING`);
       if (state) {
-        // Whatever was wrong with its link doesn't matter any more.
-        await db.run(sql`UPDATE videos SET fails = 0 WHERE kept_id = ${id} AND fails > 0`);
-        const [videos, owner] = await batch(db, [videosOf([id]), ownersOf([id])]);
+        // Whatever was wrong with its link doesn't matter any more, once the whole film is here.
+        if (state === 'ready') await db.run(sql`UPDATE videos SET fails = 0 WHERE kept_id = ${id} AND fails > 0`);
+        const [videos, owner, own] = await batch(db, [videosOf([id]), ownersOf([id]), onlyHere([id])]);
+        if (state === 'ready' && row.state === 'coming' && row.ownerId && own.length)
+          await batch(db, [
+            change(
+              sql`UPDATE videos SET info = json_object('duration', ${what.seconds ?? null}) WHERE id IN ${inList(own)}`,
+            ),
+            change(keep(row.ownerId, own)),
+          ]);
         await tellOf(env, videos, owner);
       }
       return true;
@@ -129,15 +138,6 @@ export function bookOf(env: Env): Book {
     async uses(film) {
       const [row] = await db.select().from(kept).where(eq(kept.id, film));
       return row ? [...filesOf(row).keys()] : [];
-    },
-
-    unpack: () => Promise.resolve(null),
-
-    async jobs(ids) {
-      const rows = await db.all<Pick<JobNote, 'id' | 'state' | 'step'>>(
-        sql`SELECT id, state, step FROM film_jobs WHERE id IN ${inList(ids)}`,
-      );
-      return new Map(rows.map(({ id, state, step }) => [id, { state, step }]));
     },
   };
 

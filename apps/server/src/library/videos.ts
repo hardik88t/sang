@@ -1,4 +1,5 @@
 import { randomId } from '@sang/kit';
+import type { VideoKind } from '@sang/library';
 import { MOST_IN_PLAYLIST, type Viewer, type Visibility } from '@sang/protocol';
 import { type SQL, sql } from 'drizzle-orm';
 import { listedItem, openVideo } from '../access/videos.ts';
@@ -51,6 +52,13 @@ export function keep(
     WHERE (SELECT count(*) FROM items WHERE owner_id = ${ownerId}) + k.key < ${MOST_VIDEOS} AND ${only}
     ON CONFLICT (owner_id, video_id) DO ${again}`;
 }
+
+/**
+ * Whether a film someone sees in a room goes in their Library. A link that isn't shared with them, and a copy that only
+ * Sang has, stay whose they are.
+ */
+export const isForThem = ({ open, kind }: { open: number; kind: VideoKind }): boolean =>
+  Boolean(open) || kind === 'drive' || kind === 'youtube';
 
 /** The same for a film someone plays: only if it isn't in their Library, or in something they follow. */
 export const keepPlayed = (userId: number, key: string) =>

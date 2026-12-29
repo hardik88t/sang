@@ -12,6 +12,7 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
 | `kept/converter.ts` | the container with ffmpeg (`apps/converter`): starts it, as big as the work needs, and stops it |
 | `kept/ConverterBucket.ts` | the bucket as the converter sees it: the files of its own job, and nothing else |
 | `kept/hours.ts` | how long the converter may work in a month |
+| `kept/shrink.ts` | making a film smaller: what suits it, what it takes of the month, one film or two |
 | `kept/extras.ts` | captions and the picture that came with a film |
 | `kept/book.ts` | what the work needs from the database: places, space, the same film twice, the finished film |
 | `kept/space.ts` | the 50 GB, what goes when, deleting |
@@ -19,6 +20,9 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
 | `kept/shelf.ts`, `kept/libraries.ts` | the admin's Storage page: every film, how long it stays, whose it is |
 | `kept/clean.ts` | cleaning up: what goes, and files in the bucket that nobody knows |
 | `films/address.ts` | the address of a kept film, checked at every request |
+
+A playlist's **Keep copies in Sang** asks for each of its films in turn (`kept/keepAll.ts`). A zip is a playlist too: each
+of its films is copied straight out of it, and nothing copies the zip itself. From then on they play without it.
 
 ## Tables
 
@@ -43,6 +47,10 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
 - The bucket belongs to this Sang alone. Today's Sang deletes every file in its bucket that its own database doesn't know.
 - `version` names the bytes of a film. An untouched copy keeps the version of the original, so nobody loads it again; a
   changed one gets a new version, and rooms go on with it at the same second.
+- **A link that stops partway** leaves what came, as a film of its own, when that's ten minutes or more (`part`). It plays
+  only once the link doesn't: until then the whole film is there. **Carry on** asks the same link again, and a new link to
+  the same film brings only the rest, whoever adds it: it's known by its size and first bytes, and compared where the two
+  meet. This needs the converter, which makes what came playable.
 - An address that is out of date gets 410, and the page asks for a new one.
 
 ## Converting
@@ -63,3 +71,19 @@ with every sound track. Its captions come out as files of their own. The picture
   ffmpeg and Node: `apps/server/scripts/converter-image.ts`.
 - There is no converter in development. To try it on a machine with Docker, build `apps/converter/Dockerfile` from the top
   folder, and put `containers` (see `scripts/config.ts`) and `"CONVERTER": "yes"` in a copy of `wrangler.jsonc`.
+
+### Shrink
+
+The admin can make a kept film smaller, from its menu on the Storage page.
+
+- The sheet offers what suits the film (never higher than it is) and says how much converting each one takes, by `effortOf`
+  in `packages/film-jobs`. What needs more than the month has left isn't offered.
+- **Replace it**: the large film plays until the small one is whole. Then one statement changes the film's `file` and
+  `version`, rooms go on with it, and the old files are erased ten minutes later, by `leaving`. If the work stops or fails,
+  nothing about the film has changed.
+- **Keep both**: the small one is a film of its own, in the Library of the admin who asked. It has no link, so its video has
+  the kind `sang` and the id in `kept` as its `ref`. Deleting the film takes that video out of Libraries and rooms, because
+  nothing could play it any more.
+- A film that is private to somebody else can be made smaller in its place, but not into a second one: the admin may not see
+  what it is.
+- Nothing else is made of a film while it's being made smaller. One that comes out larger is thrown away (`no_smaller`).

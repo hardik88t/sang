@@ -21,7 +21,10 @@ export const StoredFilm = z.object({
     }),
   ),
   state: z.enum(['coming', 'ready', 'part', 'failed']),
+  /** Why it failed. For one that's ready: why it couldn't be made smaller. */
   why: z.nullable(z.string()),
+  /** It can be made smaller now. */
+  canShrink: z.boolean(),
   /** What it takes, or was promised while it's on its way. */
   bytes: z.number(),
   addedAt: z.number(),
@@ -51,6 +54,26 @@ export const Storage = z.object({
   people: z.array(z.object({ name: z.nullable(z.string()), bytes: z.number(), films: z.number() })),
 });
 export type Storage = z.infer<typeof Storage>;
+
+/** How small: so many lines, as small as that goes, or so many bytes. `everywhere`: also on old devices, but larger. */
+export const Smaller = z.union([
+  z.object({ height: z.literal([480, 720, 1080]), everywhere: z.boolean() }),
+  z.object({ most: z.literal([2e9, 3e9]) }),
+]);
+export type Smaller = z.infer<typeof Smaller>;
+
+/** What a film can be made into. */
+export const Ways = z.object({
+  /** What it takes now. */
+  bytes: z.number(),
+  /** `seconds`: about how much converting that is. */
+  ways: z.array(z.object({ to: Smaller, seconds: z.number() })),
+  /** Seconds of converting that are left for this, this month. */
+  left: z.number(),
+  /** The large one can stay beside it. Not for someone's private film: the small one would be the admin's. */
+  both: z.boolean(),
+});
+export type Ways = z.infer<typeof Ways>;
 
 /** What cleaning up would delete now. */
 export const Clearing = z.object({
@@ -101,6 +124,14 @@ export const storage = {
   }),
   /** Out of everyone else's Library and playlists, and into the admin's own. */
   onlyMine: route('POST', '/api/admin/storage/:id/mine', admins),
+  ways: route('GET', '/api/admin/storage/:id/smaller', { ...admins, out: Ways }),
+  /** Puts a smaller one in its place, or with `both`, in the admin's Library beside it. It plays meanwhile. */
+  shrink: route('POST', '/api/admin/storage/:id/smaller', {
+    ...admins,
+    in: z.object({ to: Smaller, both: z.boolean() }),
+  }),
+  /** The film stays as it is. */
+  stopShrink: route('DELETE', '/api/admin/storage/:id/smaller', admins),
   /** Deletes Sang's copy. The film stays where it is, and plays from its own link. */
   remove: route('DELETE', '/api/admin/storage/:id', admins),
   /** The copy, and the film out of every Library. */

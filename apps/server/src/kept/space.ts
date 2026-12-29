@@ -5,9 +5,9 @@ import { database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { inList } from '../library/rows.ts';
 import { jobOf, report } from './jobs.ts';
-import { librariesOf } from './libraries.ts';
+import { forgetOnlyHere, librariesOf, onlyHere, takeFromAll } from './libraries.ts';
 import { nudgeNext } from './line.ts';
-import { ownersOf, tellOf, videosOf } from './tell.ts';
+import { ownersOf, takeOffRooms, tellOf, videosOf } from './tell.ts';
 
 /** The most the bucket may ever hold, in bytes. It costs money, so more than this is for the owner to say, not for code. */
 export const SPACE = { most: 50e9 };
@@ -63,6 +63,7 @@ export const isTrusted = sql`COALESCE(u.trusted OR u.role = 'admin', 0)`;
 export const filmsBesides = (besides = ''): Statement<Counted[]> => ({
   sql: sql`SELECT c.id, c.bytes AS size, c.keep, c.until, c.since, c.created_at AS createdAt, c.used_at AS usedAt,
       c.print, c.state, ${isTrusted} AS trusted, EXISTS (${librariesOf}) AS wanted,
+      EXISTS (SELECT 1 FROM videos v WHERE v.kept_id = c.id AND v.kind = 'sang') AS own,
       EXISTS (SELECT 1 FROM film_jobs j WHERE j.film = c.id AND j.ended_at IS NULL)
       OR EXISTS (SELECT 1 FROM film_jobs j WHERE j.of = c.id AND j.ended_at IS NULL) AS busy
     FROM kept c LEFT JOIN users u ON u.id = c.owner_id WHERE c.id <> ${besides}`,
@@ -71,7 +72,8 @@ export const filmsBesides = (besides = ''): Statement<Counted[]> => ({
       id: row.id,
       size: row.size,
       trusted: Boolean(row.trusted),
-      pinned: row.keep === 'month' || row.keep === 'forever',
+      // One that's nowhere else, and that they took out of their Library, is one they don't want any more.
+      pinned: (row.keep === 'month' || row.keep === 'forever') && !(row.own && !row.wanted),
       until: goesAt(row),
       since: row.since ?? row.createdAt,
       usedAt: row.usedAt,
@@ -90,6 +92,7 @@ interface FilmRow extends Staying {
   state: string;
   busy: number;
   wanted: number;
+  own: number;
 }
 
 /**
@@ -108,21 +111,30 @@ export async function makeWay(env: Env, need = 0, trusted = true, film = ''): Pr
   return fit;
 }
 
-/** Deletes kept films and all they are made of. Their videos stay, and play from their own links again. */
+/**
+ * Deletes kept films and all they are made of. Their videos stay, and play from their own links again, but for those
+ * that have none.
+ */
 export async function deleteKept(env: Env, ids: readonly string[]): Promise<void> {
   if (!ids.length) return;
   const db = database(env);
   const which = inList(ids);
-  const [videos, jobs, owners] = await batch(db, [
+  const [videos, own, jobs, owners] = await batch(db, [
     videosOf(ids),
+    onlyHere(ids),
     read<{ id: string }>(sql`SELECT id FROM film_jobs WHERE film IN ${which} OR of IN ${which}`),
     ownersOf(ids),
   ]);
   // One that can't be reached finds out by itself that its film is gone, and clears up.
   await Promise.all(jobs.map(({ id }) => jobOf(env, id).drop().catch(report('drop'))));
+  if (own.length) {
+    await takeFromAll(env, own);
+    await takeOffRooms(env, own, 'its copy was deleted');
+  }
   await batch(db, [
     change(sql`DELETE FROM kept WHERE id IN ${which}`),
     change(sql`DELETE FROM film_jobs WHERE film IN ${which} OR of IN ${which}`),
+    forgetOnlyHere(ids),
   ]);
   await eraseLeft(env);
   if (jobs.length) await nudgeNext(env);

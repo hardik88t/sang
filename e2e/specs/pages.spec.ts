@@ -22,7 +22,8 @@ const PLACES: Place[] = [
     signedOut: true,
     path: () => '/signin',
     ready: (page) => page.getByRole('button', { name: 'Sign in' }).waitFor(),
-    script: 120,
+    // Set at 120 before the design and passwords were in. React and the router alone are 90.
+    script: 145,
   },
   {
     name: 'Home',

@@ -33,7 +33,7 @@ export interface PersonOptions {
   /** The size of their screen, when it isn't the one the test runs for. */
   on?: 'phone' | 'laptop';
   role?: 'admin' | 'user';
-  /** Comes without an account. */
+  /** Has an account, and isn't signed in: `person.password`. */
   signedOut?: boolean;
 }
 
@@ -82,7 +82,8 @@ export const test = base.extend<
       });
       const person = new Person(`${name}${++count}w${info.workerIndex}`, context, await context.newPage(), line);
       people.push(person);
-      if (!signedOut) await person.signIn(role);
+      if (signedOut) await person.signUp();
+      else await person.signIn(role);
       return person;
     });
     for (const { context, line } of people) {

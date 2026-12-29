@@ -44,14 +44,14 @@ export function Shell() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [sheets]);
-  useEffect(
-    () =>
-      whenQuiet(() => {
-        void newRoom();
-        void search();
-      }),
-    [],
-  );
+  const settled = !rooms.isPending;
+  useEffect(() => {
+    if (!settled) return undefined;
+    return whenQuiet(() => {
+      void newRoom();
+      void search();
+    });
+  }, [settled]);
   return (
     <SheetsContext value={sheets}>
       <Frame

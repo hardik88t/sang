@@ -9,7 +9,7 @@ export interface Load {
   largest: number;
   /** How much things jumped about: 0 is not at all. */
   shift: number;
-  /** Kilobytes of script the page asked for, zipped as Cloudflare would: the test's own server zips worse. */
+  /** Kilobytes of script the page asked for before it could be used, zipped as Cloudflare would: the test's own server zips worse. */
   script: number;
   /** Kilobytes that came over the line, as they were sent. */
   style: number;
@@ -75,9 +75,11 @@ export async function measureLoad(
   await slowDown(page, slower);
   await page.goto(address, { waitUntil: 'commit' });
   await ready(page);
+  // What is asked for from here on is for later, and nobody waits for it.
+  const needed = scripts.slice();
   await page.waitForLoadState('networkidle');
   const seen = await page.evaluate(() => (window as unknown as { seen: Seen }).seen);
-  const script = (await Promise.all(scripts)).reduce((sum, body) => sum + gzipSync(body, { level: 9 }).length, 0);
+  const script = (await Promise.all(needed)).reduce((sum, body) => sum + gzipSync(body, { level: 9 }).length, 0);
   await page.close();
   const kb = (count: number) => Math.round(count / 1000);
   return {

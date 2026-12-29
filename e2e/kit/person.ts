@@ -6,6 +6,7 @@ import type { Line } from './line.ts';
 
 export class Person {
   readonly name: string;
+  readonly password = 'only for tests';
   readonly context: BrowserContext;
   readonly page: Page;
   readonly line: Line;
@@ -19,6 +20,12 @@ export class Person {
 
   async signIn(role: 'admin' | 'user' = 'user'): Promise<void> {
     await this.#ask('POST', '/api/dev/sign-in', { username: this.name, role });
+  }
+
+  /** Has an account, and isn't signed in. */
+  async signUp(): Promise<void> {
+    await this.#ask('POST', '/api/dev/sign-in', { username: this.name, password: this.password });
+    await this.context.clearCookies();
   }
 
   /** Calls the server as this person's page would. For getting ready; what a test is about goes through the page. */

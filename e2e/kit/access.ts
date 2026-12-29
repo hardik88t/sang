@@ -2,7 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
-/** Pixels a thumb needs, in both directions. */
+/** Pixels a thumb needs, in both directions. A mouse needs 24, which axe looks at. */
 const THUMB = 44;
 
 export interface Problem {
@@ -15,7 +15,8 @@ export async function problemsOn(page: Page): Promise<Problem[]> {
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
     .analyze();
-  const small = await page.evaluate(tooSmall, THUMB);
+  const byHand = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  const small = byHand ? await page.evaluate(tooSmall, THUMB) : [];
   return [
     ...violations.flatMap(({ id, nodes }) => nodes.map((node) => ({ rule: id, where: node.target.join(' ') }))),
     ...small.map((where) => ({ rule: `under ${THUMB} px to touch`, where })),

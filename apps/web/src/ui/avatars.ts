@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { whenQuiet } from './quiet.ts';
 
 type Kind = 'face' | 'room';
 let draw: ((kind: Kind, seed: string) => string) | null = null;
@@ -9,14 +10,17 @@ const listeners = new Set<() => void>();
 function ask() {
   if (asked) return;
   asked = true;
-  import('./avatars/draw.ts').then(
-    (m) => {
-      draw = m.draw;
-      for (const tell of listeners) tell();
-    },
-    () => {
-      asked = false; // offline before it was ever loaded: the letter stays, and the next one asks again
-    },
+  // A letter stands in until then: the drawing code is a third of what Home needs, and not needed to use it.
+  whenQuiet(() =>
+    import('./avatars/draw.ts').then(
+      (m) => {
+        draw = m.draw;
+        for (const tell of listeners) tell();
+      },
+      () => {
+        asked = false; // offline before it was ever loaded: the letter stays, and the next one asks again
+      },
+    ),
   );
 }
 

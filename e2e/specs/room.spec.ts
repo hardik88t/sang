@@ -24,12 +24,14 @@ test('makes a room, sends its link, and a friend signs in and lands in it', asyn
   const asha = await person('asha');
   const ravi = await person('ravi', { signedOut: true });
   await asha.open('/');
-  await asha.page.getByRole('textbox', { name: 'Name of the room' }).fill('Monsoon night');
-  await asha.page.getByRole('button', { name: 'New room' }).click();
+  await asha.page.getByRole('button', { name: 'New room' }).first().click();
+  await asha.page.getByRole('textbox', { name: 'Name' }).fill('Monsoon night');
+  await asha.page.getByRole('button', { name: 'Make the room' }).click();
   await expect(asha.page.getByRole('heading', { name: 'Monsoon night' })).toBeVisible();
 
   await ravi.page.goto(asha.page.url());
   await ravi.page.getByRole('textbox', { name: 'Username' }).fill(ravi.name);
+  await ravi.page.getByRole('textbox', { name: 'Password' }).fill(ravi.password);
   await ravi.page.getByRole('button', { name: 'Sign in' }).click();
   await expect(ravi.page.getByRole('heading', { name: 'Monsoon night' })).toBeVisible();
   for (const { page } of [asha, ravi]) await expect(people(page)).toHaveCount(2);

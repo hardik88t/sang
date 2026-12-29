@@ -17,25 +17,25 @@ beforeEach(() => {
 
 describe('the chat', () => {
   it('a message sent while the connection is away waits, and goes once', async () => {
-    asha.out();
+    asha.line.out();
     asha.chat.say('are you there');
     expect([asha.texts, ben.texts]).toEqual([['asha: are you there (waiting)'], []]);
     ben.chat.say('hello');
-    asha.back();
+    asha.line.back();
     await settled();
     expect(ben.texts).toEqual(['ben: hello', 'asha: are you there']);
     expect(asha.texts).toEqual(ben.texts);
   });
 
   it('one whose answer was lost is not written twice', async () => {
-    asha.losing = true;
+    asha.line.losing = true;
     asha.chat.say('one');
-    asha.losing = false;
+    asha.line.losing = false;
     asha.chat.say('two');
     expect(asha.texts).toEqual(['asha: two', 'asha: one (waiting)']);
     for (let i = 0; i < 2; i++) {
-      asha.out();
-      asha.back();
+      asha.line.out();
+      asha.line.back();
       await settled();
     }
     expect(ben.texts).toEqual(['asha: two', 'asha: one']);
@@ -43,10 +43,10 @@ describe('the chat', () => {
   });
 
   it('gives up after a minute, and tries again when asked', async () => {
-    asha.out();
+    asha.line.out();
     asha.chat.say('hello?');
     room.advance(65_000);
-    asha.back();
+    asha.line.back();
     await settled();
     expect([asha.texts, ben.texts]).toEqual([['asha: hello? (failed)'], []]);
     asha.chat.again(asha.chat.lines.get().at(-1)?.key ?? '');
@@ -60,9 +60,9 @@ describe('the chat', () => {
     new Page(room, 'cy');
     ben.chat.say('a');
     expect([asha.chat.unread.get(), asha.popped]).toEqual([1, ['a']]);
-    asha.out();
+    asha.line.out();
     ben.chat.say('b');
-    asha.back();
+    asha.line.back();
     expect([asha.chat.unread.get(), asha.popped]).toEqual([2, ['a']]);
     asha.chat.shown(true);
     ben.chat.say('c');
@@ -109,9 +109,9 @@ describe('reactions', () => {
   });
 
   it('one that cannot be sent is let go', () => {
-    asha.out();
+    asha.line.out();
     asha.reactions.send('🔥');
-    asha.back();
+    asha.line.back();
     expect([asha.seen, ben.seen]).toEqual([[], []]);
   });
 

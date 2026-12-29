@@ -5,6 +5,10 @@ import type { Accepts, MessageOf } from './envelope.ts';
 //
 // The room decides who has a seat in the call and whose mic or camera is off. Sound and pictures go
 // straight between the devices, and `call.signal` only sets that up.
+//
+// Two devices that can't reach each other hear each other through the room (`call.through`), as bytes and
+// without pictures. A piece of voice to the room: its number (2 bytes, counting up and around), then Opus.
+// From the room: the speaker's seat number (4 bytes) before that. Big-endian.
 
 export const CallDevice = z.enum(['mic', 'cam']);
 export type CallDevice = z.infer<typeof CallDevice>;
@@ -49,6 +53,8 @@ export const callAccepts = {
   /** Turns someone else's mic or camera off, for everyone. */
   'call.off': z.object({ id: MemberId, what: CallDevice }),
   'call.signal': z.object({ to: MemberId, data: Signal }),
+  /** All of the others that this device wants to hear through the room, because it can't reach them itself. */
+  'call.through': z.object({ ids: z.array(MemberId).check(z.maxLength(20)) }),
 } satisfies Accepts;
 export type CallIn = MessageOf<typeof callAccepts>;
 
@@ -65,6 +71,8 @@ export interface CallSeat {
   camOffBy?: string;
   /** Their connection to the room is lost, and the seat is held for them. */
   away?: true;
+  /** Whom they hear through the room. */
+  through?: string[];
 }
 
 export type CallOut =

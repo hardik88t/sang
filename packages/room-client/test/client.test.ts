@@ -88,6 +88,20 @@ describe('a page in a room', () => {
     expect(client.status.get()).toEqual({ is: 'here' });
   });
 
+  it('sends bytes now or not at all, and hears them', () => {
+    const [bytes, sent, heard] = [new Uint8Array([1, 2]), [] as Uint8Array[], [] as Uint8Array[]];
+    const stop = client.onBytes((b) => heard.push(b));
+    expect(client.sendBytes(bytes)).toBe(false); // this connection takes none
+    line().connection.sendBytes = (b) => sent.push(b) > 0;
+    expect(client.sendBytes(bytes)).toBe(true);
+    line().events.heardBytes?.(bytes);
+    stop();
+    line().events.heardBytes?.(bytes);
+    line().events.closed(1006);
+    expect(client.sendBytes(bytes)).toBe(false);
+    expect([sent, heard]).toEqual([[bytes], [bytes]]);
+  });
+
   it('gives up on a silent connection within 17 s, though it goes on asking', () => {
     const first = line();
     timers.advance(17_000);

@@ -27,7 +27,7 @@ describe('a second device', () => {
     expect([laptop, phone, other].map((d) => d.companion.asks.get())).toEqual([false, true, false]);
   });
 
-  test('as a companion the room knows it plays no film, and it isn’t asked again', () => {
+  test('as a companion the room knows it plays no film, and it isn’t asked again [Q-104]', () => {
     const room = new TestRoom();
     const laptop = device(room, 'asha');
     const phone = device(room, 'asha');

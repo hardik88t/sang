@@ -85,14 +85,17 @@ export class Visitor {
 /** An open connection to a room. */
 export class Seat {
   heard: RoomOut[] = [];
+  bytes: number[][] = [];
   closed: number | null = null;
   readonly ws: WebSocket;
 
   constructor(ws: WebSocket) {
     this.ws = ws;
+    ws.binaryType = 'arraybuffer';
     ws.accept();
     ws.addEventListener('message', ({ data }) => {
-      if (typeof data !== 'string' || data === 'pong') return;
+      if (typeof data !== 'string') return void this.bytes.push([...new Uint8Array(data as ArrayBuffer)]);
+      if (data === 'pong') return;
       const read = JSON.parse(data) as RoomOut | RoomOut[];
       this.heard.push(...(Array.isArray(read) ? read : [read]));
     });

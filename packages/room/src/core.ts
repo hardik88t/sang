@@ -5,7 +5,7 @@ import { Outgoing, readFrame } from './frames.ts';
 import { asMember, asPerson, Members, type Seat } from './members.ts';
 import { Pace } from './pace.ts';
 import { Parts } from './parts.ts';
-import { Allowance, roomRules } from './rules.ts';
+import { Allowances, roomRules } from './rules.ts';
 import type { Caller, LeaveReason, MakePart, RoomConfig, RoomContext, RoomPorts, RoomSummary } from './types.ts';
 
 const HELLO_MS = 15_000;
@@ -27,7 +27,7 @@ export class RoomCore {
   #kicked: Record<string, number>;
   /** Connected, but no `hello` yet. */
   #callers = new Map<string, Caller>();
-  #allowances = new Map<string, Allowance>();
+  readonly #allowed = new Allowances();
 
   // What an entry point collects and `#finish` carries out.
   #depth = 0;
@@ -75,23 +75,27 @@ export class RoomCore {
   heard(socket: string, frame: string) {
     this.#run(() => {
       const now = this.#ports.now();
-      const allowance = this.#allowances.get(socket) ?? new Allowance(now);
-      this.#allowances.set(socket, allowance);
       const messages = readFrame(frame);
       if (!messages) return this.#refuse(socket, 'bad_message', 'That message could not be read');
       for (const message of messages) {
-        const taken = allowance.take(now);
+        const taken = this.#allowed.message(socket, now);
         if (taken === 'close') return this.#drop(socket, CLOSE.tooMuch, 'Too many messages');
         if (taken === 'ok') this.#take(socket, message);
       }
     });
   }
 
+  /** Bytes from a page. They change nothing here, so nothing is stored and nobody is woken for them. */
+  heardBytes(socket: string, bytes: Uint8Array) {
+    const seat = this.#members.bySocket(socket);
+    if (this.#stopped || !seat || !this.#allowed.bytes(socket, this.#ports.now(), bytes.length)) return;
+    this.#parts.each('bytes', (p) => p.bytes?.(asMember(seat), bytes));
+  }
+
   /** The connection ended, from either side. */
   closed(socket: string, code: number) {
     this.#run(() => {
-      this.#callers.delete(socket);
-      this.#allowances.delete(socket);
+      this.#forget(socket);
       const seat = this.#members.bySocket(socket);
       if (!seat) return;
       if (code === CLOSE.left || code === 1000) this.#leave(seat, 'left');
@@ -171,16 +175,12 @@ export class RoomCore {
   }
 
   summary(): RoomSummary {
-    const film = this.#parts.list.map((p) => this.#parts.guard(p, 'film', () => p.film?.())).find((f) => f != null);
-    return { people: [...this.#members.accounts()], film: film ?? null };
+    return { people: [...this.#members.accounts()], film: this.#parts.film() };
   }
 
   /** Who brought this film here, each once. Nobody, to someone who isn't here themselves. */
   broughtBy(account: string, film: string): string[] {
-    if (!this.#members.accounts().has(account)) return [];
-    return [
-      ...new Set(this.#parts.list.flatMap((p) => this.#parts.guard(p, 'broughtBy', () => p.broughtBy?.(film)) ?? [])),
-    ];
+    return this.#members.accounts().has(account) ? this.#parts.broughtBy(film) : [];
   }
 
   isEmpty = () => this.#members.all().length === 0;
@@ -297,10 +297,14 @@ export class RoomCore {
     this.#send('all', { t: 'room.people', people: this.#members.all().map(asPerson) });
   }
 
+  #forget(socket: string) {
+    this.#callers.delete(socket);
+    this.#allowed.forget(socket);
+  }
+
   /** Closes a connection from this side. A seat on it must have been dealt with first, or it is held. */
   #drop(socket: string, code: number, reason: string) {
-    this.#callers.delete(socket);
-    this.#allowances.delete(socket);
+    this.#forget(socket);
     this.#out.forget(socket);
     const seat = this.#members.bySocket(socket);
     if (seat) this.#hold(seat);
@@ -333,6 +337,9 @@ export class RoomCore {
         return seat ? asMember(seat) : null;
       },
       send: (to, message) => core.#run(() => core.#send(to, message)),
+      sendBytes: (to, bytes) => {
+        for (const socket of core.#members.sockets(to)) core.#ports.sendBytes?.(socket, bytes);
+      },
       changed: () => core.#run(() => core.#dirty.add(`part:${name()}`)),
       get rules() {
         return core.info().rules;
@@ -345,15 +352,7 @@ export class RoomCore {
   }
 
   #send(to: string | 'all' | { except: string }, message: RoomOut) {
-    if (typeof to === 'string' && to !== 'all') {
-      const socket = this.#members.get(to)?.socket;
-      if (socket && socket !== this.#greeting) this.#out.push(socket, message);
-      return;
-    }
-    const except = typeof to === 'object' ? to.except : null;
-    for (const seat of this.#members.all()) {
-      if (seat.socket && seat.socket !== this.#greeting && seat.id !== except) this.#out.push(seat.socket, message);
-    }
+    for (const socket of this.#members.sockets(to)) if (socket !== this.#greeting) this.#out.push(socket, message);
   }
 
   #refuse(socket: string, code: RoomNo, text: string) {

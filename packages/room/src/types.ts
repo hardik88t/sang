@@ -45,6 +45,8 @@ export interface RoomContext {
   member(id: string): Member | null;
   /** To one member, to everyone, or to everyone but one. A held seat gets nothing: `greet` catches it up. */
   send(to: string | 'all' | { except: string }, message: RoomOut): void;
+  /** Bytes for one member, at once and never kept. Lost when they aren't connected. */
+  sendBytes(to: string, bytes: Uint8Array): void;
   /** My state changed: keep it. */
   changed(): void;
   readonly rules: RoomRules;
@@ -79,6 +81,11 @@ export interface RoomPart<State = unknown, In extends { t: string } = { t: strin
   greet?(member: Member): RoomOut[];
   /** Must finish at once. Slow things go through `ctx.ask`. */
   message(member: Member, message: In): void;
+  /**
+   * Bytes from a page, many times a second: a voice. One part takes them. Nothing is stored after it, so it
+   * passes them on or lets them go, and changes nothing.
+   */
+  bytes?(member: Member, bytes: Uint8Array): void;
   /** `ctx.rules` changed. */
   rules?(): void;
   /** It is `nextWake()` or later. */
@@ -109,6 +116,7 @@ export interface RoomSummary {
 export interface RoomPorts {
   now(): number;
   send(socket: string, frame: string): void;
+  sendBytes?(socket: string, bytes: Uint8Array): void;
   close(socket: string, code: number, reason: string): void;
   /** When this socket last said anything, a ping included; null when not known. */
   lastHeard(socket: string): number | null;

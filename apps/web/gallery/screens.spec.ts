@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { expect, type Page, test } from '@playwright/test';
+import { clashes } from './clashes.ts';
 
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const SCREENS = [
@@ -94,6 +95,7 @@ for (const [name, use] of [
     for (const path of SCREENS) {
       test(`${path} is whole`, async ({ page }) => {
         const wrong = await open(page, path);
+        expect(await clashes(page), 'no class against another').toEqual([]);
         expect(await page.locator('h1').count(), 'one h1').toBe(1);
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
@@ -119,6 +121,7 @@ test.describe('states', () => {
     for (const state of ['loading', 'empty', 'failed', 'offline']) {
       test(`${path} ${state}`, async ({ page }) => {
         const wrong = await open(page, at(path, { state }));
+        expect(await clashes(page), 'no class against another').toEqual([]);
         expect(await axe(page)).toEqual([]);
         if (state === 'failed') await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
         expect(wrong).toEqual([]);

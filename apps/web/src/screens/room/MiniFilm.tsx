@@ -7,7 +7,6 @@ export interface Corner {
   x: 'left' | 'right';
   y: 'top' | 'bottom';
 }
-const onFilm = 'text-on-film bg-film-shade mouse:hover:bg-black active:bg-black';
 
 /** What lies on the film while it is small. A tap goes back to the room; pulled away, it goes to the corner it was let go near. */
 export function MiniFilm({
@@ -34,13 +33,14 @@ export function MiniFilm({
       >
         <Maximize2 size={24} aria-hidden className="words-on-film opacity-0 mouse:group-hover:opacity-100" />
       </button>
-      <IconButton label={`Leave ${name}`} icon={X} onClick={onLeave} className={`absolute top-1 right-1 ${onFilm}`} />
+      <IconButton label={`Leave ${name}`} icon={X} onClick={onLeave} look="film" className="absolute top-1 right-1" />
       {playing !== null && (
         <IconButton
           label={playing ? 'Pause for everyone' : 'Play for everyone'}
           icon={playing ? Pause : Play}
           onClick={onToggle}
-          className={`absolute bottom-1 left-1 ${onFilm}`}
+          look="film"
+          className="absolute bottom-1 left-1"
         />
       )}
     </div>

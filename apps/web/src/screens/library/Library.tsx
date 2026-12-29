@@ -111,11 +111,7 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
       title="Library"
       actions={
         <>
-          <Button
-            icon={Plus}
-            onClick={view.tab === 'playlists' ? onNewPlaylist : onAdd}
-            className="hidden side:inline-flex"
-          >
+          <Button icon={Plus} onClick={view.tab === 'playlists' ? onNewPlaylist : onAdd} className="max-side:hidden">
             {view.tab === 'playlists' ? 'New playlist' : 'Add a link'}
           </Button>
           <IconButton
@@ -159,7 +155,7 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
             small
             aria-pressed={view.loose}
             onClick={() => onView({ loose: !view.loose })}
-            className={view.loose ? 'bg-text text-bg mouse:hover:bg-text' : undefined}
+            look={view.loose ? 'chosen' : 'plain'}
           >
             Not in a playlist
           </Button>

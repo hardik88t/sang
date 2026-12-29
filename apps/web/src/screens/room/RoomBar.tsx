@@ -137,12 +137,7 @@ export function FilmBar({ room, film, onSmall }: { room: RoomHead; film: FilmHea
   const { layout, side, setSide } = useStage();
   return (
     <div className="flex items-center gap-1 pt-[max(4px,var(--safe-t))] pl-[max(4px,env(safe-area-inset-left))]">
-      <IconButton
-        label="Keep watching in a corner"
-        icon={ChevronDown}
-        onClick={onSmall}
-        className="text-on-film mouse:hover:bg-white/15 active:bg-white/15"
-      />
+      <IconButton label="Keep watching in a corner" icon={ChevronDown} onClick={onSmall} look="clear" />
       {layout !== 'upright' && (
         <button
           type="button"

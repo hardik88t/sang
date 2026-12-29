@@ -21,14 +21,13 @@ export function PlaylistCover({
   className,
 }: Pick<PlaylistView, 'name' | 'posters'> & { className?: string }) {
   const [a, b, c] = posters;
-  const rest = 'rounded-none aspect-auto size-full';
   if (posters.length < 2) return <Still title={name} src={a} className={className} />;
   return (
     <div className={cx('grid aspect-video grid-cols-[2fr_1fr] gap-0.5 overflow-hidden rounded-film', className)}>
-      <Still title={name} src={a} bare className={rest} />
+      <Still title={name} src={a} bare size="fill" />
       <div className={cx('grid gap-0.5', posters.length > 2 && 'grid-rows-2')}>
-        <Still title={`${name} 2`} src={b} bare className={rest} />
-        {posters.length > 2 && <Still title={`${name} 3`} src={c} bare className={rest} />}
+        <Still title={`${name} 2`} src={b} bare size="fill" />
+        {posters.length > 2 && <Still title={`${name} 3`} src={c} bare size="fill" />}
       </div>
     </div>
   );

@@ -115,7 +115,7 @@ export function FilmRow({
       {...pointer}
     >
       {lead}
-      <Still {...still(film)} bare className="w-28 shrink-0 rounded-field tablet:w-36" />
+      <Still {...still(film)} bare size="row" />
       <div className="min-w-0 flex-1">
         <h3 id={id} className="line-clamp-2 font-semibold text-label tablet:text-body">
           {onPick ? (

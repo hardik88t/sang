@@ -50,7 +50,7 @@ export function PeopleSheet({ open, onClose, which, names, busy, error, onAdd, o
           spellCheck={false}
           maxLength={24}
         />
-        <Button type="submit" busy={busy} disabled={!name.trim()} className="h-12 mouse:h-11">
+        <Button type="submit" busy={busy} disabled={!name.trim()} tall>
           {say.add}
         </Button>
       </form>

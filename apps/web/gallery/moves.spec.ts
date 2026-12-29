@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { clashes } from './clashes.ts';
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const LAPTOP = { viewport: { width: 1366, height: 768 } };
+
+// Whatever a test left open: menus, sheets, messages.
+test.afterEach(async ({ page }) => expect(await clashes(page), 'no class against another').toEqual([]));
 
 for (const [name, use] of [
   ['phone', PHONE],
@@ -100,6 +104,13 @@ for (const [name, use] of [
     });
   });
 }
+
+test('faces are drawn, not left at a letter, and what is said can be read', async ({ page }) => {
+  await page.goto('/rooms/friday');
+  await expect(page.locator('main img[src^="data:image/svg"]').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Share link' }).click();
+  await expect(page.getByText('Room link copied')).toBeVisible();
+});
 
 test('a keyboard reaches every film once, and its menu', async ({ page }) => {
   await page.setViewportSize(LAPTOP.viewport);

@@ -57,12 +57,14 @@ export function Meter({
   max = 1,
   label,
   tone,
+  big,
   className,
 }: {
   value: number;
   max?: number;
   label: string;
   tone?: 'warn';
+  big?: boolean;
   className?: string;
 }) {
   const pct = Math.min(100, Math.max(0, (value / max) * 100));
@@ -73,7 +75,7 @@ export function Meter({
       aria-valuenow={Math.round(pct)}
       aria-valuemin={0}
       aria-valuemax={100}
-      className={cx('h-1.5 overflow-hidden rounded-full bg-pressed', className)}
+      className={cx('overflow-hidden rounded-full bg-pressed', big ? 'h-2' : 'h-1.5', className)}
     >
       <div
         className={cx('h-full rounded-full', tone === 'warn' ? 'bg-warn' : 'bg-accent-text')}

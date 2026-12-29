@@ -33,9 +33,10 @@ export function SidePanel({ parts, queued, here }: { parts: Record<Side, ReactNo
                 aria-pressed={side === name}
                 onClick={() => setSide(name)}
                 className={cx(
-                  'relative h-14 px-3 font-semibold text-label text-muted mouse:hover:text-text',
-                  side === name &&
-                    'text-text after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent',
+                  'relative h-14 px-3 font-semibold text-label',
+                  side === name
+                    ? 'text-text after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent'
+                    : 'text-muted mouse:hover:text-text',
                 )}
               >
                 {NAMES[name]}
@@ -46,7 +47,7 @@ export function SidePanel({ parts, queued, here }: { parts: Record<Side, ReactNo
           <IconButton label="Close, and make the film bigger" icon={X} onClick={() => setSide(null)} />
         </div>
       )}
-      <div className={cx('flex min-h-0 flex-1 flex-col', side !== 'chat' && 'hidden')}>{parts.chat}</div>
+      <div className={cx('min-h-0 flex-1 flex-col', side === 'chat' ? 'flex' : 'hidden')}>{parts.chat}</div>
       {side && side !== 'chat' && (
         <div
           key={side}

@@ -22,6 +22,7 @@ import {
   LEVEL,
   type Level,
   type Loaded,
+  type Many,
   type MenuGroups,
   MoreMenu,
   Notice,
@@ -63,7 +64,9 @@ export interface PlaylistProps {
   /** Only its owner says who sees it. */
   onLevel?: () => void;
   onMove: (from: number, to: number) => void;
-  onMany: (what: 'watched' | 'playlist' | 'remove', ids: readonly string[]) => void;
+  onMany: (what: Many, ids: readonly string[]) => void;
+  /** This device can keep films. */
+  downloads?: boolean;
 }
 
 export function Playlist({
@@ -78,6 +81,7 @@ export function Playlist({
   onLevel,
   onMove,
   onMany,
+  downloads,
 }: PlaylistProps) {
   const data = of.state === 'ready' ? of.data : null;
   const films = data?.films ?? [];
@@ -90,7 +94,7 @@ export function Playlist({
     edge: [90, 110],
     onMove,
   });
-  const many = (what: 'watched' | 'playlist' | 'remove') => () => {
+  const many = (what: Many) => () => {
     onMany(what, [...picking.ids]);
     picking.stop();
   };
@@ -249,6 +253,7 @@ export function Playlist({
         actions={[
           { label: 'Watched', icon: CheckCheck, onClick: many('watched') },
           { label: 'Playlist', icon: ListPlus, onClick: many('playlist') },
+          ...(downloads ? [{ label: 'Download', icon: Download, onClick: many('download') }] : []),
           ...(data?.mine && !data.follows ? [{ label: 'Take out', icon: Trash2, onClick: many('remove') }] : []),
         ]}
       />

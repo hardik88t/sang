@@ -28,10 +28,6 @@ export const onTv = (page: Page) =>
     return { second: film.currentTime, paused: film.paused, speed: film.playbackRate, address: film.src, volume };
   });
 
-/** Somebody uses the TV's own remote. */
-export const pressRemote = (page: Page, key: 'play' | 'pause') =>
-  page.evaluate((pressed) => (window as unknown as TvPage).sangTv.film[pressed](), key);
-
 /** Runs in the page. */
 function tv(late: number) {
   const page = window as unknown as Record<string, unknown> & TvPage;

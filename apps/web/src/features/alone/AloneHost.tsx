@@ -10,7 +10,6 @@ import { FilmButton } from '@/screens/room/Controls.tsx';
 import { RoomFrame } from '@/screens/room/RoomFrame.tsx';
 import { useStage } from '@/screens/room/stage.ts';
 import { Button, ButtonLink, later } from '@/ui';
-import { useDownloadLine } from '../downloads/useDownloadLine.ts';
 import { useSmallWindow } from '../phone/useSmallWindow.ts';
 import type { Player } from '../playback/player/player.ts';
 import { useFilm } from '../playback/view/useFilm.tsx';
@@ -67,7 +66,6 @@ function Alone({ session }: { session: AloneSession }) {
     empty: () => <Nothing film={now} onAgain={() => session.play({ key: now.key })} />,
     buttons: <QueueButton player={playback.player} />,
   });
-  const download = useDownloadLine(playback.player);
   const overApps = useSmallWindow(film.slots.running);
   return (
     <>
@@ -78,9 +76,8 @@ function Alone({ session }: { session: AloneSession }) {
         alone={overApps}
         menu={aloneMenu({
           addVideos: film.does.addVideos,
-          download,
           together: () => setTogether(true),
-          settings: () => void navigate({ to: '/you/settings' }),
+          settings: film.does.settings,
           stop,
         })}
         over={film.over}

@@ -16,11 +16,13 @@ export function listDownload({ id }: Pick<PlaylistDetails, 'id'>, cards: readonl
           for (const { key } of coming) void device.pause(key);
         },
       }
-    : { label: 'Download', coming: false, onPress: () => void start(id, here) };
+    : { label: 'Download', coming: false, onPress: () => withPart(({ downloadAll }) => downloadAll(id, here)) };
 }
 
-const start = (id: string, here: AllHere) =>
-  fetched(() => import('./downloadAll.ts')).then(
-    ({ downloadAll }) => downloadAll(id, here),
-    (error: Error) => say(error.message, { bad: true }),
-  );
+type Part = typeof import('./downloadAll.ts');
+const withPart = (todo: (part: Part) => Promise<void>) =>
+  void fetched(() => import('./downloadAll.ts')).then(todo, (error: Error) => say(error.message, { bad: true }));
+
+/** Those someone picked in a list. */
+export const downloadPicked = (videos: readonly VideoCard[], here: AllHere) =>
+  withPart(({ downloadThese }) => downloadThese(videos, here));

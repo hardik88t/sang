@@ -64,6 +64,13 @@
       "when": 1798578205858,
       "tag": "0008_own_sounds",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798582040518,
+      "tag": "0009_job_column_gone",
+      "breakpoints": true
     }
   ]
 }

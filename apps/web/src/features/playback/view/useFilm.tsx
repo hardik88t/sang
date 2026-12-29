@@ -19,6 +19,7 @@ import { FilmStage } from './FilmStage.tsx';
 import { setFull } from './full.ts';
 import { SeekBar } from './SeekBar.tsx';
 import type { SoundButton } from './Sound.tsx';
+import { useFilmMenu } from './useFilmMenu.ts';
 import { useKeys } from './useKeys.ts';
 
 // Behind a tap, so not in the way of the film's first second.
@@ -28,7 +29,8 @@ const QueuePanel = later<QueuePanelProps & { open?: true }>(
   async () => (await import('../../queue/QueuePanel.tsx')).QueuePanel,
 );
 const AddVideos = later(async () => (await import('../../queue/AddVideos.tsx')).AddVideos);
-const SaveQueue = later(async () => (await import('../../queue/SaveQueue.tsx')).SaveQueue);
+const SettingsHere = later(async () => (await import('@/screens/you/SettingsHere.tsx')).SettingsHere);
+const SaveSheets = later(async () => (await import('@/shell/SaveSheets.tsx')).SaveSheets);
 
 export interface FilmOptions {
   playback: Playback;
@@ -46,13 +48,11 @@ export interface FilmOptions {
   marks?: ReactNode;
   /** In the film's place, while another device of theirs shows it. This one can still pause it and move it. */
   instead?: ReactNode;
-  /** More rows for the film's settings. */
-  settings?: ReactNode;
 }
 
 type Slots = Pick<
   RoomFrameProps,
-  'film' | 'running' | 'busy' | 'queued' | 'stage' | 'controls' | 'notice' | 'next' | 'onToggle'
+  'film' | 'filmMenu' | 'running' | 'busy' | 'queued' | 'stage' | 'controls' | 'notice' | 'next' | 'onToggle'
 >;
 
 /** The film's share of `RoomFrame`: spread it, and put `queue`, `over` and `sheets` in their places. */
@@ -64,7 +64,7 @@ export function useFilm(o: FilmOptions): {
   /** Beside the frame: what opens over the page. */
   sheets: ReactNode;
   /** For the page's menu. What can't be done just now is undefined. */
-  does: { addVideos: () => void } & Pick<RoomDoings, 'playLink' | 'saveQueue' | 'sleep'>;
+  does: { addVideos: () => void } & Pick<RoomDoings, 'playLink' | 'saveQueue' | 'sleep'> & { settings: () => void };
 } {
   const { playback, native } = o;
   const { player, look, alone } = playback;
@@ -77,16 +77,15 @@ export function useFilm(o: FilmOptions): {
   const [adding, setAdding] = useState<'look' | 'paste' | null>(null);
   const add = () => setAdding('look');
   const paste = () => setAdding('paste');
-  /** As the queue was when they asked: the room goes on meanwhile. `n`: each time is a new one. */
+  /** Those that aren't about the film. */
+  const [setting, setSetting] = useState(false);
+  /** As it was when they asked: the room goes on meanwhile. `n`: each time is a new one. */
   const [saving, setSaving] = useState<{ n: number; open: boolean; saving: Saving } | null>(null);
+  const save = (what: Saving) => setSaving((was) => ({ n: (was?.n ?? 0) + 1, open: true, saving: what }));
+  const filmMenu = useFilmMenu(player, o.room, save);
   const { keys, left } = queue ? keepable(queue) : { keys: [], left: 0 };
-  const save = keys.length
-    ? () =>
-        setSaving((was) => ({
-          n: (was?.n ?? 0) + 1,
-          open: true,
-          saving: { keys, title: count(keys.length, 'video') + (left ? '. The one from a device can’t be saved' : '') },
-        }))
+  const saveQueue = keys.length
+    ? () => save({ keys, title: count(keys.length, 'video') + (left ? '. The one from a device can’t be saved' : '') })
     : undefined;
   const full = (on: boolean) => {
     const picture = player.picture();
@@ -106,6 +105,7 @@ export function useFilm(o: FilmOptions): {
   return {
     slots: {
       film: head,
+      filmMenu,
       running: Boolean(view?.running) && !pausedHere,
       busy: busy || adding !== null,
       queued: queue?.items.length ?? 0,
@@ -146,7 +146,7 @@ export function useFilm(o: FilmOptions): {
       ),
       onToggle: () => player.do({ do: 'toggle' }),
     },
-    queue: <QueuePanel player={player} me={o.me} alone={alone} cards={cards} onAdd={add} onSave={save} />,
+    queue: <QueuePanel player={player} me={o.me} alone={alone} cards={cards} onAdd={add} onSave={saveQueue} />,
     over: film && <Seam playback={playback} marks={o.marks} />,
     sheets: (
       <>
@@ -154,8 +154,12 @@ export function useFilm(o: FilmOptions): {
           open={useSelect(look, (l) => l.settings !== null)}
           onClose={() => look.set({ settings: null })}
           playback={playback}
-          more={o.settings}
+          onMore={() => {
+            look.set({ settings: null });
+            setSetting(true);
+          }}
         />
+        <SettingsHere open={setting} onClose={() => setSetting(false)} />
         <KeysSheet open={useSelect(look, (l) => l.keys)} onClose={() => look.set({ keys: false })} />
         <AddVideos
           open={adding !== null}
@@ -166,7 +170,7 @@ export function useFilm(o: FilmOptions): {
           alone={alone}
         />
         {saving && (
-          <SaveQueue
+          <SaveSheets
             key={saving.n}
             open={saving.open}
             onClose={() => setSaving({ ...saving, open: false })}
@@ -178,7 +182,8 @@ export function useFilm(o: FilmOptions): {
     does: {
       addVideos: add,
       playLink: paste,
-      saveQueue: save,
+      saveQueue,
+      settings: () => setSetting(true),
       sleep: film ? () => look.set({ settings: 'sleep' }) : undefined,
     },
   };

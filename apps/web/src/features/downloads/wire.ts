@@ -10,9 +10,11 @@ export const OWNER = 'sang:films';
 export const pageLock = (page: string) => `sang:page:${page}`;
 
 /** What of a film is for one person alone, though others on this device have the same film. */
-type Own = Pick<PlayableFilm, 'audio' | 'at'>;
+type Own = Pick<PlayableFilm, 'title' | 'audio' | 'at'>;
 /** What is kept of a film to play it without a connection. Its address isn't: it can hold a key. */
-export type FilmInfo = Omit<PlayableFilm, 'url' | 'expires' | 'who' | keyof Own> & {
+export type FilmInfo = Omit<PlayableFilm, 'url' | 'expires' | 'who' | 'called' | keyof Own> & {
+  /** For whoever has no other name for it. */
+  title: string;
   /** By account. */
   own: Readonly<Partial<Record<string, Own>>>;
 };

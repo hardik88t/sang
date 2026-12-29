@@ -6,7 +6,9 @@ import { type RowProps, RowText } from './field.tsx';
 import { Link } from './link.tsx';
 import { Tick } from './pick.tsx';
 
-export const ROW = 'flex min-h-14 w-full items-center gap-4 py-2.5 text-left';
+/** Lower in a sheet, so that the film's settings are in sight at once, and the film above them too. */
+export const ROW =
+  'flex min-h-14 w-full items-center gap-4 py-2.5 text-left in-data-sheet:min-h-13 mouse:in-data-sheet:min-h-12';
 
 /** Rows that belong together: settings, a room's rules. */
 export function Rows({

@@ -7,6 +7,7 @@ import {
   Keyboard,
   Moon,
   Ratio,
+  Settings,
   SignalHigh,
   TypeOutline,
   Upload,
@@ -95,17 +96,17 @@ function Delay({ value, onChange }: { value: number; onChange: (to: number) => v
   );
 }
 
-/** Everything one can set for the film. `more`: rows of the page around it, such as saving the film. */
+/** Everything one can set for the film. `onMore`: opens what one can set for the rest. */
 export function FilmSettings({
   open,
   onClose,
   playback,
-  more,
+  onMore,
 }: {
   open: boolean;
   onClose: () => void;
   playback: Playback;
-  more?: ReactNode;
+  onMore: () => void;
 }) {
   const { player, look } = playback;
   const { settings: step, captionSize, fill, zoom } = useStore(look);
@@ -159,12 +160,17 @@ export function FilmSettings({
             }}
           />
         )}
-        {more}
         {link('sleep', Moon, sleepWords(sleep.choice, player.sleep.left()))}
         {link('late', Bluetooth, player.ahead.get() ? `${Math.round(player.ahead.get() * 1000)} ms` : 'Off')}
         {!finger && (
           <LinkRow icon={Keyboard} label="Keys" value="?" onClick={() => look.set({ settings: null, keys: true })} />
         )}
+        <LinkRow
+          icon={Settings}
+          label="More settings"
+          note="Chat pop-ups, effects, the sound of calls"
+          onClick={onMore}
+        />
       </Rows>
     ),
     speed: () => <Speed player={player} rate={view?.rate ?? 1} alone={playback.alone} />,

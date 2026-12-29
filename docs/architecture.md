@@ -181,7 +181,8 @@ The server makes them work with `implement(app, routes.rooms.change, async ({ db
 - **Only the server checks.** The page's scripts have the routes without their `in` and `out` (`apps/web/vite/contract.ts`),
   which is 10 kB on every page. A plain number the page needs from the room's messages goes in `room/numbers.ts`.
 - **Access**: `apps/server/src/access` decides who may do what. Nobody else looks at `visibility` or `owner_id`.
-- **Signed addresses** (`core/sign.ts`): films, the converter, a TV, the Android downloader.
+- **Signed addresses** (`core/sign.ts`): films, the converter, a TV, the Android downloader. A film's says who may see it and
+  is checked at each request: it ends with the sign-in, with the share, and for a guest with their way into the room.
 - **Outside a room**: `notify(env, userId, event)` on the server, `userEvents` in the page (`/ws/me`).
 
 ## Database
@@ -201,6 +202,7 @@ Tokens are CSS variables in `apps/web/src/ui/tokens.css`, exposed to Tailwind. T
 | Rules of a room, the page's logic | `packages/*/test`, `apps/web/test` | Node: `pnpm test` |
 | The Worker: routes, sockets, sleep, D1 | `apps/server/test` | the Workers runtime: `pnpm test:server` |
 | The converter, on short made-up films | `apps/converter/test` | Node with the real ffmpeg: `pnpm test:converter` |
+| The call, over a road that is cut or loses packets | `packages/call/browser` | real browsers: `pnpm --filter @sang/call test:browser` |
 | What people do, on phone and laptop sizes | `e2e/` | real browsers |
 
 Time never passes in a test: `FakeTimers`, `TestRoom.advance`. `Visitor` in `apps/server/test/helpers.ts` is one person's

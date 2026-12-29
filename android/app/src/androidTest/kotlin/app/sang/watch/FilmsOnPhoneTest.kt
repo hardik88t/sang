@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A film saved as a file and played by the page from this phone. */
-class FilmsOnPhoneTest : OnPhone() {
+class FilmsOnPhoneTest : OnTestPage() {
     private val ref = "{ key: 'url:test', version: '1' }"
 
     @Test fun savesPlaysAndLeavesNoTrace() {

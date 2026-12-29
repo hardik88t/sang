@@ -106,8 +106,10 @@ export interface SettingsProps {
   /** The bar's editor, from features/reactions. */
   reactions?: ReactNode;
   onResetReactions?: () => void;
+  /** About the Android app, from features/phone. */
+  app?: ReactNode;
 }
-export function Settings({ prefs, set, reactions, onResetReactions }: SettingsProps) {
+export function Settings({ prefs, set, reactions, onResetReactions, app }: SettingsProps) {
   return (
     <Page title="Settings" back={{ href: '/you', label: 'You' }} note="Only for you, on this device." width="list">
       <Rows title="Look">
@@ -138,6 +140,7 @@ export function Settings({ prefs, set, reactions, onResetReactions }: SettingsPr
           {reactions}
         </section>
       )}
+      {app}
       <Rows>
         <LinkRow label="Downloads and space" href="/you/downloads" />
       </Rows>

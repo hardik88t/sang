@@ -39,11 +39,19 @@ for scale in window_animation_scale transition_animation_scale animator_duration
 "$adb" install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > /dev/null
 runner=app.sang.watch.debug.test/androidx.test.runner.AndroidJUnitRunner
 "$adb" shell am instrument -w -r "$runner" > "$out/result.txt" || true
+# The real pages too, when they are up on this computer.
+real=no
+if curl -sf -o /dev/null http://localhost:5173/; then
+  real=yes
+  "$adb" reverse tcp:5173 tcp:5173 > /dev/null
+  "$adb" shell am instrument -w -r -e site real -e class app.sang.watch.RealSiteTest "$runner" > "$out/real.txt" || true
+fi
 
 "$adb" logcat -d > "$out/logcat.txt" || true
 "$adb" pull /sdcard/Android/data/app.sang.watch.debug/files "$out/files" > /dev/null 2>&1 || true
 echo "--- notes"; cat "$out/files/notes.txt" 2> /dev/null || true
 echo "--- result"
-grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|^OK|^FAILURES|^Tests run|^INSTRUMENTATION_(FAILED|ABORTED|RESULT)' "$out/result.txt" | sort -u | head -60 || true
-grep -A14 'stack=' "$out/result.txt" | grep -vE 'androidx|java\.|reflect|junit' | head -80 || true
+grep -hE '^INSTRUMENTATION_STATUS: (test|stack)=|^OK|^FAILURES|^Tests run|^INSTRUMENTATION_(FAILED|ABORTED|RESULT)' "$out"/{result,real}.txt 2> /dev/null | sort -u | head -60 || true
+grep -hA14 'stack=' "$out"/{result,real}.txt 2> /dev/null | grep -vE 'androidx|java\.|reflect|junit' | head -80 || true
 grep -q '^OK (' "$out/result.txt"
+[ $real = no ] || grep -q '^OK (' "$out/real.txt"

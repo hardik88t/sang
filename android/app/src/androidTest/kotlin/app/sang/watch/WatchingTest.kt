@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Films and calls when nobody looks at the page, in the small window and from the lock screen. */
-class WatchingTest : OnPhone() {
+class WatchingTest : OnTestPage() {
     private val audio = context.getSystemService(AudioManager::class.java)
 
     private fun allowCalls() {

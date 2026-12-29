@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The page in its window: hello, links, back, bars, crashes. */
-class PageTest : OnPhone() {
+class PageTest : OnTestPage() {
     @Test fun saysHello() {
         val hello = ask("call('app.hello')") as JSONObject
         assertEquals(1, hello.getInt("bridge"))

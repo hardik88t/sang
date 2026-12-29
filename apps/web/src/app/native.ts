@@ -1,16 +1,19 @@
 import { browserNative, type Native, openNative } from '@sang/bridge/web';
+import { whenQuiet } from '@/ui';
 
 let now: Native = browserNative();
 /** What this device can do for the page: a phone with the app, or a browser. Settled before the first screen. */
 export const native = () => now;
 
-/** Once, before the first screen. In a browser it's done at once. `open` goes to a screen of ours. */
+/** Once, before the first screen, and only in the app. `open` goes to a screen of ours. */
 export async function startNative(open: (path: string) => void) {
   now = await openNative();
   if (!now.app) return;
   drawEdges(now);
   // A room link pressed in another app.
   now.app.onOpen(open);
+  const phone = now;
+  whenQuiet(async () => (await import('@/features/phone/update.ts')).tellAboutUpdates(phone));
 }
 
 /** The page is the whole window of the app, behind the clock and the buttons, so it has to know where they are. */

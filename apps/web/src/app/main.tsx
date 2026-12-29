@@ -6,7 +6,6 @@ import '@/ui/theme.css';
 import { installTouchHold, Toasts } from '@/ui';
 import { watchFirstPage } from './firstPage.ts';
 import { watchPage } from './lifecycle.ts';
-import { startNative } from './native.ts';
 import { watchTheme } from './prefs.ts';
 import { queryClient } from './queries.ts';
 import { router } from './router.tsx';
@@ -14,15 +13,20 @@ import { router } from './router.tsx';
 watchTheme();
 installTouchHold();
 watchPage();
-await startNative((path) => router.history.push(path));
 watchFirstPage();
-const root = document.getElementById('app');
-if (root)
-  createRoot(root).render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-        <Toasts />
-      </QueryClientProvider>
-    </StrictMode>,
-  );
+function draw() {
+  const root = document.getElementById('app');
+  if (root)
+    createRoot(root).render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+          <Toasts />
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+}
+// In the Android app, first hear from it what it can do. A browser goes on at once, and loads that code only with a room.
+if (window.sangNative)
+  import('./native.ts').then((it) => it.startNative((path) => router.history.push(path))).finally(draw);
+else draw();

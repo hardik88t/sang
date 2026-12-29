@@ -13,18 +13,24 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import org.junit.AssumptionViolatedException
 import org.junit.Rule
 import org.junit.rules.TestRule
 import org.junit.runners.model.Statement
 
-/** The app on a phone, with a test page in it, and ways to look at both. */
+/** The app on a phone, with a page in it, and ways to look at both. */
 abstract class OnPhone {
     protected val instrumentation = getInstrumentation()
     protected val context: Context = instrumentation.targetContext
     protected val device: UiDevice = UiDevice.getInstance(instrumentation)
-    protected lateinit var site: TestSite
     protected lateinit var activity: MainActivity
     private var results = 0
+
+    /** Whatever has to be there before the app opens. */
+    protected open fun before() = Unit
+    protected open fun after() = Unit
+    /** Waits until the page can be asked things. */
+    protected abstract fun page()
 
     /** Opens the app before each test and closes it after, with a picture in between when the test failed. */
     @get:Rule val around = TestRule { test, description ->
@@ -34,7 +40,7 @@ abstract class OnPhone {
                     open()
                     test.evaluate()
                 } catch (e: Throwable) {
-                    picture("failed-${description.methodName}")
+                    if (e !is AssumptionViolatedException) picture("failed-${description.methodName}")
                     throw e
                 } finally {
                     close()
@@ -46,16 +52,17 @@ abstract class OnPhone {
     private fun open() {
         shell("input keyevent KEYCODE_WAKEUP")
         shell("wm dismiss-keyguard")
-        site = TestSite(instrumentation.context.assets)
+        before()
         activity = start(Intent(context, MainActivity::class.java))
         page()
     }
 
     private fun close() {
-        if (!::activity.isInitialized) return
-        instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
-        until("the app is closed") { activity.isDestroyed }
-        site.close()
+        if (::activity.isInitialized) {
+            instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
+            until("the app is closed") { activity.isDestroyed }
+        }
+        after()
     }
 
     protected fun start(intent: Intent) =
@@ -65,12 +72,6 @@ abstract class OnPhone {
     protected fun send(url: String) = context.startActivity(
         Intent(Intent.ACTION_VIEW, Uri.parse(url)).setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
-
-    /** The test page is loaded and has said hello. */
-    protected fun page() {
-        until("the page is there") { js("typeof run") == "function" }
-        ask("call('app.hello')")
-    }
 
     protected fun shell(command: String): String = device.executeShellCommand(command)
 
@@ -91,8 +92,11 @@ abstract class OnPhone {
     /** Waits for a promise in the page. */
     protected fun ask(script: String): Any? {
         val key = "r${results++}"
-        js("run('$key', async () => ($script))")
-        until("an answer to $script") { js("'$key' in results") == true }
+        js(
+            "window.results ??= {}; (async () => ($script))().then(" +
+                "(value) => { results.$key = { value: value ?? null } }, (error) => { results.$key = { error: String(error.message ?? error) } }); 0",
+        )
+        until("an answer to $script") { js("'$key' in (window.results ?? {})") == true }
         val result = js("results.$key") as JSONObject
         check(!result.has("error")) { "$script: ${result.getString("error")}" }
         return result.get("value").takeUnless { it == JSONObject.NULL }

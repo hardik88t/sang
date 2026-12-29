@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { backoff, createStore, derive, FakeTimers, randomId, shallowEqual } from '../src/index.ts';
+import { backoff, createStore, derive, FakeTimers, groupBy, randomId, shallowEqual } from '../src/index.ts';
 
 describe('store', () => {
   it('tells listeners about changes only', () => {
@@ -59,4 +59,12 @@ it('runs timers in order when time moves', () => {
   timers.advance(30);
   expect(ran).toEqual(['a10', 'c15', 'b20']);
   expect(timers.now()).toBe(30);
+});
+
+it('puts things in groups, in the order they came', () => {
+  const groups = groupBy(['ann', 'bo', 'al'], (name) => name[0]);
+  expect([...groups]).toEqual([
+    ['a', ['ann', 'al']],
+    ['b', ['bo']],
+  ]);
 });

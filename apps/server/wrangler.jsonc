@@ -12,9 +12,10 @@
   "assets": {
     "directory": "../web/dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    // Pages go through the Worker, which adds their headers. The rest is served without it.
-    "run_worker_first": ["/*", "!/assets/*", "!/icons/*", "!/fonts/*", "!/emoji/*"]
+    // Files are served as they are. The page goes through the Worker, which adds its headers, and so does
+    // every address without a file. Not `!/assets/*` here: a missing part would then never reach the Worker,
+    // and the answer that it's missing would be kept for a year (web/public/_headers).
+    "run_worker_first": ["/", "/index.html"]
   },
   "d1_databases": [
     {

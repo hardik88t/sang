@@ -1,6 +1,6 @@
 import type { Accepts } from '@sang/protocol';
 import { roomAccepts } from '@sang/protocol';
-import type { MakePart, RoomContext, RoomPart } from './types.ts';
+import type { MakePart, RoomContext, RoomPart, RoomSummary } from './types.ts';
 
 interface Entry {
   /** null: the room itself takes it. */
@@ -55,6 +55,14 @@ export class Parts {
 
   each(where: string, act: (part: RoomPart) => void) {
     for (const part of this.list) this.guard(part, where, act);
+  }
+
+  film(): RoomSummary['film'] {
+    return this.list.map((part) => this.guard(part, 'film', (p) => p.film?.())).find((film) => film != null) ?? null;
+  }
+
+  broughtBy(film: string): string[] {
+    return [...new Set(this.list.flatMap((part) => this.guard(part, 'broughtBy', (p) => p.broughtBy?.(film)) ?? []))];
   }
 
   #next(part: RoomPart): number | null {

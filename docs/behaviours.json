@@ -643,7 +643,8 @@
   {
     "id": "Q-297",
     "area": "call",
-    "does": "a new pair on a call: the other side offers after all when nothing comes (waits 4 s, tries again after 8 s)"
+    "does": "a new pair on a call: the other side offers after all when nothing comes (waits 4 s, tries again after 8 s)",
+    "dropped": "Only one side ever offers, so two offers can’t cross. The other one asks it for a new offer instead."
   },
   { "id": "Q-298", "area": "call", "does": "a new pair on a call: answers an offer, and adds none of its own" },
   { "id": "Q-299", "area": "call", "does": "a new pair on a call: a pair that gets nowhere is tried again" },

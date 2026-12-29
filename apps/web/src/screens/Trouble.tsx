@@ -1,29 +1,61 @@
 import { type ErrorComponentProps, useRouter } from '@tanstack/react-router';
 import { RefreshCw } from 'lucide-react';
+import { useEffect, useEffectEvent } from 'react';
 import { ApiError } from '@/app/api.ts';
-import { Button, Empty, Page } from '@/ui';
+import { currentRoom } from '@/app/room.ts';
+import { useStore } from '@/app/useStore.ts';
+import { Button, Empty, Page, Unfetched } from '@/ui';
 import { NotFound } from './NotFound.tsx';
+
+const LAST = 'sang:loaded-again';
+/** Not over and over, should loading again not help. */
+function loadAgainOnce() {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(LAST)) < 60_000) return;
+    sessionStorage.setItem(LAST, String(Date.now()));
+  } catch {
+    return; // a browser that keeps nothing: the button is there
+  }
+  window.location.reload();
+}
 
 /** A page that couldn't be shown. An outage says so: it never looks like an empty page. */
 export function Trouble({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
-  if (error instanceof ApiError && error.code === 'gone') return <NotFound />;
+  const inRoom = useStore(currentRoom) !== null;
+  const old = error instanceof Unfetched && error.replaced;
   const again = () => {
     reset();
     void router.invalidate();
   };
+  // With a film or a call on, it's theirs to say when.
+  const byItself = old && !inRoom;
+  useEffect(() => {
+    if (byItself) loadAgainOnce();
+  }, [byItself]);
+  const online = useEffectEvent(() => old || again());
+  useEffect(() => {
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, []);
+  if (error instanceof ApiError && error.code === 'gone') return <NotFound />;
+  const title = old ? 'There’s a new Sang' : 'This page couldn’t be shown';
   return (
-    <Page title="This page couldn’t be shown" hero>
+    <Page title={title} hero>
       <Empty
         icon={RefreshCw}
-        title="This page couldn’t be shown"
+        title={title}
         action={
-          <Button look="main" onClick={again}>
-            Try again
+          <Button look="main" onClick={old ? () => window.location.reload() : again}>
+            {old ? 'Load again' : 'Try again'}
           </Button>
         }
       >
-        {error instanceof ApiError ? error.message : 'Something went wrong in Sang.'}
+        {old
+          ? `This page needs it.${inRoom ? ' You’ll have to go into the room again.' : ''}`
+          : error instanceof ApiError || error instanceof Unfetched
+            ? error.message
+            : 'Something went wrong in Sang.'}
       </Empty>
     </Page>
   );

@@ -63,4 +63,9 @@ describe('the way in', () => {
     const answer = await new Visitor().fetch('GET', '/api/nothing');
     expect([answer.status, await answer.json()]).toMatchObject([404, { error: { code: 'gone' } }]);
   });
+
+  it('says that a part of an older Sang is gone, and lets nobody keep that answer', async () => {
+    const answer = await new Visitor().fetch('GET', '/assets/HomePage-0ld.js');
+    expect([answer.status, answer.headers.get('cache-control')]).toEqual([404, 'no-store']);
+  });
 });

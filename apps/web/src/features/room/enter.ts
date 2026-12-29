@@ -2,9 +2,13 @@ import { ChatClient, ReactionsClient } from '@sang/moments/web';
 import { RoomClient } from '@sang/room-client';
 import { deviceName } from '@/app/device.ts';
 import { socketTo } from '@/app/events.ts';
+import { native } from '@/app/native.ts';
 import { currentRoom, type RoomSession, setRoom } from '@/app/room.ts';
 import { openCall } from '../call/open.ts';
+import { callWithFilm } from '../call/withFilm.ts';
 import { companionMemory, openCompanion } from '../companion/companion.ts';
+import { startPlayback } from '../playback/playback.ts';
+import { serverFilms } from '../playback/source.ts';
 
 const memory = (id: string) => ({
   get: () => sessionStorage.getItem(`room:${id}`),
@@ -22,17 +26,25 @@ export function enterRoom(id: string): RoomSession {
     memory: memory(id),
   });
   // Each feature makes its own side of the room here, before `join`: a room says everything once.
+  const playback = startPlayback(client, { native: native(), source: serverFilms(id) });
+  const { player } = playback;
   const { call, close } = openCall(client);
   const chat = new ChatClient(client);
   const reactions = new ReactionsClient(client);
+  const companion = openCompanion(client, companionMemory(id));
+  player.setCompanion(companion.on.get());
+  const stops = [callWithFilm(call, player), companion.on.subscribe(() => player.setCompanion(companion.on.get()))];
   const session: RoomSession = {
     id,
     client,
+    playback,
     call,
     chat,
     reactions,
-    companion: openCompanion(client, companionMemory(id)),
+    companion,
     end() {
+      for (const stop of stops) stop();
+      playback.stop();
       close();
       chat.dispose();
       reactions.dispose();

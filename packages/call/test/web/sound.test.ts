@@ -19,7 +19,7 @@ const effects = (s: SoundChoices) => {
   return [c.echoCancellation, c.noiseSuppression, c.autoGainControl];
 };
 
-describe('how a mic is opened', () => {
+describe('how a mic is opened [Q-318]', () => {
   // Any effect of the browser's makes Android switch the phone to its call sound.
   it.each([
     ['on the speaker, only the echo one', sound(), [true, false, false]],

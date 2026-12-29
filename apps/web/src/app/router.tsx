@@ -10,10 +10,14 @@ import {
 import { readView } from '@/features/library/address.ts';
 import { NotFound } from '@/screens/NotFound.tsx';
 import { Trouble } from '@/screens/Trouble.tsx';
+import { fetched } from '@/ui';
 import { meQuery, queryClient, roomsQuery } from './queries.ts';
 import { Root } from './Root.tsx';
 
 // Every page there is. Each loads its own code, and the router fetches it as soon as a finger comes near the link.
+
+/** The router would load the whole window again when a page's code can't be had, and end the film and the call. */
+const page: typeof lazyRouteComponent = (get, name) => lazyRouteComponent(() => fetched(get), name);
 
 const root = createRootRouteWithContext<{ queryClient: QueryClient }>()({ component: Root });
 
@@ -25,13 +29,13 @@ const signIn = createRoute({
     const to = typeof search.to === 'string' && /^\/(?![/\\])/.test(search.to) ? search.to : undefined;
     return to ? { to } : {};
   },
-  component: lazyRouteComponent(() => import('@/features/auth/SignInPage.tsx'), 'SignInPage'),
+  component: page(() => import('@/features/auth/SignInPage.tsx'), 'SignInPage'),
 });
 
 const invite = createRoute({
   getParentRoute: () => root,
   path: '/invite',
-  component: lazyRouteComponent(() => import('@/features/auth/InvitePage.tsx'), 'InvitePage'),
+  component: page(() => import('@/features/auth/InvitePage.tsx'), 'InvitePage'),
 });
 
 /** Asks for what a page shows beside its code. The page doesn't wait for this: it asks for the same itself. */
@@ -54,29 +58,29 @@ const framed = createRoute({
   getParentRoute: () => inside,
   id: 'framed',
   loader: ({ context }) => void context.queryClient.prefetchQuery(roomsQuery),
-  component: lazyRouteComponent(() => import('@/shell/Shell.tsx'), 'Shell'),
+  component: page(() => import('@/shell/Shell.tsx'), 'Shell'),
 });
 const home = createRoute({
   getParentRoute: () => framed,
   path: '/',
   loader: () => ahead((ask) => ask.home()),
-  component: lazyRouteComponent(() => import('@/screens/home/HomePage.tsx'), 'HomePage'),
+  component: page(() => import('@/screens/home/HomePage.tsx'), 'HomePage'),
 });
 
 const rooms = createRoute({
   getParentRoute: () => framed,
   path: '/rooms',
-  component: lazyRouteComponent(() => import('@/screens/rooms/RoomsPage.tsx'), 'RoomsPage'),
+  component: page(() => import('@/screens/rooms/RoomsPage.tsx'), 'RoomsPage'),
 });
 const roomDetails = createRoute({
   getParentRoute: () => framed,
   path: '/rooms/$id',
-  component: lazyRouteComponent(() => import('@/screens/rooms/RoomDetailsPage.tsx'), 'RoomDetailsPage'),
+  component: page(() => import('@/screens/rooms/RoomDetailsPage.tsx'), 'RoomDetailsPage'),
 });
 const you = createRoute({
   getParentRoute: () => framed,
   path: '/you',
-  component: lazyRouteComponent(() => import('@/screens/you/YouPage.tsx'), 'YouPage'),
+  component: page(() => import('@/screens/you/YouPage.tsx'), 'YouPage'),
 });
 /** From other apps' share menus (public/manifest.webmanifest). */
 const share = createRoute({
@@ -84,12 +88,12 @@ const share = createRoute({
   path: '/share',
   validateSearch: (search: Record<string, unknown>): { title?: string; text?: string; url?: string } =>
     Object.fromEntries(['title', 'text', 'url'].flatMap((key) => (search[key] ? [[key, String(search[key])]] : []))),
-  component: lazyRouteComponent(() => import('@/screens/search/SharePage.tsx'), 'SharePage'),
+  component: page(() => import('@/screens/search/SharePage.tsx'), 'SharePage'),
 });
 const settings = createRoute({
   getParentRoute: () => framed,
   path: '/you/settings',
-  component: lazyRouteComponent(() => import('@/screens/you/SettingsPage.tsx'), 'SettingsPage'),
+  component: page(() => import('@/screens/you/SettingsPage.tsx'), 'SettingsPage'),
 });
 
 const library = createRoute({
@@ -98,30 +102,30 @@ const library = createRoute({
   validateSearch: readView,
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => ahead((ask) => ask.library(deps)),
-  component: lazyRouteComponent(() => import('@/screens/library/LibraryPage.tsx'), 'LibraryPage'),
+  component: page(() => import('@/screens/library/LibraryPage.tsx'), 'LibraryPage'),
 });
 const playlist = createRoute({
   getParentRoute: () => framed,
   path: '/playlist/$id',
   loader: ({ params }) => ahead((ask) => ask.playlist(params.id)),
-  component: lazyRouteComponent(() => import('@/screens/playlist/PlaylistPage.tsx'), 'PlaylistPage'),
+  component: page(() => import('@/screens/playlist/PlaylistPage.tsx'), 'PlaylistPage'),
 });
 const video = createRoute({
   getParentRoute: () => framed,
   path: '/video/$key',
   loader: ({ params }) => ahead((ask) => ask.video(params.key)),
-  component: lazyRouteComponent(() => import('@/screens/video/VideoPage.tsx'), 'VideoPage'),
+  component: page(() => import('@/screens/video/VideoPage.tsx'), 'VideoPage'),
 });
 /** A link someone sent. */
 const shared = createRoute({
   getParentRoute: () => framed,
   path: '/l/$share',
-  component: lazyRouteComponent(() => import('@/screens/shared/SharedPage.tsx'), 'SharedPage'),
+  component: page(() => import('@/screens/shared/SharedPage.tsx'), 'SharedPage'),
 });
 const account = createRoute({
   getParentRoute: () => framed,
   path: '/you/account',
-  component: lazyRouteComponent(() => import('@/features/account/AccountPage.tsx'), 'AccountPage'),
+  component: page(() => import('@/features/account/AccountPage.tsx'), 'AccountPage'),
 });
 
 /** The server says no to anyone else, whatever the page shows: for them these pages aren't there. */
@@ -136,19 +140,28 @@ const admins = createRoute({
 const admin = createRoute({
   getParentRoute: () => admins,
   path: '/admin',
-  component: lazyRouteComponent(() => import('@/features/admin/AdminPage.tsx'), 'AdminPage'),
+  component: page(() => import('@/features/admin/AdminPage.tsx'), 'AdminPage'),
 });
 const adminLog = createRoute({
   getParentRoute: () => admins,
   path: '/admin/log',
-  component: lazyRouteComponent(() => import('@/features/admin/AdminLogPage.tsx'), 'AdminLogPage'),
+  component: page(() => import('@/features/admin/AdminLogPage.tsx'), 'AdminLogPage'),
 });
 
 /** The room has the whole window to itself. */
 const room = createRoute({
   getParentRoute: () => inside,
   path: '/r/$id',
-  component: lazyRouteComponent(() => import('@/features/room/RoomPage.tsx'), 'RoomPage'),
+  /** What to put in the room's queue on the way in: a video, or a playlist. */
+  validateSearch: ({ add, playlist }: Record<string, unknown>): { add?: string; playlist?: string } => ({
+    ...(typeof add === 'string' && { add }),
+    ...(typeof playlist === 'string' && { playlist }),
+  }),
+  component: page(async () => {
+    // What it goes into is a part of its own (app/Root.tsx). Without that there is no room to show.
+    const [room] = await Promise.all([import('@/features/room/RoomPage.tsx'), import('@/features/room/RoomHost.tsx')]);
+    return room;
+  }, 'RoomPage'),
 });
 
 export const router = createRouter({

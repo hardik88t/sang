@@ -1,16 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Device, DeviceError } from '../../src/web/device.ts';
+import { Track } from './browser.ts';
 
-class Track {
-  muted = false;
-  stopped = false;
-  onended: (() => void) | null = null;
-  onmute: (() => void) | null = null;
-  onunmute: (() => void) | null = null;
-  stop() {
-    this.stopped = true;
-  }
-}
 const asTrack = (t: Track) => t as unknown as MediaStreamTrack;
 
 function setUp() {

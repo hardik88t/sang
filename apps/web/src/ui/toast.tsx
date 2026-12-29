@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { type ComponentType, useEffect, useState } from 'react';
 import { whenQuiet } from './quiet.ts';
 
 export interface Said {
@@ -8,8 +8,6 @@ export interface Said {
   /** Until somebody presses it or closes it. */
   stay?: boolean;
 }
-
-const ToastList = lazy(async () => ({ default: (await import('./toast-list.tsx')).ToastList }));
 
 // Said before the list is there: it waits here, and the list is fetched at once.
 const waiting: Said[] = [];
@@ -30,15 +28,23 @@ export const say = (text: string, more: Omit<Said, 'text'> = {}): void => show({
 /** Beside the app, once. One message at a time, above the bar at the bottom. It comes after the page
     itself, and before anything is said: a screen reader only hears a place that was there already. */
 export function Toasts() {
-  const [ready, setReady] = useState(waiting.length > 0);
+  const [List, setList] = useState<ComponentType | null>(null);
   useEffect(() => {
-    hurry = () => setReady(true);
+    let asked = false;
+    hurry = () => {
+      if (asked) return;
+      asked = true;
+      import('./toast-list.tsx').then(
+        ({ ToastList }) => setList(() => ToastList),
+        () => {
+          // Nothing can say so. The next thing that's said asks again, and so does the connection coming back.
+          asked = false;
+          window.addEventListener('online', hurry, { once: true });
+        },
+      );
+    };
     if (waiting.length) hurry();
     return whenQuiet(hurry);
   }, []);
-  return ready ? (
-    <Suspense>
-      <ToastList />
-    </Suspense>
-  ) : null;
+  return List && <List />;
 }

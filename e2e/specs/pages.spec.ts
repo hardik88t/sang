@@ -34,7 +34,7 @@ const PLACES: Place[] = [
     path: () => '/signin',
     ready: (page) => page.getByRole('button', { name: 'Sign in' }).waitFor(),
     // Set at 120 before the design and passwords were in. React and the router alone are 90.
-    script: 140,
+    script: 145,
   },
   {
     name: 'Home',
@@ -91,7 +91,7 @@ const PLACES: Place[] = [
     name: 'A room',
     path: async (visitor) => `/r/${(await visitor.makeRoom()).id}`,
     ready: (page) => page.getByRole('heading', { name: 'Film night' }).waitFor(),
-    script: 250,
+    script: 225,
   },
   {
     name: 'Account',

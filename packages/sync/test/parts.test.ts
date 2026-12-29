@@ -97,6 +97,19 @@ describe('saying when it’s ready', () => {
 });
 
 describe('YouTube, which only takes its own speeds', () => {
+  it('two that stand still never show places further apart than two that move', () => {
+    // One a little behind the room, one a little ahead, each as far off as it may stay.
+    const rest = (off: number) => {
+      const player = { time: 100 + off, paused: true, seeking: false, ready: true, ended: false, length: 200, rate: 1 };
+      const room = { pos: 100, running: false, startsIn: 0, rate: 1, cue: 1 };
+      const follower = createFollower();
+      for (let now = 0; now < 5_000; now += 250)
+        for (const order of follower.step(room, player, now)) if (order.do === 'seek') player.time = order.to;
+      return player.time;
+    };
+    const places = [-0.12, -0.055, -0.04, 0, 0.04, 0.055, 0.12].map(rest);
+    expect(Math.max(...places) - Math.min(...places)).toBeLessThan(0.1);
+  });
   it('jumps when it’s far off, and learns how far ahead to aim', () => {
     const f = createFollower(YOUTUBE);
     let at = 0;

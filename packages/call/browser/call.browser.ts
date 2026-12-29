@@ -240,6 +240,35 @@ describe.concurrent('a call', () => {
     }, wire);
   });
 
+  it('with no way between the two devices the voices go through the room, until there is one', () => {
+    const wire = startWire();
+    wire.loss = 1;
+    return inRoom(async (room, person) => {
+      const [a, b] = await Promise.all([person('Asha'), person('Ben')]);
+      await Promise.all([join(a, true, true), join(b)]);
+      await Promise.all([a, b].map((p) => until(p, () => t.others()[0]?.link === 'room')));
+      await Promise.all([speaks(a), speaks(b)]);
+      expect(await b.evaluate(() => t.loudest())).toBeGreaterThan(0.05);
+      expect(await b.evaluate(() => t.others()[0])).toMatchObject({ cam: true, video: null });
+      // Nothing is sent for a mic that's off.
+      await Promise.all([a, b].map((p) => p.evaluate(() => t.call.toggle('mic'))));
+      await Promise.all([a, b].map((p) => until(p, () => !t.others()[0]?.mic && !t.speaking().length)));
+      const muted = room.pieces();
+      await wait(500);
+      expect(room.pieces()).toBe(muted);
+      await Promise.all([a, b].map((p) => p.evaluate(() => t.call.toggle('mic'))));
+      await Promise.all([speaks(a), speaks(b)]);
+      wire.loss = 0;
+      await Promise.all([connected(a), connected(b)]);
+      await expect.poll(() => room.seats().some((s) => s.through)).toBe(false);
+      await wait(200);
+      const direct = room.pieces();
+      await Promise.all([speaks(a), speaks(b)]);
+      expect(await b.evaluate(() => t.loudest())).toBeGreaterThan(0.05);
+      expect(room.pieces()).toBe(direct);
+    }, wire);
+  });
+
   it('with a tenth of the packets lost, hardly any voice is', () => {
     const wire = startWire();
     return inRoom(async (_room, person) => {

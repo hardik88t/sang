@@ -33,7 +33,7 @@ describe.each([false, true])('chat (the room sleeps in between: %s)', (sleepy) =
     expect(said(ben).flatMap((l) => l.from?.name ?? [])).toEqual(['asha', 'ben']);
   });
 
-  it('"." is this moment of the film, and only with a film on', () => {
+  it('"." is this moment of the film, and only with a film on [Q-120]', () => {
     const room = filmNight({ sleepy });
     const asha = room.join('asha');
     asha.clear();
@@ -67,7 +67,7 @@ describe.each([false, true])('chat (the room sleeps in between: %s)', (sleepy) =
     expect([texts(asha), asha.last('room.no')?.code]).toEqual([[], 'bad_message']);
   });
 
-  it('one reaction each on a line, the same one again takes it back', () => {
+  it('one reaction each on a line, the same one again takes it back [Q-118]', () => {
     const room = filmNight({ sleepy });
     const [asha, ben, phone] = [room.join('asha'), room.join('ben'), room.join('asha')];
     write(asha, 'hi');
@@ -97,14 +97,14 @@ describe.each([false, true])('chat (the room sleeps in between: %s)', (sleepy) =
     expect(asha.all('chat.reacts')).toEqual([]);
   });
 
-  it('tells the others who is typing', () => {
+  it('tells the others who is typing [Q-119]', () => {
     const room = filmNight({ sleepy });
     const [asha, ben] = [room.join('asha'), room.join('ben')];
     asha.say({ t: 'chat.typing' });
     expect([asha.all('chat.typing'), ben.last('chat.typing')?.from.name]).toEqual([[], 'asha']);
   });
 
-  it('turned off: nothing gets in, and the page hears why', () => {
+  it('turned off: nothing gets in, and the page hears why [Q-119, Q-122]', () => {
     const room = filmNight({ sleepy, own: { chat: false } });
     const [asha, ben] = [room.join('asha'), room.join('ben')];
     ben.clear();

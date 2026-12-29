@@ -1,30 +1,10 @@
-import { CallSession, iceServers, isBlocked, type Switches } from '@sang/call/web';
+import { CallSession, iceServers, isBlocked } from '@sang/call/web';
 import type { RoomClient } from '@sang/room-client';
 import { native } from '@/app/native.ts';
 import { prefs } from '@/app/prefs.ts';
 import { say } from '@/ui';
 import { inEars } from '../phone/ears.ts';
-
-// How they last left their mic and camera on this device: that's how they join.
-const LAST = 'sang-call';
-
-/** The first time, the mic is on and the camera off. */
-export function lastSwitches(): Switches {
-  try {
-    const was = JSON.parse(localStorage.getItem(LAST) ?? '{}');
-    return { mic: was.mic !== false, cam: was.cam === true };
-  } catch {
-    return { mic: true, cam: false };
-  }
-}
-
-function remember(left: Switches) {
-  try {
-    localStorage.setItem(LAST, JSON.stringify(left));
-  } catch {
-    // private mode: as the first time
-  }
-}
+import { remember } from './switches.ts';
 
 /** This page's side of the room's call, made before the room is joined. `close` it with the room. */
 export function openCall(room: RoomClient): { call: CallSession; close: () => void } {

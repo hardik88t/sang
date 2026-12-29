@@ -31,7 +31,7 @@ export function PeopleHere({
 }) {
   return (
     <>
-      <ul className="pt-1">
+      <ul aria-label="People here" className="pt-1">
         {people.map((p) => {
           const state = stateOf(p);
           const StateIcon = state?.[0];

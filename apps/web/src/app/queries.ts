@@ -1,6 +1,7 @@
 import { routes } from '@sang/protocol';
 import { QueryClient } from '@tanstack/react-query';
 import { ApiError, ask } from './api.ts';
+import { leaveRoom } from './room.ts';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -17,5 +18,8 @@ export const queryClient = new QueryClient({
 /** Who is here and what this Sang can do. */
 export const meQuery = { ...ask(routes.auth.me, {}), staleTime: 5 * 60_000 };
 
-/** Someone signed in or out: nothing the page knew belongs to them. */
-export const forgetEverything = () => queryClient.clear();
+/** Someone signed in or out: nothing the page knew, and no room it was in, belongs to them. */
+export function forgetEverything() {
+  leaveRoom();
+  queryClient.clear();
+}

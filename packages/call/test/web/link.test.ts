@@ -184,6 +184,36 @@ describe('one connection', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('says so too when it is always the other side that notices first', async () => {
+    const { l } = link(true);
+    await pass(0);
+    last().is('connected');
+    last().is('disconnected');
+    await pass(2_400);
+    const seen: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      l.receive({ k: 'again', gen: 2_001, fresh: false });
+      seen.push(l.state);
+      await pass(4_900);
+    }
+    expect(seen).toEqual(['connecting', 'connecting', 'connecting', 'connecting', 'stuck']);
+    l.close();
+  });
+
+  it('a route the other side starts again is given the same moment', async () => {
+    const { l } = link(false);
+    l.receive(offer(2_001, 1));
+    await pass(0);
+    last().is('connected');
+    l.receive(offer(2_001, 2));
+    await pass(0);
+    last().is('connecting');
+    expect(l.state).toBe('on');
+    await pass(2_600);
+    expect(l.state).toBe('connecting');
+    l.close();
+  });
+
   it('the answering side asks, and two reasons at once start it once', async () => {
     const b = link(false);
     await pass(8_000);

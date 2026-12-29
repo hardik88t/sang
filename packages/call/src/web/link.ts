@@ -89,8 +89,11 @@ export class PeerLink {
     }
     if (Math.floor(data.gen / SPAN) * SPAN !== this.#opts.base) return;
     if (data.k === 'again') {
+      if (!this.#opts.caller) return;
       // They may not have the current connection yet: then the same offer again does.
-      if (this.#opts.caller) this.#restart(data.fresh && data.gen === this.#gen);
+      const fresh = data.fresh && data.gen === this.#gen;
+      if (this.#pc?.connectionState === 'connected') this.#restart(fresh);
+      else if (!this.#justStarted()) this.#retry(fresh);
       return;
     }
     if (data.k === 'sdp')
@@ -156,13 +159,20 @@ export class PeerLink {
   #wait(ms: number): void {
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
-      if (this.#pc?.connectionState === 'connected') return;
-      this.#tries++;
-      if (this.#tries > RESTARTS + 1) this.#set('stuck');
-      else this.#set('connecting');
-      this.#again(this.#spoiled || this.#tries % (RESTARTS + 1) === 0);
-      this.#wait(this.#state === 'stuck' ? SLOW_MS : REPAIR_MS);
+      if (this.#pc?.connectionState !== 'connected') this.#retry(false);
     }, ms);
+  }
+
+  // A try is one try, whichever side asked for it: both sides say the same about the route.
+  #retry(fresh: boolean): void {
+    this.#tries++;
+    this.#set(this.#tries > RESTARTS + 1 ? 'stuck' : 'connecting');
+    this.#again(fresh || this.#spoiled || this.#tries % (RESTARTS + 1) === 0);
+    this.#wait(this.#state === 'stuck' ? SLOW_MS : REPAIR_MS);
+  }
+
+  #justStarted(): boolean {
+    return performance.now() - this.#startedAt < SAME_MS;
   }
 
   #again(fresh: boolean): void {
@@ -172,7 +182,7 @@ export class PeerLink {
   }
 
   #restart(fresh: boolean): void {
-    if (performance.now() - this.#startedAt < SAME_MS) return;
+    if (this.#justStarted()) return;
     this.#startedAt = performance.now();
     if (fresh || !this.#pc) this.#connect();
     else this.#do(() => this.#offer(true));
@@ -235,7 +245,7 @@ export class PeerLink {
       clearTimeout(this.#timer);
       this.#tries = 0;
       this.#set('on');
-    } else if (state === 'disconnected') {
+    } else if (state === 'disconnected' || (state === 'connecting' && this.#state === 'on')) {
       this.#wait(DROPPED_MS); // still 'on' until then: it often comes back
     } else if (state === 'failed') {
       this.#wait(0);

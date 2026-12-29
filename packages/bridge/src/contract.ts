@@ -220,8 +220,10 @@ export type PlayerSound = z.infer<typeof PlayerSound>;
 const PlayerCaptions = z.object({ track: z.optional(z.number()), delay: z.number() });
 export type PlayerCaptions = z.infer<typeof PlayerCaptions>;
 const Box = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
-/** In CSS pixels: the clear place in the page, and the picture in it, which may be bigger. Nothing: out of sight. */
-const PlayerPlace = z.object({ stage: z.optional(Box), picture: z.optional(Box) });
+/** In CSS pixels: the black place in the page, and the picture in it, which may be bigger. Nothing: out of sight.
+    `behind`: the colour of the page around it, #rrggbb, or black. The whole page is clear, so that nothing gapes while
+    they move. */
+const PlayerPlace = z.object({ stage: z.optional(Box), picture: z.optional(Box), behind: z.optional(z.string()) });
 export type PlayerPlace = z.infer<typeof PlayerPlace>;
 
 export const PlayerState = z.object({
@@ -314,6 +316,12 @@ export const calls = {
   'player.sound': call(PlayerSound, Empty),
   'player.captions': call(PlayerCaptions, Empty),
   'player.place': call(PlayerPlace, Empty),
+  /** The picture after the `after`th, so many pixels big: for a place that can't be clear, since other things move
+      behind it. A JPEG, in base64. */
+  'player.picture': call(
+    z.object({ w: z.number(), h: z.number(), after: z.optional(z.number()) }),
+    z.object({ n: z.number(), jpeg: z.string() }),
+  ),
   'player.close': call(Empty, Empty),
 
   'update.check': call(Empty, UpdateState),

@@ -27,9 +27,11 @@ import app.sang.core.bridge.BridgeFailure
 import app.sang.core.bridge.ErrorCode
 import app.sang.core.bridge.PlayerCaptions
 import app.sang.core.bridge.PlayerFilm
+import app.sang.core.bridge.PlayerGlance
 import app.sang.core.bridge.PlayerLook
 import app.sang.core.bridge.PlayerOpen
 import app.sang.core.bridge.PlayerPhase
+import app.sang.core.bridge.PlayerPicture
 import app.sang.core.bridge.PlayerSound
 import app.sang.core.bridge.PlayerState
 import app.sang.core.bridge.PlayerWords
@@ -37,10 +39,14 @@ import app.sang.core.films.mayAsk
 import app.sang.watch.BuildConfig
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -68,6 +74,8 @@ class FilmPlayer(
             .setAudioAttributes(MOVIE, false)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        /** How many pictures there were, and when the last one was to be on the screen. Null: the film was let go. */
+        val pictures = MutableStateFlow<Pair<Int, Long>?>(0 to 0L)
         var seeking = true
         private var drawn = false
         var failed: ErrorCode? = null
@@ -75,6 +83,7 @@ class FilmPlayer(
         init {
             player.addListener(this)
             player.setVideoSurfaceView(under.picture)
+            player.setVideoFrameMetadataListener { _, due, _, _ -> pictures.update { now -> now?.let { it.first + 1 to due } } }
             player.setMediaItem(MediaItem.fromUri(film.url), at.ms)
             player.prepare()
         }
@@ -186,7 +195,20 @@ class FilmPlayer(
         letGo()
     }
 
+    /** The next one that comes on, small. It is asked for again each time, so a page that is busy just gets fewer. */
+    suspend fun picture(ask: PlayerGlance): PlayerPicture {
+        var after = ask.after ?: 0
+        while (true) {
+            val gone = BridgeFailure(ErrorCode.GONE, "no film")
+            val (n, due) = (loaded ?: throw gone).pictures.first { it == null || it.first != after } ?: throw gone
+            delay(((due - System.nanoTime()) / 1_000_000).coerceIn(0, 100))
+            under.copy(ask.w.coerceIn(16, 1280), ask.h.coerceIn(16, 1280))?.let { return PlayerPicture(n, it) }
+            after = n
+        }
+    }
+
     private fun letGo() {
+        loaded?.pictures?.value = null
         loaded?.player?.release()
         loaded = null
         under.draw(emptyList())
@@ -251,7 +273,8 @@ class FilmPlayer(
                 rate = now.playbackParameters.speed.toDouble(),
                 length = now.duration.takeIf { it != C.TIME_UNSET }?.let { it / 1000.0 },
                 loaded = listOf(listOf(at, maxOf(at, now.bufferedPosition / 1000.0))),
-                w = now.videoSize.width,
+                // As it's shown: old films can have pixels that aren't square.
+                w = (now.videoSize.width * now.videoSize.pixelWidthHeightRatio).roundToInt(),
                 h = now.videoSize.height,
                 why = here.failed,
             ),

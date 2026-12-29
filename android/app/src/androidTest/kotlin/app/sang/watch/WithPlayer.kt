@@ -60,7 +60,9 @@ abstract class WithPlayer : OnTestPage() {
         return shot.getPixel((shot.width * at.first).roundToInt(), (at.second * scale).roundToInt())
     }
 
-    protected fun isGreen(at: Pair<Double, Int>) = pixel(at).let { Color.green(it) > Color.red(it) + 60 && Color.green(it) > Color.blue(it) + 60 }
+    protected fun isGreen(at: Pair<Double, Int>) = green(pixel(at))
+
+    protected fun green(colour: Int) = Color.green(colour) > Color.red(colour) + 60 && Color.green(colour) > Color.blue(colour) + 60
 
     protected fun near(a: Int, b: Int) =
         listOf<(Int) -> Int>(Color::red, Color::green, Color::blue).all { abs(it(a) - it(b)) < 24 }
@@ -69,6 +71,7 @@ abstract class WithPlayer : OnTestPage() {
         val MIDDLE = 0.5 to 140
         val CIRCLE = 0.88 to 76
         val BESIDE = 0.5 to 400
+        val ABOVE = 0.5 to 36
         /** Where the test films have their pictures of words. */
         val LOW = 0.5 to 218
     }

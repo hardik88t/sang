@@ -1,6 +1,8 @@
 package app.sang.watch
 
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -27,6 +29,35 @@ class PlayerTest : WithPlayer() {
         until("it's out of sight") { !isGreen(MIDDLE) }
         assertTrue("and goes on", state().getBoolean("playing"))
         ask("call('player.close')")
+    }
+
+    /** For a corner of another page, which moves behind the film: nothing there can be clear. */
+    @Test fun sendsItsPicturesToThePage() {
+        open("films/h264.ac3.mkv", at = 2.0)
+        ask("call('player.place', { stage: { x: 0, y: 40, w: innerWidth, h: 200 }, behind: '#204060' })")
+        until("the room's colour lies under the page") { near(pixel(ABOVE), Color.rgb(0x20, 0x40, 0x60)) }
+        js("document.documentElement.style.background = '#111015'; 0")
+        until("and is out of sight when the page isn't clear") { near(pixel(ABOVE), Color.rgb(0x11, 0x10, 0x15)) && !isGreen(MIDDLE) }
+
+        val first = ask("call('player.picture', { w: 320, h: 180 })") as JSONObject
+        val bytes = Base64.decode(first.getString("jpeg"), Base64.DEFAULT)
+        val picture = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        assertEquals(320 to 180, picture.width to picture.height)
+        assertTrue("it is the film", green(picture.getPixel(160, 90)))
+
+        ask("call('player.play')")
+        val count = "(async () => { let after = ${first.getInt("n")}, all = 0; const end = Date.now() + 3000; " +
+            "while (Date.now() < end) { after = (await call('player.picture', { w: 320, h: 180, after })).n; all++; } return all; })()"
+        val sent = (ask(count) as Number).toInt()
+        note("Player: ${sent / 3} pictures of ${bytes.size} bytes a second for the corner, of 24")
+        assertTrue("$sent in 3 seconds", sent > 15)
+
+        // It stands still, and whoever waits for the next one hears that there is none.
+        ask("call('player.pause')")
+        until("it stands") { !state().getBoolean("playing") }
+        js("window.end = null; (async () => { let after; for (;;) after = (await call('player.picture', { w: 32, h: 18, after })).n })().catch((e) => { end = e.message }); 0")
+        ask("call('player.close')")
+        until("it's told") { js("end") == "gone" }
     }
 
     @Test fun jumpsToTheVeryPicture() {

@@ -116,6 +116,9 @@ describe('lists', () => {
     await ann.call(library.change, { key: two?.key ?? '', visibility: 'public' });
     expect(await titles(ann, 'mine', { q: 'fun 100%' })).toEqual(['100% Fun_ny']);
     expect(await titles(ann, 'mine', { q: '%' })).toEqual(['100% Fun_ny']);
+    // Longer than D1 takes in a pattern.
+    expect(await titles(ann, 'mine', { q: 'फ़िल्म'.repeat(8) })).toEqual([]);
+    expect(await titles(ann, 'mine', { q: 'a'.repeat(100) })).toEqual([]);
     expect(await titles(ann, 'mine', { q: "' OR 1=1 --" })).toEqual([]);
     expect(await titles(ann, 'mine', { level: 'public' })).toEqual(['two']);
     await ann.call(playlists.create, { name: 'Listed', visibility: 'unlisted', keys: [one?.key ?? ''] });

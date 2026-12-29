@@ -42,7 +42,7 @@ export function Shell() {
       open,
       newRoom: () => open({ is: 'newRoom' }),
       add: () => open({ is: 'add' }),
-      search: () => open({ is: 'search' }),
+      search: (text) => open({ is: 'search', text }),
     };
   }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a sheet belongs to the page it was opened on
@@ -74,7 +74,7 @@ export function Shell() {
         rooms={views}
         playlists={(lists?.playlists ?? []).filter((list) => list.mine).map(playlistView)}
         onAdd={sheets.add}
-        onSearch={sheets.search}
+        onSearch={() => sheets.search()}
       >
         <Outlet />
       </Frame>
@@ -85,7 +85,7 @@ export function Shell() {
             {ask.is === 'newRoom' ? (
               <NewRoomHost {...common} bring={ask.bring} />
             ) : ask.is === 'search' ? (
-              <SearchHost {...common} rooms={views} />
+              <SearchHost {...common} start={ask.text} rooms={views} />
             ) : ask.is === 'add' ? (
               <AddHost {...common} ask={ask} />
             ) : (

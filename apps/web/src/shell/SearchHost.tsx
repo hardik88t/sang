@@ -37,17 +37,20 @@ const asVideo = ({ id, title, sub, href, poster }: FilmView): Found => ({
 /** One box for all of Sang: rooms, playlists, videos, things to do, and links. */
 export function SearchHost({
   open,
+  start = '',
   rooms,
   onClose,
   onOpen,
 }: {
   open: boolean;
+  /** What is typed already when it opens. */
+  start?: string | undefined;
   rooms: readonly RoomView[];
   onClose: () => void;
   onOpen: (ask: SheetAsk) => void;
 }) {
   const go = useGo();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(start);
   const theme = useStore(prefs).theme;
   const actions = useMemo<Found[]>(() => {
     const dark = theme !== 'light';

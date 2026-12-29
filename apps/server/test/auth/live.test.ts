@@ -2,9 +2,9 @@ import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readOwn } from '../../src/auth/sessions.ts';
 import { signIn } from '../../src/auth/signin.ts';
-import { liveSang } from '../../src/bring/live.ts';
 import { database } from '../../src/core/db.ts';
 import { users } from '../../src/db/schema/index.ts';
+import { PASSWORD, SITE, theSiteBefore } from '../before.ts';
 import { reset } from '../helpers.ts';
 
 afterEach(() => reset());
@@ -12,32 +12,8 @@ afterEach(() => reset());
 const db = database(env);
 const T = 1_800_000_000_000;
 const from = { address: '203.0.113.7', device: 'Chrome on Windows', before: null };
-const password = 'correct horse';
-const SITE = 'https://before.test';
+const password = PASSWORD;
 
-/** Answers as the Sang before this one does (checked against it running locally). It knows Ana. */
-function theSiteBefore(more: { admin?: boolean; name?: string; login?: () => Response } = {}) {
-  const asked: { path: string; headers: Headers }[] = [];
-  let open = 0;
-  const binding = {
-    async fetch(link: string, init: RequestInit) {
-      const { pathname: path } = new URL(link);
-      const headers = new Headers(init.headers);
-      asked.push({ path, headers });
-      if (path === '/api/auth/login') {
-        if (more.login) return more.login();
-        const sent = JSON.parse(String(init.body)) as { username: string; password: string };
-        if (sent.username !== 'ana' || sent.password !== password) return Response.json({}, { status: 403 });
-        open++;
-        return Response.json({ ok: true }, { headers: { 'set-cookie': 'sang_session=there; Path=/; HttpOnly' } });
-      }
-      if (headers.get('cookie') !== 'sang_session=there') return new Response('', { status: 401 });
-      if (path === '/api/auth/logout') open--;
-      return Response.json({ user: { name: more.name ?? 'ana', admin: more.admin ?? false } });
-    },
-  };
-  return { asked, open: () => open, live: liveSang(SITE, binding as unknown as Fetcher) };
-}
 const people = () => db.select({ username: users.username, role: users.role, bringing: users.bringing }).from(users);
 
 describe('the first sign-in of someone from the Sang before', () => {
@@ -49,9 +25,11 @@ describe('the first sign-in of someone from the Sang before', () => {
       viewer: { username: 'ana', role: 'user' },
       account: { bringing: 'waiting' },
     });
-    // Their own address was counted there, and nothing stays open.
+    // Their own address was counted there. The session stays open to read what is theirs, and no longer.
     expect(asked[0]?.headers.get('cf-connecting-ip')).toBe('203.0.113.7');
     expect(asked[0]?.headers.get('origin')).toBe(SITE);
+    expect(open()).toBe(1);
+    await got.bring?.there.end();
     expect(asked.map((one) => one.path)).toEqual(['/api/auth/login', '/api/me', '/api/auth/logout']);
     expect(open()).toBe(0);
     // From now on it isn't asked any more, also not about a wrong password.
@@ -70,7 +48,9 @@ describe('the first sign-in of someone from the Sang before', () => {
     const both = await Promise.all([1, 2].map(() => signIn(db, { username: 'ana', password }, from, T, live)));
     for (const got of both) expect(got).toHaveProperty('word');
     expect(await people()).toHaveLength(1);
-    expect(open()).toBe(0);
+    // One of them brings the things. The other's session is over.
+    expect(both.filter((got) => 'bring' in got)).toHaveLength(1);
+    expect(open()).toBe(1);
   });
 
   it.each([

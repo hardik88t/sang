@@ -229,12 +229,12 @@ test('Home goes on where they left off, and a video can be taken off it [Q-215]'
   expect((await asha.call(library.videos, { in: 'mine' })).videos).toHaveLength(1);
 });
 
-test('a link another app shares opens ready to play or add [Q-495]', async ({ world, person }) => {
+test('a link another app shares is added with one tap [Q-495]', async ({ world, person }) => {
   const asha = await person('asha');
   const { page } = asha;
   const [link] = links(world, asha, ['Shared']);
   await asha.open(`/share?${new URLSearchParams({ title: 'A film', text: `Look at this ${link}` })}`);
-  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Link to a video');
+  await expect(page.getByRole('dialog').getByText('Link to a video', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add to Library' }).click();
   await expect(page.getByText('Added 1 video to your Library')).toBeVisible();
 });

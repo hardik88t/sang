@@ -12,8 +12,3 @@ export const readView = (search: Record<string, unknown>): LibraryView => ({
   loose: search.loose === true,
   q: String(search.q ?? '').slice(0, 100),
 });
-
-/** Apps put the link wherever they like: Android's own share has it in the text, others in the address. */
-export const readShared = (search: Record<string, unknown>): { text: string } => ({
-  text: [search.url, search.text, search.title].filter((part) => typeof part === 'string').join('\n'),
-});

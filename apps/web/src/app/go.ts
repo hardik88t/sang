@@ -5,7 +5,8 @@ import { useCallback } from 'react';
 export function useGo() {
   const router = useRouter();
   return useCallback(
-    (href: string, { replace = false } = {}) => void router.navigate({ href, replace } as unknown as NavigateOptions),
+    (href: string, { replace = false } = {}): Promise<void> =>
+      router.navigate({ href, replace } as unknown as NavigateOptions),
     [router],
   );
 }

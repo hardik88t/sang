@@ -1,5 +1,7 @@
 import type { VideoCard } from '@sang/protocol';
 import { useQuery } from '@tanstack/react-query';
+import { useRouteContext } from '@tanstack/react-router';
+import { lazy, Suspense } from 'react';
 import { loaded, shown } from '@/app/loaded.ts';
 import { filmMenu } from '@/features/library/menus.ts';
 import { homeQuery } from '@/features/library/queries.ts';
@@ -9,9 +11,12 @@ import type { FilmView } from '@/ui';
 import { useRooms } from '../rooms/useRooms.ts';
 import { Home } from './Home.tsx';
 
+const Arriving = lazy(async () => ({ default: (await import('@/features/account/Arriving.tsx')).Arriving }));
 const alone = (videos: readonly VideoCard[]): FilmView[] => videos.map((video) => filmView(video));
 
 export function HomePage() {
+  const { me } = useRouteContext({ from: '/inside' });
+  const { bringing } = me.account ?? {};
   const around = useAround();
   const { sheets } = around;
   const rooms = loaded(useRooms());
@@ -42,7 +47,14 @@ export function HomePage() {
       }}
       onNewRoom={sheets.newRoom}
       onAdd={sheets.add}
-      onJoinByLink={sheets.search}
+      onJoinByLink={() => sheets.search()}
+      notice={
+        (bringing === 'waiting' || bringing === 'failed') && (
+          <Suspense fallback={null}>
+            <Arriving />
+          </Suspense>
+        )
+      }
     />
   );
 }

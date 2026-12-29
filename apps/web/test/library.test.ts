@@ -1,6 +1,6 @@
 import type { VideoCard } from '@sang/protocol';
-import { afterEach, expect, it, vi } from 'vitest';
-import { readShared, readView } from '../src/features/library/address.ts';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { readView } from '../src/features/library/address.ts';
 import { kindOf, linksIn, momentIn } from '../src/features/library/pasted.ts';
 import { EVERYTHING, libraryAt, roomWith, watchAt } from '../src/features/library/places.ts';
 import { playlistFrom } from '../src/features/library/playlistFrom.ts';
@@ -26,7 +26,10 @@ const card = (more: Partial<VideoCard> = {}): VideoCard => ({
   hidden: false,
   ...more,
 });
-afterEach(() => void vi.unstubAllGlobals());
+beforeEach(() => {
+  vi.unstubAllGlobals();
+  vi.stubGlobal('location', { origin: 'https://sang.test' });
+});
 
 it('says what a pasted text is, and offers the playlist a video was opened from [Q-360] [Q-361]', () => {
   const both = `https://www.youtube.com/watch?v=${VIDEO}&list=${LIST}&t=1m5s`;
@@ -34,6 +37,9 @@ it('says what a pasted text is, and offers the playlist a video was opened from 
   expect(kindOf(`https://www.youtube.com/watch?v=${VIDEO}&list=WL`)).toBe('youtube');
   expect(kindOf('https://films.example/a.mp4 and https://films.example/b.mp4')).toBe('many');
   expect(kindOf('just words')).toBeNull();
+  // Somewhere in Sang is never asked about: a sign-in link has a secret word in it.
+  expect(kindOf('https://sang.test/signin#word')).toBe('sang');
+  expect(kindOf('https://sang.test/r/abc')).toBe('sang');
   expect(linksIn(both, true)).toEqual([`https://www.youtube.com/playlist?list=${LIST}`]);
   expect(linksIn(both, false)).toEqual([both]);
   expect(momentIn(both)).toBe(65);
@@ -58,13 +64,6 @@ const parsed = (text: string): unknown => {
     return text;
   }
 };
-
-it('finds the link wherever the other app put it', () => {
-  const link = 'https://films.example/a.mp4';
-  for (const search of [{ url: link }, { text: `Look at this ${link}` }, { title: link, text: 'Look' }])
-    expect(kindOf(readShared(search).text)).toBe('link');
-  expect(kindOf(readShared({}).text)).toBeNull();
-});
 
 it('writes where to watch', () => {
   expect(watchAt('k')).toBe('/watch/k');

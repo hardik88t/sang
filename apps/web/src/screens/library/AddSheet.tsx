@@ -1,4 +1,5 @@
 import {
+  ArrowUpRight,
   ClipboardPaste,
   FileArchive,
   Files,
@@ -15,7 +16,7 @@ import { type FormEvent, useId, useRef, useState } from 'react';
 import { Button, Field, IconButton, LinkRow, Rows, Segments, Sheet } from '@/ui';
 
 export type LinkKind =
-  'drive-folder' | 'drive-video' | 'youtube' | 'youtube-list' | 'youtube-both' | 'zip' | 'link' | 'many';
+  'drive-folder' | 'drive-video' | 'youtube' | 'youtube-list' | 'youtube-both' | 'zip' | 'link' | 'many' | 'sang';
 /** `list`: there is nothing to play at once, and what happens instead. */
 export const KIND: Record<LinkKind, { label: string; icon: LucideIcon; list?: string }> = {
   'drive-folder': {
@@ -37,6 +38,7 @@ export const KIND: Record<LinkKind, { label: string; icon: LucideIcon; list?: st
     list: 'It becomes a playlist of the videos inside. They play straight from the zip.',
   },
   link: { label: 'Link to a video', icon: Link2 },
+  sang: { label: 'A link in Sang', icon: ArrowUpRight, list: 'It opens right here.' },
   many: { label: 'Several links', icon: Files, list: 'Each of them is added.' },
 };
 export interface AddChoice {
@@ -115,7 +117,7 @@ export function AddSheet({
               busy={busy === 'add'}
               onClick={list ? undefined : () => send('add')}
             >
-              {to ? 'Add' : 'Add to Library'}
+              {kind === 'sang' ? 'Open' : to ? 'Add' : 'Add to Library'}
             </Button>
             {!list && (
               <Button look="main" type="submit" form={form} icon={Play} busy={busy === 'play'}>
@@ -171,7 +173,7 @@ export function AddSheet({
                 Add it anyway
               </Button>
             )}
-            {kind !== 'many' && (
+            {kind !== 'many' && kind !== 'sang' && (
               <Field
                 label="Name (optional)"
                 hint="Only its name in Sang. Without one it keeps its own."

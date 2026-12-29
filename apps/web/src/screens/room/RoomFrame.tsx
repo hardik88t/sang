@@ -80,7 +80,8 @@ export function RoomFrame(p: RoomFrameProps) {
   const layout = useRoomLayout();
   const look = p.mini ? 'mini' : layout;
   useAppHeight(layout === 'upright' && !p.mini);
-  const { awake, wake, rest } = useAwake(!p.running || p.busy === true);
+  const stay = !p.running || p.busy === true;
+  const { awake, wake, rest } = useAwake(stay);
   const { side, setSide } = useSide(layout);
   const { corner, pull } = useCorner();
   const title = p.film ? `${p.film.title} · ${p.room.name}` : p.room.name;
@@ -151,14 +152,14 @@ export function RoomFrame(p: RoomFrameProps) {
                 : ({ '--foot': `${foot}px` } as CSSProperties)
             }
             onPointerMove={(e) => !p.mini && e.pointerType === 'mouse' && wake()}
-            onPointerLeave={(e) => !p.mini && e.pointerType === 'mouse' && rest()}
+            onPointerLeave={(e) => !p.mini && !stay && e.pointerType === 'mouse' && rest()}
             onFocus={p.mini ? undefined : wake}
             onPointerDown={p.mini ? pull : undefined}
           >
             <div className="absolute inset-0">{p.stage}</div>
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">{p.floating}</div>
             {!p.mini && (
               <>
-                <div className="pointer-events-none absolute inset-0 overflow-hidden">{p.floating}</div>
                 {look !== 'wide' && (
                   <div
                     className={cx(
@@ -172,7 +173,7 @@ export function RoomFrame(p: RoomFrameProps) {
                 )}
                 {p.controls && (
                   <div className={cx('absolute inset-0', seen)}>
-                    {!apart && (
+                    {!apart && p.film && (
                       <span
                         aria-hidden
                         className="pointer-events-none! absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-black/75 to-transparent"

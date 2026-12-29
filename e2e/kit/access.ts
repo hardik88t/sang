@@ -31,6 +31,7 @@ function tooSmall(thumb: number): string[] {
   const found: string[] = [];
   for (const control of controls) {
     if (!control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (control.matches(':disabled')) continue;
     // A link inside a sentence is as small as its words.
     if (control.matches('p a, li p a')) continue;
     control.scrollIntoView({ block: 'center', inline: 'center' });

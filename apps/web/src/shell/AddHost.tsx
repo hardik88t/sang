@@ -7,6 +7,7 @@ import { kindOf, linksIn, momentIn } from '@/features/library/pasted.ts';
 import { playlistAt, videoAt, watchAt } from '@/features/library/places.ts';
 import { refresh } from '@/features/library/queries.ts';
 import { type AddChoice, AddSheet } from '@/screens/library/AddSheet.tsx';
+import { ownLink } from '@/screens/search/match.ts';
 import { count, say } from '@/ui';
 import type { SheetAsk } from './sheets.ts';
 
@@ -48,10 +49,17 @@ export function AddHost({
       say(told(got, to?.name), { action: { label: 'Open', onClick: () => go(videoAt(video.key)) } });
     },
   });
-  // From a search or another app the link is there already, and so is what to do with it.
+  // A room, an invite, a sign-in link: they lead somewhere here, and what they say is nobody else's business.
+  const take = (choice: Ask) => {
+    const own = ownLink(choice.link, location.origin);
+    if (!own) return add.mutate(choice);
+    onClose();
+    go(own);
+  };
+  // From a search the link is there already, and so is what to do with it.
   const begun = useRef(false);
   useEffect(() => {
-    if (!now || begun.current || !kindOf(text)) return;
+    if (!now || begun.current) return;
     begun.current = true;
     add.mutate({ link: text, name: '', what: now, whole: false });
   }, [now, text, add.mutate]);
@@ -67,7 +75,7 @@ export function AddHost({
       start={text}
       busy={add.isPending ? add.variables.what : null}
       error={add.error ? sentence(add.error) : (problem?.text ?? (none ? 'Your Library is full' : null))}
-      onAdd={(choice) => add.mutate(choice)}
+      onAdd={take}
       onNewRoom={() => onOpen({ is: 'newRoom' })}
       {...(to ? { to: to.name } : {})}
       {...(problem?.maybe && last ? { onAnyway: () => add.mutate({ ...last, anyway: true }) } : {})}

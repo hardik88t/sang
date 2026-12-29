@@ -1,10 +1,12 @@
 import { allLinks, readLink } from '@sang/library/links';
 import type { LinkKind } from '@/screens/library/AddSheet.tsx';
+import { ownLink } from '@/screens/search/match.ts';
 
 const SOURCES = { drive_folder: 'drive-folder', youtube_playlist: 'youtube-list', zip: 'zip' } as const;
 
 /** What the text is, as far as its look says. Nothing is asked. */
-export function kindOf(text: string): LinkKind | null {
+export function kindOf(text: string, here = location.origin): LinkKind | null {
+  if (ownLink(text, here)) return 'sang';
   if (allLinks(text).length > 1) return 'many';
   const pasted = readLink(text);
   if (!pasted) return null;

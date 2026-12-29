@@ -1,0 +1,35 @@
+/* Brightest at the picture's edge. Only in the dark theme: the page's own, not the player's. */
+.sang-light {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  --light: rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.08);
+
+  &[data-fades="left"] {
+    right: auto;
+    background: linear-gradient(to left, var(--light));
+  }
+  &[data-fades="right"] {
+    left: auto;
+    background: linear-gradient(to right, var(--light));
+  }
+  &[data-fades="top"] {
+    bottom: auto;
+    background: linear-gradient(to top, var(--light));
+  }
+  &[data-fades="bottom"] {
+    top: auto;
+    background: linear-gradient(to bottom, var(--light));
+  }
+}
+:root[data-theme="dark"] {
+  & .sang-light {
+    display: block;
+  }
+  & [data-lit] {
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.22),
+      0 0 36px 4px rgb(255 255 255 / 0.2);
+  }
+}

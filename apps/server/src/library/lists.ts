@@ -79,17 +79,14 @@ function fromOf(me: Viewer, where: Asked['in']): SQL {
   return inPlaylists(me, sql`p.id = ${where}`);
 }
 
-/** Every word somewhere in its name or folder. */
+/** Every word somewhere in its name or folder. Not with LIKE: D1 refuses a pattern over 50 bytes, 16 letters of Hindi. */
 const matches = (q: string): SQL[] =>
   q
     .trim()
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 6)
-    .map(
-      (word) =>
-        sql`(${TITLE} || ' ' || COALESCE(x.folder, '')) LIKE ${`%${word.replace(/[\\%_]/g, '\\$&')}%`} ESCAPE '\\'`,
-    );
+    .map((word) => sql`instr(lower(${TITLE} || ' ' || COALESCE(x.folder, '')), lower(${word})) > 0`);
 
 const inNoPlaylist = (me: Viewer): SQL =>
   sql`NOT EXISTS (SELECT 1 FROM playlist_videos nv JOIN playlists np ON np.id = nv.playlist_id

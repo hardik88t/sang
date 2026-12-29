@@ -63,6 +63,14 @@ jobs:
           name: browser-${{ matrix.screen }}
           path: playwright-report
           retention-days: 7
+  # Every screen in all its states, on made-up data: docs/design.md.
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @sang/web looks
   # Keys, in every commit there ever was.
   secrets:
     runs-on: ubuntu-latest
@@ -78,7 +86,7 @@ jobs:
   # The one to wait for. A job that was left out on purpose is fine, a stopped one isn't.
   all:
     if: always()
-    needs: [code, server, build, browser, secrets]
+    needs: [code, server, build, browser, screens, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

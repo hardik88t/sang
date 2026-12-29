@@ -13,7 +13,7 @@ export type Saving = { title: string } & ({ keys: readonly string[] } | { playli
 /** Everything that opens over a page, whichever page it is. */
 export type SheetAsk =
   | { is: 'newRoom'; bring?: IntoRoom }
-  | { is: 'search' }
+  | { is: 'search'; text?: string | undefined }
   | {
       is: 'add';
       text?: string;
@@ -45,7 +45,8 @@ export interface Sheets {
   open: (ask: SheetAsk) => void;
   newRoom: () => void;
   add: () => void;
-  search: () => void;
+  /** `text`: already typed, such as a link shared from another app. */
+  search: (text?: string) => void;
 }
 const none = () => {};
 export const SheetsContext = createContext<Sheets>({ open: none, newRoom: none, add: none, search: none });

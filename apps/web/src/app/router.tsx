@@ -7,7 +7,7 @@ import {
   notFound,
   redirect,
 } from '@tanstack/react-router';
-import { readShared, readView } from '@/features/library/address.ts';
+import { readView } from '@/features/library/address.ts';
 import { NotFound } from '@/screens/NotFound.tsx';
 import { Trouble } from '@/screens/Trouble.tsx';
 import { meQuery, queryClient, roomsQuery } from './queries.ts';
@@ -78,6 +78,14 @@ const you = createRoute({
   path: '/you',
   component: lazyRouteComponent(() => import('@/screens/you/YouPage.tsx'), 'YouPage'),
 });
+/** From other apps' share menus (public/manifest.webmanifest). */
+const share = createRoute({
+  getParentRoute: () => framed,
+  path: '/share',
+  validateSearch: (search: Record<string, unknown>): { title?: string; text?: string; url?: string } =>
+    Object.fromEntries(['title', 'text', 'url'].flatMap((key) => (search[key] ? [[key, String(search[key])]] : []))),
+  component: lazyRouteComponent(() => import('@/screens/search/SharePage.tsx'), 'SharePage'),
+});
 const settings = createRoute({
   getParentRoute: () => framed,
   path: '/you/settings',
@@ -109,13 +117,6 @@ const shared = createRoute({
   getParentRoute: () => framed,
   path: '/l/$share',
   component: lazyRouteComponent(() => import('@/screens/shared/SharedPage.tsx'), 'SharedPage'),
-});
-/** Where the phone brings what another app shares with Sang (public/manifest.webmanifest). */
-const share = createRoute({
-  getParentRoute: () => framed,
-  path: '/share',
-  validateSearch: readShared,
-  component: lazyRouteComponent(() => import('@/screens/shared/SharePage.tsx'), 'SharePage'),
 });
 const account = createRoute({
   getParentRoute: () => framed,

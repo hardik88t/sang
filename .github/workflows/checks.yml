@@ -1,0 +1,69 @@
+name: Checks
+# For a pull request into the rebuild, and for what goes live from it: the deploy calls this file and
+# waits for `all`. Actions are pinned to a commit, since a tag can be moved.
+on:
+  pull_request:
+    branches: [claude/project-thread-jhenbk]
+  push:
+    branches: [claude/project-thread-jhenbk]
+  workflow_call:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # Until the web app is in: its folder has nothing to check yet.
+      - run: bash .github/together.sh 'pnpm lint' "pnpm -r --parallel ${WEB:+--filter=!@sang/web} typecheck" 'pnpm test'
+        env:
+          WEB: ${{ hashFiles('apps/web/tsconfig.json') == '' && 'missing' || '' }}
+      - run: pnpm -s behaviours
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm test:server
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+        if: hashFiles('apps/web/index.html') != ''
+  # Keys, in every commit there ever was.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+  # The one to wait for. A job that was left out on purpose is fine, a stopped one isn't.
+  all:
+    if: always()
+    needs: [code, server, build, secrets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: echo '::error::A check above failed' && exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
+      - run: bash .github/took.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

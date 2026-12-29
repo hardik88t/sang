@@ -7,6 +7,7 @@ on:
     branches: ["claude/project-thread-jhenbk"]
     paths: ["android/**", "packages/bridge/contract/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+# Pushes to the base branch fill the Gradle cache; pull requests only read it, or they would crowd out the others.
 permissions:
   contents: read
 concurrency:
@@ -24,6 +25,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28 # v6
+        with: { cache-read-only: "${{ github.event_name == 'pull_request' }}" }
       # Checked with an address like the real one; the default is this machine's, which can't have app links.
       - run: ./gradlew -Psang.origin=https://sang.example :core:test :app:lintDebug :app:assembleRelease
   phone:
@@ -39,6 +41,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28 # v6
+        with: { cache-read-only: "${{ github.event_name == 'pull_request' }}" }
       - name: Let the emulator use the processor's virtualisation
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -53,3 +56,42 @@ jobs:
           name: phone-${{ matrix.api }}
           path: android/build/phone
           retention-days: 7
+
+  # Signs the app and puts it on the beta. The key is only given to builds of the branches named in tools/make-key.sh.
+  release:
+    needs: [build, phone]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/claude/project-thread-jhenbk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: android-release
+    concurrency:
+      group: android-release
+      cancel-in-progress: false
+    steps:
+      - id: key
+        run: |
+          if [ -n "$KEY" ]; then echo "there=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::There is no key yet, so nothing goes out. See docs/android.md, The key."; fi
+        env: { KEY: "${{ secrets.SANG_KEYSTORE_B64 }}" }
+        working-directory: .
+      - if: steps.key.outputs.there
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - if: steps.key.outputs.there
+        uses: ./.github/actions/setup
+      - if: steps.key.outputs.there
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: "21" }
+      - if: steps.key.outputs.there
+        uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28 # v6
+      - if: steps.key.outputs.there
+        run: |
+          (umask 077 && base64 -d <<< "$KEY" > "$RUNNER_TEMP/sang.p12")
+          export SANG_KEYSTORE="$RUNNER_TEMP/sang.p12" APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          node ../apps/server/scripts/release-app.ts
+        env:
+          KEY: ${{ secrets.SANG_KEYSTORE_B64 }}
+          SANG_KEYSTORE_PASSWORD: ${{ secrets.SANG_KEYSTORE_PASSWORD }}
+          SANG_APP_FINGERPRINT: ${{ vars.SANG_APP_FINGERPRINT }}
+          SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

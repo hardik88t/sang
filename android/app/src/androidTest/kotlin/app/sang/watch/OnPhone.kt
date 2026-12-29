@@ -13,11 +13,9 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import org.junit.After
-import org.junit.Before
 import org.junit.Rule
-import org.junit.rules.TestWatcher
-import org.junit.runner.Description
+import org.junit.rules.TestRule
+import org.junit.runners.model.Statement
 
 /** The app on a phone, with a test page in it, and ways to look at both. */
 abstract class OnPhone {
@@ -28,11 +26,24 @@ abstract class OnPhone {
     protected lateinit var activity: MainActivity
     private var results = 0
 
-    @get:Rule val picture = object : TestWatcher() {
-        override fun failed(e: Throwable, description: Description) = picture("failed-${description.methodName}")
+    /** Opens the app before each test and closes it after, with a picture in between when the test failed. */
+    @get:Rule val around = TestRule { test, description ->
+        object : Statement() {
+            override fun evaluate() {
+                try {
+                    open()
+                    test.evaluate()
+                } catch (e: Throwable) {
+                    picture("failed-${description.methodName}")
+                    throw e
+                } finally {
+                    close()
+                }
+            }
+        }
     }
 
-    @Before fun open() {
+    private fun open() {
         shell("input keyevent KEYCODE_WAKEUP")
         shell("wm dismiss-keyguard")
         site = TestSite(instrumentation.context.assets)
@@ -40,7 +51,8 @@ abstract class OnPhone {
         page()
     }
 
-    @After fun close() {
+    private fun close() {
+        if (!::activity.isInitialized) return
         instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
         until("the app is closed") { activity.isDestroyed }
         site.close()

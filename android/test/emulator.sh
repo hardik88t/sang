@@ -8,7 +8,9 @@ sdk="${ANDROID_HOME:?}"
 tools="$sdk/cmdline-tools/latest/bin"
 image="system-images;android-$api;google_apis;x86_64"
 out="build/phone"
-mkdir -p "$out"
+# avdmanager and the emulator look in different places when XDG_CONFIG_HOME is set, as on GitHub's computers.
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+mkdir -p "$out" "$ANDROID_AVD_HOME"
 
 # Not a pipe: "yes" is cut off at the end, and that would count as a failure.
 "$tools/sdkmanager" --install platform-tools emulator "$image" > "$out/sdk.log" 2>&1 < <(yes 2> /dev/null) ||
@@ -17,10 +19,17 @@ echo no | "$tools/avdmanager" create avd --force --name phone --package "$image"
 
 "$sdk/emulator/emulator" -avd phone -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 \
   -camera-back emulated -camera-front emulated > "$out/emulator.log" 2>&1 &
-trap '"$sdk/platform-tools/adb" emu kill > /dev/null 2>&1 || true' EXIT
+phone=$!
 adb="$sdk/platform-tools/adb"
-timeout 240 "$adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' ||
-  { echo "::error::The emulator didn't start"; tail -40 "$out/emulator.log"; exit 1; }
+trap '"$adb" emu kill > /dev/null 2>&1 || true' EXIT
+until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; do
+  if ! kill -0 $phone 2> /dev/null || [ $SECONDS -gt 420 ]; then
+    echo "::error::The emulator didn't start"
+    tail -40 "$out/emulator.log"
+    exit 1
+  fi
+  sleep 1
+done
 echo "Started after $SECONDS s"
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global $scale 0; done
 "$adb" shell svc power stayon false

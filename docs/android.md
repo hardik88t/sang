@@ -47,4 +47,16 @@ Android installs an update only if it's signed with the same key. `android/tools
 computer, and gives GitHub a copy that only builds of the main branches can use. Losing it means everyone removes the app and
 installs a new one, so the folder it names belongs in two places.
 
+The key is given only to the `release` job of `.github/workflows/android.yml`. After a push to the base branch, and once the
+emulated phones are green, it builds the app, refuses to go on if the signature isn't the known one, and uploads it with
+`apps/server/scripts/release-app.ts`. The site then answers at:
+
+| Address | For |
+| --- | --- |
+| `/app/sang.apk` | People: always the newest |
+| `/app/latest.json`, `/app/<number>.apk` | The app, which looks for a newer version by itself |
+| `/.well-known/assetlinks.json` | Android, so that room links open in the app |
+
+A build in this repository's own log or downloads would give the site's address away, so the app is only ever on the site.
+
 Without the key everything still builds: the test app (`Sang (test)`) has a name of its own and installs beside the real one.

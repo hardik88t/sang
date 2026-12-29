@@ -4,15 +4,21 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const folder = `${import.meta.dirname}/..`;
 
+/** Holds the Android app's file and nothing else, so that no clean-up of films ever touches it. */
+export const APP_BUCKET = 'sang-beta-app';
+
 export interface Target {
   domain: string;
   databaseId: string;
   version: string;
+  /** Is there a bucket with the Android app? */
+  app: boolean;
 }
 
 interface Config {
   d1_databases: { database_id: string }[];
   vars: Record<string, string>;
+  r2_buckets: { binding: string; bucket_name: string }[];
   routes?: { pattern: string; custom_domain: boolean }[];
   [key: string]: unknown;
 }
@@ -24,11 +30,12 @@ export function betaDomain(live: string): string {
   return `sang-beta.${rest}`;
 }
 
-export function configFor(base: Config, { domain, databaseId, version }: Target): Config {
+export function configFor(base: Config, { domain, databaseId, version, app }: Target): Config {
   return {
     ...base,
     routes: [{ pattern: domain, custom_domain: true }],
     d1_databases: base.d1_databases.map((database) => ({ ...database, database_id: databaseId })),
+    r2_buckets: base.r2_buckets.filter((bucket) => app || bucket.bucket_name !== APP_BUCKET),
     vars: { ...base.vars, VERSION: version },
   };
 }

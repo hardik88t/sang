@@ -12,6 +12,8 @@ export interface Env {
   SITE_SECRET?: string;
   /** Google Drive's API key. */
   DRIVE_KEY?: string;
+  /** The Android app: its newest version and what the site says about it. */
+  APP?: R2Bucket;
   /** Films kept in this Cloudflare account. */
   FILMS?: R2Bucket;
   /** "yes" on a developer's own machine and in tests: sign in by name only. */

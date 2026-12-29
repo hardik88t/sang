@@ -2,7 +2,7 @@
 // If it doesn't, the version before goes back. Used by .github/workflows/deploy-beta.yml.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { betaDomain, writeConfig } from './config.ts';
+import { APP_BUCKET, betaDomain, writeConfig } from './config.ts';
 
 const NAME = 'sang-beta';
 const folder = `${import.meta.dirname}/..`;
@@ -26,6 +26,22 @@ function databaseId(): string {
   const made = find();
   if (!made) throw new Error('The database was not made');
   return made;
+}
+
+/** Makes the bucket the first time. Without it the site works, only the Android app can't be had from it. */
+function hasBucket(name: string): boolean {
+  try {
+    wrangler(['r2', 'bucket', 'info', name, '--json']);
+    return true;
+  } catch {
+    try {
+      wrangler(['r2', 'bucket', 'create', name, '--location', 'apac']);
+      return true;
+    } catch {
+      console.warn(`::warning::There is no bucket ${name}, and it could not be made. May the token use R2?`);
+      return false;
+    }
+  }
 }
 
 /** The version that is live now; null on the very first deploy. */
@@ -68,7 +84,7 @@ const version = process.env.VERSION;
 if (!live || !version) throw new Error('Set SANG_WORKER_DOMAIN and VERSION');
 
 const domain = betaDomain(live);
-const config = writeConfig({ domain, databaseId: databaseId(), version });
+const config = writeConfig({ domain, databaseId: databaseId(), version, app: hasBucket(APP_BUCKET) });
 const before = liveVersion(config);
 wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', config]);
 wrangler(['deploy', '-c', config]);

@@ -5,6 +5,7 @@
 #
 #   bash android/tools/make-key.sh
 set -euo pipefail
+cd "$(dirname "$0")" # so that gh knows which repository this is
 
 folder="${SANG_KEY_FOLDER:-${XDG_DATA_HOME:-$HOME/.local/share}/sang-app-key}"
 place=android-release

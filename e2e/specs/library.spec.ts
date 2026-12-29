@@ -106,6 +106,63 @@ test('hold one, tap the others: watched, a playlist, taken out, removed [Q-444]'
   await lists(page, ['Moon']);
 });
 
+test('hold the first and the last, and all between them are picked', async ({ world, person }, { project }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await has(asha, world, ['Kite', 'Lamp', 'Moon', 'Nest', 'Oar']);
+  await asha.open('/library?tab=videos');
+  await expect(videos(page)).toHaveCount(5);
+  await hold(page, videos(page).nth(3), 1);
+  await hold(page, videos(page).nth(1), 3);
+  await expect(videos(page).getByRole('button', { pressed: true })).toHaveText(['Lamp', 'Moon', 'Nest']);
+  // One of them can still be taken off, and a laptop has the Shift key for it.
+  await videos(page).nth(2).getByRole('button').click();
+  await expect(page.getByText('2 picked')).toBeVisible();
+  if (project.name === 'phone') return;
+  await videos(page)
+    .nth(4)
+    .getByRole('button')
+    .click({ modifiers: ['Shift'] });
+  await expect(videos(page).getByRole('button', { pressed: true })).toHaveText(['Lamp', 'Moon', 'Nest', 'Oar']);
+});
+
+test('a long list goes on by itself, and Back comes to the same place in it', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const link = (n: number) => world.films.add(`${asha.name}/${n}.mp4`, film().file);
+  await world.beta.fill(
+    asha.name,
+    Array.from({ length: 250 }, (_, n) => ({ kind: 'link', ref: link(n), title: `Film ${n}` })),
+  );
+  await asha.open('/library?tab=videos');
+  for (const n of [100, 200, 250]) {
+    await expect(videos(page)).toHaveCount(n);
+    await videos(page).last().scrollIntoViewIfNeeded();
+  }
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  const far = videos(page).filter({ has: page.getByRole('heading', { name: 'Film 40', exact: true }) });
+  await far.scrollIntoViewIfNeeded();
+  await choose(page, 'Film 40', 'Details');
+  await expect(page.getByRole('heading', { name: 'Film 40' }).first()).toBeVisible();
+  await expect(videos(page)).not.toHaveCount(250);
+  await page.goBack();
+  await expect(far).toBeInViewport();
+});
+
+test('a tick far down a long sheet leaves the sheet where it is', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await has(asha, world, ['Kite']);
+  await asha.call(playlists.create, { name: 'Oldest' });
+  for (let n = 1; n <= 25; n++) await asha.call(playlists.create, { name: `Evening ${n}` });
+  await asha.open('/library?tab=videos');
+  await choose(page, 'Kite', 'Save to playlist');
+  const sheet = page.getByRole('dialog');
+  await sheet.getByText('Oldest').click();
+  await expect(sheet.getByRole('checkbox', { name: 'Oldest' })).toBeChecked();
+  await expect(sheet.getByRole('heading', { name: 'Save to playlist' })).toBeInViewport();
+});
+
 test('a video gets a name of its own, and keeps it [Q-212]', async ({ world, person }) => {
   const asha = await person('asha');
   const { page } = asha;

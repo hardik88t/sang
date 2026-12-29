@@ -6,7 +6,6 @@ import {
   CardBones,
   count,
   Empty,
-  FilmRow,
   type FilmView,
   Grid,
   Heading,
@@ -14,17 +13,19 @@ import {
   type Loaded,
   type Many,
   type MenuGroups,
+  More,
   Page,
   PageState,
   Pick,
   PickBar,
+  PickRow,
   PlaylistCard,
   type PlaylistView,
   RowBones,
   SearchField,
   TabLinks,
-  Tick,
   usePicking,
+  useSteady,
 } from '@/ui';
 
 export type LibraryTab = 'playlists' | 'videos' | 'history' | 'shared';
@@ -59,6 +60,7 @@ export interface LibraryProps {
   /** This device can keep films. */
   downloads?: boolean;
 }
+const NO_FILMS: readonly FilmView[] = [];
 const TABS: ReadonlyArray<{ id: LibraryTab; label: string }> = [
   { id: 'playlists', label: 'Playlists' },
   { id: 'videos', label: 'Videos' },
@@ -76,7 +78,11 @@ const NONE: Record<LibraryTab, [string, string]> = {
 };
 
 export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylist, onMany, downloads }: LibraryProps) {
-  const films = of.state === 'ready' ? of.data.films : [];
+  const films = of.state === 'ready' ? of.data.films : NO_FILMS;
+  // Hundreds of rows follow a moment after what was tapped or typed, and never hold it up.
+  const later = useDeferredValue(films);
+  const rows = later.length ? later : films;
+  const menu = useSteady(menuOf);
   const picking = usePicking(useMemo(() => films.map((f) => f.id), [films]));
   const q = useDeferredValue(view.q);
   const narrowed = Boolean(q) || view.level !== 'any' || view.loose;
@@ -220,25 +226,18 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
                   )}
                   <p className="numbers mb-2 text-muted text-small">{count(d.total, 'video')}</p>
                   <ul className="grid gap-x-8 laptop:grid-cols-2">
-                    {d.films.map((f) => (
-                      <FilmRow
+                    {rows.map((f) => (
+                      <PickRow
                         key={f.id}
                         film={f}
-                        menu={menuOf(f)}
-                        picked={picking.has(f.id)}
-                        lead={picking.on ? <Tick on={picking.has(f.id)} /> : undefined}
-                        onPick={picking.on ? () => picking.toggle(f.id) : undefined}
-                        onHold={() => picking.toggle(f.id)}
+                        menuOf={menu}
+                        picking={picking.rows.on}
+                        picked={picking.rows.has(f.id)}
+                        onPick={picking.pick}
                       />
                     ))}
                   </ul>
-                  {d.more && (
-                    <div className="mt-6 flex justify-center">
-                      <Button busy={d.loadingMore} onClick={d.more}>
-                        Show more
-                      </Button>
-                    </div>
-                  )}
+                  {d.more && <More onMore={d.more} busy={d.loadingMore} after={rows.length} />}
                 </>
               ) : (
                 !(view.tab === 'shared' && d.playlists.length) && nothing

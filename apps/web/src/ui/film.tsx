@@ -1,8 +1,8 @@
-import { type HTMLAttributes, type ReactNode, useId } from 'react';
+import { type HTMLAttributes, type MouseEvent, type ReactNode, useId } from 'react';
 import { cx } from './cx.ts';
 import { useHold } from './gestures/hold.ts';
 import { Link } from './link.tsx';
-import { type MenuGroups, MoreMenu } from './menu.tsx';
+import { type Menu, type MenuGroups, MoreMenu } from './menu.tsx';
 import { Still, type StillProps } from './still.tsx';
 import { left } from './words.ts';
 
@@ -97,19 +97,19 @@ export function FilmRow({
   ...rest
 }: {
   film: FilmView;
-  menu?: MenuGroups;
+  menu?: Menu | undefined;
   lead?: ReactNode;
   /** Under its name, instead of what there is to say of it: how far a download is. */
   below?: ReactNode;
   tail?: ReactNode;
   picked?: boolean;
-  onPick?: () => void;
-  onHold?: () => void;
+  onPick?: ((e: MouseEvent) => void) | undefined;
+  onHold?: (() => void) | undefined;
 } & Omit<HTMLAttributes<HTMLLIElement>, 'onClick'>) {
   const id = useId();
-  const { onClick, ...pointer } = useHold(onPick ? undefined : onHold, onPick);
+  const { onClick, ...pointer } = useHold(onHold, onPick);
   const cover =
-    'text-left after:absolute after:inset-0 after:rounded-film focus-visible:outline-none focus-visible:after:outline-[2.5px] focus-visible:after:outline-accent-text';
+    'text-left after:absolute after:inset-0 after:rounded-film focus-visible:outline-none focus-visible:after:outline-[2.5px] focus-visible:after:outline-accent-text focus-visible:after:-outline-offset-2';
   return (
     <li
       className={cx(

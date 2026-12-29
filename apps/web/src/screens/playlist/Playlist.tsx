@@ -1,42 +1,31 @@
-import {
-  CheckCheck,
-  Download,
-  GripVertical,
-  ListPlus,
-  Pause,
-  Play,
-  Plus,
-  RefreshCw,
-  Shuffle,
-  Trash2,
-} from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { CheckCheck, Download, ListPlus, Pause, Play, Plus, RefreshCw, Shuffle, Trash2 } from 'lucide-react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import {
   Bone,
   Button,
   count,
-  cx,
   Empty,
-  FilmRow,
   type FilmView,
   LEVEL,
   type Level,
   type Loaded,
   type Many,
   type MenuGroups,
+  More,
   MoreMenu,
   Notice,
   Page,
   PageState,
   PageTitle,
   PickBar,
+  PickRow,
   PlaylistCover,
   type PlaylistView,
   RowBones,
   span,
-  Tick,
   usePicking,
   useRowDrag,
+  useSteady,
 } from '@/ui';
 
 export interface PlaylistData extends PlaylistView {
@@ -69,6 +58,8 @@ export interface PlaylistProps {
   downloads?: boolean;
 }
 
+const NO_FILMS: readonly FilmView[] = [];
+
 export function Playlist({
   of,
   back = { href: '/library', label: 'Library' },
@@ -84,8 +75,12 @@ export function Playlist({
   downloads,
 }: PlaylistProps) {
   const data = of.state === 'ready' ? of.data : null;
-  const films = data?.films ?? [];
+  const films = data?.films ?? NO_FILMS;
   const [sorting, setSorting] = useState(false);
+  // Hundreds of rows follow a moment after what was tapped. One that was moved is in its new place at once.
+  const later = useDeferredValue(films);
+  const rows = sorting || !later.length ? films : later;
+  const menuFor = useSteady(menuOf);
   const picking = usePicking(useMemo(() => films.map((f) => f.id), [films]));
   const drag = useRowDrag({
     count: films.length,
@@ -194,53 +189,26 @@ export function Playlist({
                       <Notice className="mb-2">Move a video by its handle, or with the arrow keys on it.</Notice>
                     )}
                     <h2 className="sr-only">Videos</h2>
-                    <ol>
-                      {films.map((f, i) => (
-                        <FilmRow
+                    <ol data-moving={drag.dragging >= 0 || undefined}>
+                      {rows.map((f, i) => (
+                        <PickRow
                           key={f.id}
-                          data-row
                           film={f}
-                          menu={sorting ? undefined : menuOf(f)}
-                          picked={picking.has(f.id)}
-                          lead={picking.on ? <Tick on={picking.has(f.id)} /> : undefined}
-                          onPick={picking.on ? () => picking.toggle(f.id) : undefined}
-                          onHold={sorting ? undefined : () => picking.toggle(f.id)}
-                          style={
-                            drag.dragging >= 0
-                              ? {
-                                  translate: `0 ${drag.shift(i)}px`,
-                                  transition: drag.dragging === i ? 'none' : 'translate var(--quick)',
-                                  zIndex: drag.dragging === i ? 2 : undefined,
-                                }
-                              : undefined
-                          }
-                          className={cx(drag.dragging === i && 'bg-raised shadow-float')}
-                          tail={
-                            sorting && (
-                              <button
-                                type="button"
-                                aria-label={`Move ${f.title}, number ${i + 1} of ${films.length}`}
-                                className="z-1 grid size-11 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted"
-                                onPointerDown={(e) => drag.handle.down(e, i)}
-                                onPointerMove={drag.handle.move}
-                                onPointerUp={drag.handle.up}
-                                onPointerCancel={drag.handle.cancel}
-                                onKeyDown={(e) => drag.handle.key(e, i)}
-                              >
-                                <GripVertical size={20} aria-hidden />
-                              </button>
-                            )
-                          }
+                          menuOf={menuFor}
+                          picking={picking.rows.on}
+                          picked={picking.rows.has(f.id)}
+                          onPick={picking.pick}
+                          {...(sorting && {
+                            handle: drag.handle,
+                            i,
+                            of: rows.length,
+                            held: drag.dragging === i,
+                            shift: drag.shift(i),
+                          })}
                         />
                       ))}
                     </ol>
-                    {d.more && (
-                      <div className="mt-6 flex justify-center">
-                        <Button busy={d.loadingMore} onClick={d.more}>
-                          Show more
-                        </Button>
-                      </div>
-                    )}
+                    {d.more && <More onMore={d.more} busy={d.loadingMore} after={rows.length} />}
                   </>
                 )}
               </div>

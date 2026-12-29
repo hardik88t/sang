@@ -2,7 +2,8 @@
 // keys: the row follows the finger, the others make room, and a list longer
 // than the screen scrolls while the row is held near its top or bottom.
 // The rows are all the same height.
-import { type KeyboardEvent, type PointerEvent as Pointer, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type PointerEvent as Pointer, useEffect, useMemo, useRef, useState } from 'react';
+import { useSteady } from '../steady.ts';
 
 export interface RowHandle {
   down: (e: Pointer, i: number) => void;
@@ -73,7 +74,7 @@ export function useRowDrag({
     setAt(null);
     return d;
   };
-  const handle: RowHandle = {
+  const now: RowHandle = {
     down: (e, i) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.stopPropagation();
@@ -116,8 +117,15 @@ export function useRowDrag({
       if (to >= 0 && to < count) onMove(i, to);
     },
   };
+  const down = useSteady(now.down);
+  const move = useSteady(now.move);
+  const up = useSteady(now.up);
+  const cancel = useSteady(now.cancel);
+  const key = useSteady(now.key);
+  const handle = useMemo<RowHandle>(() => ({ down, move, up, cancel, key }), [down, move, up, cancel, key]);
   const over = at ? landing(at.from, at.dy, at.h) : -1;
   return {
+    /** The same one at every drawing. */
     handle,
     /** The row being moved, or -1. */
     dragging: at ? at.from : -1,

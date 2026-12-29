@@ -1,7 +1,7 @@
 import type { Followed, PlaylistCard, Site, VideoCard } from '@sang/protocol';
 import type { FilmView, PlaylistView } from '@/ui';
 import { LEVEL } from '@/ui';
-import { type Here, isWhole } from '../downloads/here.ts';
+import { type AllHere, type Here, isWhole } from '../downloads/here.ts';
 import { playlistAt, type WatchPlace, watchAt } from './places.ts';
 
 // What the server says of videos and playlists, as cards and rows show it.
@@ -65,6 +65,27 @@ export function filmView(
     sub: about(video, Boolean(place?.list), here),
     here: isWhole(here),
     ...(trouble ? { trouble } : {}),
+  };
+}
+
+/**
+ * The same for a whole list, again and again. A video that says the same as the last time is the same object, so of
+ * hundreds of rows only those that changed are drawn.
+ */
+export function filmViews(list?: string) {
+  let before = new Map<VideoCard, readonly [Here | undefined, FilmView]>();
+  return (videos: readonly VideoCard[], all: AllHere): readonly FilmView[] => {
+    const now: typeof before = new Map();
+    for (const video of videos) {
+      const here = all[video.key];
+      const was = before.get(video);
+      now.set(
+        video,
+        was && was[0] === here ? was : [here, filmView(video, { here, ...(list ? { place: { list } } : {}) })],
+      );
+    }
+    before = now;
+    return Array.from(now.values(), ([, view]) => view);
   };
 }
 

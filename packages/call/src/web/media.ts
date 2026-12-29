@@ -39,6 +39,10 @@ export class Workbench {
   }
 }
 
+/** Turned off for this site, in the browser or on the phone: only its settings help. */
+const BLOCKED = 'blocked in browser site settings';
+export const isBlocked = (error: string) => error.includes(BLOCKED);
+
 async function ask(kind: 'audio' | 'video', constraints: MediaTrackConstraints): Promise<MediaStreamTrack> {
   const name = kind === 'audio' ? 'Microphone' : 'Camera';
   if (!navigator.mediaDevices?.getUserMedia) throw new DeviceError(`${name} not available in this browser`);
@@ -46,8 +50,7 @@ async function ask(kind: 'audio' | 'video', constraints: MediaTrackConstraints):
   try {
     [track] = (await navigator.mediaDevices.getUserMedia({ [kind]: constraints })).getTracks();
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'NotAllowedError')
-      throw new DeviceError(`${name} blocked in browser site settings`);
+    if (err instanceof DOMException && err.name === 'NotAllowedError') throw new DeviceError(`${name} ${BLOCKED}`);
   }
   if (!track) throw new DeviceError(`No ${name.toLowerCase()} found`);
   return track;

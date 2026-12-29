@@ -80,8 +80,7 @@ export function Controls({ playing, onToggle, time, seek, start, end }: Controls
           upright ? 'flex-col-reverse' : 'flex-col',
           under ? 'top-full pt-2' : 'bottom-0',
           layout === 'wide' && 'px-3 pb-1.5',
-          layout === 'side' &&
-            'pr-[max(12px,env(safe-area-inset-right))] pb-[max(4px,var(--safe-b))] pl-[max(12px,env(safe-area-inset-left))]',
+          layout === 'side' && 'pr-[max(12px,var(--safe-r))] pb-[max(4px,var(--safe-b))] pl-[max(12px,var(--safe-l))]',
           layout === 'tall' && 'px-3 pb-1',
         )}
       >

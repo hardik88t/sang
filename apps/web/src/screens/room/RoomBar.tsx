@@ -136,7 +136,13 @@ export function RoomLine({
 export function FilmBar({ room, film, onSmall }: { room: RoomHead; film: FilmHead | null; onSmall: () => void }) {
   const { layout, side, setSide } = useStage();
   return (
-    <div className="flex items-center gap-1 pt-[max(4px,var(--safe-t))] pl-[max(4px,env(safe-area-inset-left))]">
+    <div
+      className={cx(
+        'flex items-center gap-1 pl-[max(4px,var(--safe-l))]',
+        // Held upright, the film begins below the clock already.
+        layout === 'side' ? 'pt-[max(4px,var(--safe-t))]' : 'pt-1',
+      )}
+    >
       <IconButton label="Keep watching in a corner" icon={ChevronDown} onClick={onSmall} look="clear" />
       {layout !== 'upright' && (
         <button

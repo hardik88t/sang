@@ -16,8 +16,8 @@ class TestSite(private val assets: AssetManager) : Closeable {
 
     /** Paths asked for, with their query. */
     val asked = CopyOnWriteArrayList<String>()
-    /** Who asked for a path the last time: its user agent. */
-    val agents: MutableMap<String, String> = ConcurrentHashMap()
+    /** Who asked for a path the last time: its user agent and its cookies. */
+    val who: MutableMap<String, String> = ConcurrentHashMap()
 
     init {
         thread(isDaemon = true) {
@@ -34,7 +34,7 @@ class TestSite(private val assets: AssetManager) : Closeable {
         while (true) lines += reader.readLine()?.ifEmpty { null } ?: break
         val path = lines.firstOrNull()?.split(' ')?.getOrNull(1) ?: return
         asked += path
-        lines.firstOrNull { it.startsWith("user-agent:", true) }?.let { agents[path] = it }
+        who[path] = lines.filter { it.startsWith("user-agent:", true) || it.startsWith("cookie:", true) }.joinToString("\n")
         if (path.startsWith("/film.mp4")) return film(client, lines.firstOrNull { it.startsWith("range:", true) })
         val body = when {
             path == "/frame" -> "<script>parent.postMessage(typeof sangNative, '*')</script>".toByteArray()

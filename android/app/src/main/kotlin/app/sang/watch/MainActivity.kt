@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     private var crashedAt = 0L
     private var pageHasBack = false
     private var permissionsDone: ((Set<String>) -> Unit)? = null
+    private val waiting = ArrayDeque<() -> Unit>()
     private var filesDone: ((Array<Uri>?) -> Unit)? = null
 
     private val back = object : OnBackPressedCallback(false) {
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         val done = permissionsDone
         permissionsDone = null
         done?.invoke(answers.filterValues { it }.keys)
+        while (permissionsDone == null) waiting.removeFirstOrNull()?.invoke() ?: break
     }
 
     private val files = registerForActivityResult(StartActivityForResult()) { result ->
@@ -120,7 +122,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
 
     private fun makePage() {
         chrome = PageChrome(origin, this)
-        web = newPage(this, version = BuildConfig.VERSION_CODE)
+        web = newPage(this, origin, version = BuildConfig.VERSION_CODE)
         web.webViewClient = PageClient(origin, this)
         web.webChromeClient = chrome
         bridge.attach(web)
@@ -304,10 +306,14 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     // --- questions to the person
 
     override fun askPermissions(names: List<String>, done: (Set<String>) -> Unit) {
+        // A second question while one is on the screen would cancel it: mic and camera are often asked for at once.
+        if (permissionsDone != null) {
+            waiting += { askPermissions(names, done) }
+            return
+        }
         val given = names.filter { checkSelfPermission(it) == PERMISSION_GRANTED }.toSet()
         val missing = names - given
-        // A second question while one is on the screen would cancel it.
-        if (missing.isEmpty() || permissionsDone != null) return done(given)
+        if (missing.isEmpty()) return done(given)
         permissionsDone = { done(given + it) }
         permissions.launch(missing.toTypedArray())
     }

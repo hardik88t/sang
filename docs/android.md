@@ -39,9 +39,7 @@ app has is `null` in a browser, so there is nothing to ask about "is this the ap
 | It plays, stops or jumps | `native().media.state({ playing, at, rate, atWall: Date.now() })`; not on every tick |
 | A button on the lock screen or the headphones | `native().media.onButton(({ do, to, by }) => …)`: ask the room, as the page's own button does |
 | The film or the room is left | `native().media.clear()` |
-| Somebody joins the call | `await native().call.start({ title, mic, camera })` **before** `getUserMedia`; it asks for the permissions and can fail with `denied` or `denied-forever` |
-| Mic or camera go on or off, the call ends | `native().call.update(…)`, `native().call.end()` |
-| Where the sound goes | `native().call.audio`: with something in the ears, open the mic without echo removal |
+| A call | nothing: `features/phone/inCall.ts` tells the phone about the room's call, rests the camera while the app is out of sight, and `inEars()` picks the mic that keeps the film in stereo |
 | A room is open | `native().pip?.configure({ auto: true, w, h, rect })`: leaving the app makes the small window. While `pip.state.on`, show only the film and the faces |
 | Full screen, turning, a lit screen | `native().fullscreen(on)`, `.orientation(to)`, `.keepOn(on)` |
 | Sharing a link | `native().share({ title, url })` |
@@ -52,7 +50,8 @@ app has is `null` in a browser, so there is nothing to ask about "is this the ap
 
 With the screen off the page still says it is visible while a call or a film goes on, so it isn't put to sleep.
 `document.visibilityState` is only `hidden` when nothing is going on. The service worker must leave `http://127.0.0.1` alone: that
-is the phone handing over a saved film.
+is the phone handing over a saved film. The site only lets a page load from there when it hears that it is the app: from the name
+`SangApp/<number>`, or from the cookie `sang-app`, because what a service worker asks for goes by the phone's own name.
 
 ## Why it is like this
 

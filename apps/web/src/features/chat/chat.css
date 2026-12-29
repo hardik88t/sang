@@ -272,7 +272,7 @@
   align-items: flex-end;
   gap: 6px;
   margin: 0;
-  padding: 7px 10px max(8px, env(safe-area-inset-bottom));
+  padding: 7px 10px max(8px, var(--safe-b));
   border-top: 1px solid var(--line);
 }
 .sang-chat-round,

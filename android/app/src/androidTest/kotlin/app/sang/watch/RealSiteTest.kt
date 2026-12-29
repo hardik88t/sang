@@ -2,6 +2,7 @@ package app.sang.watch
 
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
+import app.sang.core.bridge.CallAction
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
@@ -27,6 +28,29 @@ class RealSiteTest : OnPhone() {
         SystemClock.sleep(1500) // pictures and movements, for the screenshot
     }
 
+    private fun press(label: String) = until("$label can be pressed") {
+        js("(() => { const b = document.querySelector('button[aria-label=\"$label\"]'); b?.click(); return !!b })()") == true
+    }
+
+    /** The room's own call, with the phone's side of it. */
+    private fun call() {
+        allowCalls()
+        press("Start a call")
+        until("the phone knows of the call") { Session.call.value?.mic == true }
+        assertEquals("Film night", Session.call.value?.title)
+        picture("real-call")
+        Session.presses.tryEmit(Session.Press.Call(CallAction.MIC))
+        until("the notification's button turns the mic off") { Session.call.value?.mic == false }
+        device.sleep()
+        SystemClock.sleep(3000)
+        Session.presses.tryEmit(Session.Press.Call(CallAction.MIC))
+        until("and on again with the screen off") { Session.call.value?.mic == true }
+        device.wakeUp()
+        shell("wm dismiss-keyguard")
+        press("Leave the call")
+        until("the call is over") { Session.call.value == null }
+    }
+
     @Test fun fromTheFirstScreenIntoARoomAndBack() {
         at("/signin")
         picture("real-sign-in")
@@ -45,6 +69,7 @@ class RealSiteTest : OnPhone() {
         assertEquals("without loading the page again", 1, js("window.mark"))
         says("Film night")
         picture("real-room")
+        call()
 
         device.pressBack()
         at("/")

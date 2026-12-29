@@ -1,13 +1,9 @@
 package app.sang.watch
 
-import android.Manifest.permission.CAMERA
-import android.Manifest.permission.POST_NOTIFICATIONS
-import android.Manifest.permission.RECORD_AUDIO
 import android.app.Notification
 import android.app.NotificationManager
 import android.media.AudioManager
 import android.media.session.MediaController
-import android.os.Build.VERSION.SDK_INT
 import android.os.SystemClock
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -17,11 +13,6 @@ import org.junit.Test
 /** Films and calls when nobody looks at the page, in the small window and from the lock screen. */
 class WatchingTest : OnTestPage() {
     private val audio = context.getSystemService(AudioManager::class.java)
-
-    private fun allowCalls() {
-        listOfNotNull(RECORD_AUDIO, CAMERA, POST_NOTIFICATIONS.takeIf { SDK_INT >= 33 })
-            .forEach { instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it) }
-    }
 
     /** How far the film got in the next seconds, as a share of real time. */
     private fun pace(seconds: Long): Double {

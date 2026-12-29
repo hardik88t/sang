@@ -1,9 +1,13 @@
 package app.sang.watch
 
+import android.Manifest.permission.CAMERA
+import android.Manifest.permission.POST_NOTIFICATIONS
+import android.Manifest.permission.RECORD_AUDIO
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build.VERSION.SDK_INT
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
 import androidx.test.uiautomator.UiDevice
@@ -115,6 +119,11 @@ abstract class OnPhone {
             if (SystemClock.elapsedRealtime() > end) throw AssertionError("Waited $seconds s until $what")
             SystemClock.sleep(100)
         }
+    }
+
+    protected fun allowCalls() {
+        listOfNotNull(RECORD_AUDIO, CAMERA, POST_NOTIFICATIONS.takeIf { SDK_INT >= 33 })
+            .forEach { instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it) }
     }
 
     protected fun playFilm(background: Boolean) {

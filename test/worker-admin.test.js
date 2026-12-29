@@ -282,3 +282,31 @@ test('sign-in links: the admin makes one, it signs that account in once, and nev
   await call(`/api/admin/users/${id}/delete`, {});
   assert.equal((await use(gone)).status, 403);
 });
+
+// Wrong passwords, each from an address of its own choosing.
+const signIn = (username, password, ip) => worker.fetch(new Request('https://sang.example/api/auth/login', {
+  method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ username, password }),
+}), env, { waitUntil: () => {} });
+
+test('wrong passwords: one home’s addresses count as one, and a name has a limit of its own', { skip: !sqlite && 'needs node:sqlite' }, async () => {
+  for (const username of ['meera', 'kabir']) assert.equal((await call('/api/admin/users', { username, password: 'right-password' })).status, 201);
+  // One home has as many IPv6 addresses as it likes: five tries, not five for each.
+  const home = (n) => `2001:db8:0:7::${n.toString(16)}`;
+  for (let n = 1; n <= 5; n++) assert.equal((await signIn('meera', 'wrong-password', home(n))).status, 403);
+  const held = await signIn('meera', 'right-password', home(6));
+  assert.equal(held.status, 429);
+  assert.ok(Number(held.headers.get('Retry-After')) > 0);
+  for (let n = 7; n <= 40; n++) assert.equal((await signIn('meera', 'wrong-password', home(n))).status, 429);
+  assert.equal((await signIn('kabir', 'right-password', '192.0.2.9')).status, 200);
+  assert.equal((await signIn('meera', 'right-password', '2001:db8:0:8::1')).status, 200, 'one home can’t keep meera out everywhere');
+
+  // From many places at once: a name’s own limit holds them all, and only for that name.
+  await env.DB.prepare('DELETE FROM login_fails').run();
+  for (let n = 1; n <= 10; n++) assert.equal((await signIn('meera', 'right-password', `198.51.100.${n}`)).status, 200);
+  for (let n = 1; n <= 30; n++) assert.equal((await signIn('meera', 'wrong-password', `203.0.113.${n}`)).status, 403, 'signing in used none of them up');
+  assert.equal((await signIn('meera', 'right-password', '192.0.2.1')).status, 429);
+  assert.equal((await signIn('kabir', 'right-password', '192.0.2.1')).status, 200);
+  // The wait ends by itself.
+  await env.DB.prepare('UPDATE login_fails SET until = ?').bind(Date.now() - 1).run();
+  assert.equal((await signIn('meera', 'right-password', '192.0.2.1')).status, 200);
+});

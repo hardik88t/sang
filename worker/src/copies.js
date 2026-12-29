@@ -384,7 +384,7 @@ export async function copiesApi(env, req, user, [id, key], check) {
   try {
     // A film in a zip is copied for those who may see it, and no one else is told its copy's key.
     const inZip = found.kind === 'link' ? await entryOf(env, found.ref) : null;
-    if (inZip && !(await canSeeZipFilm(env, user, inZip.zip.id, found.ref))) throw new CopyError(ZIP_GONE);
+    if (inZip && !(await canSeeZipFilm(env, user, found.ref))) throw new CopyError(ZIP_GONE);
     let row = await copyFor(env, found.kind, found.ref);
     let info = {};
     if (!row || row.state === 'failed' || row.state === 'part') {

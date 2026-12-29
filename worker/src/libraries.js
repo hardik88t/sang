@@ -31,7 +31,7 @@ import {
 import { copiesOn, copyFor, copyView, copiesOf } from './copies.js';
 import { audioStorageOn, deleteMediaAudioFiles, tracksForMedia } from './audio.js';
 import { decodeVideoKey } from '../../audio-format.js';
-import { keepZip, knownZip, refOf, releaseZips, sorted, titleOf, videosOf, zipOf, ZipError, STALE_MS as ZIP_STALE } from './zips.js';
+import { canSeeZipFilm, keepZip, knownZip, refOf, releaseZips, sorted, titleOf, videosOf, zipFilmsFor, zipOf, ZipError, STALE_MS as ZIP_STALE } from './zips.js';
 import { canOpen, forget, isAdded, isBlocked, isLevel, listedFor, mediaVisibleFor, newShareKey, remember, SHARE_KEY } from './access.js';
 
 const json = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -236,8 +236,11 @@ const sharing = (user, x) => ({
 });
 
 async function view(env, user) {
-  const libs = await visibleLibraries(env, user);
-  const copies = await copiesOf(env);
+  const [libs, mine, shared, copies] = await Promise.all([visibleLibraries(env, user), myMedia(env, user), sharedMedia(env, user), copiesOf(env)]);
+  // A copy's address is all it takes to play it, so a video in a zip has one here only for those who may play it.
+  const inZips = [...libs.flatMap((l) => l.items), ...mine, ...shared].filter((m) => m.kind === 'link' && parseZipEntry(m.ref)).map((m) => m.ref);
+  const playable = await zipFilmsFor(env, user, inZips);
+  for (const ref of inZips) if (!playable.has(ref)) copies.delete(`link:${ref}`);
   const one = async (m) => ({ ...await itemView(env, m), ...(copies.has(`${m.kind}:${m.ref}`) ? { copy: copies.get(`${m.kind}:${m.ref}`) } : {}) });
   const items = (list) => Promise.all(list.map(async (m) => ({ ...await one(m), ...(m.lists ? { lists: m.lists, added: m.created } : {}), ...sharing(user, m) })));
   return {
@@ -249,8 +252,8 @@ async function view(env, user) {
       const its = await Promise.all(l.items.map(one));
       return { id: l.id, name: l.name, hidden: manages(user, l) ? l.hidden : [], mine: manages(user, l), ...sharing(user, l), items: its, sources: its };
     })),
-    media: await items(await myMedia(env, user)),
-    shared: await items(await sharedMedia(env, user)),
+    media: await items(mine),
+    shared: await items(shared),
   };
 }
 
@@ -976,7 +979,7 @@ export async function videoApi(env, req, user, url) {
 
   const isZip = kind === 'link' && Boolean(parseZipEntry(ref));
   const copyEnabled = copiesOn(env);
-  const copyRow = copyEnabled && (kind === 'drive_file' || kind === 'link')
+  const copyRow = copyEnabled && (kind === 'drive_file' || (kind === 'link' && (!isZip || await canSeeZipFilm(env, user, ref))))
     ? await copyFor(env, kind, ref).catch(() => null)
     : null;
   const audioTracks = m ? await tracksForMedia(env, m.id, { canDelete: m.owner_id === user.id }) : [];

@@ -52,7 +52,7 @@ is **public and open source**: read "Privacy" before every commit.
   a copy of its own, kept while a playlist follows the zip, and the zip's copy is
   deleted once all are made (kept if one couldn't be). A video inside is a link to
   a made-up `zip.sang.invalid` address that Sang answers itself, only for those
-  who may see the playlist (`canSeeZipFilm`), and is copied only like any link
+  who may see the zip (`canSeeZipFilm`; so is the address of its copy), and is copied only like any link
   (`test/worker-zips.test.js`).
 - **A queue is the room's and temporary; a playlist is kept.** Say *queue* in the
   pages, never *Up Next*. Watching solo runs `room.js` in the browser

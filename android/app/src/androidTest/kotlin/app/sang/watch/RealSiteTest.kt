@@ -2,6 +2,8 @@ package app.sang.watch
 
 import android.content.Intent
 import android.os.SystemClock
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.test.platform.app.InstrumentationRegistry
 import app.sang.core.bridge.CallAction
 import org.json.JSONObject
@@ -14,6 +16,12 @@ class RealSiteTest : OnPhone() {
     override fun before() {
         MainActivity.oldestWebView = 111
         assumeTrue(InstrumentationRegistry.getArguments().getString("site") == "real")
+    }
+
+    /** The next one starts signed out. */
+    override fun after() = instrumentation.runOnMainSync {
+        CookieManager.getInstance().removeAllCookies(null)
+        WebStorage.getInstance().deleteAllData()
     }
 
     override fun page() = until("the page is drawn", 60) { js("document.querySelector('#app')?.childElementCount > 0") == true }

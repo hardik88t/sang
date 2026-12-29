@@ -67,11 +67,15 @@ class PlayerTest : WithPlayer() {
             ask("call('player.seek', { to: 5 })")
             until("pictures of $track are there") { near(pixel(LOW), Color.WHITE) }
             picture("player-captions-$track")
+            // It is there from the fourth second to the sixth. Later than the file says, it isn't there yet.
+            ask("call('player.captions', { track: $track, delay: 1.5 })")
+            until("not yet") { !near(pixel(LOW), Color.WHITE) }
+            ask("call('player.captions', { track: $track, delay: 0 })")
+            until("there again") { near(pixel(LOW), Color.WHITE) }
             ask("call('player.seek', { to: 6.5 })")
             until("and gone") { !near(pixel(LOW), Color.WHITE) }
-            // Half a second later than the file says, they're there still.
-            ask("call('player.captions', { track: $track, delay: 0.7 })")
-            until("later") { near(pixel(LOW), Color.WHITE) }
+            ask("call('player.seek', { to: 5 })")
+            until("back for the last question") { near(pixel(LOW), Color.WHITE) }
         }
         ask("call('player.captions', { delay: 0 })")
         until("no captions") { !near(pixel(LOW), Color.WHITE) }

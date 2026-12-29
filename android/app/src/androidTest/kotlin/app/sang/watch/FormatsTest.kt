@@ -3,6 +3,7 @@ package app.sang.watch
 import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,8 +50,7 @@ class FormatsTest : WithPlayer() {
         note("Player: starts after $start ms; its clock is ${offs[offs.size / 2] / 1000.0} ms from the picture, ${offs[offs.size / 20] / 1000.0} to ${offs[offs.size * 19 / 20] / 1000.0} for 9 of 10")
         assertTrue("its clock is the picture's: $offs", abs(offs[offs.size / 2]) < 50_000)
         for (rate in listOf(1.015, 0.97, 1.12, 1.5, 2.0)) {
-            val after = speedsUp(rate)
-            note("Player: speed $rate holds after $after ms")
+            note("Player: at speed $rate its clock is off by ${speedsUp(rate)}")
         }
         ask("call('player.rate', { rate: 1 })")
         val seeks = listOf(8.0, 1.0, 5.5, 4.9).map { took("player.seek", "{ to: $it }", "!m.seeking && m.state === 'ready'") }
@@ -62,20 +62,20 @@ class FormatsTest : WithPlayer() {
 
     private fun took(call: String, args: String, isIt: String) = (ask("took('$call', $args, 'player', (m) => $isIt)") as Number).toInt()
 
-    /** When the film's own clock runs at the new speed, in milliseconds after it was asked. */
-    private fun speedsUp(rate: Double): Long {
-        ask("call('player.seek', { to: 1 })")
+    /** How far the film's clock is from where the new speed should have it, at so many milliseconds after it was asked. */
+    private fun speedsUp(rate: Double): String {
         ask("call('player.rate', { rate: 1 })")
-        until("it plays") { onMain { player.inside?.run { isPlaying && currentPosition > 1300 } } == true }
-        val asked = SystemClock.elapsedRealtimeNanos()
-        ask("call('player.rate', { rate: $rate })")
-        val seen = List(60) {
-            SystemClock.sleep(20)
-            onMain { SystemClock.elapsedRealtimeNanos() - asked to checkNotNull(player.inside).currentPosition }
+        ask("call('player.seek', { to: 1 })")
+        until("it plays") { onMain { player.inside?.run { isPlaying && currentPosition > 2000 } } == true }
+        val (asked, from) = onMain {
+            player.rate(rate)
+            SystemClock.elapsedRealtimeNanos() to checkNotNull(player.inside).currentPosition
         }
-        // The straight line it ends on, followed back to where it began.
-        val (end, at) = seen.last()
-        return seen.lastOrNull { (time, place) -> abs(at - (end - time) / 1e6 * rate - place) > 12 * maxOf(1.0, abs(rate - 1) * 10) }?.let { it.first / 1_000_000 } ?: 0
+        return listOf(100, 200, 300, 500, 800, 1200, 1700, 2500).joinToString(prefix = "ms: ") { at ->
+            until("$at ms later") { SystemClock.elapsedRealtimeNanos() - asked > at * 1_000_000L }
+            val (time, place) = onMain { SystemClock.elapsedRealtimeNanos() - asked to checkNotNull(player.inside).currentPosition }
+            "${(place - from - time / 1e6 * rate).roundToInt()} at $at"
+        }
     }
 
     private fun decoders() = onMain { player.inside?.run { "${videoFormat?.sampleMimeType} ${audioFormat?.sampleMimeType}" } }

@@ -13,8 +13,9 @@ import app.sang.core.bridge.PictureTrack
 import app.sang.core.bridge.PlayerLook
 import app.sang.core.bridge.SoundTrack
 
-/** The tracks of one kind, in the order of the file. */
-fun Tracks.of(kind: Int): List<Tracks.Group> = groups.filter { it.type == kind }
+/** The tracks of one kind, in the order of the file. Android has them by which decoder takes them; their names are numbers. */
+fun Tracks.of(kind: Int): List<Tracks.Group> =
+    groups.filter { it.type == kind }.sortedBy { it.mediaTrackGroup.id.toIntOrNull() ?: 0 }
 
 private val PICTURES = setOf(
     MimeTypes.APPLICATION_PGS, MimeTypes.APPLICATION_VOBSUB, MimeTypes.APPLICATION_DVBSUBS,

@@ -85,7 +85,7 @@ function Details({
       </div>
       <div className="mb-8 flex gap-3">
         <ButtonLink look="main" href={r.href} grow="phone">
-          {r.here.length ? 'Join' : 'Open the room'}
+          {r.inside ? 'Go back to the room' : r.here.length ? 'Join' : 'Open the room'}
         </ButtonLink>
         <Button icon={Share2} onClick={onShare} grow="phone">
           Share link

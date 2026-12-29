@@ -4,8 +4,9 @@ import { useSelect, useStore } from '@/app/useStore.ts';
 import { FilmButton, NewDot } from '@/screens/room/Controls.tsx';
 import { type Side, useStage } from '@/screens/room/stage.ts';
 import { CallButton } from '../call/CallButton.tsx';
+import { BarButton } from '../reactions/BarButton.tsx';
 
-/** What the room itself has on the film: the call, what's up next and the chat. First in the controls' `end` row. */
+/** What the room itself has on the film: the call, the reactions bar, the queue and the chat. First in the controls' `end` row. */
 export function RoomButtons({ session: { client, call, chat, playback } }: { session: RoomSession }) {
   const { layout, side, setSide } = useStage();
   const room = useStore(client.room);
@@ -17,6 +18,8 @@ export function RoomButtons({ session: { client, call, chat, playback } }: { ses
       {room?.rules.calls !== false && <CallButton call={call} />}
       {layout !== 'upright' && (
         <>
+          {/* An open chat has its own row of them, and the bar is away. */}
+          {side !== 'chat' && <BarButton look="clear" />}
           {/* Fullscreen on an upright phone has no room for all of them. */}
           {layout !== 'tall' && (
             <FilmButton

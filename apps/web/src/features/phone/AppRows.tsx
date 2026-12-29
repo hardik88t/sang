@@ -7,11 +7,10 @@ import { LinkRow, Rows } from '@/ui';
 import { pressUpdate } from './update.ts';
 import { updateWords } from './words.ts';
 
-/** About the Android app: its version and updates inside it, where to get it in a phone's browser, else nothing. */
+/** About the Android app: its version and updates inside it, where to get it in the browser of an Android phone. */
 export function AppRows() {
   const phone = native();
-  if (phone.app) return <InTheApp phone={phone} app={phone.app} />;
-  return /Android/.test(navigator.userAgent) ? <GetTheApp /> : null;
+  return phone.app ? <InTheApp phone={phone} app={phone.app} /> : <GetTheApp />;
 }
 
 const InTheApp = ({ phone, app }: { phone: Native; app: NativeApp }) => (
@@ -54,7 +53,9 @@ function GetTheApp() {
     queryKey: ['android-app'],
     queryFn: async () => {
       const answer = await fetch('/app/latest.json');
-      return answer.ok ? ((await answer.json()) as { version: string; bytes: number }) : null;
+      // Read in every case: an answer nobody reads keeps its connection busy.
+      const app = (await answer.json()) as { version: string; bytes: number };
+      return answer.ok ? app : null;
     },
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,

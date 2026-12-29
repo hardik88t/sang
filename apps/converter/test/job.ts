@@ -40,7 +40,6 @@ export function shrink({ bucket }: Lab, box: Container, film: Input, goal: Goal,
     merge: async () => {},
     film: async (_id, more) => Boolean(Object.assign(facts, more)),
     uses: async () => (facts.file ? [facts.file.base] : []),
-    unpack: nobody,
     jobs: async () => new Map(),
   };
   const oops: unknown[] = [];
@@ -59,7 +58,7 @@ export function shrink({ bucket }: Lab, box: Container, film: Input, goal: Goal,
   );
   const ask: Ask = { kind: 'shrink', of: 'film', from: fileOf(film), goal };
   const over = (async () => {
-    await runner.start({ id: 'job', film: 'small', who: 'someone', parent: null, ask });
+    await runner.start({ id: 'job', film: 'small', who: 'someone', ask });
     // The alarm, as the runtime rings it, until all of it is cleared up.
     while (!(await store.get<{ settled: boolean }>('job'))?.settled) {
       await clock.sleep(Math.max(0, (store.alarm ?? 0) - clock.now()));

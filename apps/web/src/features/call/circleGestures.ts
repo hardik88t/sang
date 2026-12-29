@@ -1,6 +1,8 @@
 // A finger or a mouse on one circle: drag it, tap it for its buttons, and hold your own
 // while muted to talk. Each circle has its own, so touching another one ends nothing.
 
+import { noClick } from '@/ui';
+
 /** Still for this long is a hold. Once live, a small wiggle is still a hold. */
 const TALK_AFTER_MS = 300;
 const DRAG_AFTER = 7;
@@ -33,6 +35,7 @@ export function circleGestures(el: HTMLElement, moves: CircleMoves): () => void 
   };
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || press) return;
+    if (e.pointerType !== 'mouse') noClick(); // its buttons come as the finger leaves
     el.setPointerCapture(e.pointerId);
     const { x, y } = moves.centre();
     press = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - x, dy: e.clientY - y, state: 'still' };

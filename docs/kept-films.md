@@ -17,6 +17,7 @@ plays from there, for everyone who may see it, also when the link stops. Nothing
 | `kept/extras.ts` | captions and the picture that came with a film |
 | `kept/book.ts` | what the work needs from the database: places, space, the same film twice, the finished film |
 | `kept/space.ts` | the 50 GB, what goes when, deleting |
+| `kept/line.ts` | how much is made at once, and who is next |
 | `kept/chores.ts` | every ten minutes: what mustn't depend on anybody having Sang open |
 | `kept/shelf.ts`, `kept/libraries.ts` | the admin's Storage page: every film, how long it stays, whose it is |
 | `kept/clean.ts` | cleaning up: what goes, and files in the bucket that nobody knows |
@@ -34,11 +35,15 @@ of its films is copied straight out of it, and nothing copies the zip itself. Fr
 
 ## The rules
 
-- **50 GB and not a byte more.** `kept.bytes` is what a film has or was promised, and `leaving.bytes` what isn't erased yet.
-  Space is taken in one statement that counts both, so two films can't be promised the same. A film that turns out bigger
-  than its site said asks again before it goes on. More than 50 GB costs more: only the owner says so.
-- A film stays a day, or a week for people the admin trusts. From half full on the oldest go first, never one that is
-  being watched or made, and nothing goes for a film that wouldn't fit anyway.
+- **50 GB and not a byte more.** `kept.bytes` is what a film has or was promised, `leaving.bytes` what isn't erased yet,
+  and `sounds.bytes` the sound tracks people brought. Space is taken in one statement that counts all three, so two films
+  can't be promised the same. A film that turns out bigger than its site said asks again before it goes on. More than
+  50 GB costs more: only the owner says so.
+- A film stays a day, or a week for people the admin trusts, or as long as the admin says. From half full on the oldest of
+  people they don't trust go first, and from four fifths on the oldest of anyone, for a trusted person's film. Never one
+  that is being watched or made, or that the admin said stays, and nothing goes for a film that wouldn't fit anyway.
+- **Six copies at once**, two for one person unless they're the admin, and three films being made smaller. The rest wait in
+  line, and the video's page says so.
 - A film is 20 GB at most. All films together of people the admin doesn't trust fill four fifths of the space at most, and
   they never push out a trusted person's.
 - **Clean up** deletes films whose time is over, copies that didn't work, the second of two alike (whoever had it plays the

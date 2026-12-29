@@ -203,14 +203,14 @@ export function FilmBar({
 }
 
 /** Under the film on a laptop: what is on, and what can be done with it. */
-export function FilmLine({ film, actions }: { film: FilmHead; actions?: ReactNode }) {
+export function FilmLine({ film, menu = [] }: { film: FilmHead; menu?: MenuGroups | undefined }) {
   return (
     <div className="flex min-h-14 shrink-0 items-center gap-3 pt-3">
       <div className="min-w-0 flex-1">
         <h2 className="truncate font-voice text-title leading-7">{film.title}</h2>
         {film.facts && <p className="truncate text-muted text-small">{film.facts}</p>}
       </div>
-      {actions}
+      <MoreMenu name={film.title} groups={menu} className="-mr-2" />
     </div>
   );
 }

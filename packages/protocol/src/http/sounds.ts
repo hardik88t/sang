@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
 import { pieceRoute, route } from './route.ts';
 
-// Owner: the library thread. Sound people bring to a film themselves, mostly another language. It plays in step with
+// Sound people bring to a film themselves, mostly another language. It plays in step with
 // the film for whoever wants it, YouTube's too, and goes when its owner takes the video out of their Library.
 
 /** The most one may be, in bytes. */

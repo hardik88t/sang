@@ -1,4 +1,4 @@
-// Owner: the sign-in thread. What the browser is told it may do on our pages. What isn't named here
+// What the browser is told it may do on our pages. What isn't named here
 // can't run or load, so a mistake somewhere else has little to work with.
 
 const YOUTUBE = 'https://www.youtube-nocookie.com';

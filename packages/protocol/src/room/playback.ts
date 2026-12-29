@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import type { Accepts, MessageOf } from './envelope.ts';
 import { SPEEDS } from './numbers.ts';
 
-// Owner: the playback thread. Types start with `pb.`.
+// Types start with `pb.`.
 // Every time is the room's own clock, in ms, unless it says otherwise. Places in a film are in seconds.
 
 export const Secs = z.number().check(z.gte(0), z.lte(1_000_000));

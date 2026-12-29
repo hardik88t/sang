@@ -48,7 +48,7 @@ async function doTo({ id, username }: Account, what: Exclude<PersonDo, 'link'>):
 
 type Asking = { what: 'delete'; person: Account } | { what: 'close'; room: AdminRoom };
 
-/** /admin. Owner: the sign-in thread. */
+/** /admin */
 export function AdminPage() {
   const { viewer } = useRouteContext({ from: '/inside' });
   const [q, setQ] = useState('');

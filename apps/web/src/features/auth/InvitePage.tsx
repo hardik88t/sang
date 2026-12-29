@@ -6,7 +6,7 @@ import { DeadLink, Looking } from '@/screens/entry/Entry.tsx';
 import { useWord } from './entering.ts';
 import { NewAccount } from './NewAccount.tsx';
 
-/** /invite#word. Owner: the sign-in thread. */
+/** /invite#word */
 export function InvitePage() {
   const word = useWord();
   const navigate = useNavigate();

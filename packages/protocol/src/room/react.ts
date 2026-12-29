@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import { Emoji, Key, type Who } from './chat.ts';
 import type { Accepts, MessageOf } from './envelope.ts';
 
-// Owner: the calls and room experience thread. Types start with `react.`.
+// Types start with `react.`.
 
 /** 2 and 3 are held down before they're sent: a big one, and a huge one. */
 export const ReactionSize = z.union([z.literal(1), z.literal(2), z.literal(3)]);

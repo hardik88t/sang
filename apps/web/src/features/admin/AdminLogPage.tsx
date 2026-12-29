@@ -7,7 +7,7 @@ import { dayOf, didWhat, timeOf } from './words.ts';
 
 const { log } = routes.admin;
 
-/** /admin/log. Owner: the sign-in thread. */
+/** /admin/log */
 export function AdminLogPage() {
   const query = useInfiniteQuery({
     queryKey: [log.path],

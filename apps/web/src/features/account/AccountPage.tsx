@@ -13,7 +13,7 @@ const a = routes.auth;
 const sessions = ask(a.sessions, {});
 const again = () => queryClient.invalidateQueries({ queryKey: sessions.queryKey });
 
-/** /you/account. Owner: the sign-in thread. */
+/** /you/account */
 export function AccountPage() {
   const { viewer } = useRouteContext({ from: '/inside' });
   const navigate = useNavigate();

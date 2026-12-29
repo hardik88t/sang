@@ -3,7 +3,7 @@ import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core
 import { users } from './accounts.ts';
 import { at } from './columns.ts';
 
-// Owner: the storage thread. Films kept in Sang's own bucket.
+// Films kept in Sang's own bucket.
 
 // One film in the bucket. Several videos may point at the same one: it's the same film by two links.
 // Its files are all in the folder films/<id>. When a row goes, a trigger puts that folder in `leaving`.

@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import type { Accepts, MessageOf } from './envelope.ts';
 import { CHAT_TEXT_MOST } from './numbers.ts';
 
-// Owner: the calls and room experience thread. Types start with `chat.`.
+// Types start with `chat.`.
 
 /** Made up by the page that sends something, to know its own again when it comes back. */
 export const Key = z.string().check(z.minLength(1), z.maxLength(40));

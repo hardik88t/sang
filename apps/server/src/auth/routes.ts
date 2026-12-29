@@ -21,8 +21,6 @@ import { signIn, signInByLink } from './signin.ts';
 import { closeSockets } from './sockets.ts';
 import { sameWord } from './words.ts';
 
-// Owner: the sign-in thread.
-
 const AWAY = 'We couldn’t check that name just now. Try again in a minute';
 type NotOpen = Record<LinkIs['is'], string>;
 const NO_INVITE: NotOpen = {

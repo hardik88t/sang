@@ -2,8 +2,6 @@ import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { at } from './columns.ts';
 import { items } from './library.ts';
 
-// Owner: the library thread.
-
 // Sound someone brought to a video of theirs. It goes with the video when that leaves their Library, and a trigger then
 // puts its file in `leaving`.
 export const sounds = sqliteTable(

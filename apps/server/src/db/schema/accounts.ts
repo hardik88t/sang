@@ -3,8 +3,6 @@ import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { at } from './columns.ts';
 
-// Owner: the sign-in thread.
-
 export const users = sqliteTable('users', {
   // Never given out twice: addresses signed for an account that is gone must not open for the next one.
   id: integer('id').primaryKey({ autoIncrement: true }),

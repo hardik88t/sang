@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
 import type { Accepts, MessageOf } from './envelope.ts';
 
-// Owner: the calls and room experience thread. Types start with `call.`.
+// Types start with `call.`.
 //
 // The room decides who has a seat in the call and whose mic or camera is off. Sound and pictures go
 // straight between the devices, and `call.signal` only sets that up.

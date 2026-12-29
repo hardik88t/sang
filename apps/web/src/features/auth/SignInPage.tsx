@@ -8,7 +8,6 @@ import { DeadLink, Looking, SignIn, SignInLink } from '@/screens/entry/Entry.tsx
 import { useEnter, useWord } from './entering.ts';
 import { NewAccount } from './NewAccount.tsx';
 
-// Owner: the sign-in thread.
 export function SignInPage() {
   const word = useWord();
   const me = useQuery(meQuery);

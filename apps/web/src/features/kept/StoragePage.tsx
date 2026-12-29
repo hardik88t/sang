@@ -79,7 +79,7 @@ function toCopy(film: StoredFilm, onStop: (what: 'remove' | 'stopShrink') => voi
   };
 }
 
-/** /admin/storage. Owner: the storage thread. */
+/** /admin/storage */
 export function StoragePage() {
   const navigate = useNavigate();
   const [view, setView] = useState<StorageView>({ sort: 'new', by: '', pinned: false });

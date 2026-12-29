@@ -12,7 +12,7 @@ import { closeRoom, everyRoom, tellRooms } from './rooms.ts';
 import { changeSettings, readSettings } from './settings.ts';
 import { readSources } from './sources.ts';
 
-// Owner: the sign-in thread. `auth: 'admin'` in the contract lets only admins in here.
+// `auth: 'admin'` in the contract lets only admins in here.
 
 export function adminRoutes(app: App) {
   const a = routes.admin;

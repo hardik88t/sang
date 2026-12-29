@@ -4,7 +4,7 @@ import { Password } from './auth.ts';
 import { RoomRules } from './rooms.ts';
 import { route } from './route.ts';
 
-// Owner: the sign-in thread. What only the admin does. Nothing here shows what is in anyone's private
+// What only the admin does. Nothing here shows what is in anyone's private
 // room, playlist or film.
 
 /** The whole site's switches. A room's own rules can only take away from them. */

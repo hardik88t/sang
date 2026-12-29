@@ -1,7 +1,7 @@
 import * as z from 'zod/mini';
 import { route } from './route.ts';
 
-// Owner: the storage thread. Films Sang keeps itself, so they play when their link doesn't.
+// Films Sang keeps itself, so they play when their link doesn't.
 
 /** What is being done to a film now. */
 export const FilmWork = z.object({

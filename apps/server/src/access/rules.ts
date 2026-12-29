@@ -2,7 +2,7 @@ import type { Viewer, Visibility } from '@sang/protocol';
 import { type AnyColumn, and, eq, or, type SQL, sql } from 'drizzle-orm';
 import { refuse } from '../core/errors.ts';
 
-// Owner: the sign-in thread. Who may see and do what: the whole rule. Nobody else looks at
+// Who may see and do what: the whole rule. Nobody else looks at
 // `visibility` or `owner_id`. The files beside this one load what someone is to a thing and ask here.
 //
 //   public    on everybody's pages

@@ -5,8 +5,6 @@ import { users } from './accounts.ts';
 import { at, level } from './columns.ts';
 import { playlists } from './library.ts';
 
-// Owner: the lead thread.
-
 export interface RoomNow {
   people: string[];
   film: { key: string; title: string; thumb: string | null; playing: boolean } | null;

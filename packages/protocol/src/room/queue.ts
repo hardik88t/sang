@@ -3,7 +3,7 @@ import type { Accepts, MessageOf } from './envelope.ts';
 import { SHARED } from './numbers.ts';
 import { Count, MemberId, Secs } from './playback.ts';
 
-// Owner: the playback thread. Types start with `q.`.
+// Types start with `q.`.
 
 const text = (most: number) =>
   z.pipe(

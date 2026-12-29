@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import { FilmWork } from './kept.ts';
 import { route } from './route.ts';
 
-// Owner: the storage thread. The films Sang keeps, as the admin sees and clears them.
+// The films Sang keeps, as the admin sees and clears them.
 
 export const StoredFilm = z.object({
   id: z.string(),

@@ -3,7 +3,7 @@ import { Role, Username } from '../common.ts';
 import { RoomRules } from './rooms.ts';
 import { route } from './route.ts';
 
-// Owner: the sign-in thread. Who you are, coming in, going out, and looking after your own account.
+// Who you are, coming in, going out, and looking after your own account.
 
 export const Viewer = z.object({ id: z.number(), username: z.string(), role: Role, trusted: z.boolean() });
 export type Viewer = z.infer<typeof Viewer>;

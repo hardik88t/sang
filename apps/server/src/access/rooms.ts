@@ -3,8 +3,6 @@ import { and, eq, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import { roomMembers, rooms } from '../db/schema/index.ts';
 import { onTheirPages, type Role, roleOf, type Thing } from './rules.ts';
 
-// Owner: the sign-in thread.
-
 type Is = (typeof roomMembers.$inferSelect)['is'] | null;
 
 /** What someone is to a room. Whoever asks for a room has its link: that is the only way to name one. */

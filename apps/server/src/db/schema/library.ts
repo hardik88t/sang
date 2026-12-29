@@ -4,8 +4,6 @@ import { users } from './accounts.ts';
 import { at, level } from './columns.ts';
 import { kept } from './kept.ts';
 
-// Owner: the library thread.
-
 /** What's known of a video's file. All of it may be missing. */
 export interface VideoInfo {
   size?: number;

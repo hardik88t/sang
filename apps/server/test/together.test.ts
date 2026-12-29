@@ -17,7 +17,8 @@ it('chat, reactions and the call go on after the room slept', async () => {
   await evictDurableObject(await objectOf(room.id));
 
   const b = await bob.enter(room.id);
-  expect((await b.wait('chat.all')).lines.map((l) => l.text)).toEqual(['ann joined', 'ann started a call', 'hello']);
+  const lines = (await b.wait('chat.all')).lines.map((l) => l.text);
+  expect(lines).toEqual(['ann joined', 'ann started a call', 'hello', 'bob joined']);
   expect((await b.wait('call.seats')).seats).toEqual([{ id, n: 1, mic: true, cam: false }]);
   b.say({ t: 'call.join', mic: true, cam: false, video: false });
   b.say({ t: 'call.signal', to: id, data: { k: 'want', fps: 6 } });

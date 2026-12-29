@@ -4,14 +4,13 @@ import { useNavigate, useParams, useRouteContext } from '@tanstack/react-router'
 import { useState } from 'react';
 import { ApiError, api, ask, sentence } from '@/app/api.ts';
 import { loaded } from '@/app/loaded.ts';
-import { queryClient } from '@/app/queries.ts';
+import { queryClient, roomsQuery } from '@/app/queries.ts';
 import { say } from '@/ui';
 import { LevelSheet, RenameSheet } from '../library/Sheets.tsx';
 import { NotFound } from '../NotFound.tsx';
 import { PeopleSheet } from './PeopleSheet.tsx';
 import { RoomDetails } from './RoomDetails.tsx';
 import { shareRoom } from './share.ts';
-import { roomsQuery } from './useRooms.ts';
 
 const r = routes.rooms;
 type Change = Omit<RouteInput<typeof r.change>, 'id'>;

@@ -4,15 +4,29 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#100e14" />
-    <script src="/theme.js"></script>
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#100e14" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf8f5" />
+    <script src="/early.js"></script>
     <meta name="description" content="Watch films together, in time, with the people you like" />
     <title>Sang</title>
+    <!-- Who is here: asked while the app's code is still on its way. `api()` takes this answer as its own. -->
+    <link rel="preload" href="/api/me" as="fetch" crossorigin />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body>
     <div id="app"></div>
+    <!-- On screen until the app draws something into the box above (ui/theme.css). -->
+    <div class="hello">
+      <svg viewBox="0 0 512 512" width="72" height="72" aria-hidden="true">
+        <rect width="512" height="512" rx="112" fill="#15131a" />
+        <path fill="#f5a524" opacity=".45" d="M150 140Q150 116 171 128L328 220Q348 232 328 244L171 336Q150 348 150 324Z" />
+        <path fill="#ffb938" d="M206 188Q206 164 227 176L384 268Q404 280 384 292L227 384Q206 396 206 372Z" />
+      </svg>
+      <p>Sang is taking long to open. Check your connection</p>
+      <button type="button">Try again</button>
+      <noscript>Sang needs JavaScript. Turn it on for this site, then open it again</noscript>
+    </div>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>
 </html>

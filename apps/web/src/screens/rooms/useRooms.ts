@@ -1,9 +1,6 @@
-import { routes } from '@sang/protocol';
 import { useQuery } from '@tanstack/react-query';
-import { ask } from '@/app/api.ts';
+import { roomsQuery } from '@/app/queries.ts';
 import { byLife } from './view.ts';
-
-export const roomsQuery = { ...ask(routes.rooms.list, {}), refetchInterval: 15_000 };
 
 /** The rooms someone sees, busiest first. */
 export const useRooms = () =>

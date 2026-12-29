@@ -5,6 +5,7 @@ let up = false;
 export function pageIsUp(): void {
   if (up) return;
   up = true;
+  performance.mark('up'); // e2e/measure/load.ts counts what was asked for before it
   for (const run of waiting) idle(run);
   waiting.clear();
 }

@@ -103,6 +103,26 @@ test('alone in a room, a film that stops coming only says that it loads', async 
   await expect(page.getByText('The others wait')).toHaveCount(0);
 });
 
+test('a playlist comes into a room without its hidden videos', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const links = ['Reef.mp4', 'Lagoon.mp4', 'Atoll.mp4'].map((name) => link(world, name));
+  const { videos } = await asha.call(routes.library.add, { links });
+  const keys = videos.map((video) => video.key);
+  const { id: list } = await asha.call(routes.playlists.create, { name: 'Islands', keys });
+  await asha.call(routes.playlists.hide, { id: list, keys: keys.slice(0, 1), hidden: true });
+  const { id } = await asha.makeRoom();
+  await asha.open(`/r/${id}`);
+  await openAdd(page);
+  await page.getByLabel('From', { exact: true }).selectOption(list);
+  const sheet = page.getByRole('dialog', { name: 'Add videos' });
+  await expect(sheet.getByRole('listitem')).toHaveCount(2);
+  await sheet.getByRole('button', { name: 'Play all for everyone' }).click();
+  await expect(page.getByText('Lagoon').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Queue, 1 waiting' })).toBeAttached();
+  await expect(page.getByText('Reef')).toHaveCount(0);
+});
+
 test('without a connection the film goes on, and is in step after [Q-513]', async ({ world, person }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   await together(world, asha, ravi, 'Tunnel.mp4');

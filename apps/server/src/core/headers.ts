@@ -83,5 +83,6 @@ export const pageHeaders = (request: Request): Record<string, string> => ({
   'strict-transport-security': 'max-age=31536000',
   // Casting opens a window of Google's that has to answer us.
   'cross-origin-opener-policy': 'same-origin-allow-popups',
-  'cache-control': 'no-cache',
+  // `no-transform`: Cloudflare would add a counting script of its own, which the policy above turns away.
+  'cache-control': 'no-cache, no-transform',
 });

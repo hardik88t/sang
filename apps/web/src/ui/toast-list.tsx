@@ -42,7 +42,7 @@ export function ToastList() {
   return (
     <Toast.Provider toastManager={manager} limit={1}>
       <Toast.Portal>
-        <Toast.Viewport className="fixed inset-x-(--edge-x) bottom-[calc(var(--tabs-h)+var(--safe-b)+12px)] z-60 mx-auto max-w-md outline-none">
+        <Toast.Viewport className="fixed inset-x-(--edge-x) bottom-[calc(var(--bar-h)+var(--safe-b)+12px)] z-60 mx-auto max-w-md outline-none">
           <List />
         </Toast.Viewport>
       </Toast.Portal>

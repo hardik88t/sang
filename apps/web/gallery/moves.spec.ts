@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import { clashes } from './clashes.ts';
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
@@ -78,6 +78,26 @@ for (const [name, use] of [
       await expect(bar).toContainText('2 picked');
       await page.keyboard.press('Escape');
       await expect(bar).toBeHidden();
+    });
+
+    test('a message lies above the bar of the picked videos, and the film in the corner too', async ({ page }) => {
+      await page.goto('/library?tab=videos&mini=1');
+      const hold = async () => {
+        await page.getByRole('link', { name: 'Tidewater' }).hover({ position: { x: 20, y: 10 } });
+        await page.mouse.down();
+        await expect(bar).toBeVisible();
+        await page.mouse.up();
+      };
+      const bar = page.getByRole('toolbar', { name: 'With the picked videos' });
+      const top = async () => (await bar.boundingBox())?.y ?? 0;
+      const bottom = (it: Locator) => it.evaluate((el) => el.getBoundingClientRect().bottom);
+      await hold();
+      await bar.getByRole('button', { name: 'Watched' }).click();
+      if (await bar.isHidden()) await hold();
+      const message = page.getByRole('region', { name: 'Notifications' }).getByRole('dialog');
+      await expect(message).toBeVisible();
+      await expect.poll(async () => (await top()) - (await bottom(message))).toBeGreaterThan(4);
+      expect((await top()) - (await bottom(page.locator('[data-corner]')))).toBeGreaterThan(4);
     });
 
     test('a playlist can be put in order with the keys alone', async ({ page }) => {

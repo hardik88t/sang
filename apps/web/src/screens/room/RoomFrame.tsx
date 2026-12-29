@@ -72,7 +72,7 @@ const FILM: Record<Look, string> = {
   tall: 'h-(--film)',
   side: 'size-full',
   wide: 'aspect-video w-full shrink-0 rounded-film',
-  mini: 'fixed z-30 aspect-video w-[min(248px,62vw)] touch-none rounded-film shadow-float ring-1 ring-white/20 laptop:w-80',
+  mini: 'fixed z-30 aspect-video w-(--mini-w) touch-none rounded-film shadow-float ring-1 ring-white/20',
   alone: 'size-full',
 };
 const ASIDE: Record<Look, string> = {
@@ -155,6 +155,7 @@ export function RoomFrame(p: RoomFrameProps) {
             data-theme="dark"
             data-on-film
             data-stage
+            data-corner={look === 'mini' || undefined}
             className={cx(
               'bg-black',
               look !== 'mini' && 'relative',
@@ -170,7 +171,7 @@ export function RoomFrame(p: RoomFrameProps) {
                     [corner.y]:
                       corner.y === 'top'
                         ? 'calc(var(--header-h) + var(--safe-t) + 8px)'
-                        : 'calc(var(--tabs-h) + var(--safe-b) + 12px)',
+                        : 'calc(var(--bar-h) + var(--safe-b) + 12px)',
                   }
                 : ({ '--foot': `${foot}px` } as CSSProperties)
             }

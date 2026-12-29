@@ -35,10 +35,8 @@ test('kept in Sang with one tap, a film plays for a whole room when its link is 
 
   linkDies(world, link);
   await page.getByRole('button', { name: 'Watch in a room' }).click();
-  await page
-    .getByRole('dialog')
-    .getByRole('link', { name: /Film night/ })
-    .click();
+  // By its address: another test's public room can have the same name.
+  await page.getByRole('dialog').locator(`a[href^="/r/${id}"]`).click();
   await ravi.open(`/r/${id}`);
   for (const who of [asha, ravi]) await expect.poll(() => second(who.page), { timeout: 15_000 }).toBeGreaterThan(1);
 

@@ -113,7 +113,9 @@ export function FilmRow({
   return (
     <li
       className={cx(
-        '-mx-2 relative flex items-center gap-3 rounded-film p-2 mouse:hover:bg-surface',
+        '-mx-2 relative flex gap-3 rounded-film p-2 mouse:hover:bg-surface',
+        // What stands below can be long: why a download stopped, and what to do.
+        below ? 'items-start' : 'items-center',
         picked && 'bg-raised',
         className,
       )}

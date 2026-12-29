@@ -47,8 +47,8 @@ export interface HomeProps {
 
 export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }: HomeProps) {
   // Connected to something, but not to Sang: what's here plays all the same.
-  const cutOff = all.state === 'failed' && !all.text && downloads.length > 0;
-  const of: typeof all = cutOff ? { state: 'offline' } : all;
+  const cutOff = all.state === 'loading' ? all.tried : all.state === 'failed' && !all.text;
+  const of: typeof all = cutOff && downloads.length ? { state: 'offline' } : all;
   return (
     <Page
       title="Home"
@@ -62,7 +62,7 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
       <PageState
         of={of}
         skeleton={<HomeBones />}
-        offline={<Offline films={downloads} menuOf={menuOf} {...(cutOff ? { retry: all.retry } : {})} />}
+        offline={<Offline films={downloads} menuOf={menuOf} cutOff={cutOff ? all : null} />}
       >
         {(d) => {
           const live = d.rooms.filter((r) => r.here.length > 0);
@@ -228,20 +228,24 @@ function FirstTime({ onNewRoom, ...others }: { onNewRoom: () => void } & Ways) {
 function Offline({
   films,
   menuOf,
-  retry,
+  cutOff,
 }: {
   films: readonly FilmView[];
   menuOf: HomeProps['menuOf'];
-  /** It's Sang that can't be reached, so it doesn't come back by itself. */
-  retry?: () => void;
+  /** It's Sang that can't be reached. */
+  cutOff: HomeProps['of'] | null;
 }) {
   return (
     <>
       <Notice
         className="mb-6"
         action={
-          retry ? (
-            <Button small onClick={retry}>
+          cutOff ? (
+            <Button
+              small
+              busy={cutOff.state !== 'failed' || cutOff.busy}
+              onClick={cutOff.state === 'failed' ? cutOff.retry : undefined}
+            >
               Try again
             </Button>
           ) : (
@@ -251,7 +255,7 @@ function Offline({
           )
         }
       >
-        {retry ? 'Sang can’t be reached.' : 'You’re offline.'}{' '}
+        {cutOff ? 'Sang can’t be reached.' : 'You’re offline.'}{' '}
         {films.length
           ? 'These films are on this device, so they play anyway.'
           : 'Films you download play without internet too.'}

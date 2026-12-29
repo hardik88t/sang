@@ -90,7 +90,9 @@ export type PlayCommand =
   | { do: 'boost'; on: boolean }
   | { do: 'hold' }
   | { do: 'release' }
-  | { do: 'force' };
+  | { do: 'force' }
+  /** Back after being cut off: this device got here by itself. It counts when nobody else is watching. */
+  | { do: 'back'; to: Secs };
 
 export type QueueCommand =
   | { do: 'put'; item: Item; pos?: Secs; play?: boolean; queue?: { items: Item[]; earlier: Item[]; name?: string } }

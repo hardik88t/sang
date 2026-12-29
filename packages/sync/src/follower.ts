@@ -2,7 +2,7 @@
 // the player is and where the room is, and says what to tell the player: a
 // little faster or slower when it's a little off, a jump when it's far off.
 // A jump takes a device a while, so jumps land ahead by as much as they take here.
-import type { Ms, Secs } from './types';
+import { SPEEDS, type Ms, type Secs } from './types';
 
 export interface PlayerNow {
   time: Secs;
@@ -36,13 +36,16 @@ export interface FollowLimits {
   jump: Secs;
   /** Further off than this while it stands still: jump. */
   still: Secs;
-  /** Off by more than this: start to correct by speed, until nearer than `calm`. null: this player can't. */
-  nudge: { from: Secs; calm: Secs } | null;
+  /**
+   * Off by more than this: start to correct by speed, until nearer than `calm`.
+   * `steps`: the only speeds it takes. `over`: looked at this many times first, for a player whose place jitters.
+   */
+  nudge: { from: Secs; calm: Secs; steps?: readonly number[]; over?: number };
 }
 
 export const VIDEO: FollowLimits = { jump: 2, still: 0.06, nudge: { from: 0.045, calm: 0.015 } };
-/** YouTube only takes its own speeds, and a jump there shows. */
-export const YOUTUBE: FollowLimits = { jump: 0.7, still: 0.3, nudge: null };
+/** YouTube only takes its own speeds, a jump there shows, and it says its place a few times a second. */
+export const YOUTUBE: FollowLimits = { jump: 2, still: 0.3, nudge: { from: 0.15, calm: 0.06, steps: SPEEDS, over: 5 } };
 
 const SETTLE_MS = 700;           // after a jump, before the place counts again
 const LOADING_MS = 5_000;        // the same while nothing is loaded there: another jump would start the loading over
@@ -56,12 +59,20 @@ const AFTER_STALL_S = 0.3;
 /** How much faster or slower, by how far off: too small to hear at first. */
 const speedFor = (off: Secs) => (off > 1 ? 0.12 : off > 0.4 ? 0.08 : off > 0.15 ? 0.05 : off > 0.08 ? 0.03 : 0.015);
 
+/** The speed that brings it nearer: its own next step up or down, or a touch faster or slower. */
+function towards(off: Secs, rate: number, steps?: readonly number[]): number {
+  if (!steps) return Math.round(rate * (1 - speedFor(Math.abs(off)) * Math.sign(off)) * 1000) / 1000;
+  return (off < 0 ? steps.find((s) => s > rate) : steps.findLast((s) => s < rate)) ?? rate;
+}
+const middle = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0;
+
 export function createFollower(limits: FollowLimits = VIDEO) {
   let cue = -1;
   let jumpedAt: Ms = -Infinity;
   let measured = true;           // where the last jump landed has been looked at
   let lead = FIRST_LEAD_S;
   let correcting = false;
+  let lately: Secs[] = [];       // how far off it was the last few times
   let asked: number | null = null;      // the speed last asked for
   let stalled = false;                  // it had nothing to show the last time
 
@@ -91,6 +102,7 @@ export function createFollower(limits: FollowLimits = VIDEO) {
 
       const jumpTo = (to: Secs) => {
         jumpedAt = now;
+        lately = [];
         measured = !moving;
         correcting = false;
         orders.push({ do: 'seek', to: Math.max(0, Math.min(end, to)) });
@@ -124,10 +136,13 @@ export function createFollower(limits: FollowLimits = VIDEO) {
         } else if (far > limits.jump || (stalled && player.ready && far > AFTER_STALL_S && player.loadedAt?.(target + lead))) {
           if (!atEnd) jumpTo(target + lead * room.rate);
           setRate(room.rate);
-        } else if (limits.nudge && !player.paused && player.ready) {
-          correcting = far > (correcting ? limits.nudge.calm : limits.nudge.from);
-          const by = correcting ? speedFor(far) * -Math.sign(off) : 0;
-          setRate(Math.round(room.rate * (1 + by) * 1000) / 1000);
+        } else if (!player.paused && player.ready) {
+          const { from, calm, steps, over = 1 } = limits.nudge;
+          lately = [...lately, off].slice(-over);
+          const was = correcting;
+          correcting = was ? far > calm : lately.length === over && Math.abs(middle(lately)) > from;
+          if (was && !correcting) lately = [];
+          setRate(correcting ? towards(off, room.rate, steps) : room.rate);
         } else setRate(room.rate);
       }
 

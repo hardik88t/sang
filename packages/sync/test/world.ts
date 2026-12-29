@@ -104,6 +104,8 @@ export class TestRoom {
   openMs = (_key: string) => 50;
   film = (item: Item): Film | string => ({ key: item.key, title: item.title, length: 3600 });
   private alarm: unknown = null;
+  /** Whoever's connection broke has this long to come back. */
+  holdMs = 30_000;
 
   constructor(public world: World) {}
 
@@ -155,7 +157,7 @@ export class Device {
     });
     this.engine = createEngine({ client: this.client, local, setTimer: (fn, ms) => world.in(ms, fn), clearTimer: (j) => world.cancel(j) });
     const beat = () => {
-      if (this.up) { this.client.tick(); world.in(this.delay(this.net.up), () => { if (this.up) room.do(room.playback.heard(this.id, world.now)); }); }
+      if (this.up) this.client.tick();
       world.in(1_000, beat);
     };
     beat();
@@ -198,11 +200,10 @@ export class Device {
 
   come() {
     const { room } = this;
-    const place = this.client.place(this.engine.time());
     this.up = true;
     this.line += 1;
     room.devices.set(this.id, this);
-    room.do(room.playback.join({ id: this.id, name: this.id, person: this.person, plays: this.plays }, this.world.now, place));
+    room.do(room.playback.join({ id: this.id, name: this.id, person: this.person, plays: this.plays }, this.world.now));
     for (const m of room.playback.hello(this.world.now)) this.deliver(m);
     this.client.connected();
     return this;
@@ -212,7 +213,13 @@ export class Device {
     this.up = false;
     this.line += 1;
     this.client.disconnected();
-    this.room.do(this.room.playback.drop(this.id, this.world.now));
+    const { room, world, line } = this;
+    room.do(room.playback.away(this.id, world.now));
+    world.in(room.holdMs, () => {
+      if (this.line !== line) return;
+      room.devices.delete(this.id);
+      room.do(room.playback.gone(this.id, world.now));
+    });
   }
   leave() {
     this.up = false;

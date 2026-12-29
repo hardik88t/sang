@@ -3,7 +3,6 @@
 // settles it. With the connection gone the film plays on here by the same rules,
 // and what's pressed counts for this device alone until the room is back.
 import { createRoomClock } from './clock';
-import type { Place } from './playback';
 import { positionAt, type Film, type Ms, type PlaybackView, type PlayCommand, type QueueCommand, type QueueView, type Secs, type Timeline, type ToDevice, type ToRoom } from './types';
 
 /** No answer to a button for this long: it didn't get there. */
@@ -31,6 +30,8 @@ export interface ClientHooks {
 
 interface Pending {
   id: number;
+  /** The film it was pressed for. */
+  turn: number;
   cmd: PlayCommand;
   when: Ms;
   sentAt: Ms;
@@ -57,7 +58,7 @@ export function createPlaybackClient(hooks: ClientHooks) {
   function guess(): PlaybackView | null {
     if (!view) return null;
     let v = view;
-    for (const p of pending) v = after(v, p);
+    for (const p of pending) if (p.turn === v.turn) v = after(v, p);
     return v;
   }
 
@@ -78,6 +79,8 @@ export function createPlaybackClient(hooks: ClientHooks) {
       case 'hold': return go({ running: false, hold: v.hold ?? { id: '', name: '' } });
       case 'release': return go({ playing: true, hold: null });
       case 'force': return v;
+      // It plays on from where it is until the room has said what counts.
+      case 'back': return go({ pos: cmd.to, playing: true, running: true, over: false, cue: v.cue + id / 1e6 });
     }
   }
 
@@ -100,6 +103,7 @@ export function createPlaybackClient(hooks: ClientHooks) {
     // ---------- The connection ----------
 
     connected() {
+      const at = !online && shown?.playing && !shown.over ? self.position() : null;
       online = true;
       fresh = true;
       askedTime = 0;
@@ -107,6 +111,7 @@ export function createPlaybackClient(hooks: ClientHooks) {
       // What was pressed alone was for this device alone.
       pending = [];
       asked.clear();
+      if (at !== null) self.press({ do: 'back', to: at });
       self.tick();
     },
     disconnected() {
@@ -119,10 +124,6 @@ export function createPlaybackClient(hooks: ClientHooks) {
       // Nobody can say they're ready now: a film that was waiting for someone goes on here.
       if (view?.playing && !view.running && !view.hold && !view.over) view = { ...view, running: true, at: clock.now(), waiting: [] };
       update();
-    },
-    /** For the join message: where this device got to by itself. null when it never was cut off. */
-    place(at: Secs): Place | null {
-      return view && !online ? { turn: view.turn, pos: at } : null;
     },
     /** This device slept, or its clock jumped: ask the room for the time again. */
     woke() {
@@ -170,7 +171,7 @@ export function createPlaybackClient(hooks: ClientHooks) {
       const id = ++ids;
       const when = clock.now();
       const sent = online && hooks.send({ t: 'pb.cmd', id, turn: view.turn, when, cmd });
-      pending = [...pending, { id, cmd, when, sentAt: hooks.local(), alone: !sent }];
+      pending = [...pending, { id, turn: view.turn, cmd, when, sentAt: hooks.local(), alone: !sent }];
       update();
     },
     /** Changes the queue, or puts a film on. false when there's no connection. */

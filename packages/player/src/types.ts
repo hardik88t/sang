@@ -1,0 +1,74 @@
+import type { Driver, Film, Secs } from '@sang/sync';
+import type { Reason } from './reasons';
+
+export type Range = readonly [from: Secs, to: Secs];
+
+export interface CaptionFile {
+  label: string;
+  url: string;
+  /** Two or three letters: en, hi, spa. */
+  language?: string;
+}
+export interface SoundFile {
+  label: string;
+  url: string;
+  language?: string;
+}
+export interface Chapter {
+  at: Secs;
+  title: string;
+}
+
+/** A film that can be played here: its address is this person's own, and may stop working. */
+export interface Opened {
+  key: string;
+  title: string;
+  kind: 'file' | 'hls' | 'youtube';
+  /** For YouTube: the video's id. */
+  url: string;
+  version?: string;
+  length?: Secs | null;
+  /** Until when the address works, in ms since 1970. */
+  expires?: number;
+  mime?: string;
+  captions?: CaptionFile[];
+  audio?: SoundFile[];
+  chapters?: Chapter[];
+  poster?: string | null;
+}
+
+/** Where films come from: the Library, or this device. */
+export interface FilmSource {
+  /** `progress`: it's being made ready on this device, 0 to 100. */
+  open(film: Film, how: { signal: AbortSignal; progress(pct: number): void }): Promise<Opened>;
+  /** A new address for the same film. */
+  renew?(film: Opened): Promise<{ url: string; expires?: number }>;
+  /** It can't be played on this device. */
+  unable?(film: Film, why: Reason): void;
+}
+
+/** What a player tells whoever runs it. */
+export interface ScreenHooks {
+  /** Something about it is different: look again. */
+  changed(): void;
+  /** It gave up. */
+  failed(why: Reason): void;
+  /** Paused or played by something else than Sang: a phone call, a headset, the system's own window. */
+  outside(did: 'pause' | 'play'): void;
+  /** Its address stopped working: a new one, or null when there's none. */
+  renew?(): Promise<string | null>;
+}
+
+export interface Screen extends Driver {
+  /** The browser won't play without a tap ('all'), or only without sound ('sound'). */
+  tap(): 'sound' | 'all' | null;
+  /** Someone touched the page: now it may. */
+  tapped(): void;
+  sound(volume: number, muted: boolean): void;
+  /** What's loaded. */
+  loaded(): Range[];
+  /** The picture's own size. null: not known yet. */
+  picture(): { width: number; height: number } | null;
+  /** Let go of the film. */
+  clear(): void;
+}

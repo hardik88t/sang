@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLOSE, LINK, createFollower, createLink, createReadiness, createRoomClock, readToRoom, YOUTUBE, type LinkState, type Socket } from '../src';
-import { World } from './world';
+import { createFollower, createReadiness, createRoomClock, readToRoom, YOUTUBE } from '../src';
 
 describe('the room’s clock', () => {
   it('trusts the quickest answer, and a newer one once that has grown old', () => {
@@ -69,95 +68,30 @@ describe('saying when it’s ready', () => {
   });
 });
 
-describe('YouTube, which can’t be nudged', () => {
+describe('YouTube, which only takes its own speeds', () => {
   it('jumps when it’s far off, and learns how far ahead to aim', () => {
     const f = createFollower(YOUTUBE);
     let at = 0;
     const player = (time: number) => ({ time, paused: false, seeking: false, ready: true, ended: false, length: 600, rate: 1 });
     const room = (pos: number) => ({ pos, running: true, startsIn: -1, rate: 1, cue: 1 });
     f.step(room(10), player(10), at);
-    expect(f.step(room(10.5), player(10), at += 500)).toEqual([]);
     const first = f.step(room(20), player(12), at += 5_000);
     expect(first).toEqual([{ do: 'seek', to: 20.15 }]);
     f.step(room(21), player(20.4), at += 1_000);        // landed 0.6 s behind
     expect(f.lead()).toBeCloseTo(0.45);
   });
-});
-
-describe('the connection', () => {
-  function setup() {
-    const world = new World();
-    const sockets: Array<Socket & { sent: string[]; closed?: number }> = [];
-    const states: Array<[LinkState, number?]> = [];
-    let up = true;
-    const link = createLink({
-      open: () => {
-        const s: Socket & { sent: string[]; closed?: number } = { sent: [], onopen: null, onmessage: null, onclose: null, send(d) { this.sent.push(d); if (up && d === 'ping') world.in(50, () => this.onmessage?.({ data: 'pong' })); }, close(code) { this.closed = code!; } };
-        sockets.push(s);
-        world.in(30, () => { if (up) { s.onopen?.(); s.onmessage?.({ data: '{"t":"hi"}' }); } });
-        return s;
-      },
-      opened: () => {}, message: () => {}, changed: (s, code) => states.push(code === undefined ? [s] : [s, code]), final: (code) => code === 4404,
-      now: () => world.now, setTimer: (fn, ms) => world.in(ms, fn), clearTimer: (j) => world.cancel(j), random: () => 0.5,
-    });
-    return { world, sockets, states, link, net: (on: boolean) => { up = on; } };
-  }
-
-  it('tries again at once, then less often', () => {
-    const { world, sockets, link } = setup();
-    link.start();
-    world.run(1_000);
-    sockets[0]!.onclose!({ code: 1006 });
-    world.run(250);
-    expect(sockets).toHaveLength(2);
-    world.run(1_000);
-    expect(link.state()).toBe('open');
-    for (let i = 0; i < 4; i++) { sockets.at(-1)!.onclose!({ code: 1006 }); expect(link.state()).toBe('lost'); world.run(300); }
-    expect(sockets).toHaveLength(6);          // each one worked, so each break starts over
-  });
-
-  it('notices a connection that went silent, sooner after waking up', () => {
-    const { world, sockets, link, net } = setup();
-    link.start();
-    world.run(1_000);
-    net(false);
-    link.wake();
-    world.run(2_600);
-    expect(sockets[0]!.closed).toBe(CLOSE.again);
-    expect(sockets).toHaveLength(2);
-    net(true);
-    link.wake();
-    world.run(11_000);
-    expect(link.state()).toBe('open');
-    net(false);
-    const n = sockets.length;
-    world.run(LINK.ping + LINK.dead + 100);       // pings go on meanwhile, and don't put it off
-    expect(sockets.length).toBeGreaterThan(n);
-  });
-
-  it('keeps a connection that lived through the device sleeping', () => {
-    const { world, sockets, link } = setup();
-    link.start();
-    world.run(LINK.ping + 31);                    // a ping is on its way
-    world.now += 600_000;                         // every timer is late, and so is the answer
-    world.run(20_000);
-    expect(sockets).toHaveLength(1);
-    expect(link.state()).toBe('open');
-  });
-
-  it('doesn’t try again where it isn’t wanted, and leaves on purpose with a word', () => {
-    const { world, sockets, states, link } = setup();
-    link.start();
-    world.run(1_000);
-    sockets[0]!.onclose!({ code: 4404 });
-    world.run(60_000);
-    expect(sockets).toHaveLength(1);
-    expect(states.at(-1)).toEqual(['refused', 4404]);
-    link.start();
-    world.run(1_000);
-    link.stop();
-    expect(sockets[1]!.closed).toBe(CLOSE.leave);
-    world.run(60_000);
-    expect(sockets).toHaveLength(2);
+  it('catches up by its own next speed, and only once it’s surely behind', () => {
+    const f = createFollower(YOUTUBE);
+    let at = 0;
+    const player = (off: number, rate = 1) => ({ time: 50 + at / 1000 + off, paused: false, seeking: false, ready: true, ended: false, length: 600, rate });
+    const room = () => ({ pos: 50 + at / 1000, running: true, startsIn: -1, rate: 1, cue: 1 });
+    f.step(room(), player(0), at);
+    at += 2_000;
+    for (const off of [-0.02, -0.4, 0.01, -0.05, 0]) { expect(f.step(room(), player(off), at)).toEqual([]); at += 250; }
+    const said = [];
+    for (let i = 0; i < 5; i++) { said.push(...f.step(room(), player(-0.4), at)); at += 250; }
+    expect(said).toEqual([{ do: 'rate', rate: 1.25 }]);
+    expect(f.step(room(), player(-0.2, 1.25), at)).toEqual([]);
+    expect(f.step(room(), player(-0.03, 1.25), at += 250)).toEqual([{ do: 'rate', rate: 1 }]);
   });
 });

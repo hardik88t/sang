@@ -13,7 +13,7 @@ Keeps a room's film together. Plain TypeScript with no page, server or timer of 
 | `ready.ts` | device | Tells the room when this device can play |
 | `client.ts` | device | The room as this device sees it, with its own presses shown at once |
 | `engine.ts` | device | Joins a player to all of that |
-| `link.ts` | device | A connection that mends itself |
+| `alone.ts` | page | Watching alone, by the room's own rules |
 
 How it works:
 

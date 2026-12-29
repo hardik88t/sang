@@ -203,7 +203,6 @@ describe('what the room keeps', () => {
     const ready = p.message('a', { t: 'pb.ready', cue: p.view(1_200).cue, ready: true }, 1_200);
     expect([sent(ready, 'pb.film'), sent(ready, 'pb'), sent(ready, 'q')]).toEqual([0, 1, 0]);
     expect(p.message('a', { t: 'pb.ready', cue: p.view(1_300).cue, ready: true }, 1_300)).toEqual([]);
-    expect(p.heard('a', 2_000)).toEqual([]);
   });
 
   it('comes back as it was, and treats who isn’t there any more as cut off', () => {
@@ -217,7 +216,7 @@ describe('what the room keeps', () => {
     q.returned(['a'], 61_000);
     expect(q.view(61_000)).toMatchObject({ running: true, waiting: [] });
     expect(q.position(61_000)).toBeCloseTo(p.position(61_000));
-    q.wake(q.nextWake(61_000)!);
+    q.gone('b', 61_000);
     expect(q.view(61_000)).toMatchObject({ playing: false, pausedFor: 'b' });
   });
 
@@ -226,12 +225,16 @@ describe('what the room keeps', () => {
     expect(p.nextWake(0)).toBeNull();
     p.join({ id: 'a', name: 'a', person: 'a', plays: true }, 1_000);
     expect(p.nextWake(1_000)).toBeNull();
-    p.drop('a', 5_000);
-    let now = 5_000;
-    let wakes = 0;
-    for (let at = p.nextWake(now); at !== null && wakes < 10; at = p.nextWake(now)) { now = at; p.wake(now); wakes += 1; }
-    expect(wakes).toBe(1);
-    expect(now).toBe(1_000 + TIMES.dropPause);
+    p.message('a', { t: 'q.cmd', id: 1, turn: 0, cmd: { do: 'put', item: { key: 'one', title: 'One' }, play: false } }, 1_000);
+    expect(p.nextWake(1_000)).toBe(1_000 + TIMES.open);
+    p.opened(1, { key: 'one', title: 'One', length: 60 }, 2_000);
+    expect(p.nextWake(2_000)).toBeNull();                  // paused: nothing happens by itself
+    p.message('a', { t: 'pb.cmd', id: 2, turn: 1, when: 0, cmd: { do: 'play' } }, 3_000);
+    p.message('a', { t: 'pb.ready', cue: 1, ready: true }, 3_000);
+    expect(p.nextWake(3_000)).toBe(3_000 + 60_000 + TIMES.end);
+    p.away('a', 5_000);
+    p.gone('a', 35_000);
+    expect(p.nextWake(35_000)).toBeNull();
     expect(p.seats()).toEqual([]);
   });
 
@@ -254,7 +257,7 @@ describe('what the room keeps', () => {
       if (what < 3) p.message(id, { t: 'pb.ready', cue: p.view(now).cue, ready: world.random() > 0.4, why: 'load' }, now);
       else if (what === 3) p.message(id, { t: 'pb.cmd', id: i, turn: p.view(now).turn, when: now, cmd: { do: 'seek', to: world.random() * 5_000 } }, now);
       else if (what === 4) p.message(id, { t: 'pb.cmd', id: i, turn: p.view(now).turn, when: now, cmd: { do: world.random() > 0.3 ? 'play' : 'pause' } }, now);
-      else if (what === 5) p.drop(id, now);
+      else if (what === 5) p.away(id, now);
       else if (what === 6) p.join({ id, name: id, person: id, plays: world.random() > 0.2 }, now);
       else p.message(id, { t: 'pb.ended', turn: p.view(now).turn }, now);
       const v = p.view(now);

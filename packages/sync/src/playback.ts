@@ -11,20 +11,18 @@ import { positionAt, QUEUE_MAX, type Film, type Item, type Ms, type NotReady, ty
 import { add, clear, emptyQueue, fits, goTo, move, remove, replace, withId, type From, type QueueState } from './queue';
 
 export const TIMES = {
-  /** Nothing heard from a device for this long: it doesn't hold the room up any more. */
-  quiet: 7_000,
-  /** A dropped connection has this long to come back before the room pauses. */
-  dropPause: 30_000,
   /** A device that hasn't said how it's doing with a new cue is waited for this long. */
   unknown: 10_000,
-  /** One that said it isn't ready must keep saying so. */
-  stillNotReady: 15_000,
+  /** One that said it isn't ready says so again every 5 s. Without that it isn't waited for: it may be gone. */
+  stillNotReady: 9_000,
   /** Someone who comes in while the film runs has this long to load before the room waits for them. */
   late: 12_000,
   /** Opening a video. */
   open: 30_000,
   /** Past the film's end with nobody saying so. */
   end: 4_000,
+  /** After the first device reached the end, the others have this long to get there too. */
+  endTogether: 1_000,
   /** How far back a pause may reach, to the moment it was pressed. */
   back: 1_500,
 };
@@ -42,17 +40,12 @@ export interface SeatInfo {
   plays: boolean;
 }
 
-/** Where a device's own player got to while it was cut off. */
-export interface Place {
-  turn: number;
-  pos: Secs;
-}
-
 interface Seat extends SeatInfo {
-  seen: Ms;
   joined: Ms;
-  /** Since when its connection is gone. null: it's here. */
-  gone: Ms | null;
+  /** Its connection broke, and it may come back. */
+  away: boolean;
+  /** It played to the end of the film on now. */
+  done: boolean;
   rtt: number | null;
   /** What it last said about being ready: for which cue, and when. */
   said: { cue: number; ready: boolean; why: NotReady; pct?: number; at: Ms } | null;
@@ -86,7 +79,8 @@ export interface SavedPlayback {
   length: Secs | null;
   queue: QueueState;
   nextItem: number;
-  seats: Array<Pick<Seat, 'id' | 'name' | 'person' | 'plays' | 'gone' | 'seen' | 'joined' | 'lateUntil' | 'skipped' | 'said' | 'rtt'>>;
+  endAt: Ms | null;
+  seats: Array<Pick<Seat, 'id' | 'name' | 'person' | 'plays' | 'away' | 'done' | 'joined' | 'lateUntil' | 'skipped' | 'said' | 'rtt'>>;
 }
 
 interface Opening {
@@ -117,6 +111,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
   let queue = saved?.queue ?? emptyQueue();
   let nextItem = saved?.nextItem ?? 1;
   let opening: Opening | null = null;
+  let endAt: Ms | null = saved?.endAt ?? null;         // someone reached the end: it's over for all by then
   let opens = 0;
   const seats = new Map<string, Seat>((saved?.seats ?? []).map((s) => [s.id, { ...s }]));
 
@@ -152,7 +147,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
     return {
       rev, turn, cue, ...line, playing, over,
       waiting: waiting(now),
-      unable: [...seats.values()].filter((s) => s.plays && s.gone === null && s.said?.cue === cue && s.said.why === 'no' && !s.said.ready).map(({ id, name }) => ({ id, name })),
+      unable: [...seats.values()].filter((s) => s.plays && !s.away && s.said?.cue === cue && s.said.why === 'no' && !s.said.ready).map(({ id, name }) => ({ id, name })),
       hold, boost: boost && { id: boost.id, name: boost.name },
       pausedFor, length,
       opening: opening && { title: opening.item.title, by: opening.by?.name ?? '' },
@@ -163,12 +158,11 @@ export function createPlayback(saved: SavedPlayback | null = null) {
 
   /** Until when the room waits for this device. null: it doesn't. */
   function waitsUntil(s: Seat): Ms | null {
-    if (!film || !s.plays || s.skipped || s.gone !== null) return null;
+    if (!film || !s.plays || s.skipped || s.away) return null;
     const said = s.said?.cue === cue ? s.said : null;
     if (said?.ready || said?.why === 'no') return null;
-    const heard = s.seen + TIMES.quiet;
     // Nothing said about this cue yet: that isn't "ready", but it isn't waited for without end.
-    return Math.min(heard, said ? said.at + TIMES.stillNotReady : Math.max(cueAt, s.joined) + TIMES.unknown);
+    return said ? said.at + TIMES.stillNotReady : Math.max(cueAt, s.joined) + TIMES.unknown;
   }
   let cueAt: Ms = saved ? saved.line.at : 0;
 
@@ -192,7 +186,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
 
   /** A start reaches everyone before it happens: as far ahead as the slowest of them is away. */
   function lead(): Ms {
-    const here = [...seats.values()].filter((s) => s.plays && s.gone === null);
+    const here = [...seats.values()].filter((s) => s.plays && !s.away);
     if (here.length < 2) return 0;
     const far = Math.max(...here.map((s) => (s.rtt === null ? LEAD.unknown : s.rtt / 2 + LEAD.spare)));
     return Math.min(LEAD.most, Math.max(LEAD.least, Math.round(far)));
@@ -213,7 +207,8 @@ export function createPlayback(saved: SavedPlayback | null = null) {
     cueAt = now;
     over = false;
     line = { ...line, pos: Math.max(0, length ? Math.min(length, pos) : pos), at: now, running: false };
-    for (const s of seats.values()) s.skipped = false;
+    endAt = null;
+    for (const s of seats.values()) Object.assign(s, { skipped: false, done: false });
     nobodyLate();
   }
 
@@ -259,6 +254,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
   }
 
   function ended(now: Ms) {
+    endAt = null;
     if (over || opening) return;          // what's being opened comes next
     if (boost) endBoost(boost.id, now);
     if (typeof film?.until === 'number') {
@@ -290,6 +286,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
         const at = when > 0 ? Math.min(now, Math.max(when, now - TIMES.back)) : now;
         if (line.running) line = { ...line, pos: position(at), at: now, running: false };
         playing = false;
+        endAt = null;
         return;
       }
       case 'seek':
@@ -320,6 +317,12 @@ export function createPlayback(saved: SavedPlayback | null = null) {
         return;
       case 'force':
         for (const x of held(now)) x.skipped = true;
+        return;
+      case 'back':
+        if (over || !s.plays || !(playing || pausedFor === s.name) || [...seats.values()].some((x) => x !== s && x.plays && !x.away)) return;
+        goto(cmd.to, now);
+        playing = true;
+        pausedFor = null;
     }
   }
 
@@ -376,30 +379,41 @@ export function createPlayback(saved: SavedPlayback | null = null) {
     // ---------- People ----------
 
     /**
-     * A device comes in, or back. It should be sent hello() after. `place`: where it got
-     * to by itself while it was cut off, which counts when nobody else is watching.
+     * A device comes in, or back after its connection broke. It should be sent hello() after.
      */
-    join(info: SeatInfo, now: Ms, place: Place | null = null): Effect[] {
+    join(info: SeatInfo, now: Ms): Effect[] {
       return step(now, () => {
         const was = seats.get(info.id);
-        const alone = ![...seats.values()].some((s) => s.id !== info.id && s.plays && s.gone === null);
         seats.set(info.id, {
-          ...info, seen: now, joined: now, gone: null, rtt: was?.rtt ?? null, said: null, skipped: false,
+          ...info, joined: now, away: false, done: false, rtt: was?.rtt ?? null, said: null, skipped: false,
           lateUntil: line.running ? now + TIMES.late : null,
         });
-        if (!alone || !info.plays || !film || place?.turn !== turn || !(playing || pausedFor === info.name) || over) return;
-        goto(place.pos, now);
-        playing = true;
-        pausedFor = null;
       });
     },
-    /** Its connection broke: the room plays on, and pauses if it stays away. */
-    drop(id: string, now: Ms): Effect[] {
+    /** Its connection broke: the room plays on. Then join() when it's back, or gone() when it stayed away. */
+    away(id: string, now: Ms): Effect[] {
       return step(now, () => {
         const s = seats.get(id);
-        if (!s || s.gone !== null) return;
+        if (!s || s.away) return;
         endBoost(id, now);
-        s.gone = Math.min(now, s.seen);
+        s.away = true;
+        allDone(now);
+      });
+    },
+    /** It didn't come back: the room pauses, so nobody misses anything while they're away. */
+    gone(id: string, now: Ms): Effect[] {
+      return step(now, () => {
+        const s = seats.get(id);
+        if (!s) return;
+        endBoost(id, now);
+        seats.delete(id);
+        unshare(id, now);
+        const others = [...seats.values()].filter((x) => x.plays && !x.away);
+        if (!s.plays || !film || !playing || others.some((x) => x.person === s.person)) return;
+        mark(now);
+        playing = false;
+        pausedFor = s.name;
+        say(`Paused: ${s.name} lost their connection. Press play to carry on without them.`);
       });
     },
     /** It left on purpose. */
@@ -411,6 +425,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
         seats.delete(id);
         // Nobody is left to watch it.
         if (![...seats.values()].some((s) => s.plays)) playing = false;
+        allDone(now);
       });
     },
     /** It plays the film from now on, or no longer (a companion); or it has a new name. */
@@ -423,21 +438,12 @@ export function createPlayback(saved: SavedPlayback | null = null) {
         Object.assign(s, info);
       });
     },
-    /** Anything at all came from it. */
-    heard(id: string, now: Ms): Effect[] {
-      const s = seats.get(id);
-      if (!s) return [];
-      const wasQuiet = now - s.seen >= TIMES.quiet;
-      s.seen = now;
-      return wasQuiet ? step(now, () => {}) : [];
-    },
 
     // ---------- Messages ----------
 
     message(id: string, msg: ToRoom, now: Ms): Effect[] {
       const s = seats.get(id);
       if (!s) return [];
-      s.seen = now;
       if (msg.t === 'time') {
         if (msg.rtt !== undefined) s.rtt = msg.rtt;
         return [{ do: 'send', to: id, msg: { t: 'time', a: msg.a, b: now } }];
@@ -447,7 +453,7 @@ export function createPlayback(saved: SavedPlayback | null = null) {
         const out = step(now, () => {
           if (msg.t === 'pb.cmd') {
             if (msg.turn === turn) play(msg.cmd, s, msg.when, now);
-            else no = 'The room moved on to another film.';
+            else if (msg.cmd.do !== 'back') no = 'The room moved on to another film.';
           } else if (msg.cmd.do === 'next' && msg.turn !== turn) no = '';      // someone else did it first
           else no = change(msg.cmd, s, now);
         });
@@ -466,7 +472,9 @@ export function createPlayback(saved: SavedPlayback | null = null) {
           case 'pb.ended':
             if (!s.plays || msg.turn !== turn || !playing) return;
             if (length && position(now) < length - FILM_END_S) return;     // its file is shorter than the film
-            ended(now);
+            s.done = true;
+            endAt ??= now + TIMES.endTogether;
+            allDone(now);
         }
       });
     },
@@ -526,17 +534,6 @@ export function createPlayback(saved: SavedPlayback | null = null) {
     /** Call at nextWake(), or any time. */
     wake(now: Ms): Effect[] {
       return step(now, () => {
-        for (const s of [...seats.values()]) {
-          if (s.gone === null || now - s.gone < TIMES.dropPause) continue;
-          seats.delete(s.id);
-          unshare(s.id, now);
-          const others = [...seats.values()].filter((x) => x.plays && x.gone === null);
-          if (!s.plays || !film || !playing || others.some((x) => x.person === s.person)) continue;
-          mark(now);
-          playing = false;
-          pausedFor = s.name;
-          say(`Paused: ${s.name} lost their connection. Press play to carry on without them.`);
-        }
         if (opening && now - opening.since >= TIMES.open) {
           const o = opening;
           if (o.by) tellNo(o.by.id, `${o.item.title} took too long to open.`);
@@ -556,7 +553,6 @@ export function createPlayback(saved: SavedPlayback | null = null) {
       if (opening) times.push(opening.since + TIMES.open);
       else if (end !== null) times.push(end);
       for (const s of seats.values()) {
-        if (s.gone !== null) times.push(s.gone + TIMES.dropPause);
         const until = playing ? waitsUntil(s) : null;
         if (until === null || until <= now) continue;               // not waited for, or no longer
         const from = s.lateUntil ?? 0;
@@ -578,25 +574,27 @@ export function createPlayback(saved: SavedPlayback | null = null) {
     queue: () => queue,
     /** This video is on, queued, or was on earlier: whoever is here may open it. */
     has: (key: string): boolean => [film, opening?.item, queue.now, ...queue.items, ...queue.earlier].some((x) => x?.key === key),
-    seats: (): ReadonlyArray<SeatInfo & { gone: boolean }> => [...seats.values()].map(({ id, name, person, plays, gone }) => ({ id, name, person, plays, gone: gone !== null })),
+    seats: (): ReadonlyArray<SeatInfo & { away: boolean }> => [...seats.values()].map(({ id, name, person, plays, away }) => ({ id, name, person, plays, away })),
     saved(): SavedPlayback {
-      return { v: 1, film, turn, cue, rev, line, playing, over, hold, boost, pausedFor, length, queue, nextItem, seats: [...seats.values()].map((s) => ({ ...s })) };
+      return { v: 1, film, turn, cue, rev, line, playing, over, hold, boost, pausedFor, length, queue, nextItem, endAt, seats: [...seats.values()].map((s) => ({ ...s })) };
     },
-    /** After a restart: the devices whose connections survived. The rest are treated as dropped. */
+    /** After a restart: the devices whose connections survived. The rest are away. */
     returned(ids: Iterable<string>, now: Ms): Effect[] {
       const here = new Set(ids);
       return step(now, () => {
-        for (const s of seats.values()) {
-          if (here.has(s.id)) s.seen = now;
-          else s.gone ??= s.seen;
-        }
+        for (const s of seats.values()) s.away ||= !here.has(s.id);
       });
     },
   };
 
-  /** When the film is over even if no device says so. */
+  /** Everyone who watches has reached the end. */
+  function allDone(now: Ms) {
+    if (endAt !== null && [...seats.values()].every((s) => s.done || !s.plays || s.away || s.skipped)) ended(now);
+  }
+
+  /** When the film is over, whatever the devices say. */
   function endsAt(): Ms | null {
-    return line.running && length ? line.at + ((length - line.pos) / line.rate) * 1000 + TIMES.end : null;
+    return endAt ?? (line.running && length ? line.at + ((length - line.pos) / line.rate) * 1000 + TIMES.end : null);
   }
 
   return self;

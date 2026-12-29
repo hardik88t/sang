@@ -28,6 +28,10 @@ function readPlay(v: unknown): PlayCommand | null {
       const to = secs(v.to);
       return to === null ? null : { do: 'seek', to };
     }
+    case 'back': {
+      const to = secs(v.to);
+      return to === null ? null : { do: 'back', to };
+    }
     case 'rate':
       return (SPEEDS as readonly unknown[]).includes(v.rate) ? { do: 'rate', rate: v.rate as number } : null;
     case 'boost':

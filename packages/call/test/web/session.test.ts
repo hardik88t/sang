@@ -143,7 +143,7 @@ describe('in the call until they leave', () => {
   it.each([
     ['cam', 'mic'],
     ['mic', 'cam'],
-  ] as const)('a press on the %s while the %s is still opening: on for the others, and on for you', async (what, first) => {
+  ] as const)('a press on the %s while the %s is still opening: on for the others and for you', async (what, first) => {
     devices.wait();
     const [asha, ben] = [person('asha'), person('ben')];
     await ben.join(false);

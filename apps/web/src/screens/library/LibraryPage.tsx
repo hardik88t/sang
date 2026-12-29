@@ -4,7 +4,7 @@ import { useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { loaded, shown } from '@/app/loaded.ts';
 import { useSettled } from '@/app/useSettled.ts';
-import { markWatched, takeOffShared } from '@/features/library/changes.ts';
+import { change } from '@/features/library/doIt.ts';
 import { filmMenu } from '@/features/library/menus.ts';
 import { libraryAt } from '@/features/library/places.ts';
 import { inLibrary, playlistsQuery } from '@/features/library/queries.ts';
@@ -27,7 +27,11 @@ export function LibraryPage() {
   const videos = useVideos(inLibrary(address), tab !== 'playlists');
   const cards = videos.state === 'ready' && tab !== 'playlists' ? videos.data.videos : [];
   const films = (): Loaded<LibraryData> =>
-    shown(videos, ({ videos: all, ...rest }) => ({ ...rest, playlists: [], films: all.map((one) => filmView(one)) }));
+    shown(videos, ({ videos: all, ...rest }) => ({
+      ...rest,
+      playlists: [],
+      films: all.map((one) => filmView(one, { here: around.here[one.key] })),
+    }));
   const playlists = shown(lists, ({ playlists: all }) => pick(all, view).map(playlistView));
   const of: Loaded<LibraryData> =
     tab === 'playlists'
@@ -39,9 +43,9 @@ export function LibraryPage() {
   const onMany = (what: 'watched' | 'playlist' | 'remove', ids: readonly string[]) => {
     const some = cards.filter((video) => ids.includes(video.key));
     const title = some.length === 1 && some[0] ? some[0].title : count(ids.length, 'video');
-    if (what === 'watched') void markWatched(ids, true);
+    if (what === 'watched') void change((it) => it.markWatched(ids, true));
     else if (what === 'playlist') sheets.open({ is: 'save', saving: { title, keys: ids } });
-    else if (tab === 'shared') void takeOffShared(some);
+    else if (tab === 'shared') void change((it) => it.takeOffShared(some));
     else sheets.open({ is: 'removeVideos', from: tab === 'history' ? 'history' : 'library', keys: ids, title });
   };
   return (

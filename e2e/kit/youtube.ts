@@ -17,8 +17,6 @@ export class YouTube {
   readonly key = 'youtube-key-of-the-tests';
   readonly #videos = new Map<string, Video>();
   readonly #lists = new Map<string, { title: string; videos: string[] }>();
-  /** The site's key has used up its day. */
-  spent = false;
 
   constructor(internet: Internet) {
     internet.site('www.youtube.com', (request) => this.#site(request));
@@ -70,8 +68,6 @@ export class YouTube {
     const { pathname, searchParams } = new URL(request.url);
     if (searchParams.get('key') !== this.key)
       return refusal(400, 'API key not valid. Please pass a valid API key.', 'badRequest');
-    if (this.spent)
-      return refusal(403, 'The request cannot be completed because you have exceeded your quota.', 'quotaExceeded');
     const id = searchParams.get('playlistId') ?? searchParams.get('id') ?? '';
     const list = this.#lists.get(id);
     if (pathname === '/youtube/v3/playlists')

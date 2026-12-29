@@ -1,9 +1,9 @@
 package app.sang.watch.cast
 
 import android.app.Activity
-import android.net.Uri
 import android.util.Log
 import android.view.ContextThemeWrapper
+import androidx.core.net.toUri
 import androidx.mediarouter.app.MediaRouteChooserDialog
 import androidx.mediarouter.media.MediaRouteSelector
 import com.google.android.gms.cast.CastMediaControlIntent
@@ -149,7 +149,7 @@ class Tv(private val activity: Activity, private val changed: (CastState) -> Uni
     fun load(what: CastLoad): CastState {
         val about = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
             putString(MediaMetadata.KEY_TITLE, what.title)
-            what.art?.let { addImage(WebImage(Uri.parse(it))) }
+            what.art?.let { addImage(WebImage(it.toUri())) }
         }
         failed = false
         player().load(

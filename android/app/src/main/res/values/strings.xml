@@ -14,8 +14,6 @@
     <string name="leave">Leave call</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
-    <string name="back_ten">Back 10 seconds</string>
-    <string name="on_ten">Forward 10 seconds</string>
     <plurals name="saving_films">
         <item quantity="one">Saving %1$d film</item>
         <item quantity="other">Saving %1$d films</item>

@@ -6,11 +6,11 @@ import android.Manifest.permission.RECORD_AUDIO
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.Build.VERSION.SDK_INT
 import android.os.Build.VERSION_CODES.S
 import android.os.Build.VERSION_CODES.TIRAMISU
 import android.provider.Settings
+import androidx.core.net.toUri
 import app.sang.core.bridge.BridgeFailure
 import app.sang.core.bridge.CallStart
 import app.sang.core.bridge.Calls
@@ -150,7 +150,7 @@ class Handlers(private val activity: MainActivity, private val app: SangApp) {
     }
 
     private fun openSettings(page: SettingsPage) {
-        val self = Uri.parse("package:${activity.packageName}")
+        val self = "package:${activity.packageName}".toUri()
         activity.open(
             when (page) {
                 SettingsPage.APP -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)

@@ -21,6 +21,7 @@ class PageBridge(private val origin: String, private val scope: CoroutineScope) 
     /** True once a page that knows the app has said hello. */
     val connected: Boolean get() = page != null
 
+    @SuppressLint("RequiresFeature") // the oldest WebView we show a page in has it
     fun attach(web: WebView) {
         WebViewCompat.addWebMessageListener(web, "sangNative", setOf(origin), this)
     }
@@ -49,7 +50,7 @@ class PageBridge(private val origin: String, private val scope: CoroutineScope) 
         scope.launch { calls.answer(text)?.let { send(replyProxy, it) } }
     }
 
-    @SuppressLint("RequiresFeature") // checked before the page is shown
+    @SuppressLint("RequiresFeature")
     private fun send(to: JavaScriptReplyProxy, text: String) = to.postMessage(text)
 
     private companion object {

@@ -2,10 +2,10 @@ name: Android
 # Only when the app or its half of the bridge changes, so that it never slows the web's checks.
 on:
   pull_request:
-    paths: ['android/**', 'packages/bridge/contract/**', '.github/workflows/android.yml']
+    paths: ["android/**", "packages/bridge/contract/**", ".github/workflows/android.yml"]
   push:
-    branches: ['claude/project-thread-jhenbk', 'claude/project-thread-ydjgfu']
-    paths: ['android/**', 'packages/bridge/contract/**', '.github/workflows/android.yml']
+    branches: ["claude/project-thread-jhenbk"]
+    paths: ["android/**", "packages/bridge/contract/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,9 +22,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with: { distribution: temurin, java-version: '21' }
+        with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28 # v6
-      - run: ./gradlew :core:test :app:lintDebug :app:assembleRelease
+      # Checked with an address like the real one; the default is this machine's, which can't have app links.
+      - run: ./gradlew -Psang.origin=https://sang.example :core:test :app:lintDebug :app:assembleRelease
   phone:
     name: phone (Android API ${{ matrix.api }})
     runs-on: ubuntu-latest
@@ -36,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with: { distribution: temurin, java-version: '21' }
+        with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28 # v6
       - name: Let the emulator use the processor's virtualisation
         run: |

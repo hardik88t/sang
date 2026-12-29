@@ -10,7 +10,9 @@ image="system-images;android-$api;google_apis;x86_64"
 out="build/phone"
 mkdir -p "$out"
 
-yes | "$tools/sdkmanager" --install platform-tools emulator "$image" > "$out/sdk.log" 2>&1 || { tail -20 "$out/sdk.log"; exit 1; }
+# Not a pipe: "yes" is cut off at the end, and that would count as a failure.
+"$tools/sdkmanager" --install platform-tools emulator "$image" > "$out/sdk.log" 2>&1 < <(yes 2> /dev/null) ||
+  { tr '\r' '\n' < "$out/sdk.log" | tail -20; exit 1; }
 echo no | "$tools/avdmanager" create avd --force --name phone --package "$image" --device pixel_6 > /dev/null
 
 "$sdk/emulator/emulator" -avd phone -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 \

@@ -16,6 +16,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import app.sang.core.bridge.CallButton
 import app.sang.core.bridge.Empty
@@ -265,7 +266,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         web.destroy()
         makePage()
         pip = PipWindow(this, web)
-        val load = { web.loadUrl(address?.takeIf { Uri.parse(it).isOurs(origin) } ?: origin) }
+        val load = { web.loadUrl(address?.takeIf { it.toUri().isOurs(origin) } ?: origin) }
         if (!again) return load()
         show(
             Notice(this, R.string.crashed_title, R.string.crashed_text, R.string.try_again) {
@@ -318,7 +319,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     }
 
     private fun openStore(packageName: String) {
-        val store = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName"))
+        val store = Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$packageName".toUri())
         try {
             startActivity(store)
         } catch (_: ActivityNotFoundException) {

@@ -2,12 +2,14 @@ package app.sang.watch.page
 
 import android.Manifest.permission.CAMERA
 import android.Manifest.permission.RECORD_AUDIO
+import android.graphics.Bitmap
 import android.net.Uri
 import android.view.View
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import androidx.core.graphics.createBitmap
 
 /** What the page asks of a browser: mic and camera, files, YouTube's own full screen. */
 class PageChrome(private val origin: String, private val host: Host) : WebChromeClient() {
@@ -52,8 +54,8 @@ class PageChrome(private val origin: String, private val host: Host) : WebChrome
         return true
     }
 
-    override fun getDefaultVideoPoster(): android.graphics.Bitmap =
-        android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+    /** Nothing, instead of WebView's grey play sign. */
+    override fun getDefaultVideoPoster(): Bitmap = createBitmap(1, 1)
 
     private companion object {
         val NEEDS = mapOf(

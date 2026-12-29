@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET
 import android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED
 import android.os.Environment
+import android.os.storage.StorageManager
 import android.provider.MediaStore
 import app.sang.watch.BuildConfig
 import app.sang.core.bridge.BridgeFailure
@@ -75,7 +76,13 @@ class PhoneFilms(private val context: Context, scope: CoroutineScope) : FetchHos
         net.first { it == Net.FREE || it == Net.METERED && !wifiOnly }
     }
 
-    override fun freeSpace(): Long = context.noBackupFilesDir.usableSpace - KEEP_FREE
+    /** What Android would make room for, by clearing other apps' caches if need be. */
+    override fun freeSpace(): Long = try {
+        val storage = context.getSystemService(StorageManager::class.java)
+        storage.getAllocatableBytes(storage.getUuidForPath(context.noBackupFilesDir)) - KEEP_FREE
+    } catch (_: IOException) {
+        0
+    }
 
     override fun changed(film: FilmFile) {
         news.tryEmit(film.state())

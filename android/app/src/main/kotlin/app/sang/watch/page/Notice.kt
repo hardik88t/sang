@@ -1,5 +1,6 @@
 package app.sang.watch.page
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -10,6 +11,7 @@ import android.widget.TextView
 import app.sang.watch.R
 
 /** The only page the app draws itself: when Sang's can't be shown. */
+@SuppressLint("ViewConstructor") // never made from a layout file
 class Notice(context: Context, title: Int, text: Int, button: Int, act: () -> Unit) : LinearLayout(context) {
     init {
         orientation = VERTICAL

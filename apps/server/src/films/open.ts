@@ -13,7 +13,7 @@ import { googleOf, lookUp, tell } from '../library/sites.ts';
 import { refreshSource } from '../library/sources.ts';
 import { saveVideos } from '../library/videos.ts';
 import { findRoom } from '../rooms/repo.ts';
-import { type Asker, addressOf } from './address.ts';
+import { type Asker, addressOf, extrasOf } from './address.ts';
 import { mimeOf, playsAsIs, versionOf } from './mime.ts';
 import { zipRow } from './zipped.ts';
 
@@ -143,6 +143,7 @@ export async function playable(env: Env, film: OpenFilm, asker: Asker): Promise<
     ? { type: kept.type, size: kept.file.size, ...(kept.seconds ? { duration: kept.seconds } : {}) }
     : known;
   const { url, expires } = await addressOf(env, film, asker);
+  const { poster, captions, chapters } = await extrasOf(env, film, asker);
   const isStream = info.format === 'hls';
   const mime = isStream ? 'application/vnd.apple.mpegurl' : mimeOf(info);
   return {
@@ -157,10 +158,10 @@ export async function playable(env: Env, film: OpenFilm, asker: Asker): Promise<
     size: info.size || null,
     mime,
     ready: playsAsIs(info) || isStream || film.kind === 'youtube' ? 'as-is' : 'check',
-    poster: thumbOf(film.kind, film.ref),
-    captions: [],
+    poster: thumbOf(film.kind, film.ref) ?? poster,
+    captions,
     audio: [],
-    chapters: [],
+    chapters,
     at: film.watched ? 0 : (film.at ?? 0),
   };
 }

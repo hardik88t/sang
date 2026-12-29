@@ -28,6 +28,7 @@ import {
   Pick,
   RowBones,
   Still,
+  span,
   until,
 } from '@/ui';
 
@@ -65,6 +66,8 @@ export interface StorageProps {
     total: number;
     used: number;
     limit: number;
+    /** Seconds of converting this month. Null: nothing is converted here. */
+    converting: { used: number; limit: number } | null;
     people: ReadonlyArray<{ name: string | null; bytes: number }>;
     more?: () => void;
     loadingMore?: boolean;
@@ -188,6 +191,13 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                     </li>
                   ))}
                 </ul>
+                {d.converting && (
+                  <p className="numbers mt-3 text-muted text-small">
+                    {d.converting.used >= d.converting.limit
+                      ? 'This month’s time for converting is used up. Until the next, only films that play everywhere are kept.'
+                      : `Converting used ${d.converting.used ? span(d.converting.used) : 'nothing'} of ${span(d.converting.limit)} this month`}
+                  </p>
+                )}
               </section>
               <div className="mb-2 flex flex-wrap gap-2">
                 <Pick label="Order" value={view.sort} onChange={(e) => onView({ sort: e.target.value as StorageSort })}>

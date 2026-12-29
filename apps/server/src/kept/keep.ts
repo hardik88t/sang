@@ -9,6 +9,7 @@ import { refuse } from '../core/errors.ts';
 import type { VideoInfo } from '../db/schema/library.ts';
 import type { FilmRow } from '../films/open.ts';
 import { zipRow } from '../films/zipped.ts';
+import { CONVERTER } from './converter.ts';
 import { jobOf } from './jobs.ts';
 import { deleteKept, fits, goesAt, isTrusted, makeWay, type Staying } from './space.ts';
 import { WORDS } from './words.ts';
@@ -22,10 +23,11 @@ const FIRST_BYTES = 16 * 1024 * 1024;
 const isOn = (env: Env) => Boolean(env.FILMS && env.SITE_SECRET);
 
 /** Why this film can't be kept, whoever asks. */
-function whyNever({ kind, info }: FilmRow): string | null {
+function whyNever(env: Env, { kind, info }: FilmRow): string | null {
   if (kind === 'youtube') return 'YouTube doesn’t let its videos be saved';
   // It comes in pieces, which have to be put together.
-  return (JSON.parse(info) as VideoInfo).format === 'hls' ? WORDS.converter_off : null;
+  const isStream = (JSON.parse(info) as VideoInfo).format === 'hls';
+  return isStream && !CONVERTER.isOn(env) ? WORDS.converter_off : null;
 }
 
 interface KeptRow extends Staying {
@@ -33,12 +35,13 @@ interface KeptRow extends Staying {
   ownerId: number | null;
   state: 'coming' | 'ready' | 'part' | 'failed';
   why: FailureCode | null;
+  note: FailureCode | null;
   size: number | null;
   job: string | null;
 }
 const readRow = async (db: Db, key: string): Promise<KeptRow | null> =>
   (
-    await db.all<KeptRow>(sql`SELECT c.id, c.owner_id AS ownerId, c.state, c.why, c.file ->> '$.size' AS size, c.keep,
+    await db.all<KeptRow>(sql`SELECT c.id, c.owner_id AS ownerId, c.state, c.why, c.note, c.file ->> '$.size' AS size, c.keep,
       c.until, c.since, ${isTrusted} AS trusted, ${lastJob} AS job
     FROM videos v JOIN kept c ON c.id = v.kept_id LEFT JOIN users u ON u.id = c.owner_id WHERE v.id = ${key}`)
   )[0] ?? null;
@@ -49,18 +52,19 @@ export async function keptOf(env: Env, db: Db, viewer: Viewer, film: FilmRow): P
   if (!isOn(env)) return { state: 'off', ...nothing };
   const row = await readRow(db, film.key);
   if (!row) {
-    const why = whyNever(film);
+    const why = whyNever(env, film);
     return { state: why ? 'never' : 'none', ...nothing, why };
   }
   return {
     state: row.state,
-    why: row.why && WORDS[row.why],
+    why: words(row.why ?? (row.state === 'ready' ? row.note : null)),
     bytes: row.size,
     goesAt: row.state === 'failed' ? null : goesAt(row),
     mine: isTheirs(viewer, row),
     work: readWork(row.job, row.state),
   };
 }
+const words = (code: FailureCode | null) => code && WORDS[code];
 const isTheirs = (viewer: Viewer, { ownerId }: KeptRow) => ownerId === viewer.id || viewer.role === 'admin';
 
 async function sourceOf(db: Db, { key, kind, ref }: FilmRow): Promise<Source> {
@@ -74,7 +78,7 @@ async function sourceOf(db: Db, { key, kind, ref }: FilmRow): Promise<Source> {
 /** Starts keeping a film. When it's here or on its way already, whoever asked first, that's the one. */
 export async function keepFilm(env: Env, db: Db, viewer: Viewer, film: FilmRow, site: string): Promise<void> {
   if (!isOn(env)) refuse('off', 'This Sang keeps no films');
-  const never = whyNever(film);
+  const never = whyNever(env, film);
   if (never) refuse('bad_input', never);
   const size = (JSON.parse(film.info) as VideoInfo).size ?? 0;
   if (size > LIMITS.biggest) refuse('bad_input', WORDS.film_too_big);

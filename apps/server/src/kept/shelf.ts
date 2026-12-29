@@ -7,6 +7,8 @@ import { type Db, database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { refuse } from '../core/errors.ts';
 import type { VideoInfo } from '../db/schema/library.ts';
+import { CONVERTER } from './converter.ts';
+import { converted, HOURS } from './hours.ts';
 import { librariesOf, openTo, takeFromAll } from './libraries.ts';
 import { deleteKept, goesAt, isTrusted, SPACE, type Staying, taken } from './space.ts';
 import { takeOffRooms, videosOf } from './tell.ts';
@@ -89,7 +91,9 @@ export async function lookAtStorage(env: Env, me: Viewer, { sort = 'new', by, pi
           AND ${pinned ? sql`c.keep IN ('month', 'forever')` : sql`true`}
         ORDER BY place LIMIT ${n + 1}) f
       LEFT JOIN videos v ON v.id = f.key ORDER BY f.place`),
-    read<{ total: number; used: number }>(sql`SELECT (SELECT count(*) FROM kept) AS total, ${taken} AS used`),
+    read<{ total: number; used: number; converted: number }>(
+      sql`SELECT (SELECT count(*) FROM kept) AS total, ${taken} AS used, ${converted()} AS converted`,
+    ),
     read<Storage['people'][number]>(sql`SELECT u.username AS name, SUM(c.bytes) AS bytes, count(*) AS films
       FROM kept c LEFT JOIN users u ON u.id = c.owner_id GROUP BY c.owner_id ORDER BY bytes DESC`),
   ]);
@@ -100,6 +104,7 @@ export async function lookAtStorage(env: Env, me: Viewer, { sort = 'new', by, pi
     total: all?.total ?? 0,
     used: all?.used ?? 0,
     limit: SPACE.most,
+    converting: CONVERTER.isOn(env) ? { used: all?.converted ?? 0, limit: HOURS.month } : null,
     people,
   };
   return answer;

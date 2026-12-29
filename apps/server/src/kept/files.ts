@@ -1,23 +1,24 @@
-import type { File } from '@sang/film-jobs';
-import { pour } from '@sang/film-jobs';
+import { type FilmFacts, pour } from '@sang/film-jobs';
 import { sql } from 'drizzle-orm';
 import type { Db } from '../core/db.ts';
 import { answerWith, hasBody, replyTo } from '../films/reply.ts';
 
 /** A kept film that can be played. */
-export interface KeptFile {
+export interface KeptFile extends Pick<FilmFacts, 'file' | 'poster'> {
   id: string;
-  file: File;
   type: string;
   version: string;
   seconds: number | null;
   /** Its link stopped partway: it plays up to `seconds`. */
   part: number;
+  captions: FilmFacts['captions'] | null;
+  chapters: FilmFacts['chapters'] | null;
 }
 
 /** It as JSON, or NULL, for a query with the row of `kept` as `c`. */
 export const keptFile = sql`CASE WHEN c.file IS NOT NULL THEN json_object('id', c.id, 'file', json(c.file),
-  'type', c.type, 'version', c.version, 'seconds', c.seconds, 'part', c.state = 'part') END`;
+  'type', c.type, 'version', c.version, 'seconds', c.seconds, 'part', c.state = 'part', 'poster', c.poster,
+  'captions', json(c.captions), 'chapters', json(c.chapters)) END`;
 export const readKept = (text: string | null | undefined) => (text ? (JSON.parse(text) as KeptFile) : null);
 
 /** Being watched is written down this often. */

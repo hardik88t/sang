@@ -52,7 +52,7 @@ function send(key: string, file: File) {
       await upload.go(stopped.signal, (part) => show({ state: 'running', part }));
       off();
       refresh();
-      say(`Added ${name}. Pick it under Sound while the video plays`);
+      say('Sound track added. Pick it in Film settings while the video plays');
     } catch (error) {
       if (stopped.signal.aborted) return;
       const again = passes(error) || (error instanceof ApiError && error.code === 'gone');

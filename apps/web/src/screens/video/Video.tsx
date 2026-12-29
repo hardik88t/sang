@@ -306,7 +306,7 @@ function Sound({
       title="Sound"
       note={
         add === 'yes'
-          ? 'More languages for this video. Everyone you share it with can hear what you add, and so can a room you put it on in.'
+          ? 'More languages for this video. What you add is there for everyone you share it with, and in rooms where you put it on.'
           : 'More languages for this video. Each person picks their own while it plays.'
       }
     >

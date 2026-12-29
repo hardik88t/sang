@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { Button, Empty, Face, Field, Sheet } from '@/ui';
 
 export interface PeopleSheetProps {
@@ -9,7 +9,8 @@ export interface PeopleSheetProps {
   busy?: boolean;
   /** The server's answer: "Nobody here has the username …". */
   error?: string | null;
-  onAdd: (name: string) => void;
+  /** `then` once the server has said yes. */
+  onAdd: (name: string, then: () => void) => void;
   onRemove: (name: string) => void;
 }
 const SAY = {
@@ -31,15 +32,22 @@ const SAY = {
 
 export function PeopleSheet({ open, onClose, which, names, busy, error, onAdd, onRemove }: PeopleSheetProps) {
   const [name, setName] = useState('');
+  const field = useRef<HTMLInputElement>(null);
   const say = SAY[which];
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (name.trim()) onAdd(name.trim().toLowerCase());
+    if (!name.trim()) return;
+    // Ready for the next one.
+    onAdd(name.trim().toLowerCase(), () => {
+      setName('');
+      field.current?.focus();
+    });
   };
   return (
     <Sheet open={open} onClose={onClose} title={say.title} note={say.note} tall>
       <form onSubmit={submit} className="mb-4 flex items-end gap-3">
         <Field
+          ref={field}
           className="flex-1"
           label="Their Sang username"
           value={name}

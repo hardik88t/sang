@@ -248,7 +248,13 @@ export function Waiting({ children }: { children: ReactNode }) {
   );
 }
 
-const ROUND = { chip: 'rounded-chip', field: 'rounded-field', film: 'rounded-film', full: 'rounded-full' };
+const ROUND = {
+  chip: 'rounded-chip',
+  field: 'rounded-field',
+  film: 'rounded-film',
+  emblem: 'rounded-emblem',
+  full: 'rounded-full',
+};
 export const Bone = ({ round = 'chip', className }: { round?: keyof typeof ROUND; className?: string }) => (
   <span className={cx('skeleton block', ROUND[round], className)} />
 );

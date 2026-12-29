@@ -1,14 +1,17 @@
 import { Check, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, type Icon, IconButton } from './button.tsx';
 import { cx } from './cx.ts';
 import { useBackLayer } from './gestures/back-layer.ts';
+import { useSteady } from './steady.ts';
 
 export interface Picking {
   on: boolean;
   ids: ReadonlySet<string>;
-  has: (id: string) => boolean;
-  toggle: (id: string) => void;
+  /** For the rows, of which there can be hundreds. When it ends they follow a moment later, after what was tapped. */
+  rows: { on: boolean; has: (id: string) => boolean };
+  /** Picks one, or takes it off. `upTo`: all between the last one and this. */
+  pick: (id: string, upTo?: boolean) => void;
   all: () => void;
   stop: () => void;
 }
@@ -21,13 +24,17 @@ export type Many = 'watched' | 'playlist' | 'download' | 'remove';
 export function usePicking(inList: readonly string[]): Picking {
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const ids = useMemo(() => new Set(inList.filter((id) => picked?.has(id))), [inList, picked]);
-  const toggle = useCallback((id: string) => {
+  const last = useRef('');
+  const pick = useSteady((id: string, upTo = false) => {
+    const [from, to] = [inList.indexOf(last.current), inList.indexOf(id)].sort((a, b) => a - b);
+    last.current = id;
     setPicked((was) => {
       const next = new Set(was);
-      if (!next.delete(id)) next.add(id);
+      if (upTo && from !== undefined && from >= 0) for (const one of inList.slice(from, Number(to) + 1)) next.add(one);
+      else if (!next.delete(id)) next.add(id);
       return next;
     });
-  }, []);
+  });
   const stop = useCallback(() => setPicked(null), []);
   useBackLayer(picked !== null, stop);
   useEffect(() => {
@@ -36,7 +43,16 @@ export function usePicking(inList: readonly string[]): Picking {
     addEventListener('keydown', esc);
     return () => removeEventListener('keydown', esc);
   }, [picked, stop]);
-  return { on: picked !== null, ids, has: (id) => ids.has(id), toggle, all: () => setPicked(new Set(inList)), stop };
+  const late = useDeferredValue(picked);
+  const drawn = picked ?? late;
+  return {
+    on: picked !== null,
+    ids,
+    rows: { on: drawn !== null, has: (id) => Boolean(drawn?.has(id)) },
+    pick,
+    all: () => setPicked(new Set(inList)),
+    stop,
+  };
 }
 
 export const Tick = ({ on }: { on: boolean }) => (
@@ -70,7 +86,12 @@ export function PickBar({
     >
       <div className="flex flex-col side:flex-row side:items-center side:gap-1">
         <div className="flex h-12 items-center gap-1 pr-1 pl-(--edge-x) side:h-11 side:pl-3">
-          <output className="numbers flex-1 font-semibold text-label side:mr-2">{n} picked</output>
+          <output className="numbers flex-1 font-semibold text-label side:mr-2">
+            {n} picked
+            {n === 1 && (
+              <span className="ml-2 font-normal text-muted text-small side:hidden">Hold another for all between</span>
+            )}
+          </output>
           <Button small look="quiet" onClick={picking.all}>
             All
           </Button>

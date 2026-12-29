@@ -1,4 +1,4 @@
-import { type PartialWhy, type PlaylistDetails, routes } from '@sang/protocol';
+import { type PartialWhy, type PlaylistDetails, routes, type VideoCard } from '@sang/protocol';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import type * as z from 'zod/mini';
@@ -7,7 +7,6 @@ import { orNone, shown } from '@/app/loaded.ts';
 import { queryClient } from '@/app/queries.ts';
 import { shareLink } from '@/app/share.ts';
 import { canKeep } from '@/features/downloads/device.ts';
-import type { AllHere } from '@/features/downloads/here.ts';
 import { downloadPicked, listDownload } from '@/features/downloads/many.ts';
 import { change } from '@/features/library/doIt.ts';
 import { filmMenu, playlistMenu } from '@/features/library/menus.ts';
@@ -15,9 +14,10 @@ import { moveVideo } from '@/features/library/move.ts';
 import { libraryAt, sharedAt, watchAt } from '@/features/library/places.ts';
 import { playlistQuery, refresh } from '@/features/library/queries.ts';
 import { useAround } from '@/features/library/useAround.ts';
+import { useFilmViews } from '@/features/library/useFilmViews.ts';
 import { useVideos, type Videos } from '@/features/library/useVideos.ts';
-import { FOLLOWS, filmView, playlistView } from '@/features/library/view.ts';
-import { count, type Loaded, type Many, say } from '@/ui';
+import { FOLLOWS, playlistView } from '@/features/library/view.ts';
+import { count, type FilmView, type Loaded, type Many, say } from '@/ui';
 import { Playlist, type PlaylistData } from './Playlist.tsx';
 
 const { playlists } = routes;
@@ -31,6 +31,8 @@ const PARTLY: Record<z.infer<typeof PartialWhy>, string> = {
   long: 'These are the first ones: it holds more than a playlist can.',
 };
 
+const NONE: readonly VideoCard[] = [];
+
 export function PlaylistPage() {
   const { id } = useParams({ from: '/inside/framed/playlist/$id' });
   const around = useAround();
@@ -39,7 +41,8 @@ export function PlaylistPage() {
   const details = orNone(useQuery(playlistQuery(id)));
   const videos = useVideos({ in: id as Parameters<typeof useVideos>[0]['in'] });
   const list = details.state === 'ready' ? details.data : null;
-  const cards = videos.state === 'ready' ? videos.data.videos : [];
+  const cards = videos.state === 'ready' ? videos.data.videos : NONE;
+  const views = useFilmViews(cards, around.here, id);
   const manages = Boolean(list) && list?.role !== 'guest';
 
   const look = useMutation({
@@ -86,7 +89,8 @@ export function PlaylistPage() {
   };
   return (
     <Playlist
-      of={together(details, videos, around.here, look.isPending)}
+      key={id}
+      of={together(details, videos, views, look.isPending)}
       menu={
         list
           ? playlistMenu(list, around, {
@@ -113,17 +117,17 @@ export function PlaylistPage() {
 function together(
   details: Loaded<PlaylistDetails | null>,
   videos: Loaded<Videos>,
-  here: AllHere,
+  films: readonly FilmView[],
   checking: boolean,
 ): Loaded<PlaylistData | null> {
   if (details.state !== 'ready' || !details.data) return details as Loaded<null>;
   const list = details.data;
   const { follows, source } = list;
   const note = source?.problem ?? (source?.partial ? PARTLY[source.partial] : undefined);
-  return shown(videos, ({ videos: cards, total: _, ...rest }) => ({
+  return shown(videos, ({ videos: _, total: __, ...rest }) => ({
     ...playlistView(list),
     ...rest,
-    films: cards.map((video) => filmView(video, { place: { list: list.id }, here: here[video.key] })),
+    films,
     mine: list.role !== 'guest',
     level: list.visibility,
     length: list.length,

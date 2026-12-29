@@ -15,6 +15,8 @@ export interface MenuAction {
 }
 /** Groups are drawn with a line between them. Leave out what doesn't apply (false is skipped). */
 export type MenuGroups = ReadonlyArray<ReadonlyArray<MenuAction | false | null | undefined>>;
+/** As a function it's asked again when the menu opens, so a row needn't be drawn again for its menu. */
+export type Menu = MenuGroups | (() => MenuGroups);
 
 const tidy = (groups: MenuGroups): MenuAction[][] =>
   groups.map((g) => g.filter((a): a is MenuAction => Boolean(a))).filter((g) => g.length > 0);
@@ -33,7 +35,7 @@ export function MoreMenu({
   look,
 }: {
   name: string;
-  groups: MenuGroups;
+  groups: Menu;
   header?: ReactNode;
   className?: string;
   look?: 'quiet' | 'film';
@@ -56,7 +58,7 @@ export function ActionMenu({
   trigger,
 }: {
   title: string;
-  groups: MenuGroups;
+  groups: Menu;
   header?: ReactNode;
   trigger: ReactElement<{ onClick?: () => void }>;
 }) {
@@ -64,7 +66,7 @@ export function ActionMenu({
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false); // stays after the first time, so it can leave as it came
-  const actions = tidy(groups);
+  const actions = tidy(typeof groups === 'function' ? groups() : groups);
   if (!actions.length) return null;
   const Trigger = trigger.type as React.ElementType;
   const show = () => {

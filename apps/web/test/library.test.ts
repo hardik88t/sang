@@ -4,7 +4,7 @@ import { readView } from '../src/features/library/address.ts';
 import { kindOf, linksIn, momentIn } from '../src/features/library/pasted.ts';
 import { EVERYTHING, libraryAt, roomWith, watchAt } from '../src/features/library/places.ts';
 import { playlistFrom } from '../src/features/library/playlistFrom.ts';
-import { filmView } from '../src/features/library/view.ts';
+import { filmView, filmViews } from '../src/features/library/view.ts';
 
 const LIST = `PL${'a'.repeat(32)}`;
 const VIDEO = 'dQw4w9WgXcQ';
@@ -91,6 +91,21 @@ it('says what matters about a video, and only once', () => {
   expect(filmView(card(), { here: 'kept' })).toMatchObject({ sub: 'Google Drive', here: true });
   expect(filmView(card({ failing: true })).trouble).toBe('It didn’t open the last time');
   expect(filmView(card({ failing: true, closed: true })).trouble).toBe('You can’t open it any more');
+});
+
+it('gives a video that says the same as before as the same object, so a long list draws only what changed', () => {
+  const views = filmViews('friday');
+  const [one, two, three] = [card({ key: 'one' }), card({ key: 'two' }), card({ key: 'three' })];
+  const before = views([one, two, three], {});
+  expect(before[0]).toMatchObject({ id: 'one', href: expect.stringContaining('friday') });
+  const after = views([three, one, { ...two, watched: true }], { one: 'kept' });
+  expect(after.map(({ id, watched, here }) => [id, watched, here])).toEqual([
+    ['three', false, false],
+    ['one', false, true],
+    ['two', true, false],
+  ]);
+  expect(after[0]).toBe(before[2]);
+  expect(views([three, one], { one: 'kept' })).toEqual([after[0], after[1]]);
 });
 
 it('gives a playlist from one video on, page by page, without the hidden ones [Q-362] [Q-363]', async () => {

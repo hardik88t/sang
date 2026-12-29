@@ -1,4 +1,4 @@
-import type { PlaylistCard } from '@sang/protocol';
+import type { PlaylistCard, VideoCard } from '@sang/protocol';
 import { useQuery } from '@tanstack/react-query';
 import { useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
@@ -11,11 +11,14 @@ import { filmMenu } from '@/features/library/menus.ts';
 import { libraryAt } from '@/features/library/places.ts';
 import { inLibrary, playlistsQuery } from '@/features/library/queries.ts';
 import { useAround } from '@/features/library/useAround.ts';
+import { useFilmViews } from '@/features/library/useFilmViews.ts';
 import { useVideos } from '@/features/library/useVideos.ts';
-import { filmView, playlistView } from '@/features/library/view.ts';
+import { playlistView } from '@/features/library/view.ts';
 import { matcher } from '@/screens/search/match.ts';
 import { count, type Loaded, type Many } from '@/ui';
 import { Library, type LibraryData, type LibraryView } from './Library.tsx';
+
+const NONE: readonly VideoCard[] = [];
 
 export function LibraryPage() {
   const address: LibraryView = useSearch({ from: '/inside/framed/library' });
@@ -27,13 +30,10 @@ export function LibraryPage() {
 
   const lists = loaded(useQuery({ ...playlistsQuery, enabled: tab === 'playlists' || tab === 'shared' }));
   const videos = useVideos(inLibrary(address), tab !== 'playlists');
-  const cards = videos.state === 'ready' && tab !== 'playlists' ? videos.data.videos : [];
+  const cards = videos.state === 'ready' && tab !== 'playlists' ? videos.data.videos : NONE;
+  const views = useFilmViews(cards, around.here);
   const films = (): Loaded<LibraryData> =>
-    shown(videos, ({ videos: all, ...rest }) => ({
-      ...rest,
-      playlists: [],
-      films: all.map((one) => filmView(one, { here: around.here[one.key] })),
-    }));
+    shown(videos, ({ videos: _, ...rest }) => ({ ...rest, playlists: [], films: views }));
   const playlists = shown(lists, ({ playlists: all }) => pick(all, view).map(playlistView));
   const of: Loaded<LibraryData> =
     tab === 'playlists'

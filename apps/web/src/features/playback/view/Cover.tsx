@@ -64,11 +64,12 @@ export function Cover({ playback: { player }, said }: { playback: Playback; said
   );
 }
 
+/** On a low picture it stands between the buttons above and those below. */
 function Card({ children, title }: { children?: ReactNode; title: string }) {
   return (
     <section
       aria-label={title}
-      className="pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 p-4 pt-14 text-center [@container_(min-height:330px)]:pt-4"
+      className="pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 px-4 pt-12 pb-14 text-center [@container_(min-height:330px)]:py-4"
     >
       <p className="words-on-film line-clamp-3 max-w-md text-balance font-semibold text-label side:text-body">
         {title}

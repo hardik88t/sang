@@ -1,65 +1,56 @@
 # Architecture
 
-The agreement everybody who works on Sang builds to. Change it in the same pull request as the thing it describes.
+Where things are in Sang, and why. Change it in the same pull request as the thing it describes.
 
 ## Decisions
 
 | Question | Answer |
 | --- | --- |
-| Base branch | `claude/project-thread-jhenbk` in `hardik88t/sang`. A clean tree: the old code is not in it (read it on `main`). |
-| Your work | Branch from the base, push to your own branch, open a pull request **into the base branch, never into `main`** (a merge to `main` deploys the live site). Small pull requests, early and often. I merge. |
+| Base branch | `claude/project-thread-jhenbk` in `hardik88t/sang`. A clean tree: the old code is not in it (read it on `main`). Branch from it, and open pull requests **into it, never into `main`**: a merge to `main` deploys the live site. |
 | Live beta | A push to the base branch tests and deploys the beta address (own Worker, D1, R2, Durable Objects; nothing shared with the live site). |
-| The PC's Node server | Not in the rebuild (no PC in the design). It lives on in today's Sang. No name-only guests: everyone has an account. |
-| Language | TypeScript 7 strict everywhere, `noUncheckedIndexedAccess`. No plain JS. |
+| A computer at home | Not needed for anything. The Node server that ran on one lives on in today's Sang, and so do its guests without an account. |
+| Language | TypeScript 7 strict everywhere, `noUncheckedIndexedAccess`. No plain JS. The Android app is Kotlin. |
 | Tools | pnpm 10 workspace, Vite 8, React 19, TanStack Router + Query, Tailwind 4, Base UI, Hono 5, Drizzle on D1, zod (`zod/mini` in shared code), Vitest 5, `@cloudflare/vitest-plugin` for the Worker, Playwright, Biome for lint and format. |
-| Packages | Consumed as TypeScript source (`exports` point at `src/index.ts`), no build step. No React, DOM or Workers types in `packages/*` unless the table says so. |
-| File size | 400 lines at most, checked in CI. |
+| Packages | Consumed as TypeScript source (`exports` point at `src/index.ts`), no build step. No React, DOM or Workers types in `packages/*` unless the list below says so. |
+| File size | 400 lines at most, checked on GitHub. |
 | Addresses kept | `/r/:id`, `/invite` (the word is after the `#` now), `/l/:key`, `/signin`, `/playlist/:id`, `/video/:id`, `/share`. |
 
-## Folders and owners
+## Folders
 
 ```
-packages/
-  kit/            lead      store, backoff, ids, clock: small helpers everybody uses
-  protocol/       lead      HTTP contract + room messages (zod/mini). One file per area; you own your area's file
-  room/           lead      RoomCore: members, resume, parts, rules, wake-ups. Runs in the Durable Object, in solo, in tests
-  room-client/    lead      RoomClient: connect, resume, reconnect, outbox with acks, members store
-  sync/           playback  clock, playback part, queue part, follower, client side
-  call/           calls     call part (server), CallSession, PeerLink, sound (DOM allowed under src/web)
-  moments/        calls     chat part, reactions part, effects, marks, stage (DOM allowed under src/web)
-  library/ device-films/              library
-  film-jobs/      storage   copying, converting: every rule of it, without Cloudflare
-  safe-url/       sign-in   which links people add may be opened by our machines
-  bridge/         android   the typed bridge: messages, capabilities, web side
+packages/         what doesn't need a page or a server around it, and is tested without either
+  kit/            store, backoff, ids, clock: small helpers everybody uses
+  protocol/       every route and every room message, one file per area (zod/mini)
+  room/           RoomCore: who is here, resuming, parts, rules, wake-ups. In the Durable Object, alone in a page, in tests
+  room-client/    RoomClient: connects, resumes, sends again what got lost
+  sync/           playback and the queue: the room's side and the page's
+  call/           the call: the room's part, CallSession, PeerLink; the sound under src/web (DOM)
+  moments/        chat, reactions, effects, marks; the stage under src/web (DOM)
+  library/        names, episodes, links: what the Library knows by itself
+  device-films/   which bytes of which film to load next, and what goes when a device is full
+  film-jobs/      copying and converting: every rule of it, without Cloudflare
+  safe-url/       which links people add may be opened by our machines
+  bridge/         what the page and the Android app say to each other; the page's side under src/web
 apps/
   web/src/
-    app/          lead      entry, router, providers, api client, session of the room
-    ui/           design    tokens, primitives, sheets, menus, toasts, page states
-    shell/        design    bars, navigation, mini player's frame
-    screens/      design    home, rooms, library, playlist, video, you, settings, not found
-    features/
-      room/       lead      the watch screen: puts the areas' pieces together
-      playback/ queue/ cast/ alone/      playback
-      call/ chat/ reactions/ lights/ companion/ together/      calls
-      library/ downloads/                library (data, stores and logic; the look comes from ui/)
-      kept/                              storage
-      phone/                             android   the page's side of the app
-      auth/ admin/ account/              sign-in
-    sw/           library   service worker
+    app/          entry, router, providers, the api client, the one room a tab is in
+    ui/           tokens, buttons, sheets, menus, toasts, what a page shows while it loads
+    shell/        bars, navigation, the frame of the small player
+    screens/      home, rooms, library, playlist, video, you, settings, admin: how they look
+    features/     what they do, a folder each. room/ puts the watch screen together from the others
+    sw/           the service worker
   server/src/
-    index.ts core/ rooms/ db/            lead (db/schema/<area>.ts belongs to the area)
-    auth/ admin/ access/ limits/         sign-in
-    bring/                               sign-in   the Sang before this one, asked at the first sign-in
-    library/ films/                      library
-    phone/                               android   the app's download, and the note a release is signed with
-    kept/                                storage   films kept in Sang: docs/kept-films.md
-  converter/      storage   the ffmpeg container
-android/          android
-e2e/ tools/ .github/   tests (deploy workflow: lead)
-docs/             lead, each area its own file
+    index.ts core/ rooms/ db/   the Worker, routes, rooms, tables
+    auth/ access/ admin/ limits/ users/   who gets in, and who may do what
+    bring/        the Sang before this one, asked at the first sign-in
+    library/ films/   videos, playlists, and where a film plays from
+    phone/        the app's download, and the note a release is signed with
+    kept/         films kept in Sang: docs/kept-films.md
+  converter/      the ffmpeg container
+android/          the app: docs/android.md
+e2e/              what people do, in real browsers
+tools/            checks of the repository itself
 ```
-
-You may read anything and propose changes anywhere, but change another owner's folder only through them or in a pull request they are told of.
 
 ## The room
 
@@ -81,8 +72,8 @@ export const makePlayback: MakePart = (ctx) => {
 };
 ```
 
-- **Add yours** to `apps/server/src/rooms/parts.ts`. Its messages go in your file under `packages/protocol/src/room/`, its
-  types with your prefix: `pb.` `q.` playback, `call.` `chat.` `react.` room experience, `room.` the room itself.
+- **A new one** goes into `apps/server/src/rooms/parts.ts`. Its messages get a file under `packages/protocol/src/room/`, and
+  types with a prefix of their own, as `pb.` `q.` `call.` `chat.` `react.` and `room.` are.
 - **Everything that lasts is in `snapshot()`.** The object sleeps between any two events. `new TestRoom({ sleepy: true })`
   puts it to sleep after every step: run your tests both ways (`describe.each([false, true])`).
 - **Who is who.** `hello { resume? }` gets `welcome { id, resume, people, room, now }` and, in the same frame, every part's
@@ -189,13 +180,13 @@ The server makes them work with `implement(app, routes.rooms.change, async ({ db
 
 ## Database
 
-Drizzle on D1. `apps/server/src/db/schema/<area>.ts` belongs to its area. `pnpm db:generate` writes the next migration;
+Drizzle on D1, a file per area in `apps/server/src/db/schema`. `pnpm db:generate` writes the next migration;
 never edit one that is in the base branch. If two branches both added one, take the base's folder and generate yours again.
 A deploy migrates before the new code runs, so a migration must not break the code that is still live.
 
 ## Design
 
-Tokens are CSS variables in `apps/web/src/ui/tokens.css`, exposed to Tailwind. The circles, rings, effects and emoji bar keep today's colours and curves exactly; everything else follows the design thread.
+Tokens are CSS variables in `apps/web/src/ui/tokens.css`, exposed to Tailwind. The circles, rings, effects and emoji bar keep today's colours and curves exactly; everything else is in `docs/design.md`.
 
 ## Tests
 

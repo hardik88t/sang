@@ -1,6 +1,6 @@
 # Sign-in, limits and links
 
-Owner: the sign-in thread. Code: `apps/server/src/{auth,limits,access,admin,bring}`, `packages/safe-url`,
+Code: `apps/server/src/{auth,limits,access,admin,bring}`, `packages/safe-url`,
 `packages/protocol/src/http/{auth,admin}.ts`.
 
 ## Who gets in

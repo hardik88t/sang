@@ -1,7 +1,7 @@
 # Sang
 
 Watch films together, in time, with the people you like. A web app and an Android app on one Cloudflare Worker.
-Read `docs/architecture.md` before you write code: it says where things go and who owns them.
+Read `docs/architecture.md` before you write code: it says where things are and why.
 
 ## Commands
 

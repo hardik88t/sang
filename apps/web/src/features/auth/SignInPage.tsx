@@ -1,6 +1,7 @@
 import { type Me, type RouteInput, routes } from '@sang/protocol';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Navigate, useNavigate, useSearch } from '@tanstack/react-router';
+import { useState } from 'react';
 import { api, ask, sentence } from '@/app/api.ts';
 import { meQuery } from '@/app/queries.ts';
 import { DeadLink, Looking, SignIn, SignInLink } from '@/screens/entry/Entry.tsx';
@@ -15,20 +16,22 @@ export function SignInPage() {
   // Nothing yet, rather than a form that turns into another one.
   if (me.isPending) return null;
   // A developer's name is enough, also for the first one.
-  return me.data?.first && !import.meta.env.DEV ? <NewAccount /> : <ByPassword />;
+  if (me.data?.first && !import.meta.env.DEV) return <NewAccount first />;
+  return <ByPassword signUps={me.data?.signUps ?? false} />;
 }
 
-function ByPassword() {
+function ByPassword({ signUps }: { signUps: boolean }) {
   const { to } = useSearch({ from: '/signin' });
+  const [joining, setJoining] = useState(false);
   const enter = useEnter();
   const signIn = useMutation({ mutationFn: send, onSuccess: (me) => enter(me, to) });
+  if (joining) return <NewAccount to={to} />;
   return (
     <SignIn
       busy={signIn.isPending}
       error={signIn.error && sentence(signIn.error)}
-      // Accounts are made by invite, or by the admin.
-      signUps={false}
-      onSignUp={() => undefined}
+      signUps={signUps}
+      onSignUp={() => setJoining(true)}
       nameIsEnough={import.meta.env.DEV}
       onSignIn={(username, password) => signIn.mutate({ username, password })}
       {...(to?.startsWith('/r/') ? { why: 'Sign in to open the room.' } : {})}

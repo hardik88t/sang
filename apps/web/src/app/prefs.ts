@@ -15,6 +15,10 @@ export interface Prefs {
   /** This device's own mic, so Bluetooth stays in stereo. */
   bluetooth: boolean;
   noise: 'clear' | 'standard' | 'original';
+  /** Films nobody watched for 7 days leave this device by themselves. */
+  tidy: boolean;
+  /** Save films only over Wi-Fi. */
+  wifiOnly: boolean;
 }
 export type SetPref = <K extends keyof Prefs>(key: K, value: Prefs[K]) => void;
 
@@ -27,6 +31,8 @@ const FIRST: Prefs = {
   wired: false,
   bluetooth: false,
   noise: 'clear',
+  tidy: true,
+  wifiOnly: false,
 };
 // public/early.js reads the same place before the first paint.
 const PLACE = 'sang:prefs';

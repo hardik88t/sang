@@ -1,0 +1,44 @@
+import type { Readable } from '@sang/kit';
+import type { FilmInfo, KnownFilm, SavedFilm } from './wire.ts';
+
+export type { FilmInfo, KnownFilm, SavedFilm };
+
+export interface Playing {
+  /** An address of this device's own. */
+  url: string;
+  /** The player is done with it. */
+  leave(): void;
+}
+export interface ToPlay {
+  key: string;
+  version: string;
+  film: FilmInfo;
+  /** Where the film is on the internet. */
+  url: string;
+  room: string | null;
+  who: string;
+}
+
+/** What someone chose in Settings and on Downloads. */
+export interface KeepRules {
+  /** Films nobody watched for a week go by themselves. */
+  tidy: boolean;
+  wifiOnly: boolean;
+}
+
+/** Whoever keeps films on this device: the browser, or the Android app. */
+export interface Keeper {
+  /** Null until it has looked. */
+  films: Readable<readonly SavedFilm[] | null>;
+  /** Looks what's here, and goes on with the downloads. */
+  start(): void;
+  /** Null when it can't play from here within `ms`. */
+  play(film: ToPlay, ms: number): Promise<Playing | null>;
+  /** Downloads it, or carries on, or keeps what's here already. */
+  keep(film: { key: string; film: KnownFilm | null; room: string | null; who: string }): void;
+  pause(key: string): void;
+  remove(key: string, who: string): Promise<void>;
+  rule(rules: KeepRules): void;
+  /** The connection may be back. */
+  poke(): void;
+}

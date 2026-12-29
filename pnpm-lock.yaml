@@ -136,6 +136,9 @@ importers:
       '@sang/call':
         specifier: workspace:*
         version: link:../../packages/call
+      '@sang/device-films':
+        specifier: workspace:*
+        version: link:../../packages/device-films
       '@sang/kit':
         specifier: workspace:*
         version: link:../../packages/kit
@@ -279,6 +282,16 @@ importers:
       ws:
         specifier: ^8.18.0
         version: 8.23.1
+
+  packages/device-films:
+    dependencies:
+      '@sang/kit':
+        specifier: workspace:*
+        version: link:../kit
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
 
   packages/film-jobs:
     dependencies:

@@ -131,6 +131,27 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   device, all from one reading of the file. What can't be helped is said. The picture is never encoded again on a device.
 - A film comes from a `FilmSource` (`source.ts`: the server). A made-up player and room for tests: `@sang/sync/testing`.
 
+## On the device
+
+- **Films** that play from a file are saved whole while they play, unless someone paused that. `packages/device-films` has
+  the rules, with the network, the disk and the clock handed in: what to load next (`plan.ts`), one film (`loader.ts`), all
+  of them and the downloads (`shelf.ts`). One request per film when nothing goes wrong. Every answer is checked before a
+  byte of it is kept.
+- **Who does it**: a worker (`features/downloads/worker`), one for all tabs, whoever holds the lock `sang:films`. Pages
+  talk to it over one channel (`wire.ts`). Films lie in the browser's private files, a folder each, in pieces of 8 MB: `7` is
+  whole and never changes again, `7.part` is being filled. The list is in IndexedDB (`sang-films`). In the Android app the
+  app does it instead (`phone.ts`), and the page only keeps whose they are.
+- **The player** asks `deviceFilms.source(film, room)` and gets `/film/KEY/VERSION`, or null: then it plays from the film's
+  own address, as in browsers that keep nothing. The service worker answers that address: whole pieces from the files, the
+  rest by way of a page's worker, and what neither has from the film's site. So a film never stops because saving did.
+- **On a shared device** a film belongs to the accounts that watched or downloaded it. Pages show `mine(films, name)`. Signing
+  out leaves them there.
+- **The app**: `src/sw` keeps each build as a whole. The server's page opens when it comes within 400 ms, so a new Sang is
+  there right after a deploy; else the kept one does. "A new version is ready" is for a tab that's of an older build than
+  the one kept. The service worker is built after the app (`vite/serviceWorker.ts`), since it has to know every file's
+  name. The last answers of the server are kept for a slow connection, and who is signed in also for none.
+  `forgetEverything()` clears them. There is no service worker in `pnpm dev`.
+
 ## HTTP
 
 `packages/protocol/src/http/<area>.ts` lists the routes as data:

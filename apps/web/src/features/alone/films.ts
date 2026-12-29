@@ -2,6 +2,7 @@
 import { type Asks, type PlayableFilm, type RouteInput, routes } from '@sang/protocol';
 import type { RoomPorts } from '@sang/room';
 import { api, sentence } from '@/app/api.ts';
+import { orKept } from '../downloads/device.ts';
 import { serverFilms } from '../playback/source.ts';
 
 const FRESH_MS = 60_000;
@@ -11,7 +12,8 @@ export function ownFilms() {
   let last: { key: string; at: number; film: Promise<PlayableFilm> } | null = null;
   function open(key: string, again = false): Promise<PlayableFilm> {
     if (!again && last?.key === key && Date.now() - last.at < FRESH_MS) return last.film;
-    const mine = { key, at: Date.now(), film: api(routes.films.open, { key, ...(again ? { again } : {}) }) };
+    const asked = api(routes.films.open, { key, ...(again ? { again } : {}) });
+    const mine = { key, at: Date.now(), film: asked.catch((error) => orKept(key, error)) };
     last = mine;
     mine.film.catch(() => {
       if (last === mine) last = null;

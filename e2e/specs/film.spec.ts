@@ -63,7 +63,7 @@ test('a pasted link plays for both, and pause and seek move both [Q-440, Q-443] 
 });
 
 test('someone whose film stops coming is waited for [Q-439]', async ({ world, person }) => {
-  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi', { keeps: false })]);
   const silent = Promise.withResolvers<void>();
   await together(world, asha, ravi, 'Slow-boat.mp4', 'two heavy minutes');
   await ravi.page.route('**/Slow-boat.mp4', async (route) => {
@@ -81,7 +81,7 @@ test('someone whose film stops coming is waited for [Q-439]', async ({ world, pe
 });
 
 test('alone in a room, a film that stops coming only says that it loads', async ({ world, person }) => {
-  const asha = await person('asha');
+  const asha = await person('asha', { keeps: false });
   const { page } = asha;
   const { id } = await asha.makeRoom();
   await asha.open(`/r/${id}`);

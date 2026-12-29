@@ -33,6 +33,9 @@ export interface PersonOptions {
   /** The size of their screen, when it isn't the one the test runs for. */
   on?: 'phone' | 'laptop';
   role?: 'admin' | 'user';
+  /** False: nothing stays on their device, as in some private windows. Every request then leaves the page itself, where
+      `page.route` can answer it. */
+  keeps?: boolean;
   /** Has an account, and isn't signed in: `person.password`. */
   signedOut?: boolean;
 }
@@ -69,7 +72,7 @@ export const test = base.extend<
     info,
   ) => {
     const people: Person[] = [];
-    await use(async (name, { line: shape = GOOD, on, role, signedOut } = {}) => {
+    await use(async (name, { line: shape = GOOD, on, role, keeps = true, signedOut } = {}) => {
       const line = await new Line(() => world.internet.connect(), shape).open();
       const screen = on
         ? deviceOptions(on === 'phone' ? PHONE : LAPTOP)
@@ -79,6 +82,7 @@ export const test = base.extend<
         ...screen,
         proxy: line.proxy,
         ignoreHTTPSErrors: true,
+        serviceWorkers: keeps ? 'allow' : 'block',
       });
       const person = new Person(`${name}${++count}w${info.workerIndex}`, context, await context.newPage(), line);
       people.push(person);

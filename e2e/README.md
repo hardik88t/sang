@@ -49,6 +49,7 @@ fails, and says which.
 | `world.youtube` | YouTube: its player, its data, a spent quota |
 | `kit/tv.ts` | a TV for casting |
 | `kit/zip.ts` | zip files |
+| `person('asha', { keeps: false })` | a browser that keeps nothing. For a test that answers requests with `page.route`: it doesn't see those of the service worker |
 | `person.line` | their connection: `GOOD`, `FAR` (200 ms there and back), `SLOW_4G` |
 
 ## Measuring

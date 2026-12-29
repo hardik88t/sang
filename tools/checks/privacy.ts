@@ -12,12 +12,18 @@ const SECRETS: { what: string; found: RegExp; fine?: (match: RegExpMatchArray) =
     fine: ([, name]) => PLACEHOLDER.test(name ?? '') || /\.tsx?$/.test(name ?? ''),
   },
   { what: 'a tailnet name', found: /([\w<>-]+)\.ts\.net\b/g, fine: ([, name]) => PLACEHOLDER.test(name ?? '') },
-  { what: 'a tailnet address', found: /\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/g },
+  {
+    what: 'a tailnet address',
+    found: /\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/g,
+    // The two ends of the range, which code that knows it has to name.
+    fine: ([address]) => /^100\.(64\.0\.[01]|127\.255\.255)$/.test(address),
+  },
   {
     what: 'an email address',
     found: /[\w.+-]+@([\w-]+(?:\.[\w-]+)*\.[a-z]{2,})\b/gi,
     fine: ([all, host]) =>
-      /^(noreply|git)@/.test(all) || /(^|\.)(example\.(com|org)|test|invalid|noreply\.github\.com)$/.test(host ?? ''),
+      /^(noreply|git)@/.test(all) ||
+      /(^|\.)(example(\.(com|org))?|test|invalid|noreply\.github\.com)$/.test(host ?? ''),
   },
   { what: 'a Google key', found: /AIza[\w-]{30,}/g },
   { what: 'a private key', found: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },

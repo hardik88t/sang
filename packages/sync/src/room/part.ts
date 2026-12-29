@@ -49,7 +49,7 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
   const people = (): Watcher[] =>
     ctx.members().flatMap((m) => {
       const seat = s.seats[m.id];
-      // Who shares the film from their device needs its player.
+      // MemberRef shares the film from their device needs its player.
       return seat ? [{ ...m, plays: !m.companion || s.film?.host === m.id, seat }] : [];
     });
 

@@ -1,0 +1,63 @@
+package app.sang.watch
+
+import android.content.res.AssetManager
+import java.io.Closeable
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+
+/** Stands in for Sang's own site, at the address a test build shows. */
+class TestSite(private val assets: AssetManager) : Closeable {
+    private val door = ServerSocket(5173, 50, InetAddress.getByName("127.0.0.1"))
+    private val film = assets.open("film.mp4").use { it.readBytes() }
+
+    /** Paths asked for, with their query. */
+    val asked = CopyOnWriteArrayList<String>()
+    @Volatile var agent = ""
+
+    init {
+        thread(isDaemon = true) {
+            while (!door.isClosed) {
+                val client = runCatching { door.accept() }.getOrNull() ?: break
+                thread(isDaemon = true) { client.use { runCatching { answer(it) } } }
+            }
+        }
+    }
+
+    private fun answer(client: Socket) {
+        val lines = ArrayList<String>()
+        val reader = client.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+        while (true) lines += reader.readLine()?.ifEmpty { null } ?: break
+        val path = lines.firstOrNull()?.split(' ')?.getOrNull(1) ?: return
+        asked += path
+        lines.firstOrNull { it.startsWith("user-agent:", true) }?.let { agent = it }
+        if (path.startsWith("/film.mp4")) return film(client, lines.firstOrNull { it.startsWith("range:", true) })
+        val body = when {
+            path == "/frame" -> "<script>parent.postMessage(typeof sangNative, '*')</script>".toByteArray()
+            path == "/favicon.ico" -> ByteArray(0)
+            else -> assets.open("page.html").use { it.readBytes() }
+        }
+        client.getOutputStream().run {
+            write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+            write(body)
+        }
+    }
+
+    private fun film(client: Socket, range: String?) {
+        val wanted = Regex("""bytes=(\d+)-(\d*)""").find(range.orEmpty())?.destructured
+        val first = wanted?.component1()?.toInt() ?: 0
+        val last = wanted?.component2()?.toIntOrNull()?.coerceAtMost(film.size - 1) ?: (film.size - 1)
+        val status = if (wanted == null) "200 OK" else "206 Partial\r\nContent-Range: bytes $first-$last/${film.size}"
+        client.getOutputStream().run {
+            write(
+                ("HTTP/1.1 $status\r\nContent-Type: video/mp4\r\nAccept-Ranges: bytes\r\nETag: \"film\"\r\n" +
+                    "Content-Length: ${last - first + 1}\r\nConnection: close\r\n\r\n").toByteArray(),
+            )
+            write(film, first, last - first + 1)
+        }
+    }
+
+    override fun close() = door.close()
+}

@@ -185,6 +185,15 @@ importers:
         specifier: 4.177.0
         version: 4.177.0(@types/node@24.19.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)))
 
+  packages/bridge:
+    dependencies:
+      '@sang/kit':
+        specifier: workspace:*
+        version: link:../kit
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+
   packages/call:
     dependencies:
       '@sang/protocol':

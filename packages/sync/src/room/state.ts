@@ -1,10 +1,10 @@
-import type { Film, Item, NotReady, PlaybackState, QueueState, Timeline, Who } from '@sang/protocol';
+import type { Film, Item, MemberRef, NotReady, PlaybackState, QueueState, Timeline } from '@sang/protocol';
 import type { Member } from '@sang/room';
 import { type Ms, positionAt, type Secs } from '../timeline.ts';
 import { emptyQueue, type From } from './queue.ts';
 import { cannot, waiting } from './waiting.ts';
 
-/** What the room knows of one device as a player. Who it is, the room itself knows. */
+/** What the room knows of one device as a player. MemberRef it is, the room itself knows. */
 export interface Seat {
   joined: Ms;
   /** It played to the end of the film on now. */
@@ -26,7 +26,7 @@ export interface Opening {
   /** Whose film it is to open. */
   account: string;
   how: From;
-  /** Who asked. null: the queue moved on by itself. */
+  /** MemberRef asked. null: the queue moved on by itself. */
   by: { id: string; account: string; name: string } | null;
   pos: Secs;
   play: boolean;
@@ -44,8 +44,8 @@ export interface State {
   line: Timeline;
   playing: boolean;
   over: boolean;
-  hold: Who | null;
-  boost: (Who & { before: number }) | null;
+  hold: MemberRef | null;
+  boost: (MemberRef & { before: number }) | null;
   pausedFor: string | null;
   length: Secs | null;
   opening: Opening | null;

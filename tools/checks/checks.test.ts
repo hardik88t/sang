@@ -23,6 +23,8 @@ describe('privacy', () => {
     '<machine>.<tailnet>.ts.net',
     'noreply@anthropic.com',
     'ann@example.com',
+    'https://sang.example@elsewhere.example/x.apk',
+    "['100.64.0.0', 10]",
     '100.5.3.4',
     'wrangler@4.1.0',
   ])('lets %s be', (text) => {

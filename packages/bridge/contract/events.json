@@ -1,0 +1,44 @@
+[
+  { "event": "back", "data": {} },
+  { "event": "away", "data": {} },
+  { "event": "resume", "data": { "away": 61000 } },
+  { "event": "insets", "data": { "top": 32, "right": 0, "bottom": 16, "left": 0, "keyboard": 0 } },
+  { "event": "open", "data": { "path": "/r/abc?x=1" } },
+  {
+    "event": "audio",
+    "data": { "out": "bluetooth", "name": "Buds", "mics": ["phone", "bluetooth"], "callMode": false }
+  },
+  { "event": "call.button", "data": { "do": "leave" } },
+  { "event": "media.button", "data": { "do": "seek", "to": 61.5 } },
+  { "event": "media.button", "data": { "do": "seek", "by": -10.5 } },
+  { "event": "media.button", "data": { "do": "hush" } },
+  { "event": "pip", "data": { "on": true, "w": 240, "h": 100 } },
+  {
+    "event": "film",
+    "data": {
+      "key": "drive:abc",
+      "version": "v1",
+      "title": "A film",
+      "state": "failed",
+      "have": 1048576,
+      "size": 5368709120,
+      "ranges": [[0, 1048576]],
+      "why": "expired"
+    }
+  },
+  {
+    "event": "cast",
+    "data": {
+      "state": "on",
+      "tv": "Living room",
+      "playing": true,
+      "loading": false,
+      "at": 61.5,
+      "atWall": 1798560000000,
+      "rate": 1.25,
+      "ended": false,
+      "failed": false
+    }
+  },
+  { "event": "update", "data": { "state": "loading", "version": "2026.12.30", "required": false } }
+]

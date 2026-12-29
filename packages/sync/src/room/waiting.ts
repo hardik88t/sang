@@ -1,4 +1,4 @@
-// Who the room waits for. A film moves only once every device that plays it is ready, but nobody is waited
+// MemberRef the room waits for. A film moves only once every device that plays it is ready, but nobody is waited
 // for without end: a device has to say so again every few seconds, and one that says nothing may be gone.
 import type { Waiting } from '@sang/protocol';
 import type { Ms } from '../timeline.ts';

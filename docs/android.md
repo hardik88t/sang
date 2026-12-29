@@ -123,6 +123,9 @@ The site then answers at:
 | `/app/latest.json`, `/app/<number>.apk` | The app, which looks for a newer version by itself |
 | `/.well-known/assetlinks.json` | Android, so that room links open in the app |
 
+Then the `live` job gets the app from the site as people do and opens it on an emulated phone (`android/test/live.sh`): the
+signature has to be the known one, and the site's first page has to come up.
+
 A build in this repository's own log or downloads would give the site's address away, so the app is only ever on the site.
 
 The app updates itself without asking, so nothing unknown may get into a build. Gradle refuses every library whose checksum isn't

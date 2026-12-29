@@ -93,7 +93,7 @@ it('unpacks one that was squeezed, from its start [Q-262]', async () => {
 it('refuses an address that is made up, and says when the zip is gone [Q-265]', async () => {
   const { id, keys } = await follow();
   const film = await ann.call(films.open, { key: keys[0] });
-  expect((await get(`${film.url.slice(0, -3)}abc`)).answer.status).toBe(404);
+  expect((await get(`${film.url.slice(0, -3)}abc`)).answer.status).toBe(410);
   net.zips.delete(ZIP);
   net.links.set(ZIP, 403);
   expect((await get(film.url)).answer.status).toBe(404);

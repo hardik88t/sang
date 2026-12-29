@@ -90,7 +90,7 @@ export function Video(p: VideoProps) {
         of={of}
         skeleton={
           <>
-            <Bone className="mb-6 aspect-video max-w-2xl rounded-film" />
+            <Bone round="film" className="mb-6 aspect-video max-w-2xl" />
             <RowBones n={4} />
           </>
         }

@@ -15,19 +15,29 @@ export interface StillProps {
   eager?: boolean;
   /** Hide the title drawn on a film with no picture (when the title is right beside a small one). */
   bare?: boolean;
+  /** At the start of a row, tiny beside a line of text, or filling the box it is in. As wide as its place if left out. */
+  size?: 'row' | 'tiny' | 'fill';
   className?: string;
   children?: ReactNode;
 }
 
+const SIZE = {
+  full: 'aspect-video rounded-film',
+  row: 'aspect-video w-28 shrink-0 rounded-field tablet:w-36',
+  tiny: 'aspect-video w-18 shrink-0 rounded-chip',
+  fill: 'size-full',
+};
+
 /** A film's picture, 16:9. With no picture, or one that fails, its title on its own colour. */
-export function Still({ title, src, length, progress = 0, watched, eager, bare, className, children }: StillProps) {
+export function Still(props: StillProps) {
+  const { title, src, length, progress = 0, watched, eager, bare, size = 'full', className, children } = props;
   const [broken, setBroken] = useState<string | null>(null);
   const has = src && broken !== src;
   const h = hue(title);
   return (
     <div
       data-on-film
-      className={cx('relative block aspect-video overflow-hidden rounded-film bg-raised', className)}
+      className={cx('relative block overflow-hidden bg-raised', SIZE[size], className)}
       style={has ? undefined : { background: `linear-gradient(150deg, hsl(${h} 32% 30%), hsl(${h + 24} 38% 15%))` }}
     >
       {has ? (

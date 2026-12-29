@@ -26,7 +26,8 @@ export function FilmButton({
       aria-pressed={on}
       onClick={onClick}
       dot={dot}
-      className={cx('text-on-film mouse:hover:bg-white/15 active:bg-white/15', on && 'bg-white/25', className)}
+      look="clear"
+      className={cx(on && 'bg-white/25', className)}
     />
   );
 }
@@ -75,17 +76,17 @@ export function Controls({ playing, onToggle, time, seek, start, end }: Controls
       )}
       <div
         className={cx(
-          'absolute inset-x-0 flex flex-col',
+          'absolute inset-x-0 flex',
+          upright ? 'flex-col-reverse' : 'flex-col',
           under ? 'top-full pt-2' : 'bottom-0',
           layout === 'wide' && 'px-3 pb-1.5',
           layout === 'side' &&
             'pr-[max(12px,env(safe-area-inset-right))] pb-[max(4px,var(--safe-b))] pl-[max(12px,env(safe-area-inset-left))]',
-          upright && 'flex-col-reverse',
           layout === 'tall' && 'px-3 pb-1',
         )}
       >
         <div className={cx(!awake && 'invisible')}>{seek}</div>
-        <div className={cx('flex h-12 items-center', upright && 'h-11 pr-1 pl-3')}>
+        <div className={cx('flex items-center', upright ? 'h-11 pr-1 pl-3' : 'h-12')}>
           {layout === 'wide' && <FilmButton label={label} icon={playing ? Pause : Play} onClick={onToggle} />}
           {start}
           <span className={cx('words-on-film numbers min-w-0 truncate text-small', !upright && 'px-2')}>{time}</span>

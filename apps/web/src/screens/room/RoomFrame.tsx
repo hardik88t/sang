@@ -133,7 +133,8 @@ export function RoomFrame(p: RoomFrameProps) {
             data-on-film
             data-stage
             className={cx(
-              'relative bg-black',
+              'bg-black',
+              !p.mini && 'relative',
               !apart && 'overflow-hidden',
               FILM[look],
               !awake && !p.mini && 'cursor-none',

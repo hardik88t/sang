@@ -117,21 +117,10 @@ export function Playlist({
                   {d.by && ` · by ${d.by}`}
                 </p>
                 <div className="mt-4 flex gap-2">
-                  <Button
-                    look="main"
-                    icon={Play}
-                    disabled={!films.length}
-                    onClick={() => onPlay('all')}
-                    className="flex-1"
-                  >
+                  <Button look="main" icon={Play} disabled={!films.length} onClick={() => onPlay('all')} grow>
                     Play all
                   </Button>
-                  <Button
-                    icon={Shuffle}
-                    disabled={films.length < 2}
-                    onClick={() => onPlay('shuffle')}
-                    className="flex-1"
-                  >
+                  <Button icon={Shuffle} disabled={films.length < 2} onClick={() => onPlay('shuffle')} grow>
                     Shuffle
                   </Button>
                 </div>
@@ -263,12 +252,12 @@ export function Playlist({
 const PlaylistBones = () => (
   <div className="laptop:grid laptop:grid-cols-[320px_1fr] laptop:gap-10">
     <div className="mb-6">
-      <Bone className="aspect-video rounded-film max-laptop:max-w-sm" />
+      <Bone round="film" className="aspect-video max-laptop:max-w-sm" />
       <Bone className="mt-5 h-8 w-3/4" />
       <Bone className="mt-3 h-3.5 w-1/3" />
       <div className="mt-5 flex gap-2">
-        <Bone className="h-(--control) flex-1 rounded-full" />
-        <Bone className="h-(--control) flex-1 rounded-full" />
+        <Bone round="full" className="h-(--control) flex-1" />
+        <Bone round="full" className="h-(--control) flex-1" />
       </div>
     </div>
     <div>

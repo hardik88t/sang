@@ -4,7 +4,7 @@ import { type Icon, IconButton } from './button.tsx';
 import { cx } from './cx.ts';
 
 const BOX =
-  'h-12 w-full min-w-0 rounded-field border border-edge bg-bg px-3.5 text-body text-text placeholder:text-faint mouse:h-11 ' +
+  'h-12 w-full min-w-0 border text-body text-text placeholder:text-faint mouse:h-11 ' +
   'focus:border-accent-text focus:outline-2 focus:outline-accent-text focus:outline-offset-0 aria-invalid:border-bad disabled:opacity-50';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -31,7 +31,7 @@ export function Field({ label, hint, error, end, className, id, ...rest }: Field
           id={it}
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={said}
-          className={cx(BOX, end && 'pr-14')}
+          className={cx(BOX, 'rounded-field border-edge bg-bg px-3.5', end && 'pr-14')}
           {...rest}
         />
         {end && <div className="absolute right-0.5">{end}</div>}

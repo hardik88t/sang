@@ -69,11 +69,14 @@
   grid-template-rows: repeat(3, 40px);
   grid-auto-columns: 40px;
   gap: 4px;
+  margin: -2px;
+  padding: 2px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 .sang-setup-choices > button {
+  position: relative;
   display: grid;
   place-items: center;
   padding: 0;
@@ -85,6 +88,12 @@
   touch-action: pan-x;
   user-select: none;
   -webkit-user-select: none;
+}
+/* The gap between two belongs to them, so each is 44 px to a finger. The padding of the box is for those at its edge. */
+.sang-setup-choices > button::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
 }
 .sang-setup-choices > button[aria-disabled="true"],
 .sang-setup-choices > button[data-dragged] {

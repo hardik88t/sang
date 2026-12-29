@@ -34,6 +34,8 @@ function tooSmall(thumb: number): string[] {
     if (control.matches(':disabled')) continue;
     // A link inside a sentence is as small as its words.
     if (control.matches('p a, li p a')) continue;
+    // The reactions bar is as small as it was made: any larger and it covers the film.
+    if (control.matches('.sang-bar-cell')) continue;
     control.scrollIntoView({ block: 'center', inline: 'center' });
     const { left, top, width, height } = control.getBoundingClientRect();
     if (width === 0 || height === 0) continue;

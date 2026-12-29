@@ -14,11 +14,15 @@
   // The bridge by hand, so that these tests show what the app does and not what the page's own code does.
   window.heard = [];
   const waiting = new Map();
+  const looking = new Set();
   let last = 0;
   if (window.sangNative) {
     sangNative.onmessage = ({ data }) => {
       const message = JSON.parse(data);
-      if (message.event) heard.push(message);
+      if (message.event) {
+        heard.push(message);
+        for (const look of [...looking]) look(message);
+      }
       else waiting.get(message.id)(message);
     };
   }
@@ -27,6 +31,17 @@
       const id = ++last;
       waiting.set(id, (m) => (m.ok ? resolve(m.value) : reject(new Error(m.error.code))));
       sangNative.postMessage(JSON.stringify({ v: 1, id, call, args }));
+    });
+  // Milliseconds from asking until the phone says so.
+  window.took = (what, args, event, isIt) =>
+    new Promise((resolve) => {
+      const start = Date.now();
+      const look = ({ event: name, data }) => {
+        if (name !== event || !isIt(data)) return;
+        looking.delete(look);
+        resolve(Date.now() - start);
+      };
+      call(what, args).then(() => looking.add(look));
     });
   window.film = document.getElementById('film');
 </script>

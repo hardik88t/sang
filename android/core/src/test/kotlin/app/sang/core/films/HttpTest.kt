@@ -1,11 +1,24 @@
 package app.sang.core.films
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HttpTest {
     private fun part(a: Long, b: Long) = Asked.Part(a..b)
+
+    @Test fun `asks for films over https only`() {
+        val real = "https://sang.example"
+        assertTrue(mayAsk("https://films.example/a|b[1].mkv?sig=x", real))
+        for (url in listOf("http://films.example/a", "http://localhost/a", "http://sang.example/a", "file:///a", "content://a", "a", "")) {
+            assertFalse(url, mayAsk(url, real))
+        }
+        val here = "http://localhost:5173"
+        assertTrue(mayAsk("http://localhost:5174/a", here))
+        assertFalse(mayAsk("http://localhost.example/a", here))
+    }
 
     @Test fun `reads what a player asks for`() {
         assertEquals(part(0, 99), Asked.parse("bytes=0-", 100))

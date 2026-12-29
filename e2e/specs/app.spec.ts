@@ -1,6 +1,9 @@
 // The room inside the Android app: what the page asks the phone for, and what it does with what the phone says.
+import { routes } from '@sang/protocol';
+import { makeFilm } from '../kit/film.ts';
 import { Phone } from '../kit/phone.ts';
 import { expect, test } from '../kit/test.ts';
+import { plays, second } from '../kit/watching.ts';
 
 test('a call in the app: the phone knows of it, its buttons work, and leaving the app leaves only the faces', async ({
   person,
@@ -37,6 +40,35 @@ test('a call in the app: the phone knows of it, its buttons work, and leaving th
   await asha.page.getByRole('button', { name: 'Leave the call' }).click();
   await expect.poll(() => phone.asked('call.end')).toEqual({});
   await expect.poll(() => phone.asked('pip.configure')).toMatchObject({ auto: false });
+});
+
+test('a film watched alone goes on in the small window, and nothing else is in it', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const links = [world.films.add('asha/Harbour.mp4', makeFilm('one minute').file)];
+  const { videos } = await asha.call(routes.library.add, { links });
+  const phone = await Phone.around(page);
+  await asha.open(`/watch/${videos[0]?.key}`);
+  await expect.poll(() => plays(page)).toBe(true);
+  // From where the film is, so that it shrinks from there.
+  const stage = await page.locator('[data-stage]').boundingBox();
+  await expect.poll(() => phone.asked('pip.configure')).toMatchObject({ auto: true });
+  expect((await phone.asked('pip.configure'))?.rect).toMatchObject({ w: Math.round(stage?.width ?? 0) });
+
+  const whole = page.viewportSize() ?? { width: 0, height: 0 };
+  const small = { width: 240, height: 135 };
+  await page.setViewportSize(small);
+  await phone.tell('pip', { on: true, w: small.width, h: small.height });
+  const film = page.locator('[data-stage]');
+  await expect.poll(() => film.boundingBox()).toEqual({ x: 0, y: 0, ...small });
+  await expect(page.getByRole('button').filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByText('The film is in the small window')).toHaveCount(0);
+  const then = await second(page);
+  await expect.poll(() => second(page)).toBeGreaterThan(then + 0.5);
+
+  await page.setViewportSize(whole);
+  await phone.tell('pip', { on: false, w: 0, h: 0 });
+  await expect.poll(async () => (await film.boundingBox())?.width).toBe(stage?.width);
 });
 
 test('an app that is too old says so until its update is pressed', async ({ person }) => {

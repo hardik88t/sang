@@ -21,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
 /** All films on this phone, and who is being loaded now. `scope` must run on background threads. */
 class Films(
     private val root: File,
-    origin: String,
+    private val origin: String,
     private val scope: CoroutineScope,
     private val host: FetchHost,
     private val times: FilmFetcher.Times = FilmFetcher.Times(),
@@ -77,9 +77,7 @@ class Films(
     }
 
     suspend fun save(ask: FilmSave): FilmState {
-        if (!ask.url.startsWith("https://") && !ask.url.startsWith("http://localhost")) {
-            throw BridgeFailure(ErrorCode.BAD_REQUEST, "url")
-        }
+        if (!mayAsk(ask.url, origin)) throw BridgeFailure(ErrorCode.BAD_REQUEST, "url")
         val id = FilmFile.folder(ask.key, ask.version)
         val entry = lock.withLock {
             val known = synchronized(entries) { entries[id] }

@@ -70,6 +70,7 @@ export function browserNative(): Native {
     pip: null,
     films: null,
     cast: null,
+    player: null,
     update: null,
   };
 }

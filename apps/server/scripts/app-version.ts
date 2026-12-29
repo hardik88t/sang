@@ -11,6 +11,15 @@ export interface Latest {
   url: string;
 }
 
+/** What the site gives out now, or null when there is no app yet. */
+export async function newest(site: string): Promise<Latest | null> {
+  const answer = await fetch(`${site}/app/latest.json`, { signal: AbortSignal.timeout(20_000) });
+  if (answer.status === 404) return null;
+  // Not knowing the last number could give a lower one, which phones refuse.
+  if (!answer.ok) throw new Error(`The site answered ${answer.status} when asked for the newest app`);
+  return (await answer.json()) as Latest;
+}
+
 /** The day and a number: 2026123102 is the second release of 31 December 2026. Android only takes a higher one. */
 export function nextCode(day: string, last: number | null): number {
   if (!/^20\d{6}$/.test(day)) throw new Error(`Not a day: ${day}`);

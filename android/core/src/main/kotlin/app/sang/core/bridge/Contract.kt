@@ -70,6 +70,7 @@ object Can {
     const val EXPORT_FILMS = "export-films"
     const val SHARE = "share"
     const val UPDATE = "update"
+    const val PLAYER = "player"
 }
 
 @Serializable
@@ -348,6 +349,17 @@ object Calls {
     val castLoad = call<CastLoad, CastState>("cast.load")
     val castControl = call<CastControl, Empty>("cast.control")
 
+    val playerLook = call<PlayerFilm, PlayerLook>("player.look")
+    val playerOpen = call<PlayerOpen, Empty>("player.open")
+    val playerPlay = call<Empty, Empty>("player.play")
+    val playerPause = call<Empty, Empty>("player.pause")
+    val playerSeek = call<PlayerSeek, Empty>("player.seek")
+    val playerRate = call<PlayerRate, Empty>("player.rate")
+    val playerSound = call<PlayerSound, Empty>("player.sound")
+    val playerCaptions = call<PlayerCaptions, Empty>("player.captions")
+    val playerPlace = call<PlayerPlace, Empty>("player.place")
+    val playerClose = call<Empty, Empty>("player.close")
+
     val updateCheck = call<Empty, UpdateState>("update.check")
     val updateInstall = call<Empty, UpdateState>("update.install")
 }
@@ -369,5 +381,7 @@ object Signals {
     val pip = signal<PipState>("pip")
     val film = signal<FilmState>("film")
     val cast = signal<CastState>("cast")
+    val player = signal<PlayerState>("player")
+    val playerWords = signal<PlayerWords>("player.words")
     val update = signal<UpdateState>("update")
 }

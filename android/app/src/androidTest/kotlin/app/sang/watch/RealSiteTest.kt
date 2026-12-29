@@ -2,6 +2,8 @@ package app.sang.watch
 
 import android.content.Intent
 import android.os.SystemClock
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.test.platform.app.InstrumentationRegistry
 import app.sang.core.bridge.CallAction
 import org.json.JSONObject
@@ -14,6 +16,12 @@ class RealSiteTest : OnPhone() {
     override fun before() {
         MainActivity.oldestWebView = 111
         assumeTrue(InstrumentationRegistry.getArguments().getString("site") == "real")
+    }
+
+    /** The next one starts signed out. */
+    override fun after() = instrumentation.runOnMainSync {
+        CookieManager.getInstance().removeAllCookies(null)
+        WebStorage.getInstance().deleteAllData()
     }
 
     override fun page() = until("the page is drawn", 60) { js("document.querySelector('#app')?.childElementCount > 0") == true }
@@ -58,6 +66,33 @@ class RealSiteTest : OnPhone() {
         until("the whole app is back") { !activity.isInPictureInPictureMode }
         press("Leave the call")
         until("the call is over") { Session.call.value == null }
+    }
+
+    /** Signed in, with a film in their Library that this phone gives out itself, since the site can't reach one. */
+    private fun filmOf(name: String): String {
+        post("/api/dev/sign-in", "{ username: '$name' }")
+        js("location.href = '/'")
+        says("New room")
+        js(
+            "(() => { const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src'); " +
+                "Object.defineProperty(HTMLMediaElement.prototype, 'src', { ...real, set(to) { real.set.call(this, to.replace('https://films.example', 'http://127.0.0.1:5174')) } }) })()",
+        )
+        val added = post("/api/videos", "{ links: ['https://films.example/film.mp4'], title: 'Test film', anyway: true }")
+        return added.getJSONArray("videos").getJSONObject(0).getString("key")
+    }
+
+    @Test fun aFilmWatchedAloneGoesOnInTheSmallWindow() = TestSite(instrumentation.context.assets, port = 5174).use {
+        send("http://localhost:5173/watch/${filmOf("bo")}")
+        val second = "(document.querySelector('[data-stage] video')?.currentTime ?? 0)"
+        until("the film plays", 40) { number(second) > 2 }
+        picture("real-alone")
+        device.pressHome()
+        until("the small window is there") { activity.isInPictureInPictureMode }
+        until("only the film is in it") { js("document.documentElement.hasAttribute('data-alone')") == true }
+        val then = number(second)
+        until("and it goes on") { number(second) > then + 2 }
+        assertEquals("nothing lies over it", 0, js("[...document.querySelectorAll('button')].filter((b) => b.checkVisibility()).length"))
+        picture("real-alone-small-window")
     }
 
     @Test fun fromTheFirstScreenIntoARoomAndBack() {

@@ -21,6 +21,7 @@ import app.sang.core.bridge.ErrorCode
 import app.sang.core.bridge.FilmUrl
 import app.sang.core.bridge.Hello
 import app.sang.core.bridge.PipEntered
+import app.sang.core.bridge.PlayerPlace
 import app.sang.core.bridge.SettingsPage
 import app.sang.core.bridge.Share
 import app.sang.core.bridge.Signals
@@ -36,6 +37,7 @@ class Handlers(private val activity: MainActivity, private val app: SangApp) {
         watching(calls)
         films(calls)
         tv(calls)
+        player(calls)
         calls.on(Calls.updateCheck) { app.updater.check() }
         calls.on(Calls.updateInstall) { app.updater.install() }
         check(calls.names.size == Calls.all.size) { "Without a handler: ${Calls.all.map { it.name } - calls.names}" }
@@ -66,6 +68,7 @@ class Handlers(private val activity: MainActivity, private val app: SangApp) {
                 add(Can.SHARE)
                 add(Can.SAVE_FILMS)
                 add(Can.EXPORT_FILMS)
+                add(Can.PLAYER)
                 if (activity.pip.possible) add(Can.PIP_ROOM)
                 if (activity.tv.possible) add(Can.CAST)
                 if (app.updater.possible) add(Can.UPDATE)
@@ -139,6 +142,24 @@ class Handlers(private val activity: MainActivity, private val app: SangApp) {
         calls.on(Calls.castStop) { tv.leave() }
         calls.on(Calls.castLoad) { tv.load(it) }
         calls.on(Calls.castControl) { nothing { tv.control(it) } }
+    }
+
+    private fun player(calls: Dispatcher) = with(activity) {
+        calls.on(Calls.playerLook) { player.look(it) }
+        calls.on(Calls.playerOpen) { nothing { player.open(it) } }
+        calls.on(Calls.playerPlay) { nothing { player.play() } }
+        calls.on(Calls.playerPause) { nothing { player.pause() } }
+        calls.on(Calls.playerSeek) { nothing { player.seek(it.to) } }
+        calls.on(Calls.playerRate) { nothing { player.rate(it.rate) } }
+        calls.on(Calls.playerSound) { nothing { player.sound(it) } }
+        calls.on(Calls.playerCaptions) { nothing { player.captions(it) } }
+        calls.on(Calls.playerPlace) { nothing { under.place(it) } }
+        calls.on(Calls.playerClose) {
+            nothing {
+                player.close()
+                under.place(PlayerPlace())
+            }
+        }
     }
 
     private fun share(what: Share) {

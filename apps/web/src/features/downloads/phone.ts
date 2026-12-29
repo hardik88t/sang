@@ -4,6 +4,7 @@ import type { PhoneFilm } from '@sang/bridge';
 import type { NativeFilms } from '@sang/bridge/web';
 import { stale, type Why } from '@sang/device-films';
 import { createStore } from '@sang/kit';
+import type { Beside } from './extras.ts';
 import type { FilmInfo, Keeper, KeepRules, KnownFilm, Playing, SavedFilm, ToPlay } from './keeper.ts';
 import { isOpened, joined } from './wire.ts';
 
@@ -25,6 +26,9 @@ export interface PhoneAsks {
   open(key: string, room: string | null): Promise<{ version: string; film: FilmInfo; url: string }>;
   address(film: { key: string; version: string; room: string | null }): Promise<string>;
   why(error: unknown): Why;
+  /** What a film needs besides its file. The app knows nothing of that: extras.ts. */
+  keepExtras(film: Beside, sounds: boolean): Promise<boolean>;
+  dropExtras(id: string): Promise<unknown>;
 }
 
 const WHY: Partial<Record<NonNullable<PhoneFilm['why']>, Why>> = {
@@ -77,10 +81,23 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
     return next;
   }
 
+  async function beside(key: string) {
+    const known = notes.get(key);
+    if (!known) return;
+    const sounds = known.kept && here.get(key)?.state === 'done';
+    if (await asks.keepExtras({ id: key, ...known }, sounds)) return;
+    // The app saves films while no page is open. Until one is, the addresses of the sound tracks may have run out.
+    const now = await asks.open(key, known.room).catch(() => null);
+    if (now?.version !== known.version || !notes.has(key)) return;
+    await asks.keepExtras({ id: key, ...note(key, { film: now.film }) }, sounds);
+    show();
+  }
+
   async function changed(film: PhoneFilm) {
     const { key, version } = film;
     here.set(key, film);
     show();
+    if (film.state === 'done') void beside(key);
     if (film.state !== 'failed') return;
     const known = notes.get(key);
     if (film.why !== 'expired' || renewed.has(key) || !known) return;
@@ -101,12 +118,14 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
     const saved = await phone.save({ key, version, title, url, ...about, wifiOnly: rules.wifiOnly, whole: true });
     here.set(key, saved);
     show();
+    void beside(key);
   }
   async function remove(key: string) {
     notes.delete(key);
     const film = here.get(key);
     here.delete(key);
     show();
+    void asks.dropExtras(key);
     if (film) await phone.remove({ key, version: film.version });
   }
   async function tidy() {
@@ -125,6 +144,7 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
       for (const film of (await phone.list()).films) here.set(film.key, film);
       show();
       await tidy();
+      for (const film of here.values()) if (film.state === 'done') void beside(film.key);
       for (const film of here.values()) if (film.why === 'expired') await changed(film);
     })();
     return started;
@@ -169,7 +189,7 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
       });
       show();
       const now = here.get(key);
-      if (now?.state === 'done') return;
+      if (now?.state === 'done') return void beside(key);
       try {
         if (now?.state === 'paused') return void (await phone.resume({ key, version: now.version }));
         const found = await asks.open(key, room ?? old?.room ?? null);

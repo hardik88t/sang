@@ -8,6 +8,7 @@ import { meQuery, queryClient } from '@/app/queries.ts';
 import { say } from '@/ui';
 import { browserKeeper } from './browser.ts';
 import { canKeep, cannotKeep, looked, tellFilms } from './device.ts';
+import { dropExtras, keepExtras } from './extras.ts';
 import type { Keeper, KeepRules, Playing, SavedFilm } from './keeper.ts';
 import { phoneKeeper } from './phone.ts';
 import { addressOf, infoOf, openFilm, whyNot } from './sites.ts';
@@ -23,7 +24,7 @@ function keeper(): Keeper | null {
   if (made !== undefined) return made;
   const phone = native().films;
   made = phone
-    ? phoneKeeper(phone, { open: openFilm, address: addressOf, why: whyNot }, rules.get())
+    ? phoneKeeper(phone, { open: openFilm, address: addressOf, why: whyNot, keepExtras, dropExtras }, rules.get())
     : canKeep()
       ? browserKeeper(rules.get(), cannotKeep)
       : null;

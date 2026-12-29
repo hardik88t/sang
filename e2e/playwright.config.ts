@@ -13,7 +13,8 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // A second try only on GitHub, whose machines stop for a moment now and then. What needed one is listed as flaky.
   retries: process.env.CI ? 1 : 0,
-  workers: 2,
+  // They wait more than they work: three side by side are no slower each on four processors.
+  workers: 3,
   timeout: 30_000,
   expect: { timeout: 10_000 },
   reporter: process.env.CI

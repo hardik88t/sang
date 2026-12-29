@@ -244,7 +244,11 @@ describe('a plain link', () => {
   it('may still play in a browser when it turned Sang away [Q-193]', async () => {
     expect(await problem(answer(null, {}, 403))).toMatchObject({ kind: 'gone', maybe: true });
     expect(await problem(answer(null, {}, 429))).toMatchObject({ kind: 'busy', maybe: true });
-    expect(await problem(answer(null, {}, 500))).toMatchObject({ message: 'That link answered 500.' });
+    expect(await problem(answer(null, {}, 500))).toMatchObject({
+      kind: 'gone',
+      message: 'That link’s site has a problem right now. Try again in a while.',
+    });
+    expect((await problem(answer(null, {}, 404))).message).toMatch(/^Nothing is at that link any more/);
     expect((await problem(answer('<!doctype html><title>x</title>', { 'content-type': 'text/html' }))).message).toMatch(
       /web page/,
     );

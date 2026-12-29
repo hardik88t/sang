@@ -203,6 +203,7 @@ export function createShowing(p: ShowingParts) {
     if (film.host) share.watch(film.host);
   }
   let had: MediaStream | null = null;
+  tv?.device.start();
   const unwatch = share.state.subscribe(() => {
     const { role, stream, trouble } = share.state.get();
     if (role !== 'viewer') {
@@ -280,9 +281,11 @@ export function createShowing(p: ShowingParts) {
     time: (): Secs => (now.on === 'tv' && tv ? tv.engine.time() : engine.time()),
     /** Nothing is shown here any more, until `look`. */
     stop,
+    /** Out of the room: the TV stops too. */
     end() {
       stop();
       unwatch();
+      if (tv?.device.state.get().name) tv.device.leave();
     },
   };
 }

@@ -27,6 +27,8 @@ export async function putOn({ page }: Person, link: string) {
   if (!(await search(page).isVisible())) await openAdd(page);
   await search(page).fill(link);
   await page.getByRole('button', { name: 'Play it now for everyone' }).click();
+  // Until it's gone, whoever opens it next finds this one, on its way out.
+  await search(page).waitFor({ state: 'hidden' });
 }
 /** Pastes a link and puts it at the end of the queue. */
 export async function addToQueue({ page }: Person, link: string) {

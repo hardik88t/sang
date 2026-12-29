@@ -26,7 +26,7 @@ const save = ({ key, at, length, when }: Place, who: SQL, may: SQL): SQL => {
     ON CONFLICT (user_id, video_id) DO UPDATE SET position = excluded.position, duration = ${total},
       watched = COALESCE(excluded.position >= ${WATCHED} * ${total}, 0),
       played_at = excluded.played_at, updated_at = excluded.updated_at
-    WHERE excluded.updated_at >= progress.updated_at`;
+    WHERE excluded.updated_at >= progress.updated_at AND NOT progress.forgotten`;
 };
 /** It plays, so whatever was wrong with it is over. */
 const plays = (key: string) => sql`UPDATE videos SET fails = 0 WHERE id = ${key} AND fails > 0`;
@@ -51,18 +51,22 @@ export async function markWatched(db: Db, me: Viewer, keys: readonly string[], w
     await db.run(sql`INSERT INTO progress (user_id, video_id, watched, updated_at)
       SELECT ${me.id}, v.id, 1, ${now} FROM ${each([...new Set(keys)])} k JOIN videos v ON v.id = k.value
       WHERE ${openVideo(me)}
-      ON CONFLICT (user_id, video_id) DO UPDATE SET watched = 1, updated_at = excluded.updated_at`);
+      ON CONFLICT (user_id, video_id) DO UPDATE SET watched = 1, forgotten = 0, updated_at = excluded.updated_at`);
     return;
   }
   const mine = sql`user_id = ${me.id} AND video_id IN ${inList(keys)}`;
   await batch(db, [
-    change(sql`DELETE FROM progress WHERE ${mine} AND played_at IS NULL`),
+    change(sql`DELETE FROM progress WHERE ${mine} AND played_at IS NULL AND NOT forgotten`),
     // Someone who was at the credits starts over; anyone else goes on from where they were.
     change(sql`UPDATE progress SET watched = 0, updated_at = ${now},
       position = CASE WHEN position >= ${WATCHED} * duration THEN 0 ELSE position END WHERE ${mine}`),
   ]);
 }
 
-/** Out of their history, with the place they were at. */
+/** Out of their history, with the place they were at. A room that still plays it doesn't bring it back. */
 export const forgetPlayed = (userId: number, keys: readonly string[]): SQL =>
-  sql`DELETE FROM progress WHERE user_id = ${userId} AND video_id IN ${inList(keys)}`;
+  sql`UPDATE progress SET forgotten = 1, played_at = NULL, position = 0, duration = NULL, watched = 0,
+    updated_at = ${Date.now()} WHERE user_id = ${userId} AND video_id IN ${inList(keys)}`;
+/** They open it again, so it counts again. */
+export const playsAgain = (userId: number, key: string): SQL =>
+  sql`DELETE FROM progress WHERE user_id = ${userId} AND video_id = ${key} AND forgotten`;

@@ -54,9 +54,9 @@ jobs:
             android/app/src/androidTest/assets/films
           key: phone-films-${{ hashFiles('android/test/films.sh', 'android/test/pgs.ts') }}
       - if: steps.films.outputs.cache-hit != 'true'
-        run: |
-          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends ffmpeg) > /dev/null
-          test/films.sh
+        uses: ./.github/actions/ffmpeg
+      - if: steps.films.outputs.cache-hit != 'true'
+        run: test/films.sh
       - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - if: matrix.api >= 34
         uses: ./.github/actions/setup

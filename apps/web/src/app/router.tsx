@@ -11,6 +11,7 @@ import { readView } from '@/features/library/address.ts';
 import { NotFound } from '@/screens/NotFound.tsx';
 import { Trouble } from '@/screens/Trouble.tsx';
 import { fetched } from '@/ui';
+import { dropFirstAnswers } from './firstPage.ts';
 import { meQuery, queryClient, roomsQuery } from './queries.ts';
 import { Root } from './Root.tsx';
 
@@ -49,7 +50,10 @@ const inside = createRoute({
   id: 'inside',
   beforeLoad: async ({ context, location }) => {
     const me = await context.queryClient.ensureQueryData(meQuery);
-    if (!me.viewer) throw redirect({ to: '/signin', search: { to: location.href } });
+    if (!me.viewer) {
+      dropFirstAnswers();
+      throw redirect({ to: '/signin', search: { to: location.href } });
+    }
     return { viewer: me.viewer, me };
   },
 });

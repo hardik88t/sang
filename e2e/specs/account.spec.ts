@@ -121,6 +121,24 @@ test('the admin closes a private room without being told whose evening it was [Q
   await expect(ravi.page.getByRole('heading', { name: 'This room is gone' })).toBeVisible();
 });
 
+test('someone who has to sign in first gets the page they asked for, not the “no” from before', async ({ person }) => {
+  const [asha, ravi] = await Promise.all([person('asha', { role: 'admin' }), person('ravi', { signedOut: true })]);
+  const { page } = ravi;
+  const { id } = await asha.makeRoom('Rainy Sunday');
+  await ravi.signUp();
+  for (const [path, there] of [
+    ['/', home(ravi)],
+    [`/r/${id}`, page.getByRole('main', { name: 'Rainy Sunday' })],
+  ] as const) {
+    await ravi.context.clearCookies();
+    await ravi.open(path);
+    await page.getByRole('textbox', { name: 'Username' }).fill(ravi.name);
+    await page.getByRole('textbox', { name: 'Password' }).fill(ravi.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(there).toBeVisible();
+  }
+});
+
 test('someone signs out their other devices, and deletes their account', async ({ person }) => {
   await person('asha', { role: 'admin' }); // without anyone, Sang would ask to be set up
   const ravi = await person('ravi', { signedOut: true });

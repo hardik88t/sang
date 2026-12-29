@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { routes } from '@sang/protocol';
 import { problemsOn } from '../kit/access.ts';
-import { makeFilm } from '../kit/film.ts';
+import { type FilmName, makeFilm } from '../kit/film.ts';
 import { FAR } from '../kit/line.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test, type World } from '../kit/test.ts';
@@ -24,14 +24,13 @@ import {
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('main').getByRole('button', { name });
 const line = (page: Page) => page.getByRole('slider', { name: 'Place in the film' });
-const link = (world: World, name: string, seconds = 60, kbps = 400) =>
-  world.films.add(name, makeFilm({ seconds, kbps }).file);
+const link = (world: World, name: string, film: FilmName = 'one minute') => world.films.add(name, makeFilm(film).file);
 
 /** Two people in a room, with a film on. */
-async function together(world: World, a: Person, b: Person, name: string, seconds?: number, kbps?: number) {
+async function together(world: World, a: Person, b: Person, name: string, film?: FilmName) {
   const { id } = await a.makeRoom();
   await Promise.all([a, b].map((who) => who.open(`/r/${id}`)));
-  await putOn(a, link(world, name, seconds, kbps));
+  await putOn(a, link(world, name, film));
   for (const { page } of [a, b]) await expect.poll(() => second(page)).toBeGreaterThan(0.5);
   return id;
 }
@@ -67,8 +66,7 @@ test('a pasted link plays for both, and pause and seek move both [Q-512] [Q-516]
 test('someone whose film stops coming is waited for [Q-439]', async ({ world, person }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   const silent = Promise.withResolvers<void>();
-  // Big enough that its end isn't there yet.
-  await together(world, asha, ravi, 'Slow-boat.mp4', 120, 4_000);
+  await together(world, asha, ravi, 'Slow-boat.mp4', 'two heavy minutes');
   await ravi.page.route('**/Slow-boat.mp4', async (route) => {
     await silent.promise;
     await route.continue();
@@ -102,7 +100,7 @@ test('the queue goes on by itself, and someone who comes late sees what waits [Q
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   const { id } = await asha.makeRoom();
   await asha.open(`/r/${id}`);
-  await putOn(asha, link(world, 'First-light.mp4', 8));
+  await putOn(asha, link(world, 'First-light.mp4', 'eight seconds'));
   await expect.poll(() => plays(asha.page)).toBe(true);
   await addToQueue(asha, link(world, 'Second-wind.mp4'));
   await asha.page.keyboard.press('Escape');
@@ -173,10 +171,11 @@ test('a film from this device reaches a friend', async ({ person }) => {
   const { id } = await asha.makeRoom();
   await Promise.all([asha, ravi].map((who) => who.open(`/r/${id}`)));
   await openAdd(asha.page);
-  const holiday = { ...makeFilm({ seconds: 30 }) };
-  await asha.page
-    .getByLabel('A film from this device')
-    .setInputFiles({ name: 'Holiday.mp4', mimeType: 'video/mp4', buffer: await readFile(holiday.file) });
+  await asha.page.getByLabel('A film from this device').setInputFiles({
+    name: 'Holiday.mp4',
+    mimeType: 'video/mp4',
+    buffer: await readFile(makeFilm('half a minute').file),
+  });
   await expect.poll(async () => (await film(ravi.page)).width, { timeout: 15_000 }).toBeGreaterThan(100);
   await expect(ravi.page.getByText('Holiday').first()).toBeVisible();
   await wake(ravi.page);
@@ -270,7 +269,7 @@ test.describe('with a finger', () => {
     const { page } = asha;
     const { id } = await asha.makeRoom();
     await asha.open(`/r/${id}`);
-    await putOn(asha, link(world, 'Tightrope.mp4', 120));
+    await putOn(asha, link(world, 'Tightrope.mp4', 'two minutes'));
     const settings = button(page, 'Film settings');
     await expect.poll(() => shows(settings)).toBe(false);
     await pressLine(page, 0.6);
@@ -286,7 +285,7 @@ test.describe('with a finger', () => {
     const { page } = asha;
     const { id } = await asha.makeRoom();
     await asha.open(`/r/${id}`);
-    await putOn(asha, link(world, 'Tightrope.mp4', 120));
+    await putOn(asha, link(world, 'Tightrope.mp4', 'two minutes'));
     const settings = button(page, 'Film settings');
     const box = await settings.boundingBox();
     if (!box) throw new Error('No film settings on this page');
@@ -311,7 +310,7 @@ test.describe('with a keyboard', () => {
     const { page } = asha;
     const { id } = await asha.makeRoom();
     await asha.open(`/r/${id}`);
-    await putOn(asha, link(world, 'Clockwork.mp4', 120));
+    await putOn(asha, link(world, 'Clockwork.mp4', 'two minutes'));
     await expect.poll(() => second(page)).toBeGreaterThan(1);
     await addToQueue(asha, link(world, 'Second-hand.mp4'));
     await expect(page.getByText('In the queue: Second-hand')).toBeVisible();

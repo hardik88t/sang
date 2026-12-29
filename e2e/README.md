@@ -11,6 +11,7 @@ pnpm test:browser room --headed --debug      watch it
 ```
 
 Needs `ffmpeg` and `openssl`, and Chrome. Films and a certificate are made on first use and kept in `e2e/.cache`.
+A test picks one of the films in `kit/film.ts`; add one there only when none will do.
 
 ## Writing one
 
@@ -42,7 +43,7 @@ worker, the camera and the content policy behave as they do for people. An addre
 
 | | |
 | --- | --- |
-| `world.films` | a film site. `add('a.mp4', makeFilm({ seconds: 60 }).file)` gives the address; `trouble` makes it stop, break or refuse |
+| `world.films` | a film site. `add('a.mp4', makeFilm('one minute').file)` gives the address; `trouble` makes it stop, break or refuse |
 | `world.drive` | Google Drive: folders, files, a tired quota, removed files |
 | `world.youtube` | YouTube: its player, its data, a spent quota |
 | `kit/tv.ts` | a TV for casting |

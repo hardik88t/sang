@@ -42,26 +42,23 @@ jobs:
       fail-fast: false
       matrix:
         screen: [laptop, phone]
-        # Films take as long as all the others. One asks for a name and the other for its opposite, so none is left out.
-        part: [films, others]
-        include:
-          - { part: films, pick: --grep }
-          - { part: others, pick: --grep-invert }
-    name: browser (${{ matrix.screen }}, ${{ matrix.part }})
+        part: [1, 2, 3]
+    name: browser (${{ matrix.screen }}, ${{ matrix.part }} of 3)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+      # The films are made up, always the same ones, and made again only when what makes them changes.
       - id: films
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: e2e/.cache/*.mp4
-          key: films-${{ matrix.screen }}-${{ matrix.part }}-${{ hashFiles('e2e/kit/film.ts', 'e2e/specs/**') }}
+          key: films-${{ hashFiles('e2e/kit/film.ts') }}
       - if: steps.films.outputs.cache-hit != 'true'
-        run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends ffmpeg && pnpm --filter @sang/e2e films
       - run: pnpm build
-      - run: pnpm test:browser --project ${{ matrix.screen }} ${{ matrix.pick }} 'film\.spec'
+      - run: pnpm test:browser --project ${{ matrix.screen }} --shard ${{ matrix.part }}/3
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

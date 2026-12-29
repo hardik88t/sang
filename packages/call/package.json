@@ -4,13 +4,26 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./part": "./src/part.ts"
+    "./part": "./src/part.ts",
+    "./web": "./src/web/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc"
+    "typecheck": "tsc && tsc -p tsconfig.web.json",
+    "test:browser": "vitest run --config browser/vitest.config.ts"
   },
   "dependencies": {
+    "@jitsi/rnnoise-wasm": "0.1.0",
+    "@sang/kit": "workspace:*",
     "@sang/protocol": "workspace:*",
-    "@sang/room": "workspace:*"
+    "@sang/room": "workspace:*",
+    "@sang/room-client": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.0",
+    "playwright": "1.63.0",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "ws": "^8.18.0"
   }
 }

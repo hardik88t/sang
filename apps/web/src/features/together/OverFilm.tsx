@@ -1,0 +1,34 @@
+import { createStore, type Readable } from '@sang/kit';
+import type { RoomSession } from '@/app/room.ts';
+import { useStage } from '@/screens/room/stage.ts';
+import type { Picture } from '../lights/bars.ts';
+import { Lights } from '../lights/Lights.tsx';
+import { FilmReactions } from '../reactions/FilmReactions.tsx';
+import { useStageBox } from './useStageBox.ts';
+
+const UNSEEN = createStore<Picture | null>(null);
+const NEVER = createStore(false);
+
+/** The frame's `floating`, between the film and its controls: the soft light beside it and everyone's reactions. */
+export function OverFilm({
+  session: { client, reactions },
+  lit = false,
+  picture = UNSEEN,
+  strain = NEVER,
+}: {
+  session: RoomSession;
+  /** There is a film to light: not on a companion, nor while a TV plays it. */
+  lit?: boolean;
+  /** Where the film's own picture is in its box; null when that can't be seen from here (YouTube). */
+  picture?: Readable<Picture | null>;
+  /** True while this device drops the film's frames. */
+  strain?: Readable<boolean>;
+}) {
+  const { mini } = useStage();
+  return (
+    <>
+      <Lights player={useStageBox()} picture={picture} on={lit && !mini} />
+      <FilmReactions room={client} reactions={reactions} mini={mini} strain={strain} />
+    </>
+  );
+}

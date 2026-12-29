@@ -12,7 +12,9 @@ export function watchPage() {
   window.addEventListener('pageshow', (event) => event.persisted && look());
   document.addEventListener('visibilitychange', () => {
     const hidden = document.visibilityState === 'hidden';
-    currentRoom.get()?.client.setHidden(hidden);
+    const room = currentRoom.get();
+    room?.client.setHidden(hidden);
+    room?.call.shown(!hidden);
     if (!hidden) userEvents.poke();
   });
 }

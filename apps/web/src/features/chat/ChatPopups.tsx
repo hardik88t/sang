@@ -1,0 +1,52 @@
+import type { ChatClient } from '@sang/moments/web';
+import { useEffect, useState } from 'react';
+import { Face } from '@/ui';
+import './popups.css';
+
+const LAST_MS = 4_500;
+const MOST = 3;
+
+/** What the others write while the chat is away, over the film for a moment. Tapping one opens the chat. */
+export function ChatPopups({ chat, show, onOpen }: { chat: ChatClient; show: boolean; onOpen: () => void }) {
+  const [popups, setPopups] = useState<readonly { id: string; name: string; text: string }[]>([]);
+  useEffect(() => {
+    if (!show) return;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const stop = chat.onMessage(({ id, from, text }) => {
+      setPopups((was) => [...was.slice(1 - MOST), { id, name: from?.name ?? '', text }]);
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        setPopups((was) => was.filter((p) => p.id !== id));
+      }, LAST_MS);
+      timers.add(timer);
+    });
+    return () => {
+      stop();
+      timers.forEach(clearTimeout);
+      setPopups([]);
+    };
+  }, [chat, show]);
+  if (!popups.length) return null;
+  return (
+    <div className="sang-chat-popups">
+      {popups.map(({ id, name, text }) => (
+        <button
+          key={id}
+          type="button"
+          data-chat-pop
+          data-own-touch
+          title="Open the chat"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen();
+          }}
+        >
+          <Face name={name} size={18} />
+          <span>
+            <b>{name}</b> {text}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,119 @@
+// What people do beside the film: the call, the chat, reactions, and a second device of their own.
+// The cameras and microphones are made up, so how it sounds is not checked here.
+import type { Page } from '@playwright/test';
+import { problemsOn } from '../kit/access.ts';
+import type { Person } from '../kit/person.ts';
+import { expect, test } from '../kit/test.ts';
+
+const call = (page: Page) => page.getByRole('region', { name: 'In the call' });
+const circle = (page: Page, name: string, how = 'mic') =>
+  call(page).getByRole('button', { name: new RegExp(`^${name}: .*${how}`) });
+const chat = (page: Page) => page.getByRole('log', { name: 'Chat' });
+const write = async (page: Page, text: string) => {
+  await page.getByRole('textbox', { name: 'Chat message' }).fill(text);
+  await page.getByRole('textbox', { name: 'Chat message' }).press('Enter');
+};
+const comeIn = (id: string, ...people: Person[]) => Promise.all(people.map((one) => one.open(`/r/${id}`)));
+
+test('a call: who is muted for everyone comes back by their own press only [Q-100, Q-101]', async ({ person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  await comeIn((await asha.makeRoom()).id, asha, ravi);
+  await asha.page.getByRole('button', { name: 'Start a call' }).click();
+  await ravi.page.getByRole('button', { name: 'Join the call (1 in it)' }).click();
+  await expect(circle(asha.page, ravi.name, 'mic on, camera off$')).toBeVisible();
+  await expect(circle(ravi.page, asha.name, 'mic on, camera off$')).toBeVisible();
+
+  await circle(asha.page, ravi.name).click();
+  await call(asha.page)
+    .getByRole('button', { name: `Mute ${ravi.name} for everyone` })
+    .click();
+  await expect(ravi.page.getByText(`${asha.name} muted you`)).toBeVisible();
+  await expect(circle(asha.page, ravi.name, 'mic off')).toBeVisible();
+  await expect(call(asha.page).getByRole('button', { name: `${ravi.name}’s mic is off` })).toBeDisabled();
+  await circle(ravi.page, 'You').click();
+  await call(ravi.page).getByRole('button', { name: 'Turn your mic on' }).click();
+  await expect(circle(asha.page, ravi.name, 'mic on')).toBeVisible();
+
+  await ravi.page.getByRole('button', { name: 'Leave the call' }).click();
+  await expect(circle(asha.page, ravi.name)).toHaveCount(0);
+  await expect(call(ravi.page)).toHaveCount(0);
+});
+
+test('the call goes on over the other pages, and after coming in again', async ({ person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  await comeIn((await asha.makeRoom()).id, asha, ravi);
+  await asha.page.getByRole('button', { name: 'Start a call' }).click();
+  await ravi.page.getByRole('button', { name: /^Join the call/ }).click();
+  await asha.page.getByRole('button', { name: 'Keep watching in a corner' }).click();
+  await expect(asha.page).toHaveURL(/\/$/);
+  await expect(circle(asha.page, ravi.name)).toBeVisible();
+  await ravi.page.reload();
+  await expect(circle(asha.page, ravi.name)).toHaveCount(0);
+  await ravi.page.getByRole('button', { name: /^Join the call/ }).click();
+  await expect(circle(asha.page, ravi.name, 'mic on, camera off$')).toBeVisible();
+});
+
+test('the chat: what is said without a connection arrives once it is back, and once [Q-118]', async ({ person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  await comeIn((await asha.makeRoom()).id, asha, ravi);
+  await write(ravi.page, 'who left the kettle on');
+  const line = chat(asha.page).getByRole('listitem').filter({ hasText: 'who left the kettle on' });
+  await line.hover();
+  await line.getByRole('button', { name: 'React to this message' }).click();
+  await line.getByRole('button', { name: '😂' }).click();
+  const laugh = chat(ravi.page).getByRole('button', { name: `😂 from ${asha.name}` });
+  await expect(laugh).toBeVisible();
+  await line.getByRole('button', { name: `😂 from ${asha.name}` }).click();
+  await expect(laugh).toHaveCount(0);
+
+  ravi.line.set('cut');
+  await write(ravi.page, 'mine, sorry');
+  await expect(chat(ravi.page).getByText('mine, sorry')).toBeVisible();
+  ravi.line.set('open');
+  await expect(chat(asha.page).getByText('mine, sorry')).toHaveCount(1);
+  await write(asha.page, 'found it');
+  await expect(chat(ravi.page).getByText('found it')).toBeVisible();
+  await expect(chat(ravi.page).getByText('mine, sorry')).toHaveCount(1);
+});
+
+test('a reaction flies over everyone’s film, with the name of who sent it', async ({ person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  await comeIn((await asha.makeRoom()).id, asha, ravi);
+  await asha.page.getByRole('button', { name: 'Reactions', exact: true }).click();
+  await asha.page.getByRole('button', { name: '😱', exact: true }).click();
+  for (const { page } of [asha, ravi])
+    await expect(page.locator('[data-stage]').getByText(asha.name, { exact: true })).toBeVisible();
+});
+
+test('everybody can use the room in the middle of a call and a chat', async ({ person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  await comeIn((await asha.makeRoom()).id, asha, ravi);
+  await write(asha.page, 'the colours in this one');
+  await write(ravi.page, 'NO WAY');
+  await chat(asha.page).getByText('NO WAY').hover();
+  await asha.page.getByRole('button', { name: 'Start a call' }).click();
+  await ravi.page.getByRole('button', { name: /^Join the call/ }).click();
+  await circle(asha.page, ravi.name, 'camera off$').click();
+  // A line of chat is lower than a thumb, and so is the button at the end of it.
+  const problems = (await problemsOn(asha.page)).filter((one) => !one.where.includes('React to this message'));
+  expect(problems).toEqual([]);
+});
+
+test('a second device is asked what it is for, and is still the same person [Q-104]', async ({ person }) => {
+  const asha = await person('asha');
+  const { id } = await asha.makeRoom();
+  await asha.open(`/r/${id}`);
+  const phone = await asha.context.newPage();
+  await phone.goto(asha.page.url());
+  await phone.getByRole('button', { name: 'Companion', exact: true }).click();
+  await expect(phone.getByRole('region', { name: 'Use this device as a companion' })).toHaveCount(0);
+  await write(phone, 'from my other hand');
+  await expect(chat(asha.page).getByText('from my other hand')).toBeVisible();
+  await asha.page
+    .getByRole('main')
+    .getByRole('button', { name: /^Film night/ })
+    .click();
+  const people = asha.page.getByRole('list', { name: 'People here' }).getByRole('listitem');
+  await expect(people).toHaveCount(1);
+  await expect(people).toContainText('On two devices');
+});

@@ -6,16 +6,12 @@ const HEADERS = {
   'referrer-policy': 'no-referrer',
 };
 
-/** What of a film a request gets. `whole`: there is no jumping in this one. */
-export function replyTo(
-  { method, headers }: Request,
-  film: { size: number; type: string; tag: string },
-  whole = false,
-): Reply {
+/** What of a film a request gets. */
+export function replyTo({ method, headers }: Request, film: { size: number; type: string; tag: string }): Reply {
   return replyFor(
     {
       method,
-      range: whole ? null : headers.get('range'),
+      range: headers.get('range'),
       ifRange: headers.get('if-range'),
       ifNoneMatch: headers.get('if-none-match'),
     },
@@ -25,8 +21,5 @@ export function replyTo(
 export const hasBody = ({ method }: Request, { status }: Reply) =>
   method !== 'HEAD' && (status === 200 || status === 206);
 
-export const answerWith = (
-  { status, headers }: Reply,
-  body: ReadableStream<Uint8Array> | null,
-  more: Record<string, string> = {},
-) => new Response(body, { status, headers: { ...headers, ...HEADERS, ...more } });
+export const answerWith = ({ status, headers }: Reply, body: ReadableStream<Uint8Array> | null) =>
+  new Response(body, { status, headers: { ...headers, ...HEADERS } });

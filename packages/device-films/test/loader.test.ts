@@ -114,6 +114,17 @@ describe('a connection', () => {
     }
   });
 
+  it('that said yes may take a while over its first byte, as one that unpacks the film up to there does', async () => {
+    const world = new World(SIZE);
+    world.fault = () => ({ seeks: 12_000 });
+    const loader = world.loader();
+    loader.start('whole');
+    const player = new Player(loader, 20 * MB, 21 * MB);
+    await world.pass(13_000, () => player.ended);
+    expect(player).toMatchObject({ ended: true, passed: null });
+    expect(world.asked).toHaveLength(1);
+  });
+
   it('that never answers, or drips, is let go of too', async () => {
     const world = new World(SIZE);
     world.fault = (_asked, n) => (n === 1 ? 'silent' : undefined);

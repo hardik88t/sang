@@ -82,12 +82,22 @@ it('plays a film straight out of the zip, from anywhere in it [Q-262, Q-271]', a
   expect(net.asked.length - before).toBe(1);
 });
 
-it('unpacks one that was squeezed, from its start [Q-262]', async () => {
+it('unpacks one that was squeezed, and hands out any part of it [Q-262]', async () => {
   const { keys } = await follow();
   const { url } = await ann.call(films.open, { key: keys[1] });
-  const { answer, bytes } = await get(url, { range: 'bytes=0-' });
-  expect([answer.status, answer.headers.get('accept-ranges')]).toEqual([200, 'none']);
-  expect(bytes).toEqual(second);
+  const whole = await get(url);
+  // Without its length a device can't save the film.
+  expect([whole.answer.status, whole.answer.headers.get('content-length')]).toEqual([200, '30000']);
+  expect(whole.bytes).toEqual(second);
+  const part = async (range: string) => {
+    const { answer, bytes } = await get(url, { range });
+    expect([answer.status, answer.headers.get('content-length')]).toEqual([206, `${bytes.length}`]);
+    return [answer.headers.get('content-range'), bytes];
+  };
+  expect(await part('bytes=0-')).toEqual(['bytes 0-29999/30000', second]);
+  expect(await part('bytes=20000-')).toEqual(['bytes 20000-29999/30000', second.slice(20_000)]);
+  expect(await part('bytes=12345-12444')).toEqual(['bytes 12345-12444/30000', second.slice(12_345, 12_445)]);
+  expect(await part('bytes=-1')).toEqual(['bytes 29999-29999/30000', second.slice(-1)]);
 });
 
 it('refuses an address that is made up, and says when the zip is gone [Q-265]', async () => {

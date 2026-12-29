@@ -176,3 +176,11 @@ for (const { name, signedOut, role, path, ready, script } of PLACES) {
     expect(load.shift, 'things jumping about').toBeLessThanOrEqual(0.05);
   });
 }
+
+test('an address below a page that is there says so inside Sang’s own frame', async ({ person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await asha.open('/library/nowhere');
+  await page.getByRole('main').getByRole('link', { name: 'Go home' }).waitFor();
+  expect(await problemsOn(page)).toEqual([]);
+});

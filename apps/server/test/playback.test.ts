@@ -66,6 +66,18 @@ it('tells the lobby what plays, though the film opened only after a while', asyn
   });
 });
 
+it('goes on with a finished copy at the same place', async () => {
+  const room = await ann.room();
+  const seat = await ann.enter(room.id);
+  await putOn(seat);
+  const object = await objectOf(room.id);
+  await object.renewFilm({ key: 'url:other', title: 'Another', kind: 'film', version: '2', length: 600 });
+  await object.renewFilm({ key: 'url:x', title: 'Harbour', kind: 'film', version: '2', length: 600 });
+  const { turn } = await seat.wait('pb.film', (m) => m.film?.version === '2');
+  expect(turn).toBe(1);
+  expect(await seat.wait('pb.state', (m) => m.cue === 2)).toMatchObject({ playing: true });
+});
+
 it('keeps how far someone got when they leave', async () => {
   const keep = vi.spyOn(answers, 'progress.save');
   const room = await ann.room();

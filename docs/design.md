@@ -105,6 +105,10 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
   the window beside the film has only what is there: one thing has a heading, two or more have tabs.
 - `notice` is for what the room waits for. `say` is for what happened. People coming and going are a line in the chat.
 - `RoomEnded` says why there is no room any more and offers the way on. `roomMenu` is the room's `⋮`: watch, room, yours.
+- `filmMenu` is what can be done with the film itself: details, save to a playlist, download. On a laptop it is the `⋮` beside
+  the film's title, elsewhere the first lines of the one `⋮` there is.
+- **Settings open over the film**, from the `⋮` or from the end of the film's own settings: nobody leaves a film to change one.
+- Only the controls go while the film plays. The words around it and the chat stay bright: people read and write there.
 
 ## Checks
 

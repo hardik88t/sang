@@ -42,7 +42,8 @@ export function newLink(name: string): string {
 }
 
 /** What this person is to the room: join it on `room_members`. */
-export const ownRow = (viewer: Viewer) => and(eq(roomMembers.roomId, rooms.id), eq(roomMembers.userId, viewer.id));
+export const ownRow = (viewer: Pick<Viewer, 'id'>) =>
+  and(eq(roomMembers.roomId, rooms.id), eq(roomMembers.userId, viewer.id));
 
 /** The room behind a link, if this person may be in it. */
 export async function findRoom(db: Db, viewer: Viewer, link: string): Promise<FoundRoom> {
@@ -57,7 +58,7 @@ export async function findRoom(db: Db, viewer: Viewer, link: string): Promise<Fo
 }
 
 /** What someone is to a room at this moment, asked by its lasting id. */
-export async function roleNow(db: Db, viewer: Viewer, roomId: string): Promise<Role | null> {
+export async function roleNow(db: Db, viewer: Pick<Viewer, 'id' | 'role'>, roomId: string): Promise<Role | null> {
   const [row] = await db
     .select({ room: rooms, is: roomMembers.is })
     .from(rooms)

@@ -4,20 +4,19 @@ import {
   ListPlus,
   LogOut,
   Moon,
+  Plus,
   Settings2,
   Share2,
   SmilePlus,
   TabletSmartphone,
   UserLock,
 } from 'lucide-react';
-import type { MenuAction, MenuGroups } from '@/ui';
+import type { MenuGroups } from '@/ui';
 
 export interface RoomDoings {
   addVideos?: () => void;
   playLink?: () => void;
   saveQueue?: (() => void) | undefined;
-  /** To have what is on here for later. */
-  download?: MenuAction | false;
   share: () => void;
   details: () => void;
   /** Only for the owner. */
@@ -30,15 +29,14 @@ export interface RoomDoings {
   leave: () => void;
 }
 
-/** The room's `⋮`: what is watched, the room, then what is only yours. What can't be done here isn't there. */
+/** The room's `⋮`: what comes next, the room, then what is only yours. What can't be done here isn't there. */
 export function roomMenu(d: RoomDoings): MenuGroups {
   const { companion } = d;
   return [
     [
-      d.addVideos && { label: 'Add videos to the queue', icon: ListPlus, onSelect: d.addVideos },
+      d.addVideos && { label: 'Add videos to the queue', icon: Plus, onSelect: d.addVideos },
       d.playLink && { label: 'Play a link', icon: Link2, onSelect: d.playLink },
       d.saveQueue && { label: 'Save the queue as a playlist', icon: ListPlus, onSelect: d.saveQueue },
-      d.download,
     ],
     [
       { label: 'Room details', icon: Info, onSelect: d.details },

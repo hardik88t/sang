@@ -8,6 +8,7 @@ import { MOST } from '../src/library/sounds.ts';
 import { eventually, pathOf, reset, Visitor } from './helpers.ts';
 import { folderLink, Internet, youTubeLink } from './internet.ts';
 import { add, files, keep, putOn, rows, settled } from './keeping.ts';
+import { bring, said, send, soundOf } from './tracks.ts';
 
 const { admin, films, library, playlists, sounds, storage } = routes;
 const PIECE = 4 * 1024 * 1024;
@@ -35,26 +36,6 @@ afterEach(async () => {
   await reset();
 });
 
-/** What passes for a sound file: its first bytes are, and every other says where it is. */
-function soundOf(size: number, starts: readonly number[] = [0xff, 0xfb]) {
-  const bytes = new Uint8Array(size);
-  for (let i = 0; i < size; i += 997) bytes[i] = i % 251;
-  bytes.set(starts);
-  return bytes;
-}
-const send = (who: Visitor, id: string, n: number, bytes: Uint8Array) =>
-  who.fetch('PUT', `/api/sounds/${id}/pieces/${n}`, bytes, { 'content-type': 'audio/evil' });
-const said = async (answer: Response) => ((await answer.json()) as { error: { text: string } }).error.text;
-/** Brings a sound file to a video, as the page does. */
-async function bring(who: Visitor, to: string, name = 'Hindi.mp3', bytes = soundOf(5000)) {
-  const { id, piece } = await who.call(sounds.add, { key: to, name, size: bytes.length });
-  for (let n = 0; n * piece < bytes.length; n++) {
-    const answer = await send(who, id, n, bytes.slice(n * piece, (n + 1) * piece));
-    if (answer.status !== 204) throw new Error(await said(answer));
-  }
-  await who.call(sounds.done, { id });
-  return id;
-}
 const audio = async (who: Visitor, more: object = {}): Promise<PlayableFilm['audio']> =>
   (await who.call(films.open, { key, ...more })).audio;
 const urlOf = async (who: Visitor, more: object = {}) => (await audio(who, more))[0]?.url ?? expect.unreachable();
@@ -340,4 +321,18 @@ it('puts a video from a folder they follow in their Library [Q-276]', async () =
   // Whoever sees the playlist hears it too.
   await ann.call(playlists.change, { id: list, visibility: 'public' });
   expect(await audio(ben)).toHaveLength(1);
+});
+
+it('is heard by who added it to a film from a friend’s zip, for as long as they may see that film', async () => {
+  net.folders.set('show', ['Pilot']);
+  const list = (await ann.call(library.add, { links: [folderLink('show')] })).playlists[0]?.id ?? '';
+  key = (await ann.call(library.videos, { in: list as 'mine' })).videos[0]?.key ?? '';
+  await env.DB.prepare("UPDATE videos SET kind = 'zip', ref = 'a-zip/' || id WHERE id = ?").bind(key).run();
+  await ann.call(playlists.change, { id: list, visibility: 'public' });
+  await ben.call(playlists.create, { name: 'Saved', keys: [key] });
+  const id = await bring(ben, key);
+  expect((await ben.call(sounds.get, { key })).sounds).toMatchObject([{ id, by: null }]);
+  expect((await ann.call(sounds.get, { key })).sounds).toEqual([]);
+  await ann.call(playlists.change, { id: list, visibility: 'private' });
+  expect((await ben.no(sounds.get, { key })).status).toBe(404);
 });

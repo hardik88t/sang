@@ -10,20 +10,36 @@ export const OWNER = 'sang:films';
 export const pageLock = (page: string) => `sang:page:${page}`;
 
 /** What of a film is for one person alone, though others on this device have the same film. */
-type Own = Pick<PlayableFilm, 'audio' | 'at'>;
-/** What is kept of a film to play it without a connection. Its address isn't: it can hold a key. */
-export type FilmInfo = Omit<PlayableFilm, 'url' | 'expires' | 'who' | keyof Own> & {
+type Own = Pick<PlayableFilm, 'title'> & Partial<Pick<PlayableFilm, 'audio' | 'at'>>;
+interface Shared {
+  /** For whoever has no other name for it. Of one that waits nobody has said yet what others call it. */
+  title?: string;
   /** By account. */
   own: Readonly<Partial<Record<string, Own>>>;
-};
+}
+/** What is kept of a film to play it without a connection. Its address isn't: it can hold a key. */
+export type FilmInfo = Omit<PlayableFilm, 'url' | 'expires' | 'who' | 'called' | keyof Own> & Shared;
 /** What a list shows of one that waits for its turn: Sang is asked for the rest when it comes. */
-export type FilmCard = Pick<FilmInfo, 'title' | 'length' | 'poster'>;
-export type KnownFilm = FilmInfo | FilmCard;
+export type FilmCard = Pick<PlayableFilm, 'title' | 'length' | 'poster'>;
+export type KnownFilm = FilmInfo | (Omit<FilmCard, 'title'> & Shared);
 export type SavedFilm = Saved<KnownFilm>;
-export const isOpened = (film: KnownFilm | null | undefined): film is FilmInfo => Boolean(film && 'own' in film);
-/** The newest of a film, with what it was to everybody else here. */
-export const joined = (before: KnownFilm | null | undefined, now: KnownFilm): KnownFilm =>
-  isOpened(before) && isOpened(now) ? { ...now, own: { ...before.own, ...now.own } } : now;
+export const isOpened = (film: KnownFilm | null | undefined): film is FilmInfo => Boolean(film && 'captions' in film);
+/** By the name this person gave it. Of what waited here since before names were kept apart there is no `own`. */
+export const nameFor = (film: KnownFilm | null | undefined, who: string) =>
+  film?.own?.[who]?.title ?? film?.title ?? 'A video';
+
+/** What is known of a film now, with what it is to everybody else here. */
+export function joined(before: KnownFilm | null | undefined, now: KnownFilm): KnownFilm {
+  const own = { ...before?.own };
+  for (const [who, theirs] of Object.entries(now.own)) if (theirs) own[who] = { ...own[who], ...theirs };
+  // A list knows less of it than whoever opened it.
+  return { ...(isOpened(before) && !isOpened(now) ? before : now), own };
+}
+/** The same film once it's here for the others only. */
+export function without(film: KnownFilm, who: string): KnownFilm {
+  const { [who]: _, ...own } = film.own ?? {};
+  return { ...film, own };
+}
 export const mimeOf = (film: KnownFilm | null) => (isOpened(film) && film.mime) || 'video/mp4';
 
 export type Order =

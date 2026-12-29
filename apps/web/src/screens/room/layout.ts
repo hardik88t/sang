@@ -16,7 +16,7 @@ const LYING = '(orientation: landscape)';
 /** Only the film, on all of the screen. Also where the browser can't do that itself, or it isn't a browser. */
 export const filled = createStore(false);
 
-export function layoutNow(): RoomLayout {
+function now(): RoomLayout {
   const is = (query: string) => matchMedia(query).matches;
   if (filled.get() || document.fullscreenElement) return is(LYING) ? 'side' : 'tall';
   if (is(WIDE)) return 'wide';
@@ -37,16 +37,15 @@ function listen(tell: () => void) {
     document.removeEventListener('fullscreenchange', changed);
   };
 }
-export const useRoomLayout = (): RoomLayout => useSyncExternalStore(listen, layoutNow);
+export const useRoomLayout = (): RoomLayout => useSyncExternalStore(listen, now);
 
-/** In the app a phone on its side shows only the film: its clock and battery would lie on the picture and the circles.
-    A browser puts its bars away only after a press. */
-export function useWholeGlass(on: boolean) {
+/** On a phone on its side the app's clock and battery would lie on the picture and the circles. A browser can't put them
+    away without a press. */
+export function useOnlyFilm(on: boolean) {
   useEffect(() => {
-    const phone = native();
-    if (!on || !phone.app) return;
-    phone.fullscreen(true).catch(() => {});
-    return () => void phone.fullscreen(filled.get()).catch(() => {});
+    const { app } = native();
+    if (on) app?.onlyFilm(true);
+    return () => void (on && app?.onlyFilm(false));
   }, [on]);
 }
 

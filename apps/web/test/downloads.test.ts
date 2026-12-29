@@ -1,12 +1,12 @@
 import type { VideoCard } from '@sang/protocol';
-import { beforeEach, expect, it, vi } from 'vitest';
-import type { FilmHere, SavedFilm } from '../src/features/downloads/device.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type FilmHere, mine, type SavedFilm } from '../src/features/downloads/device.ts';
 import { listDownload } from '../src/features/downloads/many.ts';
 import { downloadLine } from '../src/features/downloads/menu.ts';
 import { downloadsOf, jobOf } from '../src/features/downloads/shown.ts';
 import { fileName } from '../src/features/downloads/toFile.ts';
 import { comingWords } from '../src/features/downloads/total.ts';
-import type { KnownFilm } from '../src/features/downloads/wire.ts';
+import { type FilmInfo, isOpened, joined, type KnownFilm, without } from '../src/features/downloads/wire.ts';
 
 vi.mock('@/app/native.ts', () => ({ native: () => ({ films: null }) }));
 
@@ -14,7 +14,7 @@ const DAY = 24 * 3600_000;
 const NOW = 100 * DAY;
 const nothing = { keep: () => {}, pause: () => {} };
 const saved = (key: string, more: Partial<FilmHere> = {}): FilmHere => ({
-  ...{ key, version: '1', film: { title: `About ${key}`, length: 60, poster: null } as KnownFilm, why: null },
+  ...{ key, version: '1', film: { title: `About ${key}`, length: 60, poster: null, own: {} }, why: null },
   ...{ size: 100, have: [[0, 100]], bytes: 100, used: NOW, kept: true, who: ['asha'], state: 'done' },
   ...{ speed: 0, tight: false, playing: false },
   ...more,
@@ -107,6 +107,35 @@ it('offers a playlist when something in it can be downloaded, and stops what is 
   expect(listDownload(list, [card('a')], { a: 'kept' })).toMatchObject({ label: 'Download', coming: false });
   expect(listDownload(list, [card('a'), card('b')], { a: 'saving', b: 'waiting' })).toMatchObject({
     ...{ label: 'Stop downloading (2)', coming: true },
+  });
+});
+
+describe('on a device that several people share', () => {
+  const own = (title: string) => ({ title, at: 9, audio: [] });
+  const info = (of: FilmInfo['own']) =>
+    ({ title: 'Harbour', length: 60, poster: null, captions: [], own: of }) as unknown as FilmInfo;
+  const card = (who: string, title: string) => ({ length: 60, poster: null, own: { [who]: { title } } });
+  const names = (film: KnownFilm) => {
+    const all = [{ ...saved('a'), film, who: ['asha', 'ravi', 'noor'] }];
+    return ['asha', 'ravi', 'noor', 'leo'].map((who) => mine(all, who).map((one) => one.film?.title));
+  };
+
+  it('a film has the name each of them gave it, and nobody else’s', () => {
+    const waiting = joined(card('asha', 'Our holiday'), card('ravi', 'The harbour'));
+    expect(names(waiting)).toEqual([['Our holiday'], ['The harbour'], ['A video'], []]);
+    const opened = joined(waiting, info({ ravi: own('Harbour') }));
+    expect(names(opened)).toEqual([['Our holiday'], ['Harbour'], ['Harbour'], []]);
+  });
+
+  it('a list that asks for a film again leaves what it was to each of them', () => {
+    const film = joined(info({ asha: own('Our holiday'), ravi: own('Harbour') }), card('ravi', 'The harbour'));
+    expect(isOpened(film)).toBe(true);
+    expect(film.own).toEqual({ asha: own('Our holiday'), ravi: own('The harbour') });
+  });
+
+  it('nothing of theirs is left when they delete it', () => {
+    const film = info({ asha: own('Our holiday'), ravi: own('Harbour') });
+    expect(without(film, 'asha')).toEqual(info({ ravi: own('Harbour') }));
   });
 });
 

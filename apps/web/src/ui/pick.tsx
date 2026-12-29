@@ -13,6 +13,9 @@ export interface Picking {
   stop: () => void;
 }
 
+/** What can be done with all that's picked. */
+export type Many = 'watched' | 'playlist' | 'download' | 'remove';
+
 /** Picking many in a list. Only what is still in the list counts, so a change made on another
     device can never make this act on the wrong ones. */
 export function usePicking(inList: readonly string[]): Picking {

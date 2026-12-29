@@ -101,7 +101,7 @@ export function firstLoad(): Plugin {
       };
       const coming = new Set(chunks.filter(({ isEntry }) => isEntry).flatMap(({ fileName }) => [...withAll(fileName)]));
       const scriptsOf = (module: string) => {
-        const chunk = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith(`/src/${module}`));
+        const chunk = chunks.find(({ moduleIds }) => moduleIds.some((id) => id.endsWith(`/src/${module}`)));
         if (!chunk) throw new Error(`${module} is no part of the app: see FIRST in vite/firstLoad.ts`);
         return [...withAll(chunk.fileName)];
       };

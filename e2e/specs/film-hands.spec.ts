@@ -27,6 +27,25 @@ test.describe('with a finger', () => {
     await expect.poll(() => second(page)).toBeGreaterThan(70);
   });
 
+  test('a tap in the middle of the film brings the controls, and the film plays on', async ({ world, person }) => {
+    const asha = await person('asha');
+    const { page } = asha;
+    const { id } = await asha.makeRoom();
+    await asha.open(`/r/${id}`);
+    await putOn(asha, link(world, 'Tightrope.mp4', 'two minutes'));
+    const pause = button(page, 'Pause for everyone');
+    await expect.poll(() => shows(pause)).toBe(false);
+    const { x = 0, y = 0, width = 0, height = 0 } = (await pause.boundingBox()) ?? {};
+    const tap = () => page.touchscreen.tap(x + width / 2, y + height / 2);
+    await tap();
+    await expect.poll(() => shows(pause)).toBe(true);
+    const was = await second(page);
+    await expect.poll(() => second(page)).toBeGreaterThan(was + 0.2);
+    // Now that it can be seen, it can be pressed.
+    await tap();
+    await expect(button(page, 'Play for everyone')).toBeVisible();
+  });
+
   test('a button that can’t be seen can’t be pressed: the tap brings the controls', async ({ world, person }) => {
     const asha = await person('asha');
     const { page } = asha;

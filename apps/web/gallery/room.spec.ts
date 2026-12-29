@@ -109,6 +109,26 @@ test.describe('a laptop', () => {
     await expect(shown).toHaveCSS('opacity', '1');
   });
 
+  test('the words around the film and the chat stay as bright as they are while it plays', async ({ page }) => {
+    await page.goto('/r/friday');
+    const controls = play(page).locator('xpath=ancestor::div[contains(@class,"transition-opacity")][1]');
+    await expect(controls).toHaveCSS('opacity', '0', { timeout: 4000 });
+    for (const words of [
+      page.getByRole('button', { name: 'Share link' }),
+      page.getByRole('heading', { name: 'The Lantern Keeper' }).last(),
+      page.getByRole('complementary', { name: 'Beside the film' }),
+    ]) {
+      const dimmest = await words.evaluate((e) => {
+        let least = 1;
+        for (let up: Element | null = e; up; up = up.parentElement) {
+          least = Math.min(least, Number(getComputedStyle(up).opacity));
+        }
+        return least;
+      });
+      expect(dimmest).toBe(1);
+    }
+  });
+
   test('the small film goes to the corner it is pulled to, and a click takes you back', async ({ page }) => {
     await page.goto('/library?mini=1');
     const box = await stage(page).boundingBox();

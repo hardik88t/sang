@@ -153,14 +153,16 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   `filmHere(key)` for what's here, `device.keep/pause/remove` for what people do. What does the work (`films.ts`) comes by
   itself, once the page is up. `hereOf(film)` is the one word for how a film stands, `menu.ts` the lines of ⋮ for it.
 - **On a shared device** a film belongs to the accounts that watched or downloaded it. Pages show `mine(films, name)`, and of
-  the others only the space they take. Signing out leaves them there, or takes them along: it asks.
+  the others only the space they take. What a film is to one person (their name for it, their place, their sound tracks) is
+  in `own`, by account, and goes when they delete it though others keep the film. Signing out leaves their films there, or
+  takes them along: it asks. Deleting the account always takes them.
 - **A film's site can change** while it's the same file, as when Sang's own copy takes over. What's here goes on from there:
   the version, which Sang gives, says whether it's the same, and a site's tag (`etag`) counts only on that site.
 - **The app**: `src/sw` keeps each build as a whole. The server's page opens when it comes within 400 ms, so a new Sang is
   there right after a deploy; else the kept one does. "A new version is ready" is for a tab that's of an older build than
   the one kept. The service worker is built after the app (`vite/serviceWorker.ts`), since it has to know every file's
   name. The last answers of the server are kept for a slow connection, and who is signed in also for none.
-  `forgetEverything()` clears them. There is no service worker in `pnpm dev`. The first time, the whole app comes only once
+  `forgetEverything()` (`app/whoIsHere.ts`) clears them. There is no service worker in `pnpm dev`. The first time, the whole app comes only once
   a film that starts can play to its end (`comesFirst` in `ui/quiet.ts`): on a slow line it held the film up for seconds.
 
 ## HTTP
@@ -181,7 +183,8 @@ The server makes them work with `implement(app, routes.rooms.change, async ({ db
 - **Only the server checks.** The page's scripts have the routes without their `in` and `out` (`apps/web/vite/contract.ts`),
   which is 10 kB on every page. A plain number the page needs from the room's messages goes in `room/numbers.ts`.
 - **Access**: `apps/server/src/access` decides who may do what. Nobody else looks at `visibility` or `owner_id`.
-- **Signed addresses** (`core/sign.ts`): films, the converter, a TV, the Android downloader.
+- **Signed addresses** (`core/sign.ts`): films, the converter, a TV, the Android downloader. A film's says who may see it and
+  is checked at each request: it ends with the sign-in, with the share, and for a guest with their way into the room.
 - **Outside a room**: `notify(env, userId, event)` on the server, `userEvents` in the page (`/ws/me`).
 
 ## Database
@@ -201,6 +204,7 @@ Tokens are CSS variables in `apps/web/src/ui/tokens.css`, exposed to Tailwind. T
 | Rules of a room, the page's logic | `packages/*/test`, `apps/web/test` | Node: `pnpm test` |
 | The Worker: routes, sockets, sleep, D1 | `apps/server/test` | the Workers runtime: `pnpm test:server` |
 | The converter, on short made-up films | `apps/converter/test` | Node with the real ffmpeg: `pnpm test:converter` |
+| The call, over a road that is cut or loses packets | `packages/call/browser` | real browsers: `pnpm --filter @sang/call test:browser` |
 | What people do, on phone and laptop sizes | `e2e/` | real browsers |
 
 Time never passes in a test: `FakeTimers`, `TestRoom.advance`. `Visitor` in `apps/server/test/helpers.ts` is one person's

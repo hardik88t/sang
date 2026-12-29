@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo } from 'react';
 import { cx, EDGE, type MenuGroups, useSideSwipe } from '@/ui';
-import { type RoomLayout, useAppHeight, useRoomLayout, useWholeGlass } from './layout.ts';
+import { type RoomLayout, useAppHeight, useOnlyFilm, useRoomLayout } from './layout.ts';
 import { MiniFilm, useCorner } from './MiniFilm.tsx';
 import { FilmBar, type FilmHead, FilmLine, RoomBar, type RoomHead, RoomLine } from './RoomBar.tsx';
 import { SidePanel, type SideParts } from './SidePanel.tsx';
@@ -37,8 +37,8 @@ export interface RoomFrameProps {
   /** Beside the room's name: the way into a call that is going on. */
   call?: ReactNode;
   side: SideParts;
-  /** On the film's line under it, on a laptop: keep, download, more. */
-  filmActions?: ReactNode;
+  /** What can be done with the film itself. In a room on a laptop beside its title, else first in the `⋮` there is. */
+  filmMenu?: MenuGroups;
   /** Under that, when the window is tall enough: what comes next. */
   next?: ReactNode;
 
@@ -96,7 +96,7 @@ export function RoomFrame(p: RoomFrameProps) {
   // Small, one way or the other: nothing on it but what is going on.
   const small = p.mini || p.alone;
   useAppHeight(look === 'upright');
-  useWholeGlass(look === 'side');
+  useOnlyFilm(look === 'side');
   const stay = !p.running || p.busy === true;
   const { awake, wake, rest } = useAwake(stay);
   const { side, setSide } = useSide(layout, p.room ? 'chat' : 'queue');
@@ -120,12 +120,14 @@ export function RoomFrame(p: RoomFrameProps) {
     [layout, p.mini, p.alone, p.film, awake, wake, rest, side, setSide],
   );
   const beside = layout === 'side' || layout === 'wide';
+  // Someone alone has only the film: one ⋮ is enough for all of it.
+  const filmApart = look === 'wide' && p.room !== null;
+  const menu = filmApart ? p.menu : [...(p.filmMenu ?? []), ...p.menu];
   const swipe = useSideSwipe(
     () => layout === 'side',
     () => setSide(null),
     side === 'chat' ? EDGE : undefined,
   );
-  const calm = p.running && !awake;
   // Alone on an upright screen the film has black above and below it: the controls lie there, not on the picture.
   const apart = look === 'tall' && !side;
   const foot = !awake || apart || small || !p.controls ? 0 : look === 'upright' ? 52 : 84;
@@ -146,14 +148,7 @@ export function RoomFrame(p: RoomFrameProps) {
         {!p.mini && <h1 className="sr-only">{name}</h1>}
         <div className={cx(MAIN[look], apart && 'translate-y-[calc((100dvh-var(--film))/2-var(--cut))]')}>
           {look === 'wide' && (
-            <div
-              className={cx(
-                'transition-opacity duration-(--enter)',
-                calm && 'opacity-45 focus-within:opacity-100 hover:opacity-100',
-              )}
-            >
-              <RoomBar name={name} room={p.room} menu={p.menu} call={p.call} onSmall={p.onSmall} onShare={p.onShare} />
-            </div>
+            <RoomBar name={name} room={p.room} menu={menu} call={p.call} onSmall={p.onSmall} onShare={p.onShare} />
           )}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: it only sees that a mouse moves; everything one can do has its own button */}
           <div
@@ -245,19 +240,14 @@ export function RoomFrame(p: RoomFrameProps) {
               room={p.room}
               film={p.film}
               queued={p.queued}
-              menu={p.menu}
+              menu={menu}
               call={p.call}
               onShare={p.onShare}
             />
           )}
           {look === 'wide' && (
-            <div
-              className={cx(
-                'flex min-h-0 flex-1 flex-col transition-opacity duration-(--enter)',
-                calm && 'opacity-45 focus-within:opacity-100 hover:opacity-100',
-              )}
-            >
-              {p.film && <FilmLine film={p.film} actions={p.filmActions} />}
+            <div className="flex min-h-0 flex-1 flex-col">
+              {p.film && <FilmLine film={p.film} menu={filmApart ? p.filmMenu : undefined} />}
               <div className="min-h-0 flex-1 [container-type:size]">
                 <div className="hidden pt-3 [@container_(min-height:104px)]:block">{side !== 'queue' && p.next}</div>
               </div>
@@ -270,9 +260,6 @@ export function RoomFrame(p: RoomFrameProps) {
             ASIDE[look],
             !small && beside && (side ? 'flex' : 'hidden'),
             look === 'tall' && !side && 'invisible translate-y-full',
-            look === 'wide' &&
-              calm &&
-              'opacity-80 transition-opacity duration-(--enter) focus-within:opacity-100 hover:opacity-100',
           )}
           {...(look === 'side' ? swipe : {})}
         >

@@ -1,6 +1,6 @@
 // Films a browser can't play by itself. It plays their picture without a sound, shows black, or nothing at all, and
 // rarely says so: Sang looks inside the film and hands it over in another way, or says what's wrong.
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { type FilmName, makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test, type World } from '../kit/test.ts';
@@ -86,6 +86,19 @@ test('its site hangs up halfway: the film goes on', async ({ world, person }) =>
   await pressLine(asha.page, 0.7);
   await expect.poll(() => second(asha.page)).toBeGreaterThan(44);
   expect(cuts).toBeGreaterThan(1);
+});
+
+test('starts with the first seconds of its sound, on a slow connection too', async ({ world, person }) => {
+  const asha = await person('asha', { keeps: false });
+  const { file } = makeFilm('heavy MKV with five channels');
+  const { size } = await stat(file);
+  // Its first four seconds come and then nothing more. Where its parts are is said at its end.
+  const come = size / 5;
+  world.films.trouble = ({ from }) =>
+    from < size / 2 ? { kind: 'stops', after: Math.max(0, Math.round(come - from)) } : undefined;
+  await roomWith([asha], link(world, 'heavy MKV with five channels'));
+  await expect.poll(() => second(asha.page)).toBeGreaterThan(1);
+  expect(await heard(asha)).toBeGreaterThan(0);
 });
 
 test('a picture nothing here can show: says what it is, and lets them pick another', async ({ world, person }) => {

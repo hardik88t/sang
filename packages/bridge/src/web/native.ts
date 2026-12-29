@@ -73,6 +73,8 @@ export interface Native {
 
 export interface NativeApp {
   version: string;
+  /** The page shows only the film, though nobody asked for fullscreen: the clock and the battery go away meanwhile. */
+  onlyFilm(on: boolean): void;
   /** Tell it whether back would close something; then `onBack` comes instead of leaving. */
   backAvailable(on: boolean): void;
   onBack(listener: () => void): () => void;
@@ -157,10 +159,17 @@ export async function appNative(bridge: Bridge): Promise<Native> {
   const can = (what: Capability) => hello.can.includes(what);
   if (can('cast')) cast.set(await bridge.call('cast.state', {}));
 
+  /** Why there are no bars: fullscreen was asked for, or the page shows only the film. */
+  const bare = { asked: false, onlyFilm: false };
+  const setBare = async (why: Partial<typeof bare>) => {
+    Object.assign(bare, why);
+    await bridge.call('system.immersive', { on: bare.asked || bare.onlyFilm });
+  };
+
   return {
     can,
     insets,
-    fullscreen: async (on) => void (await bridge.call('system.immersive', { on })),
+    fullscreen: (asked) => setBare({ asked }),
     orientation: async (to) => void (await bridge.call('system.orientation', { to })),
     keepOn: (on) => wish(bridge.call('system.keepOn', { on })),
     bars: (look) => wish(bridge.call('system.bars', look)),
@@ -183,6 +192,7 @@ export async function appNative(bridge: Bridge): Promise<Native> {
     },
     app: {
       version: hello.app,
+      onlyFilm: (onlyFilm) => wish(setBare({ onlyFilm })),
       backAvailable: (on) => wish(bridge.call('system.backAvailable', { on })),
       onBack: (listener) => bridge.on('back', listener),
       onOpen: (listener) => bridge.on('open', ({ path }) => listener(path)),

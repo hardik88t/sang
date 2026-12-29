@@ -48,7 +48,7 @@ class App implements NativeFilms {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 const infoOf = (key: string, own: FilmInfo['own'] = {}) =>
-  ({ key, title: `About ${key}`, size: 100, mime: 'video/mp4', own }) as FilmInfo;
+  ({ key, title: `About ${key}`, size: 100, mime: 'video/mp4', captions: [], own }) as unknown as FilmInfo;
 const DAY = 24 * 3600_000;
 let app: App;
 let versions: Record<string, string>;
@@ -68,8 +68,8 @@ const asks = {
     return `https://films.test/${key}/again`;
   },
   why: (error: unknown) => (error instanceof Trouble ? error.why : 'network'),
-  keepExtras: async ({ id }: Beside, sounds: boolean) => {
-    beside.push(sounds ? `${id} with sounds` : id);
+  keepExtras: async ({ id, who }: Beside, sounds: boolean) => {
+    beside.push(sounds ? `${id} with sounds of ${who.join(' and ')}` : id);
     return !sounds || soundsCome;
   },
   dropExtras: async (id: string) => void beside.push(`no ${id}`),
@@ -143,16 +143,21 @@ describe('films the app keeps', () => {
   it('stay each person’s own on a shared phone, and playable when a list asks to keep them', async () => {
     const films = open();
     const url = 'https://films.test/one';
-    const own = (at: number) => ({ at, audio: [] });
+    const own = (at: number, title = `Left at ${at}`) => ({ title, at, audio: [] });
     const play = (who: string, at: number) =>
       films.play({ key: 'one', version: 'v1', film: infoOf('one', { [who]: own(at) }), url, room: null, who }, 3000);
     await play('maya', 5);
     await play('leo', 9);
     await play('maya', 7);
     app.says('one', { state: 'done' });
-    films.keep({ key: 'one', film: { title: 'One', length: 60, poster: null }, room: null, who: 'leo' });
+    const list = { length: 60, poster: null, own: { leo: { title: 'Leo’s own' } } };
+    films.keep({ key: 'one', film: list, room: null, who: 'leo' });
     await settle();
-    expect(films.films.get()).toMatchObject([{ kept: true, film: { own: { maya: own(7), leo: own(9) } } }]);
+    expect(films.films.get()).toMatchObject([
+      { kept: true, film: { own: { maya: own(7), leo: own(9, 'Leo’s own') } } },
+    ]);
+    await films.remove('one', 'maya');
+    expect(films.films.get()?.[0]?.film?.own).toEqual({ leo: own(9, 'Leo’s own') });
   });
 
   it('have their captions beside them, and their sound tracks once someone downloaded all of it', async () => {
@@ -162,8 +167,12 @@ describe('films the app keeps', () => {
     expect(beside).toEqual(['one', 'one']);
     films.keep({ key: 'one', film: null, room: null, who: 'maya' });
     await settle();
-    expect(beside.at(-1)).toBe('one with sounds');
+    films.keep({ key: 'one', film: null, room: null, who: 'leo' });
+    await settle();
+    expect(beside.at(-1)).toBe('one with sounds of maya and leo');
     await films.remove('one', 'maya');
+    expect(beside.at(-1)).toBe('one with sounds of leo');
+    await films.remove('one', 'leo');
     expect(beside.at(-1)).toBe('no one');
   });
 
@@ -176,7 +185,7 @@ describe('films the app keeps', () => {
     soundsCome = false;
     open().start();
     await settle();
-    expect(beside.slice(-2)).toEqual(['one with sounds', 'one with sounds']);
+    expect(beside.slice(-2)).toEqual(['one with sounds of maya', 'one with sounds of maya']);
     expect(asked).toEqual(['open one']);
   });
 

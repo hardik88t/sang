@@ -1,6 +1,5 @@
 import { siteOf } from '@sang/film-jobs';
 import { DRIVE_API, driveAddress, languageIn, pageOf } from '@sang/library';
-import type { Viewer } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
 import { openVideo } from '../access/videos.ts';
 import { batch, read } from '../core/batch.ts';
@@ -13,8 +12,9 @@ import { captionsOf, type Extra, sendExtra } from '../kept/extras.ts';
 import { keptFile, readKept, sendKept, sendObjects } from '../kept/files.ts';
 import { googleOf } from '../library/sites.ts';
 import { type SoundRow, soundFile, soundsFor } from '../library/sounds.ts';
+import { roleNow } from '../rooms/repo.ts';
 import { mimeOf, versionOf } from './mime.ts';
-import type { OpenFilm } from './open.ts';
+import type { By, OpenFilm } from './open.ts';
 import { type Passing, passOn } from './passing.ts';
 import { fromZip, zipRow } from './zipped.ts';
 
@@ -31,8 +31,8 @@ interface MediaToken {
   version: string;
   /** Signed out, on that device or everywhere: it's over. */
   session: string;
-  /** Who may see the film by themselves: the person it's for, or whoever brought it to their room. */
-  by: Pick<Viewer, 'id' | 'role'>;
+  /** Who may see the film by themselves: the person it's for, or whoever brought it to a room they may be in. */
+  by: By;
   /** Not the film itself, but this of what came with it. */
   extra?: Extra;
   /** Not the film either, but this sound track that somebody brought to it. */
@@ -143,7 +143,7 @@ export async function sendMedia(
   const says = await readSigned<MediaToken>(env, MEDIA, token);
   if (!says) return ended();
   const { key, version, session, by, extra, sound } = says;
-  const [[film], [zip], own] = await batch(db, [
+  const asked = batch(db, [
     read<{
       holds: number;
       kind: string;
@@ -157,7 +157,10 @@ export async function sendMedia(
     zipRow(key),
     soundFile(by, key, sound ?? ''),
   ]);
-  if (!film?.holds) return ended();
+  const mayEnter = by.there ? roleNow(db, by.there.me, by.there.room) : true;
+  const [[[film], [zip], own], entry] = await Promise.all([asked, mayEnter]);
+  // Blocked, or the room was closed to them: what they had from there ends with it.
+  if (!film?.holds || !entry) return ended();
   // It's the same whatever becomes of the film's own file.
   if (sound) return own && env.FILMS ? sendObjects(env.FILMS, own, request, later) : ended();
   if (versionOf(film) !== version) return ended();

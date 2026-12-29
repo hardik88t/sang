@@ -56,7 +56,7 @@ const SOUND: readonly Line[] = [
   },
 ];
 
-const Switches = ({ lines, prefs, set }: { lines: readonly Line[]; prefs: Prefs; set: SetPref }) =>
+const Switches = ({ lines, prefs, set }: Own & { lines: readonly Line[] }) =>
   lines.map((l) => (
     <SwitchRow
       key={l.key}
@@ -68,13 +68,31 @@ const Switches = ({ lines, prefs, set }: { lines: readonly Line[]; prefs: Prefs;
     />
   ));
 
-export const WatchingSettings = (p: { prefs: Prefs; set: SetPref }) => (
-  <Rows title="While watching">
-    <Switches lines={WATCHING} {...p} />
+// These are on the page, and in a sheet over the film: SettingsHere.tsx.
+interface Own {
+  prefs: Prefs;
+  set: SetPref;
+}
+export const Look = ({ prefs, set }: Own) => (
+  <Rows title="Look">
+    <ChoiceList
+      label="Look"
+      value={prefs.theme}
+      onChange={(v) => set('theme', v)}
+      options={[
+        { value: 'system', label: 'Like the device', icon: MonitorSmartphone },
+        { value: 'dark', label: 'Dark', icon: Moon },
+        { value: 'light', label: 'Light', icon: Sun, note: 'The film and its controls stay dark' },
+      ]}
+    />
   </Rows>
 );
-export const CallSettings = (p: { prefs: Prefs; set: SetPref }) => (
+
+export const Watching = (p: Own) => (
   <>
+    <Rows title="While watching">
+      <Switches lines={WATCHING} {...p} />
+    </Rows>
     <Rows title="Sound in calls">
       <Switches lines={SOUND} {...p} />
     </Rows>
@@ -93,9 +111,7 @@ export const CallSettings = (p: { prefs: Prefs; set: SetPref }) => (
   </>
 );
 
-export interface SettingsProps {
-  prefs: Prefs;
-  set: SetPref;
+export interface SettingsProps extends Own {
   /** The bar's editor, from features/reactions. */
   reactions?: ReactNode;
   onResetReactions?: () => void;
@@ -105,20 +121,8 @@ export interface SettingsProps {
 export function Settings({ prefs, set, reactions, onResetReactions, app }: SettingsProps) {
   return (
     <Page title="Settings" back={{ href: '/you', label: 'You' }} note="Only for you, on this device." width="list">
-      <Rows title="Look">
-        <ChoiceList
-          label="Look"
-          value={prefs.theme}
-          onChange={(v) => set('theme', v)}
-          options={[
-            { value: 'system', label: 'Like the device', icon: MonitorSmartphone },
-            { value: 'dark', label: 'Dark', icon: Moon },
-            { value: 'light', label: 'Light', icon: Sun, note: 'The film and its controls stay dark' },
-          ]}
-        />
-      </Rows>
-      <WatchingSettings prefs={prefs} set={set} />
-      <CallSettings prefs={prefs} set={set} />
+      <Look prefs={prefs} set={set} />
+      <Watching prefs={prefs} set={set} />
       {reactions && (
         <section className="mb-8">
           <div className="mb-1 flex items-center">

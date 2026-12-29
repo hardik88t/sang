@@ -16,6 +16,7 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "test:server": "pnpm --filter @sang/server test",
+    "test:converter": "pnpm --filter @sang/converter test",
     "test:browser": "pnpm --filter @sang/e2e test",
     "behaviours": "node tools/checks/behaviours.ts",
     "db:generate": "pnpm --filter @sang/server db:generate",

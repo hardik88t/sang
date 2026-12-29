@@ -210,6 +210,18 @@ describe('a stream', () => {
     expect((await frames(file)).length).toBe(8 * 24);
   });
 
+  it('has sound of its own, which another takes the place of, and stays in time with that', async () => {
+    const mpegts = words('-output_ts_offset 100 -f mpegts');
+    const both = await on.film('both.ts', [
+      ...['-itsoffset', '0.4', ...picture(), ...TONE, '-t', '3', ...X264, '-c:a', 'aac', ...mpegts],
+    ]);
+    const other = await on.film('other.ts', [...TONE, ...words('-t 3 -c:a aac'), ...mpegts]);
+    const sound = [{ files: [other], language: 'eng', title: null }];
+    const made = await on.make({ do: 'stream', picture: [both], sound, out: 'films/o' });
+    const { streams } = await about(await on.save(made.file, 'o.mp4'));
+    expect(Number(streams[0]?.start_time) - Number(streams[1]?.start_time)).toBeCloseTo(0.4, 1);
+  });
+
   it('that starts anew partway is one film', async () => {
     const mp4 = words('-c:a aac -movflags frag_keyframe+empty_moov+default_base_moof');
     const files = [];

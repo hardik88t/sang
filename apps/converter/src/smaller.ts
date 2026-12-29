@@ -8,12 +8,26 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Cut, Goal, Made } from '@sang/film-jobs/converter';
-import { pictureOf, probe, startAt } from './look.ts';
+import { pictureOf, probe, type Seen } from './look.ts';
 import { toPlainColours } from './poster.ts';
 import { FROM_HERE, FROM_LIST, ffmpeg, Hopeless, run, words } from './run.ts';
 import type { Do } from './task.ts';
 import type { Work } from './work.ts';
 import { write } from './writer.ts';
+
+/**
+ * What goes before `-i`, so that ffmpeg counts from `at` seconds into the film, whatever is taken from it.
+ *
+ * Without `-copyts` it counts from the first thing it uses. A recording from TV starts with sound, or with a picture:
+ * then the sound made here on its own, and the pictures, would each start at 0, and no longer go together. And what
+ * lies between the place it can start reading and `at` is for `trim` to leave out, which goes by the same count.
+ */
+const countFrom = ({ start }: Seen, at = 0): string[] => [
+  '-copyts',
+  ...(at > 0 ? ['-noaccurate_seek', '-seek_timestamp', '1', '-ss', (start + at).toFixed(6)] : []),
+  '-itsoffset',
+  (-start - at).toFixed(6),
+];
 
 // ---------- Where to cut ----------
 
@@ -122,15 +136,13 @@ export async function piece(work: Work, task: Do<'piece'>): Promise<Made> {
       [
         ...words('-fflags +genpts'),
         ...FROM_HERE,
-        ...startAt(seen, task.from),
-        // Reading stops a little late, since that isn't exact; `trim` is.
-        ...(length === null ? [] : ['-t', (length + 2).toFixed(6)]),
+        ...countFrom(seen, task.from),
         '-i',
         source,
         '-map',
         `0:${index}`,
         ...words('-an -sn -dn -map_metadata -1 -map_chapters -1 -vf'),
-        [...(length === null ? [] : [`trim=end=${length.toFixed(6)}`]), ...filters].join(','),
+        [`trim=start=0${length === null ? '' : `:end=${length.toFixed(6)}`}`, ...filters].join(','),
         ...args,
         // Every frame keeps the moment it's shown at, also in films whose frames come unevenly.
         ...words('-fps_mode passthrough -enc_time_base 1:90000 -video_track_timescale 90000 -f mp4'),
@@ -152,7 +164,7 @@ export async function sound(work: Work, task: Do<'sound'>): Promise<Made> {
       [
         ...words('-fflags +genpts'),
         ...FROM_HERE,
-        ...startAt(seen),
+        ...countFrom(seen),
         '-i',
         source,
         ...words('-vn -sn -dn -map_chapters -1'),

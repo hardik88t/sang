@@ -17,11 +17,17 @@ const exec = promisify(execFile);
 export const sh = (command: string, args: string[]) => exec(command, args, { maxBuffer: 1 << 28 });
 
 /** A moving picture with noise in it, so that it takes some space. */
-export const picture = (size = '640x360', fps = 24) =>
-  words(`-f lavfi -i testsrc2=s=${size}:r=${fps},noise=alls=20:allf=t`);
+export const picture = (size = '640x360', noise = 20) =>
+  words(`-f lavfi -i testsrc2=s=${size}:r=24,noise=alls=${noise}:allf=t`);
 export const TONE = words('-f lavfi -i sine=440:r=48000');
 /** Quick to make, and it can start every two seconds. */
 export const X264 = words('-c:v libx264 -preset ultrafast -g 48 -keyint_min 48 -sc_threshold 0 -pix_fmt yuv420p');
+
+/** Every two seconds from `start` on, for a moment: then the picture is white, and there's a beep. */
+export const EVERY = 2;
+const now = (start = 0) => `gte(t,${start})*lt(mod(t-${start},${EVERY}),0.1)`;
+export const FLASHES = ['-vf', `drawbox=c=white:t=fill:enable='${now()}'`];
+export const beep = (start = 0) => `aevalsrc='if(${now(start)},0.6*sin(2*PI*1000*t),0)':s=48000`;
 
 export interface TestBucket {
   url: string;

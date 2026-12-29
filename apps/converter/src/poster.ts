@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Made } from '@sang/film-jobs/converter';
-import { probe, startAt } from './look.ts';
+import { probe } from './look.ts';
 import { FROM_HERE, ffmpeg, words } from './run.ts';
 import type { Do } from './task.ts';
 import type { Work } from './work.ts';
@@ -34,7 +34,8 @@ export async function poster(work: Work, task: Do<'poster'>): Promise<Made> {
   const running = ffmpeg(
     [
       ...FROM_HERE,
-      ...startAt(seen, at),
+      '-ss',
+      at.toFixed(3),
       '-i',
       source,
       '-map',

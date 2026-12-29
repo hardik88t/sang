@@ -26,6 +26,8 @@ interface Probed {
 export interface Picture {
   /** Which of the file's streams it is. */
   index: number;
+  /** When its first frame comes, by the file's own clock. */
+  start: number;
   /** How its HDR is written, or null when it isn't HDR. */
   transfer: string | null;
   about: NonNullable<Look['picture']>;
@@ -35,7 +37,7 @@ export interface Seen {
   look: Look;
   /** When the film starts, by its file's own clock. */
   start: number;
-  /** When the first thing in the file comes: then too, or a little before. See `startAt`. */
+  /** When the first thing in the file comes: then too, or a little before. See `fromStart`. */
   first: number;
   picture: Picture | null;
 }
@@ -54,16 +56,14 @@ const num = (s: string | undefined) => {
 };
 
 /**
- * What goes before `-i`, so that ffmpeg counts from the film's start, or from `at` seconds into it.
+ * What goes before `-i`, so that ffmpeg counts from the film's start.
  *
  * Left alone, it counts from the first thing in the file. In an MKV that's often sound from before the start: an AAC
  * encoder needs 0.02 s to get going, which players leave out. Counting from there would make the captions and the
  * picture of every such film come that much later than they did.
  */
-export function startAt({ start, first }: Seen, at = 0): string[] {
-  if (at > 0) return ['-seek_timestamp', '1', '-ss', (start + at).toFixed(6)];
-  return first < start ? ['-itsoffset', (first - start).toFixed(6)] : [];
-}
+export const fromStart = ({ start, first }: Seen): string[] =>
+  first < start ? ['-itsoffset', (first - start).toFixed(6)] : [];
 
 export const pictureOf = ({ picture }: Seen): Picture => {
   if (!picture) throw new Hopeless('no_picture');
@@ -84,8 +84,8 @@ export async function probe(source: string, signal: AbortSignal): Promise<Seen> 
   // A cover isn't the picture.
   const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic && s.codec_name);
   const first = num(format.start_time);
-  const start = Math.max(first, Math.min(0, num(video?.start_time)));
   const picture = video ? pictureFrom(video, format) : null;
+  const start = Math.max(first, Math.min(0, picture?.start ?? 0));
   return {
     start,
     first,
@@ -116,6 +116,7 @@ function pictureFrom(video: Stream, format: Probed['format']): Picture {
   const transfer = video.color_transfer && HDR.has(video.color_transfer) ? video.color_transfer : null;
   return {
     index: video.index,
+    start: num(video.start_time),
     transfer,
     about: {
       codec: video.codec_name ?? '',

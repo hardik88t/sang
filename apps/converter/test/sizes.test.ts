@@ -11,8 +11,8 @@ let upright: Input;
 beforeAll(async () => {
   on = await lab();
   const second = [...words('-t 1'), ...X264];
-  wide = await on.film('wide.mkv', [...picture('1920x1080'), ...second]);
-  upright = await on.film('upright.mkv', [...picture('1080x1920'), ...second]);
+  wide = await on.film('wide.mkv', [...picture('1920x1080', 2), ...second]);
+  upright = await on.film('upright.mkv', [...picture('1080x1920', 2), ...second]);
 });
 afterAll(() => on.stop());
 

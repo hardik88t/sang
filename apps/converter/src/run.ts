@@ -96,7 +96,7 @@ export function ffmpeg(args: string[], { signal, moved, at }: Watcher, length: n
   let news = Promise.withResolvers<void>();
   const running = begin(
     'nice',
-    [...words('-n 10 ffmpeg -nostdin -hide_banner -loglevel error -y -progress pipe:1 -stats_period 0.5'), ...args],
+    [...words('-n 10 ffmpeg -nostdin -hide_banner -loglevel error -y -progress pipe:1 -stats_period 0.1'), ...args],
     signal,
     (text) => {
       // It tells in reports of several lines, and each ends with this one.

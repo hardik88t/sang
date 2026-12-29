@@ -257,38 +257,42 @@ describe('making a film smaller', () => {
 });
 
 describe('a picture no browser plays', () => {
-  it('is made again in H.264, with its captions, and what came is deleted', async () => {
-    const captions = [
-      { n: 0, codec: 'subrip', language: 'en', title: null, isDefault: true, forced: false, isText: true },
-    ];
-    const { filmSite } = await import('./kit.ts');
-    const site = await filmSite();
-    site.films.set('/old', { bytes: filmBytes('mkv', bytesOf(SIZE, 9)) });
-    w.films.clear();
-    w.bucket.files.clear();
-    const goals: unknown[] = [];
-    const id = await w.start(
-      { kind: 'copy', source: { kind: 'link', url: site.url('/old') } },
-      {
-        setUp: (box) => {
-          usual(box);
-          box.look = aLook({
-            container: 'matroska,webm',
-            captions,
-            audio: [audio('ac3', 6)],
-            picture: { ...sure(aLook().picture), codec: 'mpeg2video' },
-          });
-          box.behave = (t) => {
-            if (t.do === 'piece') goals.push(t.goal);
-          };
+  // VP8 does play, but only in a WebM: in an MKV there's no way to keep it.
+  it.each(['mpeg2video', 'vp8'])(
+    '%s is made again in H.264, with its captions, and what came is deleted',
+    async (codec) => {
+      const captions = [
+        { n: 0, codec: 'subrip', language: 'en', title: null, isDefault: true, forced: false, isText: true },
+      ];
+      const { filmSite } = await import('./kit.ts');
+      const site = await filmSite();
+      site.films.set('/old', { bytes: filmBytes('mkv', bytesOf(SIZE, 9)) });
+      w.films.clear();
+      w.bucket.files.clear();
+      const goals: unknown[] = [];
+      const id = await w.start(
+        { kind: 'copy', source: { kind: 'link', url: site.url('/old') } },
+        {
+          setUp: (box) => {
+            usual(box);
+            box.look = aLook({
+              container: 'matroska,webm',
+              captions,
+              audio: [audio('ac3', 6)],
+              picture: { ...sure(aLook().picture), codec },
+            });
+            box.behave = (t) => {
+              if (t.do === 'piece') goals.push(t.goal);
+            };
+          },
         },
-      },
-    );
-    expect((await w.over(id)).state).toBe('done');
-    expect(w.films.get('film')).toMatchObject({ state: 'ready', type: 'video/mp4', captions: [{ language: 'en' }] });
-    expect(goals[0]).toMatchObject({ everywhere: true });
-    await settled(id);
-    only();
-    await site.stop();
-  });
+      );
+      expect((await w.over(id)).state).toBe('done');
+      expect(w.films.get('film')).toMatchObject({ state: 'ready', type: 'video/mp4', captions: [{ language: 'en' }] });
+      expect(goals[0]).toMatchObject({ everywhere: true });
+      await settled(id);
+      only();
+      await site.stop();
+    },
+  );
 });

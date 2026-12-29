@@ -3,11 +3,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { words } from '../src/run.ts';
 import { type Container, container } from './container.ts';
 import { shrink } from './job.ts';
-import { type Lab, lab, picture, X264 } from './kit.ts';
+import { beep, EVERY, FLASHES, type Lab, lab, picture, X264 } from './kit.ts';
 import { about, beeps, complaints, flashes, frames } from './seen.ts';
 
 const SECONDS = 15;
-const EVERY = 2;
 
 let on: Lab;
 let box: Container;
@@ -15,14 +14,11 @@ let film: Input;
 
 beforeAll(async () => {
   on = await lab();
-  // Every two seconds it's white for a moment, and beeps. A second track has a tone all along.
-  const now = `lt(mod(t,${EVERY}),0.1)`;
-  const beep = `aevalsrc='if(${now},0.6*sin(2*PI*1000*t),0)':s=48000`;
+  // It's white for a moment, and beeps. A second track has a tone all along.
   film = await on.film('film.mkv', [
-    ...[...picture('426x240'), '-f', 'lavfi', '-i', beep, ...words('-f lavfi -i sine=440:r=48000')],
+    ...[...picture('426x240'), '-f', 'lavfi', '-i', beep(), ...words('-f lavfi -i sine=440:r=48000')],
     ...words(`-map 0 -map 1 -map 2 -t ${SECONDS}`),
-    ...['-vf', `drawbox=c=white:t=fill:enable='${now}'`],
-    ...[...X264, ...words('-c:a aac -metadata:s:a:0 language=eng')],
+    ...[...FLASHES, ...X264, ...words('-c:a aac -metadata:s:a:0 language=eng')],
   ]);
 });
 afterAll(() => on.stop());

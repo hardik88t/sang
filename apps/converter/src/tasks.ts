@@ -74,7 +74,7 @@ export class Tasks {
           signal: cut.signal,
           moved: () => {
             steps++;
-            stuck.refresh();
+            if (!end) stuck.refresh(); // something may still arrive when it's over
           },
           at: (seconds, of) => {
             if (of) pct = Math.min(99, Math.max(pct, Math.floor((seconds / of) * 100)));

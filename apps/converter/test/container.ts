@@ -7,7 +7,7 @@ import type { Box } from '@sang/film-jobs';
 import type { Task } from '@sang/film-jobs/converter';
 import type { Settings } from '../src/work.ts';
 
-const MAIN = path.join(import.meta.dirname, '../src/main.ts');
+const TOP = path.join(import.meta.dirname, '../../..');
 
 export interface Container extends Box {
   /** Every task it was given, and how often it had to be started. */
@@ -21,7 +21,8 @@ export interface Container extends Box {
   die(): Promise<void>;
 }
 
-export function container({ bucket, dir, disk }: Settings): Container {
+/** `top` is the folder that everything is in, as `/app` in the image. */
+export function container({ bucket, dir, disk }: Settings, top = TOP): Container {
   let on: { program: ChildProcess; url: string } | null = null;
   const env = {
     PATH: process.env.PATH,
@@ -38,8 +39,17 @@ export function container({ bucket, dir, disk }: Settings): Container {
       if (on) return;
       me.starts++;
       // A group of its own, so that what it started can be stopped with it.
-      const program = spawn(process.execPath, [MAIN], { env, detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
-      const [line] = (await once(createInterface(program.stdout), 'line')) as [string];
+      const program = spawn(process.execPath, ['apps/converter/src/main.ts'], {
+        env,
+        cwd: top,
+        detached: true,
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
+      const died = once(program, 'close').then(() => {
+        throw new Error('It stopped before it was ready');
+      });
+      const [line] = (await Promise.race([once(createInterface(program.stdout), 'line'), died])) as [string];
+      died.catch(() => {}); // from here on that's its own business
       on = { program, url: `http://127.0.0.1:${/^Listening on (\d+)$/.exec(line)?.[1]}` };
     },
     async ask(path, init) {

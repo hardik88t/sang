@@ -9,7 +9,8 @@
 //                                    (it's a new one, so the task has to be started again)
 //   DELETE /tasks/<id>               stops it
 //
-// It does one task at a time: a new one ends the one before it.
+// It does one task at a time: a new one ends the one before it. One that gets nowhere for ten minutes, or isn't done
+// after four hours, ends as failed.
 
 import type { File } from './file.ts';
 
@@ -48,7 +49,8 @@ export interface AudioTrack extends Track {
   channels: number;
 }
 export interface CaptionTrack extends Track {
-  forced: boolean /** Pictures of text (from discs) can't be made into captions. */;
+  forced: boolean;
+  /** Pictures of text (from discs) can't be made into captions. */
   isText: boolean;
 }
 export interface Chapter {
@@ -132,18 +134,19 @@ export type TaskStatus =
       code?: 'no_picture' | 'picture_unplayable' | 'no_length' | 'colours_unknown' | 'stream_holes';
     };
 
-/** Pictures every browser Sang is for plays, given the hardware. */
-export const PLAYS_PICTURE = new Set(['h264', 'hevc', 'av1', 'vp9', 'vp8']);
+/** Pictures every browser Sang is for plays in an MP4, given the hardware. */
+export const PLAYS_PICTURE = new Set(['h264', 'hevc', 'av1', 'vp9']);
+/** And in a WebM. VP8 fits in nothing else, so it can't be made into an MP4 as it is. */
+const PLAYS_IN_WEBM = new Set(['vp8', 'vp9', 'av1']);
 const PLAYS_SOUND = new Set(['aac', 'mp3', 'opus', 'flac']);
 
 /** Whether a browser plays this as it is, going by what's in it. */
-export function playsAsIs(look: Look): boolean {
-  if (!look.picture || !PLAYS_PICTURE.has(look.picture.codec)) return false;
-  const webm = look.container.includes('webm');
-  const mp4 = look.container.includes('mp4');
-  if (webm && !['vp8', 'vp9', 'av1'].includes(look.picture.codec)) return false;
-  if (mp4 && look.picture.codec === 'vp8') return false;
-  return (webm || mp4) && look.audio.every((a) => PLAYS_SOUND.has(a.codec) || (webm && a.codec === 'vorbis'));
+export function playsAsIs({ picture, container, audio }: Look): boolean {
+  if (!picture) return false;
+  const webm = container.includes('webm');
+  if (!webm && !container.includes('mp4')) return false;
+  if (!(webm ? PLAYS_IN_WEBM : PLAYS_PICTURE).has(picture.codec)) return false;
+  return audio.every((a) => PLAYS_SOUND.has(a.codec) || (webm && a.codec === 'vorbis'));
 }
 
 /** How the sound is made again for a smaller film, and what's left for the picture, in kbit/s. */

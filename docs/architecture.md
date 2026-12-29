@@ -144,6 +144,7 @@ Tokens are CSS variables in `apps/web/src/ui/tokens.css`, exposed to Tailwind. T
 | --- | --- | --- |
 | Rules of a room, the page's logic | `packages/*/test`, `apps/web/test` | Node: `pnpm test` |
 | The Worker: routes, sockets, sleep, D1 | `apps/server/test` | the Workers runtime: `pnpm test:server` |
+| The converter, on short made-up films | `apps/converter/test` | Node with the real ffmpeg: `pnpm test:converter` |
 | What people do, on phone and laptop sizes | `e2e/` | real browsers |
 
 Time never passes in a test: `FakeTimers`, `TestRoom.advance`. `Visitor` in `apps/server/test/helpers.ts` is one person's

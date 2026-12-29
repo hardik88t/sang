@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AudioTrack, Made, Input as Source } from '@sang/film-jobs/converter';
 import { captionArgs, sendCaptions } from './captions.ts';
-import { pictureOf, probe, type Seen, startAt } from './look.ts';
+import { fromStart, pictureOf, probe, type Seen } from './look.ts';
 import { FROM_HERE, FROM_LIST, ffmpeg, words } from './run.ts';
 import type { Do } from './task.ts';
 import type { Work } from './work.ts';
@@ -36,7 +36,7 @@ export async function film(work: Work, task: Do<'film'>): Promise<Made> {
         [
           ...words('-fflags +genpts'),
           ...FROM_HERE,
-          ...startAt(seen),
+          ...fromStart(seen),
           '-i',
           source,
           '-map',
@@ -67,22 +67,24 @@ export async function film(work: Work, task: Do<'film'>): Promise<Made> {
 /** A stream's files. Its sound may have come apart from the picture, and each may be in several rows, one after another. */
 export async function stream(work: Work, task: Do<'stream'>): Promise<Made> {
   const main = await track(work, task.picture, 'picture');
-  const { index, about } = pictureOf(main.seen);
+  const { index, about, start: pictureStart } = pictureOf(main.seen);
   const apart: (Input & { audio: AudioTrack; language: string | null; title: string | null })[] = [];
   for (const [i, { files, language, title }] of task.sound.entries()) {
     const it = await track(work, files, `sound-${i}`);
     const [audio] = it.seen.look.audio;
     if (audio) apart.push({ ...it, audio, language, title });
   }
+  // A transport stream starts, for ffmpeg, with the first thing that's used of it: its own sound isn't, if there's other.
+  if (apart.length && task.picture.length === 1 && main.seen.look.container === 'mpegts') main.start = pictureStart;
   const inputs = [main, ...apart];
   // They share one clock, and ffmpeg starts each of them at 0. What starts later has to stay later.
-  const first = Math.min(...inputs.map((i) => i.seen.first));
-  const late = ({ seen }: Input) => {
-    const by = seen.first - first;
+  const first = Math.min(...inputs.map((i) => i.start));
+  const late = ({ start }: Input) => {
+    const by = start - first;
     return by > 0.001 && by < 10 ? ['-itsoffset', by.toFixed(6)] : [];
   };
   const audio = apart.length ? apart.map((s) => s.audio) : main.seen.look.audio;
-  const start = (file: string) =>
+  const run = (file: string) =>
     ffmpeg(
       [
         ...inputs.flatMap((input) => [...words('-fflags +genpts+discardcorrupt'), ...late(input), ...input.args]),
@@ -102,14 +104,17 @@ export async function stream(work: Work, task: Do<'stream'>): Promise<Made> {
         file,
       ],
       work,
+      task.picture.length === 1 ? main.seen.look.seconds : null,
     );
-  return write(work, task.out, start);
+  return write(work, task.out, run);
 }
 
 interface Input {
   args: string[];
   /** What's in the first of its files. */
   seen: Seen;
+  /** What ffmpeg takes for its start, by the clock they share. */
+  start: number;
 }
 
 /** One of a stream's tracks, as ffmpeg takes it in. */
@@ -117,8 +122,8 @@ async function track(work: Work, files: Source[], name: string): Promise<Input> 
   const sources = files.map((file) => work.reader.open(file));
   const [first = ''] = sources;
   const seen = await probe(first, work.signal);
-  if (sources.length === 1) return { args: [...FROM_HERE, '-i', first], seen };
+  if (sources.length === 1) return { args: [...FROM_HERE, '-i', first], seen, start: seen.first };
   const list = path.join(work.dir, `${name}.txt`);
   await fs.writeFile(list, ['ffconcat version 1.0', ...sources.map((s) => `file ${s}`)].join('\n'));
-  return { args: [...FROM_LIST, '-i', list], seen };
+  return { args: [...FROM_LIST, '-i', list], seen, start: seen.first };
 }

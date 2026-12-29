@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Made } from '@sang/film-jobs/converter';
-import { probe, startAt } from './look.ts';
+import { fromStart, probe } from './look.ts';
 import { FROM_HERE, ffmpeg } from './run.ts';
 import type { Do } from './task.ts';
 import type { Work } from './work.ts';
@@ -37,7 +37,7 @@ export async function captions(work: Work, task: Do<'captions'>): Promise<Made> 
   const source = work.reader.open(task.in);
   const seen = await probe(source, work.signal);
   const running = ffmpeg(
-    [...FROM_HERE, ...startAt(seen), '-i', source, ...captionArgs(work, task.captions)],
+    [...FROM_HERE, ...fromStart(seen), '-i', source, ...captionArgs(work, task.captions)],
     work,
     seen.look.seconds,
   );

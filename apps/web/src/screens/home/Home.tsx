@@ -45,7 +45,10 @@ export interface HomeProps {
   notice?: ReactNode;
 }
 
-export function Home({ of, downloads, menuOf, onNewRoom, notice, ...first }: HomeProps) {
+export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }: HomeProps) {
+  // Connected to something, but not to Sang: what's here plays all the same.
+  const cutOff = all.state === 'failed' && !all.text && downloads.length > 0;
+  const of: typeof all = cutOff ? { state: 'offline' } : all;
   return (
     <Page
       title="Home"
@@ -56,7 +59,11 @@ export function Home({ of, downloads, menuOf, onNewRoom, notice, ...first }: Hom
       }
     >
       {notice}
-      <PageState of={of} skeleton={<HomeBones />} offline={<Offline films={downloads} menuOf={menuOf} />}>
+      <PageState
+        of={of}
+        skeleton={<HomeBones />}
+        offline={<Offline films={downloads} menuOf={menuOf} {...(cutOff ? { retry: all.retry } : {})} />}
+      >
         {(d) => {
           const live = d.rooms.filter((r) => r.here.length > 0);
           const quiet = d.rooms.filter((r) => r.here.length === 0);
@@ -218,18 +225,33 @@ function FirstTime({ onNewRoom, ...others }: { onNewRoom: () => void } & Ways) {
   );
 }
 
-function Offline({ films, menuOf }: { films: readonly FilmView[]; menuOf: HomeProps['menuOf'] }) {
+function Offline({
+  films,
+  menuOf,
+  retry,
+}: {
+  films: readonly FilmView[];
+  menuOf: HomeProps['menuOf'];
+  /** It's Sang that can't be reached, so it doesn't come back by itself. */
+  retry?: () => void;
+}) {
   return (
     <>
       <Notice
         className="mb-6"
         action={
-          <ButtonLink small href="/you/downloads">
-            Downloads
-          </ButtonLink>
+          retry ? (
+            <Button small onClick={retry}>
+              Try again
+            </Button>
+          ) : (
+            <ButtonLink small href="/you/downloads">
+              Downloads
+            </ButtonLink>
+          )
         }
       >
-        You’re offline.{' '}
+        {retry ? 'Sang can’t be reached.' : 'You’re offline.'}{' '}
         {films.length
           ? 'These films are on this device, so they play anyway.'
           : 'Films you download play without internet too.'}

@@ -94,6 +94,11 @@ const share = createRoute({
     Object.fromEntries(['title', 'text', 'url'].flatMap((key) => (search[key] ? [[key, String(search[key])]] : []))),
   component: page(() => import('@/screens/search/SharePage.tsx'), 'SharePage'),
 });
+const downloads = createRoute({
+  getParentRoute: () => framed,
+  path: '/you/downloads',
+  component: page(() => import('@/screens/you/DownloadsPage.tsx'), 'DownloadsPage'),
+});
 const settings = createRoute({
   getParentRoute: () => framed,
   path: '/you/settings',
@@ -208,6 +213,7 @@ export const router = createRouter({
         share,
         you,
         settings,
+        downloads,
         account,
         admins.addChildren([admin, adminLog]),
       ]),

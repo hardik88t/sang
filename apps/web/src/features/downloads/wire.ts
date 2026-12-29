@@ -26,17 +26,20 @@ export type Order =
   | { do: 'remove'; key: string; who: string }
   | { do: 'rule'; rules: Rules }
   /** The connection may be back, or someone is looking. */
-  | { do: 'poke' }
-  /** Says the news again, for a page that just came. */
-  | { do: 'tell' };
+  | { do: 'poke' };
 
 export type Post =
-  | { id: string; page: string; order: Order }
+  /** A page that just came asks which worker does the work, and what's here. */
+  | { hello: string }
+  /** `to`: the worker that is to do it. Any other, also one that is only just starting, leaves it. */
+  | { id: string; page: string; to: string; order: Order }
   /** The answer to an order. */
   | { re: string; out: unknown }
   | { news: readonly SavedFilm[] }
-  /** Another worker does the work from now on, and knows nothing of what plays. */
-  | { owner: true };
+  /** The one that does the work. When it's another one than before, it knows nothing of what plays. */
+  | { owner: string }
+  /** This browser has the files, and doesn't let us use them: a private window. */
+  | { broken: true };
 
 /** From the service worker, through a page, to its worker: what a player asks for and isn't in a whole piece. */
 export interface ReadAsk {

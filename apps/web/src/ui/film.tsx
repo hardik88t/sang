@@ -16,6 +16,8 @@ export interface FilmView {
   /** Seconds in. */
   at?: number;
   watched?: boolean;
+  /** All of it is on this device. */
+  here?: boolean;
   /** One line: where it's from, which playlist, or what's wrong with it. */
   sub?: ReactNode;
   /** Something needs their attention: the line under the title says so in the warning colour. */
@@ -28,6 +30,7 @@ const still = (f: FilmView): Omit<StillProps, 'className'> => ({
   length: f.length,
   progress: f.length && f.at ? f.at / f.length : 0,
   watched: f.watched,
+  here: f.here,
 });
 /** What's wrong comes first, then how much is left, then where it's from. A row has room for both. */
 function line(f: FilmView, both: boolean): ReactNode {
@@ -85,6 +88,7 @@ export function FilmRow({
   film,
   menu,
   lead,
+  below,
   tail,
   picked,
   onPick,
@@ -95,6 +99,8 @@ export function FilmRow({
   film: FilmView;
   menu?: MenuGroups;
   lead?: ReactNode;
+  /** Under its name, instead of what there is to say of it: how far a download is. */
+  below?: ReactNode;
   tail?: ReactNode;
   picked?: boolean;
   onPick?: () => void;
@@ -128,7 +134,12 @@ export function FilmRow({
             </Link>
           )}
         </h3>
-        <p className="line-clamp-1 text-muted text-small">{line(film, true)}</p>
+        {below ? (
+          // Its buttons work. A press on anything else opens the film.
+          <div className="pointer-events-none relative z-1 mt-1 [&_button]:pointer-events-auto">{below}</div>
+        ) : (
+          <p className="line-clamp-1 text-muted text-small">{line(film, true)}</p>
+        )}
       </div>
       {!onPick && menu && <MoreMenu name={film.title} groups={menu} className="z-1" />}
       {tail}

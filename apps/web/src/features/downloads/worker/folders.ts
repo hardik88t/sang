@@ -1,6 +1,6 @@
-// A film's folder in the browser's private files: `7` is its eighth piece, whole, and `7.part` one that's being
-// filled. Only this worker writes. The service worker reads whole pieces by itself.
+// Only this worker writes a film's files.
 import { type FilmDisk, Trouble } from '@sang/device-films';
+import { extrasOf, films } from './place.ts';
 
 /** In every browser that has these files, and not in TypeScript's list yet. */
 interface Movable {
@@ -9,13 +9,6 @@ interface Movable {
 
 /** Each part that's being filled stays open. A jump leaves one behind. */
 const MOST_OPEN = 6;
-
-const films = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('films', { create: true });
-/** The pieces of one film. Fails when nothing of it is here. */
-export const folder = async (id: string) => (await films()).getDirectoryHandle(id);
-
-/** Poster, captions and such, which play along with the film. In a cache of its own, so they go when it goes. */
-export const extrasOf = (id: string) => `sang:film:${id}`;
 
 class Folder implements FilmDisk {
   readonly #id: string;

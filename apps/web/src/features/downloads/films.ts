@@ -1,14 +1,14 @@
 // The part that keeps films on this device: the player asks it for them, and people tell it what to download. Pages
 // know of it through device.ts, which brings it when it's needed.
-import type { Readable } from '@sang/kit';
 import { derive } from '@sang/kit';
 import type { PlayableFilm } from '@sang/protocol';
 import { native } from '@/app/native.ts';
 import { prefs } from '@/app/prefs.ts';
 import { meQuery, queryClient } from '@/app/queries.ts';
+import { say } from '@/ui';
 import { browserKeeper } from './browser.ts';
-import { canKeep, mine, tellFilms } from './device.ts';
-import type { Keeper, KeepRules, Playing } from './keeper.ts';
+import { canKeep, cannotKeep, looked, tellFilms } from './device.ts';
+import type { Keeper, KeepRules, Playing, SavedFilm } from './keeper.ts';
 import { phoneKeeper } from './phone.ts';
 import { addressOf, infoOf, openFilm, whyNot } from './sites.ts';
 import { type FilmCard, isOpened } from './wire.ts';
@@ -25,7 +25,7 @@ function keeper(): Keeper | null {
   made = phone
     ? phoneKeeper(phone, { open: openFilm, address: addressOf, why: whyNot }, rules.get())
     : canKeep()
-      ? browserKeeper(rules.get())
+      ? browserKeeper(rules.get(), cannotKeep)
       : null;
   made?.films.subscribe(() => tellFilms(made?.films.get() ?? null));
   let last = rules.get();
@@ -41,7 +41,13 @@ function keeper(): Keeper | null {
 const me = () => queryClient.getQueryData(meQuery.queryKey)?.viewer?.username ?? '';
 
 export const deviceFilms = {
+  isMine: ({ who }: SavedFilm) => who.includes(me()),
   start: () => keeper()?.start(),
+  /** Someone looks at what's here: what waits after a trouble tries again. */
+  look() {
+    keeper()?.start();
+    keeper()?.poke();
+  },
 
   /**
    * An address of this device for a film that starts to play, or null: then it plays from `film.url`. While it plays
@@ -58,8 +64,7 @@ export const deviceFilms = {
     const here = keeper();
     if (!here) return null;
     here.start();
-    const films = await first(here.films, PATIENCE_MS);
-    const found = mine(films ?? [], me()).find((one) => one.key === key && one.bytes > 0);
+    const found = (await looked(me())).find((one) => one.key === key && one.bytes > 0);
     if (!found || (whole && found.state !== 'done') || !isOpened(found.film)) return null;
     return { ...found.film, url: '', expires: null };
   },
@@ -71,22 +76,12 @@ export const deviceFilms = {
   },
   pause: (key: string) => keeper()?.pause(key),
   remove: async (key: string) => keeper()?.remove(key, me()),
+  async toFile(key: string, title: string) {
+    const where = await keeper()
+      ?.toFile(key, title)
+      .catch(() => null);
+    if (where) say(`“${title}” goes to ${where}`);
+    else say(`“${title}” couldn’t be saved as a file. Is there enough space on this device?`, { bad: true });
+  },
+  free: async () => (await keeper()?.free()) ?? null,
 };
-
-/** The first value that isn't null, if it comes in time. */
-const first = <T>(store: Readable<T | null>, ms: number) =>
-  new Promise<T | null>((resolve) => {
-    const look = () => {
-      const now = store.get();
-      if (now === null) return;
-      stop();
-      clearTimeout(late);
-      resolve(now);
-    };
-    const stop = store.subscribe(look);
-    const late = setTimeout(() => {
-      stop();
-      resolve(null);
-    }, ms);
-    look();
-  });

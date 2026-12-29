@@ -28,9 +28,9 @@ class App implements NativeFilms {
     this.did.push(`remove ${key} ${version}`);
     this.films.delete(key);
   };
-  list: NativeFilms['list'] = async () => ({ films: [...this.films.values()], free: 0 });
+  list: NativeFilms['list'] = async () => ({ films: [...this.films.values()], free: 5e9 });
   open: NativeFilms['open'] = async ({ key }) => `http://127.0.0.1/${key}`;
-  toGallery: NativeFilms['toGallery'] = async () => '';
+  toGallery: NativeFilms['toGallery'] = async ({ name }) => `Movies/Sang/${name}`;
   onChange: NativeFilms['onChange'] = (listener) => {
     this.#tell = listener;
     return () => {};
@@ -154,6 +154,15 @@ describe('films the app keeps', () => {
     expect(films.films.get()).toMatchObject([{ key: 'one', who: ['ravi'] }]);
     await films.remove('one', 'ravi');
     expect([films.films.get(), app.films.size]).toEqual([[], 0]);
+  });
+
+  it('become a file in the gallery once they’re whole, and say how much more fits', async () => {
+    const films = open();
+    await watch(films, 'one');
+    expect(await films.toFile('one', 'Harbour')).toBeNull();
+    app.says('one', { state: 'done', ranges: [[0, 100]], have: 100 });
+    expect(await films.toFile('one', 'Harbour')).toBe('Movies/Sang/Harbour');
+    expect(await films.free()).toBe(5e9);
   });
 
   it('go after 7 days without a look, unless someone downloaded them [Q-398]', async () => {

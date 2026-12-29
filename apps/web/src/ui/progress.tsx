@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Clock, LoaderCircle, RotateCcw, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, CirclePause, Clock, LoaderCircle, Pause, Play, RotateCcw, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button, IconButton } from './button.tsx';
 import { cx } from './cx.ts';
@@ -8,24 +8,29 @@ import { Meter } from './notice.tsx';
 export interface JobView {
   /** What it does now, in words: "Copying", "Making it smaller", "Putting it together". */
   doing: string;
-  state: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
+  state: 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'cancelled';
   /** 0 to 1. */
   part?: number;
   /** Place in the queue. */
   place?: number;
   /** When it tries again, or why it failed, in words. */
   why?: ReactNode;
-  /** "Plays up to 41 min": what there is can be watched already. */
+  /** "Plays up to 41 min": what there is can be watched already. Or how long it still takes. */
   partly?: string;
   onCancel?: () => void;
+  /** It stops where it is, and can carry on from there. */
+  onPause?: () => void;
   onRetry?: () => void;
   onCarryOn?: () => void;
 }
 
+// Rounded down: 100% is when all of it is there.
+const percent = ({ part }: JobView) => (part === undefined ? '' : ` · ${Math.floor(part * 100)}%`);
 const WORDS = {
   queued: (j: JobView) => (j.place && j.place > 1 ? `Waiting its turn, number ${j.place}` : 'Next in line'),
-  running: (j: JobView) => `${j.doing}${j.part === undefined ? '' : ` · ${Math.round(j.part * 100)}%`}`,
+  running: (j: JobView) => `${j.doing}${percent(j)}`,
   waiting: () => 'Trying again soon',
+  paused: (j: JobView) => `${j.doing}${percent(j)}`,
   done: (j: JobView) => j.doing,
   failed: () => 'It stopped',
   cancelled: () => 'Cancelled',
@@ -34,6 +39,7 @@ const ICON = {
   queued: Clock,
   running: LoaderCircle,
   waiting: Clock,
+  paused: CirclePause,
   done: CircleCheck,
   failed: CircleAlert,
   cancelled: CircleAlert,
@@ -45,9 +51,9 @@ export function JobLine({ job, className }: { job: JobView; className?: string }
   const again = going
     ? null
     : job.onCarryOn
-      ? { label: 'Carry on', run: job.onCarryOn }
+      ? { label: 'Carry on', run: job.onCarryOn, icon: Play }
       : job.onRetry
-        ? { label: 'Try again', run: job.onRetry }
+        ? { label: 'Try again', run: job.onRetry, icon: RotateCcw }
         : null;
   return (
     <div className={cx('min-w-0', className)}>
@@ -65,6 +71,14 @@ export function JobLine({ job, className }: { job: JobView; className?: string }
           {WORDS[job.state](job)}
           {job.partly && <span className="text-muted"> · {job.partly}</span>}
         </p>
+        {going && job.onPause && (
+          <IconButton
+            label={`Pause: ${job.doing || 'waiting'}`}
+            icon={Pause}
+            onClick={job.onPause}
+            className="-my-3 -mr-2"
+          />
+        )}
         {going && job.onCancel && (
           <IconButton
             label={`Cancel: ${job.doing || 'waiting'}`}
@@ -74,12 +88,14 @@ export function JobLine({ job, className }: { job: JobView; className?: string }
           />
         )}
       </div>
-      {going && <Meter value={job.part ?? 0} label={job.doing || 'Waiting'} className="mt-1.5" />}
+      {(going || job.state === 'paused') && (
+        <Meter value={job.part ?? 0} label={job.doing || 'Waiting'} className="mt-1.5" />
+      )}
       {job.why && (
         <p className={cx('mt-0.5 text-small', job.state === 'failed' ? 'text-bad' : 'text-muted')}>{job.why}</p>
       )}
       {again && (
-        <Button small icon={RotateCcw} onClick={again.run} className="mt-2">
+        <Button small icon={again.icon} onClick={again.run} className="mt-2">
           {again.label}
         </Button>
       )}

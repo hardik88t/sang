@@ -9,5 +9,5 @@
     "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src", "test"],
-  "exclude": ["src/sw", "src/features/downloads/worker"]
+  "exclude": ["src/sw", "src/features/downloads/worker", "test/workers"]
 }

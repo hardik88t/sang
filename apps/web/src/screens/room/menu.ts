@@ -1,5 +1,4 @@
 import {
-  Download,
   Info,
   Link2,
   ListPlus,
@@ -11,13 +10,14 @@ import {
   TabletSmartphone,
   UserLock,
 } from 'lucide-react';
-import type { MenuGroups } from '@/ui';
+import type { MenuAction, MenuGroups } from '@/ui';
 
 export interface RoomDoings {
   addVideos?: () => void;
   playLink?: () => void;
   saveQueue?: () => void;
-  download?: () => void;
+  /** To have what is on here for later. */
+  download?: MenuAction | false;
   share: () => void;
   details: () => void;
   /** Only for the owner. */
@@ -38,7 +38,7 @@ export function roomMenu(d: RoomDoings): MenuGroups {
       d.addVideos && { label: 'Add videos to the queue', icon: ListPlus, onSelect: d.addVideos },
       d.playLink && { label: 'Play a link', icon: Link2, onSelect: d.playLink },
       d.saveQueue && { label: 'Save the queue as a playlist', icon: ListPlus, onSelect: d.saveQueue },
-      d.download && { label: 'Download this film', icon: Download, onSelect: d.download },
+      d.download,
     ],
     [
       { label: 'Room details', icon: Info, onSelect: d.details },

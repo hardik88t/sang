@@ -1,4 +1,15 @@
-import { CheckCheck, Download, GripVertical, ListPlus, Play, Plus, RefreshCw, Shuffle, Trash2 } from 'lucide-react';
+import {
+  CheckCheck,
+  Download,
+  GripVertical,
+  ListPlus,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Shuffle,
+  Trash2,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   Bone,
@@ -8,8 +19,6 @@ import {
   Empty,
   FilmRow,
   type FilmView,
-  JobLine,
-  type JobView,
   LEVEL,
   type Level,
   type Loaded,
@@ -38,8 +47,6 @@ export interface PlaylistData extends PlaylistView {
   follows?: { what: string; note?: string; checking?: boolean };
   /** Seconds, all together. */
   length?: number;
-  /** Being unpacked, or downloaded whole. */
-  job?: JobView;
   more?: () => void;
   loadingMore?: boolean;
 }
@@ -51,8 +58,8 @@ export interface PlaylistProps {
   onPlay: (how: 'all' | 'shuffle') => void;
   onAdd: () => void;
   onRefresh: () => void;
-  /** Left out where nothing can be saved on the device. */
-  onDownload?: () => void;
+  /** All of it, on this device. Null where nothing of it can be. */
+  download: { label: string; coming: boolean; onPress: () => void } | null;
   /** Only its owner says who sees it. */
   onLevel?: () => void;
   onMove: (from: number, to: number) => void;
@@ -67,7 +74,7 @@ export function Playlist({
   onPlay,
   onAdd,
   onRefresh,
-  onDownload,
+  download,
   onLevel,
   onMove,
   onMany,
@@ -137,9 +144,9 @@ export function Playlist({
                       </Button>
                     )
                   )}
-                  {onDownload && (
-                    <Button small icon={Download} disabled={!films.length} onClick={onDownload}>
-                      Download
+                  {download && (
+                    <Button small icon={download.coming ? Pause : Download} onClick={download.onPress}>
+                      {download.label}
                     </Button>
                   )}
                   {onLevel && (
@@ -148,7 +155,6 @@ export function Playlist({
                     </Button>
                   )}
                 </div>
-                {d.job && <JobLine job={d.job} className="mt-4 rounded-film bg-surface p-4" />}
                 {d.follows && (
                   <p className="mt-4 text-muted text-small">
                     Shows what’s in its {d.follows.what}, so change it there. {d.follows.note}

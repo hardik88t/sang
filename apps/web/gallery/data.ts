@@ -17,7 +17,7 @@ const film = (id: string, title: string, length: number, more: Partial<FilmView>
 
 export const FILMS = {
   lantern: film('lantern', 'The Lantern Keeper', 6720, { at: 3300, sub: undefined }),
-  tide: film('tide', 'Tidewater', 5880),
+  tide: film('tide', 'Tidewater', 5880, { here: true }),
   orchard: film('orchard', 'A Year in the Orchard', 6140, { sub: 'YouTube' }),
   ember: film('ember', 'Ember Road', 5460, { at: 610 }),
   snowline: film('snowline', 'Above the Snowline', 7010, { at: 5200 }),

@@ -14,6 +14,7 @@ import { RoomFrame } from '@/screens/room/RoomFrame.tsx';
 import { shareRoom } from '@/screens/rooms/share.ts';
 import { later, say } from '@/ui';
 import { RoomChat } from '../chat/RoomChat.tsx';
+import { useDownloadLine } from '../downloads/useDownloadLine.ts';
 import { useSmallWindow } from '../phone/useSmallWindow.ts';
 import { OverControls } from '../together/OverControls.tsx';
 import { OverFilm } from '../together/OverFilm.tsx';
@@ -92,6 +93,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
   };
   const customize = () => setCustomizing(true);
   const film = useRoomFilm(session, { me, name, onSmall: small });
+  const download = useDownloadLine(playback.player, id);
   const alone = useSmallWindow(inCall || film.slots.running);
   const twoOfMe = here.some((person) => person.me && person.twoDevices);
   return (
@@ -105,6 +107,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
         stage={alone && inCall && !film.slots.film ? null : film.slots.stage}
         menu={roomMenu({
           addVideos: film.addVideos,
+          download,
           share,
           details: () => void navigate({ to: '/rooms/$id', params: { id } }),
           reactions: customize,

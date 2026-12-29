@@ -23,8 +23,14 @@
 .sang-circle[data-over] {
   opacity: 0.55;
 }
-.sang-circle[data-over]:is(:hover, :has(:focus-visible), [data-picked], [data-moving]) {
+.sang-circle[data-over]:is(:has(:focus-visible), [data-picked], [data-moving]) {
   opacity: 1;
+}
+/* Not under a finger: there, hovering goes on after the finger has gone. */
+@media (hover: hover) {
+  .sang-circle[data-over]:hover {
+    opacity: 1;
+  }
 }
 .sang-circle[data-moving] {
   transition-duration: 150ms;

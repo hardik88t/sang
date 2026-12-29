@@ -1,1 +1,0 @@
-ALTER TABLE `film_jobs` DROP COLUMN `can_go_on`;

@@ -149,8 +149,8 @@ test('everybody can use the room in the middle of a call and a chat', async ({ p
 
 test('a second device is asked what it is for, and is still the same person [Q-104]', async ({ person }) => {
   const asha = await person('asha');
-  const { id } = await asha.makeRoom();
-  await asha.open(`/r/${id}`);
+  await comeIn((await asha.makeRoom()).id, asha);
+  // Only the one that comes second is asked.
   const phone = await asha.context.newPage();
   await phone.goto(asha.page.url());
   await phone.getByRole('button', { name: 'Companion', exact: true }).click();

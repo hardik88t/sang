@@ -239,6 +239,6 @@ class FilmsTest {
     }
 
     private companion object {
-        const val ORIGIN = "https://sang.example"
+        const val ORIGIN = "http://localhost:5173"
     }
 }

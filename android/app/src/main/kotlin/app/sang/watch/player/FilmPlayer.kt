@@ -21,6 +21,8 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import app.sang.core.bridge.BridgeFailure
 import app.sang.core.bridge.ErrorCode
 import app.sang.core.bridge.PlayerCaptions
@@ -31,6 +33,8 @@ import app.sang.core.bridge.PlayerPhase
 import app.sang.core.bridge.PlayerSound
 import app.sang.core.bridge.PlayerState
 import app.sang.core.bridge.PlayerWords
+import app.sang.core.films.mayAsk
+import app.sang.watch.BuildConfig
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
@@ -57,7 +61,7 @@ class FilmPlayer(
             words = { track, from, to, text -> scope.launch { heard(this@Loaded, track, from, to, text) } },
             draw = { cues -> scope.launch { if (loaded === this@Loaded) under.draw(cues) } },
         )
-        val player: ExoPlayer = ExoPlayer.Builder(context, Renderers(context, byItself, captions), DefaultMediaSourceFactory(source(film)))
+        val player: ExoPlayer = ExoPlayer.Builder(context, Renderers(context, byItself, captions), DefaultMediaSourceFactory(source(film), KINDS))
             // Or the comments in stereo would win from the film's own sound in 5.1.
             .setTrackSelector(DefaultTrackSelector(context, DefaultTrackSelector.Parameters.Builder().setConstrainAudioChannelCountToDeviceCapabilities(false).build()))
             // Who else makes a sound is the page's business: it hears of it from MediaControls.
@@ -255,14 +259,16 @@ class FilmPlayer(
     }
 
     private fun source(film: PlayerFilm): DefaultHttpDataSource.Factory {
-        if (OURS.none(film.url::startsWith)) throw BridgeFailure(ErrorCode.BAD_REQUEST, "url")
+        // A saved film comes from the app itself.
+        if (!film.url.startsWith("http://127.0.0.1:") && !mayAsk(film.url, BuildConfig.ORIGIN)) throw BridgeFailure(ErrorCode.BAD_REQUEST, "url")
         return DefaultHttpDataSource.Factory()
             .setUserAgent(WebSettings.getDefaultUserAgent(context))
             .setDefaultRequestProperties(film.referer?.let { mapOf("Referer" to it) }.orEmpty())
     }
 
     private companion object {
-        val OURS = listOf("https://", "http://127.0.0.1:", "http://localhost:")
+        /** In .ts files DTS and some captions of broadcasts have the same mark. Films have DTS. */
+        val KINDS = DefaultExtractorsFactory().setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
         val MOVIE: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
         val DECODER_ERRORS = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
 

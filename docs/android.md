@@ -97,8 +97,9 @@ computer, and gives GitHub a copy that only builds of the main branches can use.
 installs a new one, so the folder it names belongs in two places.
 
 The key is given only to the `release` job of `.github/workflows/android.yml`. After a push to the base branch, and once the
-emulated phones are green, it builds the app, refuses to go on if the signature isn't the known one, and uploads it with
-`apps/server/scripts/release-app.ts`. The site then answers at:
+emulated phones are green, `apps/server/scripts/build-app.ts` builds and signs it, and `release-app.ts` puts it out, unless the
+signature isn't the known one. They're two steps, so that what builds the app can't reach the site, and the other way round.
+The site then answers at:
 
 | Address | For |
 | --- | --- |
@@ -107,5 +108,14 @@ emulated phones are green, it builds the app, refuses to go on if the signature 
 | `/.well-known/assetlinks.json` | Android, so that room links open in the app |
 
 A build in this repository's own log or downloads would give the site's address away, so the app is only ever on the site.
+
+The app updates itself without asking, so nothing unknown may get into a build. Gradle refuses every library that isn't in
+`android/gradle/verification-metadata.xml` with the same checksum. After a change in `libs.versions.toml`, delete that file and
+make it again on Linux:
+
+```
+./gradlew --write-verification-metadata sha256 -Psang.origin=https://sang.example \
+  :core:test :app:lintDebug :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
+```
 
 Without the key everything still builds: the test app (`Sang (test)`) has a name of its own and installs beside the real one.

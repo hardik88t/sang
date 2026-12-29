@@ -39,9 +39,6 @@ fun newPage(context: Context, origin: String, version: Int): SangWebView = SangW
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(this, false)
         }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
-            WebSettingsCompat.setWebAuthenticationSupport(this, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
-        }
     }
     CookieManager.getInstance().run {
         setAcceptThirdPartyCookies(this@apply, false)

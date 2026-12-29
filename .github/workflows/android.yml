@@ -96,14 +96,21 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - if: steps.key.outputs.there
         uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28 # v6
+      # Two steps, so that nothing that builds the app can reach the site, and nothing that reaches the site has the key.
       - if: steps.key.outputs.there
         run: |
-          (umask 077 && base64 -d <<< "$KEY" > "$RUNNER_TEMP/sang.p12")
-          export SANG_KEYSTORE="$RUNNER_TEMP/sang.p12" APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
-          node ../apps/server/scripts/release-app.ts
+          trap 'rm -f "$SANG_KEYSTORE"' EXIT
+          (umask 077 && base64 -d <<< "$KEY" > "$SANG_KEYSTORE")
+          unset KEY
+          node ../apps/server/scripts/build-app.ts
         env:
           KEY: ${{ secrets.SANG_KEYSTORE_B64 }}
+          SANG_KEYSTORE: ${{ runner.temp }}/sang.p12
           SANG_KEYSTORE_PASSWORD: ${{ secrets.SANG_KEYSTORE_PASSWORD }}
+          SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
+      - if: steps.key.outputs.there
+        run: APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner" node ../apps/server/scripts/release-app.ts
+        env:
           SANG_APP_FINGERPRINT: ${{ vars.SANG_APP_FINGERPRINT }}
           SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

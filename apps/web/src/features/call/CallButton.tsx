@@ -3,7 +3,7 @@ import { EarOff, Phone, PhoneOff } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { useStore } from '@/app/useStore.ts';
 import { FilmButton } from '@/screens/room/Controls.tsx';
-import { say, useHold } from '@/ui';
+import { Button, people, say, useHold } from '@/ui';
 import { lastSwitches } from './switches.ts';
 import './buttons.css';
 
@@ -21,6 +21,29 @@ export function CallButton({ call }: { call: CallSession }) {
       }}
       dot={!inCall && size > 0 && <span className="sang-call-count">{size}</span>}
     />
+  );
+}
+
+/**
+ * For the bar with the room's name, while others are in a call and you aren't: the film's own buttons are out of
+ * sight while it plays, and a line in the chat is easily missed.
+ */
+export function JoinCall({ call, nameOf }: { call: CallSession; nameOf: (id: string) => string | undefined }) {
+  const { inCall, busy } = useStore(call.self);
+  const seats = useStore(call.seats);
+  if (inCall || !seats.length) return null;
+  const names = [...new Set(seats.flatMap(({ id }) => nameOf(id) ?? []))];
+  return (
+    <Button
+      small
+      icon={Phone}
+      busy={busy}
+      aria-label={`Join ${names.length ? people(names) : 'the others'} in the call`}
+      onClick={() => void call.join(lastSwitches())}
+      className="shrink-0"
+    >
+      Join
+    </Button>
   );
 }
 

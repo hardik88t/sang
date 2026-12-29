@@ -13,6 +13,7 @@ import { type Ending, RoomEnded } from '@/screens/room/RoomEnded.tsx';
 import { RoomFrame } from '@/screens/room/RoomFrame.tsx';
 import { shareRoom } from '@/screens/rooms/share.ts';
 import { later, say } from '@/ui';
+import { JoinCall } from '../call/CallButton.tsx';
 import { RoomChat } from '../chat/RoomChat.tsx';
 import { useDownloadLine } from '../downloads/useDownloadLine.ts';
 import { useSmallWindow } from '../phone/useSmallWindow.ts';
@@ -126,6 +127,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
           </>
         }
         circles={<OverRoom session={session} />}
+        call={<JoinCall call={call} nameOf={(id) => people.find((person) => person.id === id)?.name} />}
         notice={status.is === 'lost' ? 'Connection lost. Coming back…' : film.slots.notice}
         side={{
           chat: <RoomChat session={session} {...film.chat} onCustomize={customize} />,

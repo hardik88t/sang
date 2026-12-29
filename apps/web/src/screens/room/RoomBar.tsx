@@ -58,6 +58,7 @@ export function RoomBar({
   name,
   room,
   menu,
+  call,
   onSmall,
   onShare,
 }: {
@@ -65,6 +66,8 @@ export function RoomBar({
   name: string;
   room: RoomHead | null;
   menu: MenuGroups;
+  /** The way into a call that is going on. */
+  call?: ReactNode;
   onSmall: () => void;
   onShare: () => void;
 }) {
@@ -87,6 +90,7 @@ export function RoomBar({
         </button>
       )}
       <span className="flex-1" />
+      {call}
       <Button small icon={room ? Share2 : UsersRound} onClick={onShare}>
         {room ? 'Share link' : TOGETHER}
       </Button>
@@ -109,6 +113,7 @@ export function RoomLine({
   film,
   queued,
   menu,
+  call,
   onShare,
 }: {
   /** The room's, or the film's for someone watching alone. */
@@ -117,6 +122,8 @@ export function RoomLine({
   film: FilmHead | null;
   queued: number;
   menu: MenuGroups;
+  /** The way into a call that is going on. */
+  call?: ReactNode;
   onShare: () => void;
 }) {
   const { side, setSide } = useStage();
@@ -146,6 +153,7 @@ export function RoomLine({
           <span className="block truncate text-muted text-small">{under(room, film)}</span>
         </span>
       </button>
+      {call}
       <IconButton
         label={queued ? `Queue, ${queued} waiting` : 'Queue'}
         icon={ListVideo}

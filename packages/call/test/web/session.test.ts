@@ -129,6 +129,17 @@ describe('in the call until they leave', () => {
     expect(devices.made).toHaveLength(1);
   });
 
+  it('a press on a mic that is still opening means on, as it shows off', async () => {
+    devices.wait();
+    const asha = person('asha');
+    await asha.join();
+    expect(asha.now()).toMatchObject({ busy: true, mic: false });
+    const pressed = asha.call.toggle('mic');
+    devices.answer();
+    await pressed;
+    expect([asha.now().mic, devices.made.length]).toEqual([true, 1]);
+  });
+
   it('says how they left their mic and camera, and being muted isn’t it [Q-305]', async () => {
     const [asha, ben] = await two();
     await asha.call.toggle('cam');

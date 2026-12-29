@@ -32,6 +32,25 @@ describe('circles', () => {
     expect(spots([null], desk, film, null)).toEqual([{ cx: 936, cy: 129, d: 96, overFilm: false }]);
   });
 
+  it('lie along the small film on a phone, away from the buttons of the page', () => {
+    const stage: Box = { left: 0, top: 0, right: 412, bottom: 232 };
+    const low: Box = { left: 220, top: 640, right: 400, bottom: 741 };
+    const high: Box = { ...low, top: 70, bottom: 171 };
+    const at = (small: Box) => spots([null, null], phone, stage, null, small).map(({ cx, cy }) => [cx, cy]);
+    expect(at(low)).toEqual([
+      [306, 600],
+      [376, 600],
+    ]);
+    expect(at(high)).toEqual([
+      [306, 211],
+      [376, 211],
+    ]);
+    // One that somebody put somewhere stays there, and on a laptop nothing changes.
+    const own: Place = { x: 0.25, y: 0.5, d: 60 };
+    expect(spots([own], phone, stage, null, low)[0]).toMatchObject({ cx: 103, cy: 419.5 });
+    expect(spots([null], desk, film, null, low)).toEqual(spots([null], desk, film, null));
+  });
+
   it('are never off the screen, whatever was kept', () => {
     for (const win of [phone, desk, { w: 320, h: 200 }]) {
       for (const place of [

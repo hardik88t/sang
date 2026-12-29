@@ -42,6 +42,7 @@ export const Message = memo(function Message({
       <div className="sang-chat-body">
         <div className="sang-chat-text">
           <b data-mine={from.account === me || undefined}>{from.name}</b>
+          <span className="sr-only">: </span>
           <span>
             {pieces(line.text).map(({ from: at, text, seconds }) =>
               seconds !== undefined && (!line.film || line.film === film) ? (

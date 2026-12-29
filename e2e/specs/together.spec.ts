@@ -37,14 +37,23 @@ test('a call: who is muted for everyone comes back by their own press only [Q-10
   await expect(call(ravi.page)).toHaveCount(0);
 });
 
-test('the call goes on over the other pages, and after coming in again', async ({ person }) => {
+test('the call goes on over the other pages, and after coming in again', async ({ person, isMobile }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   await comeIn((await asha.makeRoom()).id, asha, ravi);
   await asha.page.getByRole('button', { name: 'Start a call' }).click();
-  await ravi.page.getByRole('button', { name: /^Join the call/ }).click();
+  // Beside the room's name, where it can be seen while the film's own buttons are away.
+  const join = ravi.page.getByRole('button', { name: `Join ${asha.name} in the call` });
+  await join.click();
+  await expect(join).toHaveCount(0);
   await asha.page.getByRole('button', { name: 'Keep watching in a corner' }).click();
   await expect(asha.page).toHaveURL(/\/$/);
   await expect(circle(asha.page, ravi.name)).toBeVisible();
+  // Over the page's content, not over its buttons.
+  if (isMobile) {
+    const top = await circle(asha.page, ravi.name).boundingBox();
+    expect(top?.y).toBeGreaterThan(300);
+    await asha.page.getByRole('button', { name: 'Search' }).click({ trial: true });
+  }
   await ravi.page.reload();
   await expect(circle(asha.page, ravi.name)).toHaveCount(0);
   await ravi.page.getByRole('button', { name: /^Join the call/ }).click();
@@ -83,8 +92,18 @@ test('the chat: what is said without a connection arrives once it is back, and o
   await write(ravi.page, 'who left the kettle on');
   const line = chat(asha.page).getByRole('listitem').filter({ hasText: 'who left the kettle on' });
   await line.hover();
-  await line.getByRole('button', { name: 'React to this message' }).click();
-  await line.getByRole('button', { name: '😂' }).click();
+  const smiley = line.getByRole('button', { name: 'React to this message' });
+  const choices = line.getByRole('group', { name: 'Pick a reaction' });
+  await smiley.click();
+  await expect(choices).toBeVisible();
+  // Without a choice they go away again: by a press anywhere else, or by Escape.
+  await chat(asha.page).click({ position: { x: 5, y: 5 } });
+  await expect(choices).toHaveCount(0);
+  await smiley.click();
+  await asha.page.keyboard.press('Escape');
+  await expect(choices).toHaveCount(0);
+  await smiley.click();
+  await choices.getByRole('button', { name: '😂' }).click();
   const laugh = chat(ravi.page).getByRole('button', { name: `😂 from ${asha.name}` });
   await expect(laugh).toBeVisible();
   await line.getByRole('button', { name: `😂 from ${asha.name}` }).click();

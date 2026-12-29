@@ -41,14 +41,26 @@ export const shareOf = (cx: number, cy: number, win: Size) => ({
   y: between(0.02, cy / Math.max(1, win.h), 0.98),
 });
 
+/** On a phone the film's corner is where every other page has its buttons. */
+const isPhone = ({ w }: Size) => w < 640;
+
 /**
  * The place of each circle. `corner`: the film's box when it last was full size, which
- * the row hangs from. `film`: its box now, or null in the mini player.
+ * the row hangs from. `film`: its box now, or null in the mini player. `small`: that one's box.
+ * On a phone the row lies along the small film, on the side where there is more of the page.
  */
-export function spots(places: readonly (Place | null)[], win: Size, corner: Box | null, film: Box | null): Spot[] {
+export function spots(
+  places: readonly (Place | null)[],
+  win: Size,
+  corner: Box | null,
+  film: Box | null,
+  small: Box | null = null,
+): Spot[] {
   const usual = usualDiameter(win);
-  const right = (corner ? corner.right : win.w) - INSET;
-  const top = (corner ? corner.top : 0) + INSET;
+  const beside = small && isPhone(win) ? small : null;
+  const right = beside ? win.w - EDGE : (corner ? corner.right : win.w) - INSET;
+  const isLow = beside !== null && beside.top + beside.bottom > win.h;
+  const top = beside ? (isLow ? beside.top - GAP - usual : beside.bottom + GAP) : (corner ? corner.top : 0) + INSET;
   return places.map((place, i) => {
     const d = place?.d ?? usual;
     // Every circle keeps its turn in the row, moved away or not, so moving one

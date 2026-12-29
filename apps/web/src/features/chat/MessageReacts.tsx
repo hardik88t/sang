@@ -1,6 +1,6 @@
 import type { ChatReact } from '@sang/protocol/room';
 import { SmilePlus } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /** Under a message: who reacted with what, and a smiley to add yours. */
 export function MessageReacts({
@@ -16,6 +16,28 @@ export function MessageReacts({
   onReact: (emoji: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const smiley = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLFieldSetElement>(null);
+  // A press anywhere else closes them, and so does Escape.
+  useEffect(() => {
+    if (!open) return;
+    const down = ({ target }: Event) => {
+      if (!box.current?.contains(target as Node) && !smiley.current?.contains(target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // This press was for them, not for what is under them.
+      e.stopPropagation();
+      setOpen(false);
+      smiley.current?.focus();
+    };
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('keydown', key, true);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('keydown', key, true);
+    };
+  }, [open]);
   const pick = (emoji: string) => {
     setOpen(false);
     onReact(emoji);
@@ -23,6 +45,7 @@ export function MessageReacts({
   return (
     <>
       <button
+        ref={smiley}
         type="button"
         className="sang-chat-smiley"
         aria-label="React to this message"
@@ -32,7 +55,7 @@ export function MessageReacts({
         <SmilePlus />
       </button>
       {open && (
-        <fieldset className="sang-chat-choices" aria-label="Pick a reaction">
+        <fieldset ref={box} className="sang-chat-choices" aria-label="Pick a reaction">
           {choices.map((emoji) => (
             <button key={emoji} type="button" onClick={() => pick(emoji)}>
               {emoji}

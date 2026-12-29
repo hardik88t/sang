@@ -100,63 +100,86 @@ async function fromPage(asked: Asked): Promise<Response | null> {
   if (!found) return null;
   const { port, size, mime } = found;
   const end = Math.min(to, size);
-  return partial(bodyFrom(port, { ...asked, to: end }), { from, to: end, size, mime });
+  const page = listen(port, from);
+  const start = await page.next();
+  // Nothing of it can come from here: one long answer of the site then, not many short ones.
+  if (typeof start === 'object' && 'pass' in start && start.pass === from) {
+    port.close();
+    return null;
+  }
+  return partial(bodyFrom(page, start, { ...asked, to: end }), { from, to: end, size, mime });
+}
+
+interface Page {
+  port: MessagePort;
+  /** What it says next. `pass` when it's quiet for too long. */
+  next(): Promise<Exclude<ReadAnswer, 'wait'>>;
+  /** Up to where the bytes came. */
+  at: number;
+}
+
+function listen(port: MessagePort, from: number): Page {
+  const waiting: ReadAnswer[] = [];
+  let heard = () => {};
+  port.onmessage = ({ data }: MessageEvent<ReadAnswer>) => {
+    waiting.push(data);
+    heard();
+  };
+  const page: Page = {
+    port,
+    at: from,
+    async next() {
+      for (;;) {
+        const answer = waiting.shift();
+        if (answer && answer !== 'wait') return answer;
+        if (answer) continue;
+        const isQuiet = await new Promise<boolean>((resolve) => {
+          const late = setTimeout(() => resolve(true), QUIET_MS);
+          heard = () => {
+            clearTimeout(late);
+            resolve(false);
+          };
+        });
+        if (isQuiet) return { pass: page.at };
+      }
+    },
+  };
+  return page;
 }
 
 /** The bytes as the page's worker hands them over. What it can't, or doesn't in time, comes from the film's site. */
-function bodyFrom(port: MessagePort, asked: Asked & { to: number }): ReadableStream<Uint8Array> {
-  const say = (more: ReadMore) => port.postMessage(more);
-  let at = asked.from;
+function bodyFrom(page: Page, start: ReadAnswer, asked: Asked & { to: number }): ReadableStream<Uint8Array> {
+  const say = (more: ReadMore) => page.port.postMessage(more);
+  let first: ReadAnswer | null = start;
   let site: ReadableStreamDefaultReader<Uint8Array> | null = null;
-  let heard: (answer: ReadAnswer) => void = () => {};
-  const waiting: ReadAnswer[] = [];
-  port.onmessage = ({ data }: MessageEvent<ReadAnswer>) => {
-    if (data === 'wait') waiting.push(data);
-    else waiting.push(data);
-    heard(data);
-  };
-  const next = async (): Promise<ReadAnswer> => {
-    for (;;) {
-      const answer = waiting.shift();
-      if (answer && answer !== 'wait') return answer;
-      if (answer) continue;
-      const isQuiet = await new Promise<boolean>((resolve) => {
-        const late = setTimeout(() => resolve(true), QUIET_MS);
-        heard = () => {
-          clearTimeout(late);
-          resolve(false);
-        };
-      });
-      if (isQuiet) return { pass: at };
-    }
-  };
   return new ReadableStream({
     async pull(out) {
-      if (at >= asked.to) {
-        port.close();
+      if (page.at >= asked.to) {
+        page.port.close();
         return out.close();
       }
       if (!site) {
-        const answer = await next();
+        const answer = first ?? (await page.next());
+        first = null;
         if (answer instanceof Uint8Array) {
-          at += answer.length;
+          page.at += answer.length;
           say('more');
           return out.enqueue(answer);
         }
-        port.close();
-        const rest = await fromSite({ ...asked, from: at });
+        page.port.close();
+        const rest = await fromSite({ ...asked, from: page.at });
         if (!rest.body || rest.status !== 206) throw new Error('This film can’t be reached');
         site = rest.body.getReader();
       }
       const { value } = await site.read();
       if (!value) throw new Error('The film’s site stopped');
-      const bytes = value.subarray(0, asked.to - at);
-      at += bytes.length;
+      const bytes = value.subarray(0, asked.to - page.at);
+      page.at += bytes.length;
       out.enqueue(bytes);
     },
     cancel() {
       say('stop');
-      port.close();
+      page.port.close();
       void site?.cancel();
     },
   });

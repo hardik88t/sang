@@ -79,6 +79,79 @@ for (const state of ['cut', 'silent'] as const)
     await page.goto('about:blank');
     const began = Date.now();
     await asha.open('/you');
-    await expect(page.getByText(asha.name).first()).toBeVisible();
+    await expect(page.getByText(asha.name).filter({ visible: true }).first()).toBeVisible();
     expect(Date.now() - began).toBeLessThan(4000);
   });
+
+const heavy = 'two heavy minutes';
+
+test('a film goes on when its site hangs up, goes silent or is slow to answer', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { key, path } = await hasFilm(asha, world, 'Lighthouse', heavy);
+  await asha.open('/library');
+  await settles(asha);
+  let n = 0;
+  world.films.trouble = (asked) => {
+    if (asked.path !== path) return undefined;
+    n++;
+    if (n === 1) return { kind: 'breaks', after: 3_000_000 };
+    return n === 2 ? { kind: 'stops', after: 5_000_000 } : undefined;
+  };
+  await asha.open(`/watch/${key}`);
+  await expect.poll(() => second(page)).toBeGreaterThan(1);
+  await expect.poll(() => isWhole(page), { timeout: 25_000 }).toBe(true);
+  expect(n).toBe(3);
+  await expect.poll(() => plays(page)).toBe(true);
+  world.films.trouble = () => undefined;
+});
+
+test('a jump to what isn’t here plays at once, and is saved', async ({ world, person }) => {
+  const asha = await person('asha', {
+    line: { up: { delay: 40, jitter: 0 }, down: { delay: 40, jitter: 0, kbps: 40_000 } },
+  });
+  const { page } = asha;
+  const { key } = await hasFilm(asha, world, 'Orchard', heavy);
+  await asha.open('/library');
+  await settles(asha);
+  await asha.open(`/watch/${key}`);
+  await expect.poll(() => plays(page)).toBe(true);
+  await wake(page);
+  const line = page.getByRole('slider', { name: 'Place in the film' });
+  await line.focus();
+  await page.keyboard.press('PageUp');
+  await expect.poll(() => second(page)).toBeGreaterThan(60);
+  const at = await second(page);
+  await expect.poll(() => second(page), { timeout: 5000 }).toBeGreaterThan(at + 1);
+});
+
+test('a device with no space left still plays the whole film [Q-446]', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { key, path } = await hasFilm(asha, world, 'Meadow', heavy);
+  await asha.open('/library');
+  await settles(asha);
+  const cdp = await asha.context.newCDPSession(page);
+  const { usage } = await page.evaluate(() => navigator.storage.estimate());
+  await cdp.send('Storage.overrideQuotaForOrigin', {
+    origin: new URL(page.url()).origin,
+    quotaSize: (usage ?? 0) + 9_000_000,
+  });
+  await asha.open(`/watch/${key}`);
+  await expect.poll(() => second(page)).toBeGreaterThan(1);
+  await wake(page);
+  await page.getByRole('slider', { name: 'Place in the film' }).focus();
+  for (const [key, by] of [
+    ['PageUp', 60],
+    ['PageDown', -60],
+    ['ArrowRight', 5],
+  ] as const) {
+    const to = (await second(page)) + by;
+    await page.keyboard.press(key);
+    // It moves on from there.
+    await expect.poll(async () => Math.abs((await second(page)) - to - 1)).toBeLessThan(1);
+    await expect.poll(() => plays(page)).toBe(true);
+  }
+  expect(await isWhole(page)).toBe(false);
+  expect(world.films.asked.filter((one) => one.path === path && one.to === null).length).toBeLessThan(12);
+});

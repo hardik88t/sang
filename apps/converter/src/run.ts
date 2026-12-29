@@ -89,8 +89,16 @@ export interface Running {
 /**
  * Runs ffmpeg for as long as it takes. `length` is how many seconds what it makes will be, if that's known.
  * It gives way (`nice`) to this server, which has to answer while every core is busy with a film.
+ *
+ * How far it is goes by the track that's least far, so it knows nothing (N/A) while captions have no line yet, and
+ * lags behind them later. `fps` is how many pictures a second has, for a film that comes with captions.
  */
-export function ffmpeg(args: string[], { signal, moved, at }: Watcher, length: number | null = null): Running {
+export function ffmpeg(
+  args: string[],
+  { signal, moved, at }: Watcher,
+  length: number | null = null,
+  fps = Number.POSITIVE_INFINITY,
+): Running {
   let heard = '';
   let farthest = 0;
   let news = Promise.withResolvers<void>();
@@ -105,7 +113,7 @@ export function ffmpeg(args: string[], { signal, moved, at }: Watcher, length: n
       const last = reports.pop();
       if (last === undefined) return;
       const count = (name: string) => Number(new RegExp(`^${name}=(\\d+)`, 'm').exec(last)?.[1] ?? 0);
-      const seconds = count('out_time_us') / 1e6;
+      const seconds = Math.max(count('out_time_us') / 1e6, count('frame') / fps);
       // It goes on telling when it gets nowhere, so that it speaks doesn't mean that it moves.
       const far = count('frame') + count('total_size') + seconds;
       if (far > farthest) {

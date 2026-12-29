@@ -40,7 +40,7 @@ async function together(world: World, a: Person, b: Person, name: string, film?:
   return id;
 }
 
-test('a pasted link plays for both, and pause and seek move both [Q-443] [Q-512] [Q-516]', async ({
+test('a pasted link plays for both, and pause and seek move both [Q-440, Q-443] [Q-512] [Q-516]', async ({
   world,
   person,
 }) => {

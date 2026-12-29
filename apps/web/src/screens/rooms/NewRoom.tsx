@@ -85,7 +85,11 @@ export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, erro
       open={open}
       onClose={onClose}
       title="New room"
-      note={film ? `It opens with ${film}.` : undefined}
+      note={
+        film
+          ? `It opens with ${film}. It’s gone soon after everyone has left, unless you keep it on its page.`
+          : undefined
+      }
       actions={
         <Button look="main" type="submit" form={form} busy={busy} disabled={!name.trim()}>
           Make the room

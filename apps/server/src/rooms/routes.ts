@@ -1,6 +1,6 @@
 import { randomId } from '@sang/kit';
 import { NEW_ROOM_PEOPLE, type RoomRulesOwn, routes, type Viewer } from '@sang/protocol';
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, isNotNull, lt, sql } from 'drizzle-orm';
 import { type Action, must } from '../access/rules.ts';
 import { readSettings } from '../admin/settings.ts';
 import { readViewer } from '../auth/viewer.ts';
@@ -10,6 +10,7 @@ import { gone, refuse, socketRefusal } from '../core/errors.ts';
 import { type App, implement } from '../core/implement.ts';
 import { mustBeOurPage } from '../core/request.ts';
 import { roomMembers, rooms, users } from '../db/schema/index.ts';
+import { libraryChanged, peopleIn } from '../library/changed.ts';
 import { checkLimit } from '../limits/index.ts';
 import { type About, OPEN_HEADER } from './RoomObject.ts';
 import {
@@ -28,6 +29,7 @@ import {
 
 const MOST_ROOMS = 30;
 const KICK = 10 * 60_000;
+const DAY = 24 * 3600_000;
 
 const objectOf = (env: Env, key: string) => env.ROOMS.get(env.ROOMS.idFromName(key));
 
@@ -52,9 +54,16 @@ export function roomRoutes(app: App) {
   implement(app, r.list, async ({ db, viewer }) => ({ rooms: await listRooms(db, viewer) }));
 
   implement(app, r.create, async ({ db, viewer, input }) => {
-    const [mineNow] = await db.select({ n: count() }).from(rooms).where(eq(rooms.ownerId, viewer.id));
-    if ((mineNow?.n ?? 0) >= MOST_ROOMS) refuse('full', `You have ${MOST_ROOMS} rooms already. Delete one first`);
     const now = Date.now();
+    const mine = eq(rooms.ownerId, viewer.id);
+    const [, [mineNow]] = await db.batch([
+      // A room that isn't kept goes by itself once everyone has left. One that nobody ever came into can't.
+      db
+        .delete(rooms)
+        .where(and(mine, eq(rooms.kept, false), lt(rooms.usedAt, now - DAY), sql`${rooms.now} ->> '$.people' = '[]'`)),
+      db.select({ n: count() }).from(rooms).where(mine),
+    ]);
+    if ((mineNow?.n ?? 0) >= MOST_ROOMS) refuse('full', `You have ${MOST_ROOMS} rooms already. Delete one first`);
     const room = {
       id: randomId(16),
       link: newLink(input.name),
@@ -74,7 +83,7 @@ export function roomRoutes(app: App) {
 
   implement(app, r.get, async ({ db, viewer, input }) => details(db, viewer, await findRoom(db, viewer, input.id)));
 
-  implement(app, r.change, async ({ env, db, viewer, input }) => {
+  implement(app, r.change, async ({ env, db, viewer, input, later }) => {
     const found = await roomFor(
       db,
       viewer,
@@ -94,6 +103,7 @@ export function roomRoutes(app: App) {
     };
     if (Object.keys(change).length) await db.update(rooms).set(change).where(eq(rooms.id, id));
     if (input.playlists) await choosePlaylists(db, found.room, input.playlists);
+    if (input.playlists !== undefined) libraryChanged({ env, later }, ...(await peopleIn(db, id)));
     const now = await findRoom(db, viewer, input.id);
     const object = objectOf(env, id);
     await object.configure(about(now.room, await readSettings(db)));
@@ -126,11 +136,20 @@ export function roomRoutes(app: App) {
   implement(app, r.removePerson, async ({ env, db, viewer, input }) => {
     const found = await roomFor(db, viewer, input.id, 'people');
     const user = await userNamed(db, input.name);
-    await db
-      .delete(roomMembers)
-      .where(and(eq(roomMembers.roomId, found.room.id), eq(roomMembers.userId, user.id), eq(roomMembers.is, 'added')));
-    if (found.room.visibility === 'private' && user.id !== found.room.ownerId)
-      await objectOf(env, found.room.id).remove(user.username);
+    const added = and(
+      eq(roomMembers.roomId, found.room.id),
+      eq(roomMembers.userId, user.id),
+      eq(roomMembers.is, 'added'),
+    );
+    const isPrivate = found.room.visibility === 'private';
+    // Whoever came in by the link of an open room is still one of its visitors, and may be in it now.
+    if (!isPrivate)
+      await db
+        .update(roomMembers)
+        .set({ is: 'visitor' })
+        .where(and(added, isNotNull(roomMembers.openedAt)));
+    await db.delete(roomMembers).where(added);
+    if (isPrivate && user.id !== found.room.ownerId) await objectOf(env, found.room.id).remove(user.username);
     return { added: (await details(db, viewer, found)).added };
   });
 

@@ -33,8 +33,8 @@ It works without them. Each deploy reads them from Infisical and sets them along
 
 In Infisical, Sang has a project of its own with an environment for each Sang, `beta` and `stable`. The identity that
 reads it has no password: it accepts GitHub's own proof that a run belongs to this repository and to the base branch,
-and may only read. The repository's variables `INFISICAL_PROJECT` and `INFISICAL_IDENTITY` say which they are. Without
-them, or when Infisical doesn't answer, the Worker keeps the keys it has.
+and may only read. `INFISICAL_PROJECT` and `INFISICAL_IDENTITY` say which they are: kept as the repository's secrets, so
+that the log doesn't show them. Without them, or when Infisical doesn't answer, the Worker keeps the keys it has.
 
 A deploy sets only the names listed in `keys.ts`. Add a new key's name there.
 

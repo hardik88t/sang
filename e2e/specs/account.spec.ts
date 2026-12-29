@@ -26,7 +26,7 @@ async function shownLink({ page }: Person): Promise<string> {
 }
 const home = ({ page }: Person) => page.getByRole('button', { name: 'New room' }).first();
 
-test('an invite makes one account, and then it is used up [Q-156]', async ({ person }) => {
+test('an invite makes one account, and then it is used up [Q-156] [Q-440]', async ({ person }) => {
   const asha = await person('asha', { role: 'admin' });
   const [ravi, noor] = await Promise.all([person('ravi', { signedOut: true }), person('noor', { signedOut: true })]);
   await asha.open('/admin');
@@ -121,7 +121,9 @@ test('the admin closes a private room without being told whose evening it was [Q
   await expect(ravi.page.getByRole('heading', { name: 'This room is gone' })).toBeVisible();
 });
 
-test('someone who has to sign in first gets the page they asked for, not the “no” from before', async ({ person }) => {
+test('someone who has to sign in first gets the page they asked for, not the “no” from before [Q-155]', async ({
+  person,
+}) => {
   const [asha, ravi] = await Promise.all([person('asha', { role: 'admin' }), person('ravi', { signedOut: true })]);
   const { page } = ravi;
   const { id } = await asha.makeRoom('Rainy Sunday');

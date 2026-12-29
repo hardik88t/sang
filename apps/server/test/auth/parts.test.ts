@@ -30,7 +30,7 @@ describe('password hashes', () => {
     COST.log2N = cheap;
   });
 
-  it('are right for the password only, and never the same twice [Q-272]', async () => {
+  it('are right for the password only, and never the same twice', async () => {
     const [a, b] = await Promise.all([hashPassword('correct horse'), hashPassword('correct horse')]);
     expect(a).not.toBe(b);
     expect(await checkPassword('correct horse', a)).toBe(true);

@@ -285,4 +285,3 @@ export function createSounds(film: HTMLVideoElement, alt: HTMLAudioElement, hook
   };
   return self;
 }
-export type Sounds = ReturnType<typeof createSounds>;

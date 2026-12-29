@@ -19,13 +19,6 @@ export interface Run {
   pieces: Piece[];
 }
 
-export interface StreamTrack {
-  runs: Run[];
-  language: string | null;
-  title: string | null;
-  url: string;
-}
-
 export interface Choice {
   picture: string;
   sound: { url: string; language: string | null; title: string | null }[];

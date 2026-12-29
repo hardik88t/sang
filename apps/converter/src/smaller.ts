@@ -69,7 +69,8 @@ export async function cuts(work: Work, task: Do<'cuts'>): Promise<Made> {
 /** The first place to cut from `at` on, by the file's own clock. Some films can start only every half a minute. */
 async function cutAfter(work: Work, source: string, index: number, at: number): Promise<Cut | null> {
   for (const long of [12, 45]) {
-    const frames = await framesAt(work, source, index, at, long);
+    // From a second before: the film may well start again exactly at `at`, and the cut goes before that.
+    const frames = await framesAt(work, source, index, at - 1, long);
     const first = Math.min(...frames.filter((f) => f.key && f.time >= at).map((f) => f.time));
     if (!Number.isFinite(first)) continue;
     const before = Math.max(...frames.filter((f) => f.time < first - 0.0005).map((f) => f.time));

@@ -36,7 +36,7 @@ export async function frames(file: string): Promise<number[]> {
 
 /** When the picture turns white. */
 export async function flashes(file: string): Promise<number[]> {
-  const light = 'scale=16:16,signalstats,metadata=mode=print:key=lavfi.signalstats.YAVG:file=-';
+  const light = 'scale=16:16,format=yuv420p,signalstats,metadata=mode=print:key=lavfi.signalstats.YAVG:file=-';
   const args = ['-i', file, '-an', '-vf', light, ...words('-fps_mode passthrough -f null -')];
   const { stdout } = await sh('ffmpeg', [...words('-nostdin -v quiet'), ...args]);
   const times = numbers(stdout, /pts_time:([\d.-]+)/g);

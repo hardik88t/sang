@@ -1,5 +1,5 @@
 import { type FilmDisk, type Found, PIECE, type Play, type Row, type Saved, Shelf, Trouble } from '../src/index.ts';
-import { byteAt, Clock, World } from './world.ts';
+import { byteAt, Clock, forever, World } from './world.ts';
 
 interface Site extends World {
   version: string;
@@ -113,7 +113,9 @@ export class Device {
       read: (...given) => folder().world.disk.read(...given),
       finish: (piece) => folder().world.disk.finish(piece),
       drop: (piece) => folder().world.disk.drop(piece),
-      flush: async () => {},
+      flush: async () => {
+        if (folder().world.hangs) await forever;
+      },
       close: async () => {
         const found = this.folders.get(id);
         if (found) found.open = false;

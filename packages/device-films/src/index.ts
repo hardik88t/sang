@@ -1,6 +1,7 @@
 export * from './answer.ts';
 export * from './ledger.ts';
 export * from './loader.ts';
+export * from './patient.ts';
 export * from './pieces.ts';
 export * from './ports.ts';
 export * from './row.ts';

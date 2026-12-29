@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import { routes } from '@sang/protocol';
 import { type FilmName, makeFilm } from '../kit/film.ts';
-import { FAR } from '../kit/line.ts';
+import { FAR, SLOW_4G } from '../kit/line.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test, type World } from '../kit/test.ts';
 import {
@@ -74,7 +74,7 @@ test('someone whose film stops coming is waited for [Q-439]', async ({ world, pe
   await pressLine(asha.page, 0.8);
   await expect(asha.page.getByText(`Waiting for ${ravi.name}`)).toBeVisible();
   expect(await plays(asha.page)).toBe(false);
-  await expect(ravi.page.getByText('The others wait while it loads here')).toBeVisible();
+  await expect(ravi.page.getByText('Loading here. The others wait')).toBeVisible();
   silent.resolve();
   for (const { page } of [asha, ravi]) await expect.poll(() => plays(page), { timeout: 20_000 }).toBe(true);
   await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
@@ -149,6 +149,36 @@ test('the queue goes on by itself, and someone who comes late sees what waits [Q
   });
   await expect.poll(() => second(ravi.page)).toBeGreaterThan(1);
   await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
+});
+
+test('someone who comes late sees the film’s own picture until theirs is there', async ({ world, person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi', { line: SLOW_4G })]);
+  const { page } = ravi;
+  const { id } = await asha.makeRoom();
+  await asha.open(`/r/${id}`);
+  await putOn(asha, link(world, 'Snow-line.mp4'));
+  await wake(asha.page);
+  await pressLine(asha.page, 0.5);
+  await expect.poll(() => second(asha.page)).toBeGreaterThan(29);
+
+  // Until it has a picture from where the others are, the film's own is over it: not black, nor its beginning.
+  await page.addInitScript(() => {
+    const seen = { bare: 0, there: false };
+    Object.assign(window, { seen });
+    document.addEventListener('canplay', () => (seen.there = true), { capture: true, once: true });
+    const look = () => {
+      const video = document.querySelector<HTMLVideoElement>('[data-film] video');
+      if (seen.there) return;
+      if (video?.currentSrc && !document.querySelector('[data-cover]')) seen.bare++;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await ravi.open(`/r/${id}`);
+  const seen = () => page.evaluate(() => (window as unknown as { seen: { bare: number; there: boolean } }).seen);
+  await expect.poll(seen, { timeout: 15_000 }).toEqual({ bare: 0, there: true });
+  await expect(page.locator('[data-cover]')).toHaveCount(0);
+  await expect.poll(async () => (await apart(asha.page, page)).p95).toBeLessThan(120);
 });
 
 test('the film goes on while the page around it changes', async ({ world, person }) => {

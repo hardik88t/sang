@@ -5,7 +5,15 @@ import type { DriverState, Secs } from '@sang/sync';
 import { browserCan, soundPieces } from '../inside/plan.ts';
 import { followFilm } from './follow.ts';
 import { type FileSource, type MediaTools, webTools } from './tools.ts';
-import { canPlaySound, type FileTrack, listTracks, switchNative, trackIn, usualTrack } from './tracks.ts';
+import {
+  canPlaySound,
+  type FileTrack,
+  isSameLanguage,
+  listTracks,
+  switchNative,
+  trackIn,
+  usualTrack,
+} from './tracks.ts';
 
 export interface SoundChoice {
   id: string;
@@ -34,7 +42,7 @@ export interface SoundHooks {
   language: { get(): string | null; set(code: string | null): void };
 }
 
-/** Sound tracks a stream in pieces has. The stream's own player switches them. */
+/** Sound tracks that another player switches by itself: a stream's, or the app's. */
 export interface StreamSounds {
   list: ReadonlyArray<{ label: string; language?: string | undefined }>;
   now: number;
@@ -177,7 +185,7 @@ export function createSounds(
   /** The language picked on an earlier film, if this one has it. */
   function asBefore() {
     const language = hooks.language.get();
-    if (all.find((t) => t.number === usual)?.language === language) return; // it's what they hear already
+    if (isSameLanguage(all.find((t) => t.number === usual)?.language, language)) return; // they hear it already
     const wanted = trackIn(
       sources().map((s) => ({ ...s, language: s.language ?? 'und' })),
       language,

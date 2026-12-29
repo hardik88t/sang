@@ -132,4 +132,16 @@ describe('reading a film’s file', () => {
     down = false;
     expect(same(await file.read(4 * BLOCK, 5 * BLOCK), film.subarray(4 * BLOCK, 5 * BLOCK))).toBe(true);
   });
+
+  it('asks for nothing more once nobody wants it, also when it was about to', async () => {
+    const at = site({ trouble: (n) => (n ? 503 : undefined) });
+    const file = open(at);
+    await file.size();
+    const read = file.read(4 * BLOCK, 5 * BLOCK).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(0);
+    file.leave(); // it's let go of ten seconds later, between the fourth time and the fifth
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await read).toBeInstanceOf(NoFile);
+    expect(at.asked).toHaveLength(1 + 4);
+  });
 });

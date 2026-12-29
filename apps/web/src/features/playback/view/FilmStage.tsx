@@ -13,6 +13,8 @@ export interface FilmStageProps {
   playback: Playback;
   /** What stands there while nothing is on: `NoFilm`. */
   empty: ReactNode;
+  /** Words on the film say what it waits for. */
+  said: boolean;
   onFull: (on: boolean) => void;
   /** The film goes to a corner, and the page behind it comes back. */
   onSmall: () => void;
@@ -24,7 +26,7 @@ export interface FilmStageProps {
 const UNLOCK_MS = 2_000;
 
 /** The film with what belongs to it alone: the picture, captions, touches, and words when it can't play. */
-export function FilmStage({ playback, empty, onFull, onSmall, onPick, keys }: FilmStageProps) {
+export function FilmStage({ playback, empty, said, onFull, onSmall, onPick, keys }: FilmStageProps) {
   const { player, look } = playback;
   const { mini } = useStage();
   const place = useRef<HTMLDivElement>(null);
@@ -67,7 +69,7 @@ export function FilmStage({ playback, empty, onFull, onSmall, onPick, keys }: Fi
         className="absolute inset-0 transition-[translate,scale] duration-(--quick)"
         style={wide ? undefined : { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` }}
       />
-      <Cover playback={playback} />
+      <Cover playback={playback} said={said} />
       {!mini && <Captions playback={playback} />}
       {/* Every touch on the film lands here. YouTube's own frame gets none. */}
       <div ref={hands} className={cx('absolute inset-0 touch-none select-none', (nothing || mini) && 'hidden')} />

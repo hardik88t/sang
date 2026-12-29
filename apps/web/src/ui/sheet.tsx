@@ -23,6 +23,8 @@ export interface SheetProps {
   broad?: boolean;
   /** For what changes the picture behind it: nothing is darkened, and a laptop shows it above this button. */
   by?: RefObject<HTMLElement | null>;
+  /** The box they opened it for. It has the cursor at once, and a phone shows its keys. */
+  first?: RefObject<HTMLElement | null> | undefined;
   children?: ReactNode;
 }
 
@@ -50,7 +52,7 @@ function useAbove(button: RefObject<HTMLElement | null> | undefined, open: boole
 
 /** From the bottom of a phone, pulled down to close; a window in the middle of anything wider.
     Focus goes in, stays in and comes back. Escape closes the top one only. */
-export function Sheet({ open, onClose, title, note, onBack, actions, tall, broad, by, children }: SheetProps) {
+export function Sheet({ open, onClose, title, note, onBack, actions, tall, broad, by, first, children }: SheetProps) {
   const wide = useWide();
   const above = useAbove(by, open && wide);
   useBackLayer(open, onClose);
@@ -84,6 +86,7 @@ export function Sheet({ open, onClose, title, note, onBack, actions, tall, broad
         <Dialog.Portal>
           {!by && <Dialog.Backdrop className={BACK} />}
           <Dialog.Popup
+            initialFocus={first}
             style={above}
             className={cx(
               FACE,
@@ -110,6 +113,7 @@ export function Sheet({ open, onClose, title, note, onBack, actions, tall, broad
         )}
         <Drawer.Viewport className="fixed inset-0 z-40 flex items-end">
           <Drawer.Popup
+            initialFocus={first}
             className={cx(
               FACE,
               'w-full rounded-t-sheet pb-(--safe-b) [transform:translateY(var(--drawer-swipe-movement-y,0px))]',

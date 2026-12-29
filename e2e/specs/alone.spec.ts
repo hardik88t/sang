@@ -168,7 +168,10 @@ test('in a room, a film picked in the Library changes nothing before they say ho
   await expect(ravi.page.getByText('Ferry').first()).toBeVisible();
 });
 
-test('goes into a new room from the same second, with what comes next', async ({ world, person }) => {
+test('goes into a new room from the same second, with what comes next, and leaves nothing behind for another [Q-394]', async ({
+  world,
+  person,
+}) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   const { page } = asha;
   const { id, videos } = await playlistOf(asha, world, 'Rainy days', ['One', 'Two']);
@@ -188,6 +191,8 @@ test('goes into a new room from the same second, with what comes next', async ({
   await ravi.open(new URL(page.url()).pathname);
   await expect.poll(() => second(ravi.page)).toBeGreaterThan(31);
   await expect(ravi.page.getByRole('button', { name: 'Queue, 1 waiting' })).toBeAttached();
+  await asha.open(`/r/${(await asha.makeRoom('Another')).id}`);
+  await expect(page.getByRole('button', { name: 'Paste a link' })).toBeVisible();
 });
 
 test('into a room where others watch, it waits in the queue until someone says otherwise', async ({

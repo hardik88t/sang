@@ -3,10 +3,11 @@ import type { ReactNode } from 'react';
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { Button, people } from '@/ui';
 import type { Playback } from '../playback.ts';
+import { pausedWords } from './paused.ts';
 
-/** On the film, so it can be read on any picture. */
+/** On the film, so it can be read on any picture. On an upright phone at the far end, past the pause button. */
 const Do = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
-  <Button small look="film" onClick={onClick} className="pointer-events-auto h-8">
+  <Button small look="film" onClick={onClick} className="pointer-events-auto ml-auto h-8">
     {children}
   </Button>
 );
@@ -16,6 +17,8 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
   const { view, online } = useStore(player.room);
   const company = useSelect(here, (list) => list.length > 1);
   const me = player.me();
+  const away = view?.playing ? null : (view?.pausedFor ?? null);
+  const paused = useSelect(here, (list) => (away && me ? pausedWords(away, list, me) : null));
   const pausedHere = useSelect(player.movie, (m) => m.pausedHere);
   const failed = useSelect(player.movie, (m) => m.stage === 'failed' || m.tap === 'all');
   if (!view || failed) return null;
@@ -34,14 +37,20 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
       </>
     );
   if (alone || !online) return null;
-  if (view.pausedFor && !view.playing) return `Paused: ${view.pausedFor} lost the connection`;
+  if (paused)
+    return (
+      <>
+        {paused}
+        <Do onClick={() => player.do({ do: 'play' })}>Go on</Do>
+      </>
+    );
   if (!view.playing || view.running || !view.waiting.length) return null;
   const others = view.waiting.filter((w) => w.id !== me);
   if (!others.length)
     return (
       <>
         <LoaderCircle size={16} aria-hidden className="animate-spin" />
-        {company ? 'The others wait while it loads here' : 'Loading'}
+        {company ? 'Loading here. The others wait' : 'Loading'}
       </>
     );
   const [first] = others;

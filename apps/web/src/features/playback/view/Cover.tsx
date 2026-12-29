@@ -27,25 +27,26 @@ const Spinner = ({ size }: { size: number }) => (
   />
 );
 
-/** What covers the picture when there is none of it to see: the poster, and that it's coming. Gets no touches. */
-export function Cover({ playback: { player } }: { playback: Playback }) {
+/** What covers the picture when there is none of it to see: the poster, and that it's coming. Gets no touches.
+    `said`: words on the film tell already what it waits for, and on a phone they need the ring's place. */
+export function Cover({ playback: { player }, said }: { playback: Playback; said: boolean }) {
   const { mini } = useStage();
   const movie = useStore(player.movie);
   const { view } = useStore(player.room);
   const opening = view?.opening ?? null;
   const poster = movie.opened?.poster ?? movie.film?.thumb ?? null;
-  const { stage, on, covered, loading, pct } = movie;
+  const { stage, on, covered, loading, pct, tap } = movie;
   const away = on === 'tv' || movie.small;
   const hidden = stage === 'opening' || stage === 'failed' || covered || away || (stage === 'none' && opening);
   const words = opening ? `Opening ${opening.title}` : pct !== null ? `Getting it ready to play here · ${pct}%` : null;
   return (
     <div className="pointer-events-none absolute inset-0">
       {hidden && (
-        <div className="absolute inset-0 bg-black">
+        <div data-cover className="absolute inset-0 bg-black">
           {poster && <img src={poster} alt="" className="size-full object-contain opacity-55" />}
         </div>
       )}
-      {(stage === 'opening' || (loading && stage === 'on') || opening) && (
+      {(stage === 'opening' || (loading && stage === 'on' && !said && !tap) || opening) && (
         <Slowly ms={stage === 'on' ? 700 : 250} key={stage}>
           <div className="absolute inset-0 grid place-items-center">
             <Spinner size={mini ? 24 : 84} />
@@ -75,7 +76,7 @@ function Card({ children, title }: { children?: ReactNode; title: string }) {
 
 /** Whether `CoverButtons` has something to say in the middle of the film. */
 export const saysSomething = ({ stage, tap, on, small }: Movie): boolean =>
-  stage === 'failed' || tap === 'all' || on === 'tv' || (small && on === 'video');
+  stage === 'failed' || tap !== null || on === 'tv' || (small && on === 'video');
 
 /** What someone has to do before the film plays here. Over the place for touches, under the controls. */
 export function CoverButtons({ playback: { player }, onPick }: { playback: Playback; onPick: () => void }) {
@@ -107,7 +108,8 @@ export function CoverButtons({ playback: { player }, onPick }: { playback: Playb
   if (movie.tap === 'sound')
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--foot,0px)+12%)] grid place-items-center">
-        <Button look="film" icon={VolumeX} className="pointer-events-auto" onClick={() => player.setMuted(false)}>
+        {/* A touch goes through it to the film, where any first touch brings the sound. Pressed, it's for keys. */}
+        <Button look="film" icon={VolumeX} onClick={() => player.setMuted(false)}>
           Tap for sound
         </Button>
       </div>

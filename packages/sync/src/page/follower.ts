@@ -133,6 +133,11 @@ export function createFollower(limits: FollowLimits = VIDEO) {
         // A new place for everyone: go there, unless this player is on it already.
         cue = room.cue;
         if (Math.abs(off) > limits.still) jumpTo(moving ? target + lead * room.rate : target);
+        else if (!player.ready) {
+          // Opened there, and still loading: that's a jump as well.
+          jumpedAt = now;
+          onLoaded = false;
+        }
         setRate(room.rate);
       } else if (!settling) {
         if (!measured && moving && !player.paused && player.ready) {

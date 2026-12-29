@@ -155,6 +155,43 @@ describe.each([
       expect([keys(r.earlier), r.now?.key, keys(r.items)]).toEqual(['one', 'three', 'two four five']);
     });
 
+    it('a playlist goes ahead of what waits already, which stays, each video once [Q-110]', () => {
+      const { world, room, a, b } = setup();
+      b.client.ask({ do: 'put', item: { key: 'first', title: 'FIRST' } });
+      world.run(1_000);
+      b.client.ask({ do: 'add', items: items('hers', 'five') });
+      world.run(500);
+      const series = (on: string, earlier: string[], after: string[]) => {
+        a.client.ask({
+          do: 'put',
+          item: { key: on, title: on.toUpperCase() },
+          queue: { items: items(...after), earlier: items(...earlier), name: 'Series' },
+        });
+        world.run(1_000);
+        const { queue, said } = { queue: room.queue(), said: room.said.at(-1) };
+        return [keys(queue.earlier), queue.now?.key, keys(queue.items), said];
+      };
+      expect(series('three', ['two'], ['four', 'five', 'six'])).toEqual([
+        'first two',
+        'three',
+        'four five six hers',
+        'Asha queued 3 videos from Series',
+      ]);
+      expect(series('five', ['two', 'three', 'four'], ['six']).slice(0, 3)).toEqual([
+        'first two three four',
+        'five',
+        'six hers',
+      ]);
+      // Never past 50, and what waited isn't what goes.
+      const [, , waits] = series(
+        'long',
+        [],
+        Array.from({ length: 80 }, (_, i) => `v${i}`),
+      );
+      expect(waits?.split(' ')).toHaveLength(50);
+      expect(waits).toMatch(/ hers$/);
+    });
+
     it('holds 50, and says when no more fit', () => {
       const { world, room, a } = setup();
       a.client.ask({ do: 'add', items: items(...Array.from({ length: 48 }, (_, i) => `v${i}`)), name: 'Long' });

@@ -47,6 +47,6 @@ export function filmRoutes(app: App) {
   implement(app, r.address, async ({ env, db, viewer, session, input, request }) => {
     const film = await filmFor(env, db, viewer, input.key, input.room);
     if (versionOf(film) !== input.version) refuse('gone', 'This film’s file has changed. Open it again');
-    return addressOf(env, film, { session, request });
+    return addressOf(env, film, { session, request, tv: input.tv });
   });
 }

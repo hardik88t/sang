@@ -1,18 +1,19 @@
 // The film the room has on, shown on this device: opened, and put on the screen
-// it needs. A <video>, YouTube, a TV, or straight from the device it's shared
-// from. Until a screen has it, the room hears why this device isn't ready.
+// it needs. A <video>, YouTube, a TV, the app's own player, or straight from the
+// device it's shared from. Until a screen has it, the room hears why this device isn't ready.
 import type { Film, NotReady } from '@sang/protocol';
-import { type Driver, type Engine, type PlaybackClient, type Secs, VIDEO } from '@sang/sync';
+import { type Driver, type DriverState, type Engine, type PlaybackClient, type Secs, VIDEO } from '@sang/sync';
 import type { TvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
 import type { Suited } from './inside/suit.ts';
+import type { PhoneScreen } from './phone.ts';
 import { type Reason, WORDS } from './reasons.ts';
 import type { Share } from './share.ts';
 import { CannotOpen, type FilmSource, type Opened, type Screen } from './types.ts';
 import type { VideoScreen } from './video.ts';
 import type { YouTubeScreen } from './youtube.ts';
 
-export type On = 'video' | 'youtube' | 'tv' | 'none';
+export type On = 'video' | 'youtube' | 'app' | 'tv' | 'none';
 
 export interface Showing {
   stage: 'none' | 'opening' | 'on' | 'failed';
@@ -34,6 +35,8 @@ export interface ShowingParts {
   source: FilmSource;
   video: VideoScreen;
   youtube: YouTubeScreen;
+  /** The app's own player, once a film was asked about there. */
+  phone(): PhoneScreen | null;
   share: Share;
   /** The TV it can go to, and what keeps that in time. */
   tv: { device: Tv; engine: TvEngine } | null;
@@ -86,13 +89,18 @@ const standIn = (say: () => { why: NotReady; pct?: number }): Driver => ({
 const isSame = (a: Film | null, b: Film | null) =>
   a?.key === b?.key && a?.version === b?.version && a?.host === b?.host;
 
+const ONLY_HERE = 'can’t go to the TV from here. It plays on this device';
+
 export function createShowing(p: ShowingParts) {
   const { client, engine, video, youtube, share, tv } = p;
   let now = NOTHING;
   let turn = -1;
   let run = 0;
   let looked = false; // inside this film
+  let how: Suited | null = null; // and this is how it's played here
+  let arrived = false; // on its screen, with a first picture from where the room is
   let opening: AbortController | null = null;
+  let before: AbortController | null = null; // of the film that goes on until its finished copy is open
   let objectUrl: string | null = null;
 
   const set = (patch: Partial<Showing>) => {
@@ -106,37 +114,49 @@ export function createShowing(p: ShowingParts) {
   function clearScreens(but?: On) {
     if (but !== 'video') video.clear();
     if (but !== 'youtube') youtube.clear();
+    if (but !== 'app') p.phone()?.clear();
     if (but !== 'tv' && tv?.engine.on()) {
       tv.engine.stop();
       tv.device.clear();
     }
   }
-  function letGo() {
+  /** `swap`: what's on goes on for now, from the same place. */
+  function letGo(swap = false) {
     run += 1;
-    opening?.abort();
+    if (swap && !before) before = opening;
+    else opening?.abort();
     opening = null;
+    if (!swap) handedOver();
     share.stop();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = null;
+  }
+  function handedOver() {
+    before?.abort();
+    before = null;
   }
   function fail(why: Reason, text: string = WORDS[why]) {
     if (now.film) p.source.unable?.(now.film, why);
     set({ stage: 'failed', failed: { why, text }, pct: null });
     engine.use(waiting, turn);
+    p.phone()?.clear(); // or the page would stay clear there
+    handedOver();
   }
 
   // ---------- Onto a screen ----------
 
   function use(screen: Screen, on: On) {
     clearScreens(on);
+    arrived = false;
     engine.use(screen, turn);
     set({ stage: 'on', on, pct: null, failed: null });
+    handedOver();
   }
 
   async function show(film: Opened) {
     const me = run;
     if (tv?.device.state.get().name) {
-      if (film.kind === 'youtube') p.said('YouTube videos can’t go to the TV from here. It plays on this device');
+      if (film.kind === 'youtube') p.said(`YouTube videos ${ONLY_HERE}`);
       else if (await toTv(tv, film, me)) return;
       if (me !== run) return;
     }
@@ -146,17 +166,17 @@ export function createShowing(p: ShowingParts) {
     } else await onVideo(film);
   }
   async function onVideo(film: Opened) {
-    if (film.kind === 'file' && film.check) return suit(film, run);
+    if (film.kind === 'file' && (film.check || how)) return suit(film, run);
     video.load({ url: film.url, hls: film.kind === 'hls', at: client.position() });
     use(video, 'video');
   }
 
-  /** On the <video>, the way this browser can play it. `broke`: by itself it didn't play. */
+  /** The way this device can play it. `broke`: by itself the <video> didn't. */
   async function suit(film: Opened, me: number, broke: Reason | null = null) {
     looked = true;
-    let how: Suited;
+    let found: Suited;
     try {
-      how = await p.suit(film);
+      found = how ?? (await p.suit(film));
     } catch (err) {
       if (me !== run) return;
       if (err instanceof CannotOpen) fail(err.why, err.message);
@@ -164,16 +184,23 @@ export function createShowing(p: ShowingParts) {
       return;
     }
     if (me !== run) return;
-    if (broke && !how.feed) {
+    const { feed, app, mute } = found;
+    if (broke && !feed && !app) {
       fail(broke);
       return;
     }
-    p.suited(how);
-    if (how.feed || now.stage !== 'on') {
-      video.load({ url: film.url, feed: how.feed, at: client.position() });
+    const first = !how;
+    how = found;
+    const phone = p.phone();
+    if (app && phone) {
+      phone.load({ url: film.url, mime: film.mime, look: app, at: client.position() });
+      use(phone, 'app');
+    } else if (feed || now.stage !== 'on' || now.on !== 'video') {
+      video.load({ url: film.url, feed, at: client.position() });
       use(video, 'video');
-    }
-    set({ mute: how.mute });
+    } else phone?.clear(); // it was only asked
+    if (first) p.suited(found);
+    set({ mute });
   }
   /** true: it's on the TV, or another film came in between. */
   async function toTv(to: { device: Tv; engine: TvEngine }, film: Opened, me: number): Promise<boolean> {
@@ -185,6 +212,7 @@ export function createShowing(p: ShowingParts) {
       engine.use(null);
       to.engine.use({ id: `${film.key} ${film.version ?? ''}`, url, type, title: film.title }, turn);
       set({ stage: 'on', on: 'tv', pct: null, failed: null });
+      handedOver();
       return true;
     } catch (err) {
       if (me !== run) return true;
@@ -209,7 +237,12 @@ export function createShowing(p: ShowingParts) {
       });
     } catch (err) {
       if (me !== run) return;
-      if (swap) return; // the one that's on goes on
+      if (swap) {
+        // The one that's on goes on.
+        opening = before;
+        before = null;
+        return;
+      }
       if (err instanceof CannotOpen) fail(err.why, err.message);
       else {
         console.warn('Film:', err);
@@ -218,6 +251,8 @@ export function createShowing(p: ShowingParts) {
       return;
     }
     if (me !== run) return;
+    looked = false;
+    how = null;
     set({ opened: got });
     p.opened(got, true);
     await show(got);
@@ -225,6 +260,7 @@ export function createShowing(p: ShowingParts) {
 
   /** Straight from someone's device. */
   function shared(film: Film) {
+    if (tv?.device.state.get().name) p.said(`Shared films ${ONLY_HERE}`);
     if (film.host === p.me()) {
       const file = p.file();
       if (!file) {
@@ -269,10 +305,11 @@ export function createShowing(p: ShowingParts) {
   function put(film: Film | null, next: number) {
     // The finished copy of what's on: that goes on until the copy is open.
     const swap = next === turn && now.stage === 'on' && !film?.host && Boolean(film);
-    letGo();
+    letGo(swap);
     turn = next;
-    looked = false;
     if (!swap) {
+      looked = false;
+      how = null;
       clearScreens();
       now = { ...NOTHING, film, stage: film ? 'opening' : 'none' };
       engine.use(film ? waiting : null, turn);
@@ -294,6 +331,12 @@ export function createShowing(p: ShowingParts) {
   return {
     get: () => now,
     turn: () => turn,
+    /** Whether there was a picture of it to see. Until then it's black, or a part the others saw long ago:
+        while the room moves on, a film that loaded slowly jumps once more. */
+    arrived(at: Pick<DriverState, 'time' | 'ready' | 'seeking'>, moving: boolean) {
+      arrived ||= at.ready && !at.seeking && !(moving && Math.abs(at.time - client.position()) > VIDEO.jump);
+      return arrived;
+    },
     /** The room said something: is it still the same film? */
     look() {
       const view = client.view();
@@ -329,7 +372,7 @@ export function createShowing(p: ShowingParts) {
       }
     },
     screen: (): Screen | null =>
-      now.stage !== 'on' ? null : now.on === 'video' ? video : now.on === 'youtube' ? youtube : null,
+      now.stage === 'on' ? { video, youtube, app: p.phone(), tv: null, none: null }[now.on] : null,
     /** Seconds into the film, wherever it plays. */
     time: (): Secs => (now.on === 'tv' && tv ? tv.engine.time() : engine.time()),
     /** Nothing is shown here any more, until `look`. */

@@ -1,5 +1,6 @@
 // What to do with a film, from what's in it and what this browser can play.
 import type { AudioCodec } from 'mediabunny';
+import { isSameLanguage } from '../sound/tracks.ts';
 import type { Inside, SoundInside } from './look.ts';
 
 /** What this browser plays by itself. */
@@ -78,7 +79,7 @@ export function planFor(inside: Inside, can: Can, language: string | null = null
   const itself = ({ exact }: SoundInside) => exact !== '' && can.play(typeOf('video/mp4', names[0], exact));
   const heard = sounds.filter((s) => itself(s) || READ_HERE.has(s.codec));
   const meant =
-    (language && heard.find((s) => s.language === language && !extra(s))) ||
+    heard.find((s) => isSameLanguage(s.language, language) && !extra(s)) ||
     heard.find((s) => s.first) ||
     heard.find((s) => !extra(s)) ||
     heard[0];

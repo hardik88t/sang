@@ -172,6 +172,19 @@ describe('YouTube, which only takes its own speeds', () => {
     f.step(room(21), player(20.4), later(1_000)); // landed 0.6 s behind
     expect(f.lead()).toBeCloseTo(0.45);
   });
+  it('doesn’t start the loading over while a film that was opened late is still coming', () => {
+    const f = createFollower();
+    const did: string[] = [];
+    const player = { time: 100, paused: false, seeking: true, ready: false, ended: false, length: 600, rate: 1 };
+    for (let now = 0; now <= 4_000; now += 250) {
+      // Its first picture after 3.5 seconds, with enough film for where the room is by then.
+      const ready = now >= 3_500;
+      const room = { pos: 100 + now / 1000, running: true, startsIn: -1, rate: 1, cue: 7 };
+      const orders = f.step(room, { ...player, ready, seeking: !ready, loadedAt: () => ready }, now);
+      did.push(...orders.map((o) => (o.do === 'seek' ? `${now}: to ${o.to}` : o.do)));
+    }
+    expect(did).toEqual(['3500: to 103.65']);
+  });
   it('catches up by its own next speed, and only once it’s surely behind', () => {
     const f = createFollower(YOUTUBE);
     let at = 0;

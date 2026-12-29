@@ -5,6 +5,7 @@ import type { Ms } from '../timeline.ts';
 
 /** Two clocks part by at most about this much (50 parts in a million). */
 const DRIFT = 50e-6;
+/** The best ones, not the newest: while a film fills the line every answer is late, for as long as that takes. */
 const KEEP = 12;
 /** Before the first answer: a message from the room says at least that its clock got this far. */
 const GUESS_MS = 1_000;
@@ -47,7 +48,9 @@ export function createRoomClock(local: () => Ms): RoomClock {
       const now = local();
       const rtt = now - a;
       if (!(rtt >= 0) || !Number.isFinite(b)) return; // asked before a reset, or nonsense
-      samples = [...samples, { offset: b - (a + rtt / 2), error: rtt / 2, at: now }].slice(-KEEP);
+      samples = [...samples, { offset: b - (a + rtt / 2), error: rtt / 2, at: now }]
+        .sort((x, y) => errorOf(x, now) - errorOf(y, now))
+        .slice(0, KEEP);
     },
     heard(b) {
       if (samples.length || !Number.isFinite(b)) return;

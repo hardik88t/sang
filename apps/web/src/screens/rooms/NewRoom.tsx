@@ -1,3 +1,4 @@
+import { NEW_ROOM_PEOPLE } from '@sang/protocol';
 import { Dices } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import {
@@ -42,7 +43,7 @@ export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, erro
   const form = useId();
   const [name, setName] = useState(() => suggestName());
   const [level, setLevel] = useState<Level>('unlisted');
-  const [people, setPeople] = useState(Math.min(4, mostPeople));
+  const [people, setPeople] = useState(Math.min(NEW_ROOM_PEOPLE, mostPeople));
   const [shared, setShared] = useState<string[]>([]);
   const [part, setPart] = useState<'main' | 'level' | 'playlists'>('main');
   const submit = (e: FormEvent) => {

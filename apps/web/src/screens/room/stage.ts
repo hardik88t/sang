@@ -55,23 +55,24 @@ export function useAwake(stay: boolean) {
   return { awake, wake, rest };
 }
 
-/** Each way of lying in the window remembers its own side window. Lying down or going fullscreen starts with only the film. */
-export function useSide(layout: RoomLayout) {
+/** Each way of lying in the window remembers its own side window. Lying down or going fullscreen starts with only the film.
+    `base` is what an upright window has under the film: the chat, or the queue for someone watching alone. */
+export function useSide(layout: RoomLayout, base: Side) {
   const [open, setOpen] = useState<Record<RoomLayout, Side | null>>({
-    upright: 'chat',
-    wide: 'chat',
+    upright: base,
+    wide: base === 'chat' ? base : null,
     side: null,
     tall: null,
   });
   const [was, setWas] = useState(layout);
   if (was !== layout) {
     setWas(layout);
-    setOpen((now) => ({ ...now, side: null, tall: null, upright: 'chat' }));
+    setOpen((now) => ({ ...now, side: null, tall: null, upright: base }));
   }
   const setSide = useCallback(
-    // An upright room always has its chat: closing what lies over it goes back to it.
-    (side: Side | null) => setOpen((now) => ({ ...now, [layout]: side ?? (layout === 'upright' ? 'chat' : null) })),
-    [layout],
+    // An upright window always has something there: closing what lies over it goes back to it.
+    (side: Side | null) => setOpen((now) => ({ ...now, [layout]: side ?? (layout === 'upright' ? base : null) })),
+    [layout, base],
   );
   return useMemo(() => ({ side: open[layout], setSide }), [open, layout, setSide]);
 }

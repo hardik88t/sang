@@ -16,6 +16,24 @@ export const realTimers: Timers = {
   },
 };
 
+/**
+ * Time as this page lives it: while the computer sleeps or the page is frozen, it stands still. For whoever looks at
+ * least every few seconds. A longer gap than `most` is one in which nothing here ran.
+ */
+export function livingTimers(timers: Timers = realTimers, most = 10_000): Timers {
+  let seen = timers.now();
+  let slept = 0;
+  return {
+    now() {
+      const now = timers.now();
+      if (now - seen > most) slept += now - seen;
+      seen = now;
+      return now - slept;
+    },
+    after: timers.after,
+  };
+}
+
 /** Time that moves only when told to. */
 export class FakeTimers implements Timers {
   #now: number;
@@ -35,6 +53,11 @@ export class FakeTimers implements Timers {
       this.#jobs.delete(id);
     };
   };
+
+  /** The computer sleeps: time goes by, and what falls due meanwhile runs late. */
+  sleep(ms: number) {
+    this.#now += ms;
+  }
 
   /** Moves time on, running what falls due on the way, in order. */
   advance(ms: number) {

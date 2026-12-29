@@ -34,11 +34,15 @@ function cannot(error: unknown): unknown {
   return new CannotOpen(error.code === 'gone' ? 'gone' : 'unknown', error.message);
 }
 
-/** `room`: being in the room it's on in is enough to see it. */
-export function serverFilms(room?: string): FilmSource {
+type Ask = (key: string, again: boolean, signal: AbortSignal) => Promise<PlayableFilm>;
+
+/** `room`: being in the room it's on in is enough to see it. `ask`: another way to the server's answer. */
+export function serverFilms({ room, ask }: { room?: string; ask?: Ask } = {}): FilmSource {
   /** These didn't play last time, so their own site is asked as well. */
   const failed = new Set<string>();
   const within = room ? { room } : {};
+  const open: Ask =
+    ask ?? ((key, again, signal) => api(routes.films.open, { key, ...within, ...(again ? { again } : {}) }, signal));
   const address = async (film: Opened) => {
     const { url, expires } = await api(routes.films.address, { key: film.key, version: film.version ?? '', ...within });
     return { url, ...(expires ? { expires } : {}) };
@@ -46,10 +50,7 @@ export function serverFilms(room?: string): FilmSource {
   return {
     async open(film: Film, { signal }) {
       try {
-        const again = failed.delete(film.key);
-        return openedOf(
-          await api(routes.films.open, { key: film.key, ...within, ...(again ? { again } : {}) }, signal),
-        );
+        return openedOf(await open(film.key, failed.delete(film.key), signal));
       } catch (error) {
         throw cannot(error);
       }

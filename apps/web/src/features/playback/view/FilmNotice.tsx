@@ -12,8 +12,9 @@ const Do = ({ children, onClick }: { children: ReactNode; onClick: () => void })
 );
 
 /** One line on the film: what it waits for, and the way on. null: it waits for nothing. */
-export function useFilmNotice({ player, alone }: Playback): ReactNode {
+export function useFilmNotice({ player, alone, people: here }: Playback): ReactNode {
   const { view, online } = useStore(player.room);
+  const company = useSelect(here, (list) => list.length > 1);
   const me = player.me();
   const pausedHere = useSelect(player.movie, (m) => m.pausedHere);
   const failed = useSelect(player.movie, (m) => m.stage === 'failed' || m.tap === 'all');
@@ -39,7 +40,8 @@ export function useFilmNotice({ player, alone }: Playback): ReactNode {
   if (!others.length)
     return (
       <>
-        <LoaderCircle size={16} aria-hidden className="animate-spin" /> The others wait while it loads here
+        <LoaderCircle size={16} aria-hidden className="animate-spin" />
+        {company ? 'The others wait while it loads here' : 'Loading'}
       </>
     );
   const [first] = others;

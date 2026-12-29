@@ -1,5 +1,5 @@
 import type { Native } from '@sang/bridge/web';
-import { createStore, type Store } from '@sang/kit';
+import { createStore, type Store, type Timers } from '@sang/kit';
 import type { RoomClient } from '@sang/room-client';
 import { say } from '@/ui';
 import { createAppTv } from '../cast/app.ts';
@@ -38,6 +38,8 @@ export interface Playback {
   /** Where the film's own picture is in its box, in pixels. null: none here, or it can't be known (YouTube). */
   picture: Store<Picture | null>;
   alone: boolean;
+  /** Everybody in the room, this device too. */
+  people: RoomClient['people'];
   /** The last button under the film. A laptop shows the film's settings above it. */
   corner: { current: HTMLButtonElement | null };
   setCaptionSize(size: CaptionSize): void;
@@ -62,7 +64,7 @@ const keep: Keep = {
 
 export function startPlayback(
   room: RoomClient,
-  o: { native: Native; source: FilmSource; alone?: boolean; ice?: () => RTCIceServer[] },
+  o: { native: Native; source: FilmSource; alone?: boolean; timers?: Timers; ice?: () => RTCIceServer[] },
 ): Playback {
   const player = createPlayer({
     room,
@@ -72,6 +74,7 @@ export function startPlayback(
     said: (text) => say(text),
     alone: o.alone ?? false,
     tv: o.native.cast ? createAppTv(o.native.cast) : createGoogleCast(),
+    ...(o.timers ? { timers: o.timers } : {}),
     ...(o.ice ? { ice: o.ice } : {}),
   });
   const size = keep.get('caption-size');
@@ -97,6 +100,7 @@ export function startPlayback(
     look,
     picture: createStore<Picture | null>(null),
     alone: o.alone ?? false,
+    people: room.people,
     corner: { current: null },
     setCaptionSize(next) {
       look.set({ captionSize: next });

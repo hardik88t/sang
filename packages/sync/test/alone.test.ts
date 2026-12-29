@@ -1,4 +1,5 @@
 // Watching alone: the same room inside the page, kept on the device.
+import { livingTimers } from '@sang/kit';
 import type { Asks } from '@sang/protocol';
 import { SITE_RULES } from '@sang/room';
 import { RoomClient } from '@sang/room-client';
@@ -18,7 +19,7 @@ function open(world: World, kept: Kept = { room: new Map(), resume: null }) {
   const places: Asks['progress.save']['in'][] = [];
   let player: FakePlayer | null = null;
   let turn = -1;
-  const { timers } = world;
+  const timers = livingTimers(world.timers);
   const room = new RoomClient({
     timers,
     memory: {
@@ -127,6 +128,22 @@ describe('watching alone', () => {
     // Its place is written down every 15 seconds.
     expect(c.client.position()).toBeGreaterThan(at - 16);
     expect(c.client.position()).toBeLessThan(at + 4);
+  });
+
+  it('a computer that slept for an hour goes on at the same second', async () => {
+    const world = new World();
+    const { client, player } = open(world);
+    await run(world, 100);
+    client.ask({ do: 'put', item: { key: 'one', title: 'One' } });
+    client.ask({ do: 'add', items: [{ key: 'two', title: 'Two' }] });
+    await run(world, 10_000);
+    const at = player().time;
+    world.sleep(3_600_000, player());
+    await run(world, 2_000);
+    expect(client.film()?.key).toBe('one');
+    expect(player().time).toBeGreaterThan(at);
+    expect(player().time).toBeLessThan(at + 4);
+    expect(player().jumps).toBe(0);
   });
 
   it('keeps the place when they stop watching', async () => {

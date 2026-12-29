@@ -260,7 +260,7 @@ export function createVideoScreen(
     Array.from({ length: r.length }, (_, i) => [r.start(i), r.end(i)] as const);
 
   const screen = {
-    limits: VIDEO,
+    limits: hooks.limits ?? VIDEO,
     load(next: VideoFilm) {
       film = next;
       tries = 0;

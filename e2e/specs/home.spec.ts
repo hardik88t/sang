@@ -25,7 +25,7 @@ test('each room says who can open it and whose it is [Q-432]', async ({ person }
   const row = (name: string) => asha.page.getByRole('main').getByRole('listitem').filter({ hasText: name });
   await expect(row('Just me')).toContainText('Unlisted');
   await expect(row('Just me')).not.toContainText('by ');
-  await expect(row('Open house').filter({ hasText: ravi.name })).toContainText(`Public · by ${ravi.name}`);
+  await expect(row('Open house').filter({ hasText: ravi.name })).toContainText(`Public · Up to 4 · by ${ravi.name}`);
 });
 
 test('who can open a room: three choices, each explained, and the one that holds is marked [Q-427]', async ({

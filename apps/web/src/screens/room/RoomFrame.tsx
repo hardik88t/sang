@@ -3,11 +3,12 @@ import { cx, EDGE, type MenuGroups, useSideSwipe } from '@/ui';
 import { type RoomLayout, useAppHeight, useRoomLayout } from './layout.ts';
 import { MiniFilm, useCorner } from './MiniFilm.tsx';
 import { FilmBar, type FilmHead, FilmLine, RoomBar, type RoomHead, RoomLine } from './RoomBar.tsx';
-import { SidePanel } from './SidePanel.tsx';
-import { type Side, type Stage, StageContext, useAwake, useSide } from './stage.ts';
+import { SidePanel, type SideParts } from './SidePanel.tsx';
+import { type Stage, StageContext, useAwake, useSide } from './stage.ts';
 
 export interface RoomFrameProps {
-  room: RoomHead;
+  /** null: someone watches alone. */
+  room: RoomHead | null;
   film: FilmHead | null;
   /** The film moves: only then do the controls go away by themselves. */
   running: boolean;
@@ -31,7 +32,7 @@ export interface RoomFrameProps {
   notice?: ReactNode;
   /** The call. Lies over the whole window, on every page. */
   circles?: ReactNode;
-  side: Record<Side, ReactNode>;
+  side: SideParts;
   /** On the film's line under it, on a laptop: keep, download, more. */
   filmActions?: ReactNode;
   /** Under that, when the window is tall enough: what comes next. */
@@ -40,6 +41,7 @@ export interface RoomFrameProps {
   onSmall: () => void;
   onOpen: () => void;
   onLeave: () => void;
+  /** How others get in: the room's link, or for someone alone a room to go to with the film. */
   onShare: () => void;
   onToggle: () => void;
 }
@@ -74,7 +76,7 @@ const ASIDE: Record<RoomLayout | 'mini', string> = {
   mini: 'hidden',
 };
 
-/** The room's window: where the film, the people, the chat and everything one can do lie, however the window is
+/** The window of a room, or of someone watching alone: where the film, the people, the chat and everything one can do lie, however the window is
     held. It knows nothing of rooms or players; each part comes in through its slot. */
 export function RoomFrame(p: RoomFrameProps) {
   const layout = useRoomLayout();
@@ -82,9 +84,10 @@ export function RoomFrame(p: RoomFrameProps) {
   useAppHeight(layout === 'upright' && !p.mini);
   const stay = !p.running || p.busy === true;
   const { awake, wake, rest } = useAwake(stay);
-  const { side, setSide } = useSide(layout);
+  const { side, setSide } = useSide(layout, p.room ? 'chat' : 'queue');
   const { corner, pull } = useCorner();
-  const title = p.film ? `${p.film.title} · ${p.room.name}` : p.room.name;
+  const name = p.room?.name ?? p.film?.title ?? 'Watching alone';
+  const title = p.room && p.film ? `${p.film.title} · ${name}` : name;
   useEffect(() => {
     if (!p.mini) document.title = `${title} · Sang`;
   }, [title, p.mini]);
@@ -112,11 +115,11 @@ export function RoomFrame(p: RoomFrameProps) {
       {/* The same element either way: another kind of element would start the film anew. */}
       <section
         role={p.mini ? 'region' : 'main'}
-        aria-label={p.room.name}
+        aria-label={name}
         data-theme={dark && 'dark'}
         className={cx('text-text', FRAME[look])}
       >
-        {!p.mini && <h1 className="sr-only">{p.room.name}</h1>}
+        {!p.mini && <h1 className="sr-only">{name}</h1>}
         <div className={cx(MAIN[look], apart && 'translate-y-[calc((100dvh-var(--film))/2-var(--cut))]')}>
           {look === 'wide' && (
             <div
@@ -204,7 +207,7 @@ export function RoomFrame(p: RoomFrameProps) {
             )}
             {p.mini && (
               <MiniFilm
-                name={p.room.name}
+                name={p.room?.name ?? null}
                 playing={p.film ? p.running : null}
                 onToggle={p.onToggle}
                 onOpen={p.onOpen}
@@ -212,7 +215,9 @@ export function RoomFrame(p: RoomFrameProps) {
               />
             )}
           </div>
-          {look === 'upright' && <RoomLine room={p.room} film={p.film} queued={p.queued} menu={p.menu} />}
+          {look === 'upright' && (
+            <RoomLine room={p.room} film={p.film} queued={p.queued} menu={p.menu} onShare={p.onShare} />
+          )}
           {look === 'wide' && (
             <div
               className={cx(
@@ -239,7 +244,7 @@ export function RoomFrame(p: RoomFrameProps) {
           )}
           {...(look === 'side' ? swipe : {})}
         >
-          <SidePanel parts={p.side} queued={p.queued} here={p.room.here.length} />
+          <SidePanel parts={p.side} queued={p.queued} here={p.room?.here.length ?? 0} />
         </aside>
       </section>
       {p.circles}

@@ -1,6 +1,7 @@
 // A film in a room, as the people in it see it.
 import type { Locator, Page } from '@playwright/test';
 import { gaps, summary, takePictures, watchPictures } from '../measure/instep.ts';
+import { problemsOn } from './access.ts';
 import type { Person } from './person.ts';
 
 /** What the film itself is doing on this page. */
@@ -46,18 +47,26 @@ export async function wake(page: Page) {
   const box = await page.locator('[data-stage]').boundingBox();
   if (!box) throw new Error('No film on this page');
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 4 };
-  if (await shows(button)) return;
-  if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) await page.touchscreen.tap(at.x, at.y);
-  else {
-    await page.mouse.move(at.x, at.y);
-    await page.mouse.move(at.x + 5, at.y);
+  if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+    if (!(await shows(button))) await page.touchscreen.tap(at.x, at.y);
+    return;
   }
+  // Also when they show: they may be about to go.
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.move(at.x + 5, at.y);
 }
 /** Seen, and not only there: controls that went away are still in the page. */
 export const shows = (it: Locator) =>
   it.evaluate((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }), undefined, {
     timeout: 1_000,
   });
+
+/** What's wrong with a page that has a film on it, once nothing fades any more. The film's line is as thin as it looks
+    on an upright phone: the whole film can be pulled instead. */
+export async function filmProblems(page: Page) {
+  await settled(page);
+  return (await problemsOn(page)).filter(({ where }) => !/"Place in the film" \d+×24$/.test(where));
+}
 
 /** Nothing is on its way any more: what fades in is hard to read until it's there. */
 export const settled = (page: Page) =>
@@ -72,4 +81,15 @@ export async function apart(a: Page, b: Page, ms = 2_000) {
   await a.waitForTimeout(ms);
   const [one, two] = await Promise.all([takePictures(a), takePictures(b)]);
   return summary(gaps(one, two));
+}
+
+/** The film's line, which is where in it they are. */
+export const line = (page: Page) => page.getByRole('slider', { name: 'Place in the film' });
+/** At a place on the film's line, from 0 to 1. */
+export async function pressLine(page: Page, part: number) {
+  const box = await line(page).boundingBox();
+  if (!box) throw new Error('No line');
+  const at = { x: box.x + box.width * part, y: box.y + box.height / 2 };
+  if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) await page.touchscreen.tap(at.x, at.y);
+  else await page.mouse.click(at.x, at.y);
 }

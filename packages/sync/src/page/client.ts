@@ -25,6 +25,9 @@ export const ANSWER_MS = 5_000;
 const ASK_FAST = { times: 5, every: 250 };
 const ASK_SLOW_MS = 20_000;
 
+/** What is on in one place, as what puts it on in another: with its second and its queue. */
+export type Along = Extract<QueueCommand, { do: 'put' }>;
+
 export interface ClientHooks {
   /** false when there's no connection to send it on. */
   send(msg: PlaybackIn | QueueIn): boolean;
@@ -219,7 +222,7 @@ export function createPlaybackClient(hooks: ClientHooks) {
     },
 
     /** What is on here, as a command that puts it on in another room. null when there is nothing to take along. */
-    takeAlong(): QueueCommand | null {
+    takeAlong(): Along | null {
       const on = self.film();
       if (!on || on.kind === 'shared') return null;
       const bare = ({ key, title }: Item): Item => ({ key, title });

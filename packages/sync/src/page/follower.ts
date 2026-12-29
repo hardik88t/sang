@@ -46,6 +46,8 @@ export interface FollowLimits {
 
 /** Standing still is no looser than moving: two devices may each be off by as much, one to either side. */
 export const VIDEO: FollowLimits = { jump: 2, still: 0.045, nudge: { from: 0.045, calm: 0.015 } };
+/** Nobody to be in step with: a pause stays on the picture it was pressed at, without a jump to the room's exact second. */
+export const ALONE: FollowLimits = { ...VIDEO, still: 0.5 };
 /** YouTube only takes its own speeds, a jump there shows, and it says its place a few times a second. */
 export const YOUTUBE: FollowLimits = { jump: 2, still: 0.3, nudge: { from: 0.15, calm: 0.06, steps: SPEEDS, over: 5 } };
 

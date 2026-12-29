@@ -7,6 +7,17 @@ export async function enter(who: Person, id: string, name = 'Film night') {
   await who.open(`/r/${id}`);
   await showPeople(who.page, name);
 }
+/** Everybody is in, and sees that the others are: before that a reaction would reach nobody. */
+export const comeIn = (id: string, ...people: Person[]) =>
+  Promise.all(
+    people.map(async (one) => {
+      await one.open(`/r/${id}`);
+      await one.page
+        .getByRole('main')
+        .getByText(people.length > 1 ? new RegExp(`^${people.length} here`) : 'Only you here')
+        .waitFor();
+    }),
+  );
 /** The room's name, with who is here under it, opens the list. */
 export const showPeople = (page: Page, name = 'Film night') =>
   page

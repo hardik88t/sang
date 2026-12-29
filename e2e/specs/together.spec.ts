@@ -2,7 +2,7 @@
 // The cameras and microphones are made up, so how it sounds is not checked here.
 import type { Page } from '@playwright/test';
 import { problemsOn } from '../kit/access.ts';
-import type { Person } from '../kit/person.ts';
+import { comeIn } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
 
 const call = (page: Page) => page.getByRole('region', { name: 'In the call' });
@@ -13,18 +13,6 @@ const write = async (page: Page, text: string) => {
   await page.getByRole('textbox', { name: 'Chat message' }).fill(text);
   await page.getByRole('textbox', { name: 'Chat message' }).press('Enter');
 };
-/** Everybody is in, and sees that the others are: before that a reaction would reach nobody. */
-const comeIn = (id: string, ...people: Person[]) =>
-  Promise.all(
-    people.map(async (one) => {
-      await one.open(`/r/${id}`);
-      await one.page
-        .getByRole('main')
-        .getByText(new RegExp(`^${people.length} here`))
-        .waitFor();
-    }),
-  );
-
 test('a call: who is muted for everyone comes back by their own press only [Q-100, Q-101]', async ({ person }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   await comeIn((await asha.makeRoom()).id, asha, ravi);

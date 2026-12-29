@@ -11,6 +11,8 @@ export interface RoomView {
   href: string;
   /** Usernames of who is inside, you left out. */
   here: readonly string[];
+  /** This page is in it. */
+  inside?: boolean;
   film?: { title: string; poster?: string | null; at?: number; length?: number; playing: boolean } | null;
   /** The last film, when nobody is in. */
   last?: string | null;
@@ -24,8 +26,8 @@ const PLAIN = `${COVER} focus-visible:after:outline-accent-text`;
 
 /** One line on what is going on: "41 min into Copper Moon". */
 export function happening(r: RoomView): string {
-  if (!r.here.length) return r.last ? `Last watched ${r.last}` : 'Nobody here yet';
-  if (!r.film) return 'Choosing what to watch';
+  if (!r.here.length && !r.inside) return r.last ? `Last watched ${r.last}` : 'Nobody here yet';
+  if (!r.film) return r.here.length ? 'Choosing what to watch' : 'Only you here';
   if (!r.film.playing) return `Paused on ${r.film.title}`;
   return r.film.at && r.film.at >= 60 ? `${span(r.film.at)} into ${r.film.title}` : `Watching ${r.film.title}`;
 }

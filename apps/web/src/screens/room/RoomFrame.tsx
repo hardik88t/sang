@@ -34,6 +34,8 @@ export interface RoomFrameProps {
   notice?: ReactNode;
   /** The call. Lies over the whole window, on every page. */
   circles?: ReactNode;
+  /** Beside the room's name: the way into a call that is going on. */
+  call?: ReactNode;
   side: SideParts;
   /** On the film's line under it, on a laptop: keep, download, more. */
   filmActions?: ReactNode;
@@ -147,7 +149,7 @@ export function RoomFrame(p: RoomFrameProps) {
                 calm && 'opacity-45 focus-within:opacity-100 hover:opacity-100',
               )}
             >
-              <RoomBar name={name} room={p.room} menu={p.menu} onSmall={p.onSmall} onShare={p.onShare} />
+              <RoomBar name={name} room={p.room} menu={p.menu} call={p.call} onSmall={p.onSmall} onShare={p.onShare} />
             </div>
           )}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: it only sees that a mouse moves; everything one can do has its own button */}
@@ -236,7 +238,15 @@ export function RoomFrame(p: RoomFrameProps) {
             )}
           </div>
           {look === 'upright' && (
-            <RoomLine name={name} room={p.room} film={p.film} queued={p.queued} menu={p.menu} onShare={p.onShare} />
+            <RoomLine
+              name={name}
+              room={p.room}
+              film={p.film}
+              queued={p.queued}
+              menu={p.menu}
+              call={p.call}
+              onShare={p.onShare}
+            />
           )}
           {look === 'wide' && (
             <div

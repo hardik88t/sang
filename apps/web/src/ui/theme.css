@@ -103,10 +103,14 @@
 @layer base {
   html {
     background: var(--bg);
-    overscroll-behavior-y: contain;
     text-size-adjust: 100%;
     scroll-padding-top: calc(var(--header-h) + var(--safe-t) + 12px);
     -webkit-tap-highlight-color: transparent;
+  }
+  /* Pulling a page down to load it again is the browser's own gesture. It is off where loading again loses something:
+     a room, in full or in a corner, an open sheet, a form. */
+  html:has([data-stage], [role="dialog"], form) {
+    overscroll-behavior-y: contain;
   }
   body {
     background: var(--bg);

@@ -21,7 +21,7 @@ export function HomePage() {
       menuOf={() => []}
       onNewRoom={sheets.newRoom}
       onAdd={sheets.add}
-      onJoinByLink={sheets.search}
+      onJoinByLink={() => sheets.search()}
     />
   );
 }

@@ -10,17 +10,25 @@ import { happening, people, type RoomView } from '@/ui';
 /** What search looks through: rooms and things to do, and the Library once its thread's list is in. */
 export function SearchHost({
   open,
+  start,
   rooms,
   onClose,
   onNewRoom,
 }: {
   open: boolean;
+  /** What is typed already when it opens. A new object for each time. */
+  start: { text: string };
   rooms: readonly RoomView[];
   onClose: () => void;
   onNewRoom: () => void;
 }) {
   const navigate = useNavigate();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(start.text);
+  const [last, setLast] = useState(start);
+  if (start !== last) {
+    setLast(start);
+    setQ(start.text);
+  }
   const theme = useStore(prefs).theme;
   const asFound = (r: RoomView): Found => ({
     id: r.id,

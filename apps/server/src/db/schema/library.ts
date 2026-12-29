@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { users } from './accounts.ts';
 import { at, level } from './columns.ts';
+import { kept } from './kept.ts';
 
 // Owner: the library thread.
 
@@ -33,8 +34,9 @@ export const videos = sqliteTable(
     fails: integer('fails').notNull().default(0),
     failedAt: at('failed_at').notNull().default(0),
     createdAt: at('created_at').notNull(),
+    keptId: text('kept_id').references(() => kept.id, { onDelete: 'set null' }), // Sang's own copy, if there is one
   },
-  (t) => [uniqueIndex('videos_ref').on(t.kind, t.ref)],
+  (t) => [uniqueIndex('videos_ref').on(t.kind, t.ref), index('videos_kept').on(t.keptId)],
 );
 // Someone's Library: a film they added, played or put in a playlist.
 export const items = sqliteTable(

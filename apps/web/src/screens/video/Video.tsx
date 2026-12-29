@@ -52,8 +52,8 @@ export interface VideoData {
   /** It takes its level from a playlist then. */
   levelFrom?: string;
   playlists: ReadonlyArray<{ id: string; name: string; href: string; mine: boolean }>;
-  /** The copy Sang keeps. Left out, like the two below it, where there is no such thing. */
-  copy?: { state: 'none' | 'kept' | 'making' | 'never'; note?: string; job?: JobView };
+  /** The copy Sang keeps. `fixed`: someone else's. Left out, like the two below it, where there is no such thing. */
+  copy?: { state: 'none' | 'kept' | 'making' | 'never'; note?: string; job?: JobView; fixed?: boolean };
   device?: { state: 'none' | 'part' | 'here'; note?: string; job?: JobView };
   tracks?: ReadonlyArray<{ id: string; label: string; note: string }>;
 }
@@ -252,6 +252,7 @@ export function Video(p: VideoProps) {
                             job={v.copy.job}
                             note={v.copy.note ?? 'Sang’s own copy, so it plays even if the link stops'}
                             on={v.copy.state === 'kept'}
+                            fixed={v.copy.fixed}
                             add="Keep a copy"
                             remove="Delete"
                             onChange={(keep) => p.onCopy?.(keep)}
@@ -320,6 +321,7 @@ function Keep({
   label,
   note,
   on,
+  fixed,
   job,
   add,
   remove,
@@ -329,6 +331,8 @@ function Keep({
   label: string;
   note: string;
   on: boolean;
+  /** It isn't theirs to change. */
+  fixed?: boolean | undefined;
   job?: JobView;
   add: string;
   remove: string;
@@ -338,7 +342,7 @@ function Keep({
     <div className="py-2.5">
       <div className="flex min-h-9 items-center gap-4">
         <RowText icon={icon} label={label} note={job ? undefined : note} />
-        {!job && (
+        {!job && !fixed && (
           <Button small onClick={() => onChange(!on)}>
             {on ? remove : add}
           </Button>

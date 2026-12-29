@@ -7,12 +7,15 @@ import { errorResponse, Refused } from './core/errors.ts';
 import { pageHeaders } from './core/headers.ts';
 import type { App } from './core/implement.ts';
 import { filmRoutes } from './films/routes.ts';
+import { doChores } from './kept/chores.ts';
+import { keptRoutes } from './kept/routes.ts';
 import { playlistRoutes } from './library/playlist-routes.ts';
 import { videoRoutes } from './library/video-routes.ts';
 import { phoneRoutes } from './phone/routes.ts';
 import { roomRoutes } from './rooms/routes.ts';
 import { userRoutes } from './users/notify.ts';
 
+export { FilmJob } from './kept/FilmJob.ts';
 export { RoomObject } from './rooms/RoomObject.ts';
 export { UserChannel } from './users/UserChannel.ts';
 
@@ -25,6 +28,7 @@ roomRoutes(app);
 videoRoutes(app);
 playlistRoutes(app);
 filmRoutes(app);
+keptRoutes(app);
 userRoutes(app);
 phoneRoutes(app);
 
@@ -67,4 +71,7 @@ app.get('*', async (c) => {
 
 app.onError((error) => errorResponse(error, 'app'));
 
-export default { fetch: app.fetch } satisfies ExportedHandler<Env>;
+export default {
+  fetch: app.fetch,
+  scheduled: ({ scheduledTime }, env) => doChores(env, scheduledTime),
+} satisfies ExportedHandler<Env>;

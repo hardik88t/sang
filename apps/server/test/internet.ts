@@ -18,14 +18,18 @@ export class Internet {
   folders = new Map<string, string[] | false>();
   lists = new Map<string, string[]>();
   links = new Map<string, number>();
-  /** Whole files at a link, which any part can be asked of. */
+  /** Whole files at a link, or on Drive by name, which any part can be asked of. */
   zips = new Map<string, Uint8Array<ArrayBuffer>>();
+  /** Links that never answer. */
+  silent = new Set<string>();
   asked: string[] = [];
 
   constructor() {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
       this.asked.push(url.href);
+      if (this.silent.has(url.href))
+        await new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(new Error('cut'))));
       return this.#answer(url, new Headers(init?.headers));
     });
   }
@@ -33,7 +37,8 @@ export class Internet {
   #answer(url: URL, headers: Headers): Response {
     if (url.host === 'www.googleapis.com') {
       if (headers.get('referer') !== 'https://sang.test/') return Response.json({}, { status: 403 });
-      return this.#drive(url);
+      const file = url.searchParams.has('alt') && [...this.zips].find(([name]) => url.pathname.endsWith(driveId(name)));
+      return file ? part(file[1], headers.get('range')) : this.#drive(url);
     }
     if (url.pathname === '/oembed') {
       const id = new URL(url.searchParams.get('url') ?? '').searchParams.get('v') ?? '';
@@ -88,6 +93,14 @@ function part(file: Uint8Array<ArrayBuffer>, range: string | null): Response {
     status: 206,
     headers: { 'content-range': `bytes ${from}-${end}/${file.length}` },
   });
+}
+
+/** What passes for an MP4 of this size. */
+export function filmOf(size: number, seed = 7): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(size);
+  for (let i = 0; i < size; i++) bytes[i] = (i * seed + (i >> 7)) & 255;
+  bytes.set(mp4.subarray(0, 12));
+  return bytes;
 }
 
 /** A zip as other programs make them. `squeezed` ones are packed, the rest are stored as they are. */

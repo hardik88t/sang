@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useGo } from '@/app/go.ts';
 import { orNone, shown } from '@/app/loaded.ts';
+import { copyOf, keepFilm, keptQuery, letFilmGo } from '@/features/kept/kept.ts';
 import { markWatched, takeOffShared, takeOut } from '@/features/library/changes.ts';
 import { libraryAt, playlistAt, watchAt } from '@/features/library/places.ts';
 import { videoQuery } from '@/features/library/queries.ts';
@@ -16,6 +17,9 @@ export function VideoPage() {
   const sheets = useSheets();
   const of = orNone(useQuery(videoQuery(key)));
   const video = of.state === 'ready' ? of.data : null;
+  // Beside the page and not before it: a video shows without it too.
+  const { data: kept } = useQuery(keptQuery(key));
+  const copy = kept && copyOf(key, kept, Date.now());
   const leave = (tab: 'videos' | 'shared') => go(libraryAt({ tab }), { replace: true });
   /** What can be done with it once it's known. */
   const act = (what: (video: VideoDetails) => void) => () => {
@@ -34,7 +38,8 @@ export function VideoPage() {
   });
   return (
     <Video
-      of={shown(of, (one) => one && dataOf(one))}
+      of={shown(of, (one) => one && { ...dataOf(one), ...(copy ? { copy } : {}) })}
+      onCopy={(keep) => void (keep ? keepFilm(key) : letFilmGo(key))}
       onPlay={(from) => go(watchAt(key, from === 'start' ? { at: 0 } : {}))}
       onRoom={act(({ title }) => sheets.open({ is: 'intoRoom', bring: { title, what: { add: key } } }))}
       onRename={act((one) => sheets.open({ is: 'renameVideo', video: one }))}

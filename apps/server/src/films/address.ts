@@ -7,6 +7,7 @@ import type { Db } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { refuse } from '../core/errors.ts';
 import { readSigned, sign } from '../core/sign.ts';
+import { keptFile, readKept, sendKept } from '../kept/files.ts';
 import { versionOf } from './mime.ts';
 import type { OpenFilm } from './open.ts';
 import { sendZipped, zipRow } from './zipped.ts';
@@ -32,20 +33,20 @@ export interface Asker {
 }
 
 /**
- * Where a film's bytes are. Google sends a Drive film itself, with a key that only works on Sang's pages. A film
- * in a zip comes through Sang.
+ * Where a film's bytes are. One that Sang keeps comes from its own storage, whatever became of its link. Else Google
+ * sends a Drive film itself, with a key that only works on Sang's pages, and a film in a zip comes through Sang.
  */
 export async function addressOf(
   env: Env,
   film: OpenFilm,
   { session, request }: Asker,
 ): Promise<{ url: string; expires: number | null }> {
-  const { kind, ref, key, by } = film;
-  if (kind === 'drive') {
+  const { kind, ref, key, by, kept } = film;
+  if (!kept && kind === 'drive') {
     if (!env.DRIVE_KEY) refuse('off', 'Drive links aren’t set up on this Sang (it needs a Drive API key).');
     return { url: driveAddress(ref, env.DRIVE_KEY ?? ''), expires: null };
   }
-  if (kind !== 'zip') return { url: pageOf(kind, ref) ?? '', expires: null };
+  if (!kept && kind !== 'zip') return { url: pageOf(kind, ref) ?? '', expires: null };
   const says: MediaToken = { key, version: versionOf(film), session: session ?? '', by };
   const token = await sign(env, MEDIA, says, ADDRESS_SECONDS);
   return { url: `${new URL(request.url).origin}/media/${token}`, expires: Date.now() + ADDRESS_SECONDS * 1000 };
@@ -72,11 +73,15 @@ export async function sendMedia(
   const [[holds], [zip]] = await batch(db, [
     read<{
       holds: number;
+      info: string;
+      kept: string | null;
     }>(sql`SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ${session} AND expires_at > ${Date.now()})
-        AND EXISTS (SELECT 1 FROM users WHERE id = ${by.id} AND role = ${by.role}) AND ${openVideo(by)} AS holds
-      FROM videos v WHERE v.id = ${key}`),
+        AND EXISTS (SELECT 1 FROM users WHERE id = ${by.id} AND role = ${by.role}) AND ${openVideo(by)} AS holds, v.info, ${keptFile} AS kept
+      FROM videos v LEFT JOIN kept c ON c.id = v.kept_id WHERE v.id = ${key}`),
     zipRow(key),
   ]);
-  if (!holds?.holds || !zip || versionOf(zip) !== version) return ended();
-  return sendZipped(db, key, zip, request, later);
+  if (!holds?.holds || versionOf(holds) !== version) return ended();
+  const kept = readKept(holds.kept);
+  if (kept && env.FILMS) return sendKept(env.FILMS, db, kept, request, later);
+  return zip ? sendZipped(db, key, zip, request, later) : ended();
 }

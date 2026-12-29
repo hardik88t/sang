@@ -71,8 +71,8 @@ it('goes on with a finished copy at the same place', async () => {
   const seat = await ann.enter(room.id);
   await putOn(seat);
   const object = await objectOf(room.id);
-  await object.renewFilm({ key: 'url:other', title: 'Another', kind: 'film', version: '2', length: 600 });
-  await object.renewFilm({ key: 'url:x', title: 'Harbour', kind: 'film', version: '2', length: 600 });
+  await object.renewFilm({ key: 'url:other', version: '2', length: 600 });
+  await object.renewFilm({ key: 'url:x', version: '2', length: 600 });
   const { turn } = await seat.wait('pb.film', (m) => m.film?.version === '2');
   expect(turn).toBe(1);
   expect(await seat.wait('pb.state', (m) => m.cue === 2)).toMatchObject({ playing: true });

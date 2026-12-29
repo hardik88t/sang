@@ -7,6 +7,7 @@ import type { Db } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { gone, Refused } from '../core/errors.ts';
 import type { VideoInfo } from '../db/schema/library.ts';
+import { keptFile, readKept } from '../kept/files.ts';
 import { inList } from '../library/rows.ts';
 import { googleOf, lookUp, tell } from '../library/sites.ts';
 import { refreshSource } from '../library/sources.ts';
@@ -25,6 +26,8 @@ export interface FilmRow {
   ref: string;
   title: string;
   info: string;
+  /** Sang's own copy, when it can be played: `readKept`. */
+  kept: string | null;
   fails: number;
   at: number | null;
   watched: number | null;
@@ -37,8 +40,8 @@ export interface FilmRow {
 /** A film as one person sees it: under their own name for it, from where they left it. */
 export async function readFilm(db: Db, me: Pick<Viewer, 'id' | 'role'>, key: string): Promise<FilmRow | null> {
   const [row] = await db.all<FilmRow>(sql`SELECT v.id AS key, v.kind, v.ref, COALESCE(i.title, v.title) AS title,
-      v.info, v.fails, g.position AS at, g.watched, g.forgotten, ${openVideo(me)} AS open
-    FROM videos v LEFT JOIN items i ON i.owner_id = ${me.id} AND i.video_id = v.id
+      v.info, ${keptFile} AS kept, v.fails, g.position AS at, g.watched, g.forgotten, ${openVideo(me)} AS open
+    FROM videos v LEFT JOIN kept c ON c.id = v.kept_id LEFT JOIN items i ON i.owner_id = ${me.id} AND i.video_id = v.id
     LEFT JOIN progress g ON g.user_id = ${me.id} AND g.video_id = v.id WHERE v.id = ${key}`);
   return row ?? null;
 }
@@ -99,7 +102,7 @@ export async function openInRoom(
  * comes with only its name. When the site doesn't answer the player may still try.
  */
 export async function lookOnce(env: Env, db: Db, film: OpenFilm, request: Request): Promise<OpenFilm> {
-  if (film.info !== '{}' || film.kind === 'youtube') return film;
+  if (film.info !== '{}' || film.kind === 'youtube' || film.kept) return film;
   try {
     return await lookAgain(env, db, film, request);
   } catch (error) {
@@ -108,8 +111,12 @@ export async function lookOnce(env: Env, db: Db, film: OpenFilm, request: Reques
   }
 }
 
-/** Asks its site again, after a player couldn't open it, and counts it when the film is what's wrong. */
+/**
+ * Asks its site again, after a player couldn't open it, and counts it when the film is what's wrong. One that Sang
+ * keeps doesn't depend on its site any more.
+ */
 export async function lookAgain(env: Env, db: Db, film: OpenFilm, request: Request): Promise<OpenFilm> {
+  if (film.kept) return film;
   const google = googleOf(env, request);
   try {
     if (film.kind === 'zip') {
@@ -130,7 +137,11 @@ export async function lookAgain(env: Env, db: Db, film: OpenFilm, request: Reque
 }
 
 export async function playable(env: Env, film: OpenFilm, asker: Asker): Promise<PlayableFilm> {
-  const info = JSON.parse(film.info) as VideoInfo;
+  const kept = readKept(film.kept);
+  const known = JSON.parse(film.info) as VideoInfo;
+  const info: VideoInfo = kept
+    ? { type: kept.type, size: kept.file.size, ...(kept.seconds ? { duration: kept.seconds } : {}) }
+    : known;
   const { url, expires } = await addressOf(env, film, asker);
   const isStream = info.format === 'hls';
   const mime = isStream ? 'application/vnd.apple.mpegurl' : mimeOf(info);
@@ -138,7 +149,7 @@ export async function playable(env: Env, film: OpenFilm, asker: Asker): Promise<
     key: film.key,
     version: versionOf(film),
     title: film.title,
-    length: info.duration ?? null,
+    length: info.duration ?? known.duration ?? null,
     kind: film.kind === 'youtube' ? 'youtube' : isStream ? 'hls' : 'file',
     url,
     youtube: film.kind === 'youtube' ? film.ref : null,

@@ -2,7 +2,7 @@
 // If it doesn't, the version before goes back. Used by .github/workflows/deploy-beta.yml.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { APP_STORE, betaDomain, writeConfig } from './config.ts';
+import { APP_STORE, betaDomain, FILM_STORE, writeConfig } from './config.ts';
 import { keysOf } from './keys.ts';
 
 const NAME = 'sang-beta';
@@ -52,6 +52,27 @@ function appStore(): string | null {
     console.warn('::warning::There is no place for the Android app. May the token use Workers KV?');
     return null;
   }
+}
+
+/** Where films are kept, made the first time. Without it films play from their own links only. */
+function filmStore(): string | null {
+  const isThere = () => {
+    try {
+      wrangler(['r2', 'bucket', 'info', FILM_STORE, '--json']);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (isThere()) return FILM_STORE;
+  try {
+    wrangler(['r2', 'bucket', 'create', FILM_STORE, '--location', 'apac']);
+  } catch {
+    // Said below, unless it's there after all.
+  }
+  if (isThere()) return FILM_STORE;
+  console.warn('::warning::There is no bucket for films. May the token use R2?');
+  return null;
 }
 
 /** The Worker behind an address; null when Cloudflare doesn't say. */
@@ -128,6 +149,7 @@ const config = writeConfig({
   version,
   live: worker ? { domain: live, worker } : null,
   app: appStore(),
+  films: filmStore(),
 });
 const before = liveVersion(config);
 wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', config]);

@@ -147,6 +147,7 @@ export async function publish(
     note,
     captions: some,
     version: sure(file.base.split('/').pop()),
+    asIs: work.kind === 'copy' && file.base === work.raw?.base,
     audio: about?.audio ?? [],
     chapters: about?.chapters ?? [],
     height: about?.picture?.height ?? null,

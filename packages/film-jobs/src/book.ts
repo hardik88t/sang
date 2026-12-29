@@ -20,6 +20,8 @@ export interface FilmFacts {
   type: string;
   /** Another one whenever the bytes are. */
   version: string;
+  /** Byte for byte what its own link sends. */
+  asIs: boolean;
   seconds: number | null;
   height: number | null;
   audio: Look['audio'];

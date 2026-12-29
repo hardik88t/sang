@@ -1,0 +1,41 @@
+import type { File } from '@sang/film-jobs';
+import { pour } from '@sang/film-jobs';
+import { sql } from 'drizzle-orm';
+import type { Db } from '../core/db.ts';
+import { answerWith, hasBody, replyTo } from '../films/reply.ts';
+
+/** A kept film that can be played. */
+export interface KeptFile {
+  id: string;
+  file: File;
+  type: string;
+  version: string;
+  seconds: number | null;
+  /** Its link stopped partway: it plays up to `seconds`. */
+  part: number;
+}
+
+/** It as JSON, or NULL, for a query with the row of `kept` as `c`. */
+export const keptFile = sql`CASE WHEN c.file IS NOT NULL THEN json_object('id', c.id, 'file', json(c.file),
+  'type', c.type, 'version', c.version, 'seconds', c.seconds, 'part', c.state = 'part') END`;
+export const readKept = (text: string | null | undefined) => (text ? (JSON.parse(text) as KeptFile) : null);
+
+/** Being watched is written down this often. */
+const USED_MS = 5 * 60_000;
+
+/** A film from the bucket, or the part of it that was asked for. */
+export function sendKept(
+  bucket: R2Bucket,
+  db: Db,
+  { id, file, type, version }: KeptFile,
+  request: Request,
+  later: (work: Promise<unknown>) => void,
+): Response {
+  const reply = replyTo(request, { size: file.size, type, tag: version });
+  if (!hasBody(request, reply)) return answerWith(reply, null);
+  const { readable, writable } = new FixedLengthStream(reply.to - reply.from + 1);
+  later(pour(bucket, file, reply.from, reply.to, writable));
+  const now = Date.now();
+  later(Promise.resolve(db.run(sql`UPDATE kept SET used_at = ${now} WHERE id = ${id} AND used_at < ${now - USED_MS}`)));
+  return answerWith(reply, readable);
+}

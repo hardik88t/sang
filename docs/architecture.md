@@ -27,7 +27,8 @@ packages/
   sync/           playback  clock, playback part, queue part, follower, client side
   call/           calls     call part (server), CallSession, PeerLink, sound (DOM allowed under src/web)
   moments/        calls     chat part, reactions part, effects, marks, stage (DOM allowed under src/web)
-  library/ film-jobs/ device-films/   library
+  library/ device-films/              library
+  film-jobs/      storage   copying, unpacking, converting: every rule of it, without Cloudflare
   safe-url/       sign-in   which links people add may be opened by our machines
   bridge/         android   the typed bridge: messages, capabilities, web side
 apps/
@@ -40,15 +41,17 @@ apps/
       room/       lead      the watch screen: puts the areas' pieces together
       playback/ queue/ cast/ alone/      playback
       call/ chat/ reactions/ lights/ companion/ together/      calls
-      library/ downloads/ storage/       library (data, stores and logic; the look comes from ui/)
+      library/ downloads/                library (data, stores and logic; the look comes from ui/)
+      kept/                              storage
       auth/ admin/ account/              sign-in
     sw/           library   service worker
   server/src/
     index.ts core/ rooms/ db/            lead (db/schema/<area>.ts belongs to the area)
     auth/ admin/ access/ limits/         sign-in
     bring/                               sign-in   the Sang before this one, asked at the first sign-in
-    library/ films/ jobs/ cast/ audio/   library
-  converter/      library   the ffmpeg container
+    library/ films/ cast/                library
+    kept/                                storage   films kept in Sang: docs/kept-films.md
+  converter/      storage   the ffmpeg container
 android/          android
 e2e/ tools/ .github/   tests (deploy workflow: lead)
 docs/             lead, each area its own file
@@ -103,8 +106,8 @@ player on the room's line.
 - Nobody waits for ever: after `TIMES` (`src/room/waiting.ts`) the room goes on without a device, which catches up.
 - `connectPlayback(room, client, timers)` joins the page's side to a `RoomClient`; `createEngine` drives a `Driver`, the few
   things a player must be able to do.
-- Other parts: `ctx.part<PlaybackRoom>('playback').onNow()` tells the film and the place. The server: `renew(film)` when a
-  copy is ready. How far people got is kept by the room, through `progress.save`.
+- Other parts: `ctx.part<PlaybackRoom>('playback').onNow()` tells the film and the place. The server: `renew(news)` when the
+  film plays from somewhere else now. How far people got is kept by the room, through `progress.save`.
 
 In the page, `RoomClient` (`packages/room-client`) connects and comes back by itself. `send` is now or never (play, seek);
 `deliver` arrives once, also after a break (a chat line). Features listen with `client.on('pb.state', …)` before `join()`.

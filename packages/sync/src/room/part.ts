@@ -1,5 +1,4 @@
 import {
-  type Film,
   type PlaybackIn,
   type PlaybackOut,
   playbackAccepts,
@@ -11,6 +10,7 @@ import type { LeaveReason, Member, RoomContext, RoomPart } from '@sang/room';
 import {
   changeQueue,
   endIfAllDone,
+  type FilmNews,
   filmChanges,
   filmTimers,
   opened,
@@ -33,6 +33,8 @@ import {
 } from './state.ts';
 import { cannot, TIMES, waitingChanges } from './waiting.ts';
 
+export type { FilmNews };
+
 /** The first seconds of a film are only a look at it. */
 const KEEP_FROM_S = 5;
 /** A new round trip counts when it differs by more than this. */
@@ -42,8 +44,8 @@ const RTT_MS = 20;
 export interface PlaybackRoom {
   /** The film that is on, and where it is. */
   onNow(): { film: string; at: number } | null;
-  /** The server knows more about a film: its copy is ready, or it has another length. */
-  renew(film: Film): void;
+  /** The server knows more about a film: its copy is ready, or it has another length. Its name here stays. */
+  renew(news: FilmNews): void;
 }
 
 /**
@@ -259,8 +261,12 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
       const queued = [now, ...items, ...earlier].flatMap((x) => (x?.key === key ? x.by.account : []));
       return s.opening?.item.key === key ? [...queued, s.opening.account] : queued;
     },
-    film: () => (s.film ? { title: s.film.title, thumb: s.film.thumb ?? null, playing: s.playing } : null),
+    film: () => {
+      if (!s.film) return null;
+      const { key, title, thumb = null } = s.film;
+      return { key, title, thumb, playing: s.playing };
+    },
     onNow: () => (s.film ? { film: s.film.key, at: position(s, ctx.now()) } : null),
-    renew: (film) => step((d) => renew(d, film)),
+    renew: (news) => step((d) => renew(d, news)),
   };
 }

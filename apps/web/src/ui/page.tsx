@@ -186,7 +186,8 @@ export function Empty({
 }
 
 export type Loaded<T> =
-  | { state: 'loading' }
+  /** `tried`: no answer so far, and it's asked for again. */
+  | { state: 'loading'; tried?: boolean }
   | { state: 'failed'; retry: () => void; busy?: boolean; text?: string }
   | { state: 'offline' }
   | { state: 'ready'; data: T };

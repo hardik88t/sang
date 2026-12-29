@@ -1,10 +1,20 @@
 import { routes } from '@sang/protocol';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryCache, QueryClient } from '@tanstack/react-query';
 import { ANSWERS } from '@/sw/names.ts';
 import { ApiError, ask } from './api.ts';
 import { leaveRoom } from './room.ts';
 
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    // Something got through, so what couldn't is asked for once more. The rooms are asked for all the time: a page that
+    // said Sang can't be reached comes back by itself.
+    onSuccess: () =>
+      void queryClient.refetchQueries({
+        predicate: ({ state: { error, fetchStatus } }) =>
+          fetchStatus === 'idle' && error instanceof ApiError && error.code === 'offline',
+        type: 'active',
+      }),
+  }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

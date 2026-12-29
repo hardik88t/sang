@@ -1,8 +1,9 @@
 import type { VideoCard } from '@sang/protocol';
 import { useQuery } from '@tanstack/react-query';
 import { useRouteContext } from '@tanstack/react-router';
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo } from 'react';
 import { loaded, shown } from '@/app/loaded.ts';
+import { keeping } from '@/features/downloads/device.ts';
 import { deviceMenu } from '@/features/downloads/menu.ts';
 import { savedView } from '@/features/downloads/saved.ts';
 import { useFilmsHere } from '@/features/downloads/useDevice.ts';
@@ -30,6 +31,11 @@ export function HomePage() {
   const rooms = loaded(useRooms());
   const films = loaded(useQuery(homeQuery));
   const saved = useFilmsHere();
+  const cutOff = [rooms, films].some((of) => (of.state === 'loading' ? of.tried : of.state !== 'ready'));
+  // Then what's on this device is all there is to watch, and it's looked at right away.
+  useEffect(() => {
+    if (cutOff) void keeping();
+  }, [cutOff]);
   // Whole ones: the rest would stop halfway.
   const hereNow = useMemo(
     () =>

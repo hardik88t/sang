@@ -48,6 +48,29 @@ test('a film from the Library is downloaded, and plays from Home without a conne
   await expect.poll(() => second(page)).toBeGreaterThan(1);
 });
 
+test('Home shows what’s here while Sang can’t be reached, and all of it with one tap', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { key } = await hasFilm(asha, world, 'Harbour');
+  await asha.open(`/video/${key}`);
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect(page.getByText('Plays without internet', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await settles(asha);
+
+  asha.line.set('cut');
+  await page.goto('about:blank');
+  await asha.open('/');
+  const says = page.getByText('Sang can’t be reached. These films are on this device, so they play anyway.');
+  await expect(says).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Harbour' })).toBeVisible();
+
+  // It asks for the rooms, and once they come for everything else that didn't.
+  asha.line.set('open');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(says).toBeHidden();
+  await expect(page.getByRole('main').getByRole('button', { name: 'New room' })).toBeVisible();
+});
+
 test('a playlist comes one film after another, stops, and carries on', async ({ world, person }) => {
   const asha = await person('asha');
   const { page } = asha;

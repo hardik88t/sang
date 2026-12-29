@@ -1,0 +1,69 @@
+// Every page: usable by everybody, in the dark and in the light, and light to load.
+import type { Page } from '@playwright/test';
+import { problemsOn } from '../kit/access.ts';
+import { SLOW_4G } from '../kit/line.ts';
+import type { Person } from '../kit/person.ts';
+import { expect, test } from '../kit/test.ts';
+import { measureLoad } from '../measure/load.ts';
+
+interface Place {
+  name: string;
+  signedOut?: boolean;
+  path: (visitor: Person) => string | Promise<string>;
+  /** What makes the page usable. */
+  ready: (page: Page) => Promise<unknown>;
+  /** Kilobytes of script it may ask for before that, zipped. */
+  script: number;
+}
+
+const PLACES: Place[] = [
+  {
+    name: 'Sign in',
+    signedOut: true,
+    path: () => '/signin',
+    ready: (page) => page.getByRole('button', { name: 'Sign in' }).waitFor(),
+    script: 120,
+  },
+  {
+    name: 'Home',
+    path: () => '/',
+    ready: (page) => page.getByRole('button', { name: 'New room' }).waitFor(),
+    script: 170,
+  },
+  {
+    name: 'A room',
+    path: async (visitor) => `/r/${(await visitor.makeRoom()).id}`,
+    ready: (page) => page.getByRole('heading', { name: 'Film night' }).waitFor(),
+    script: 250,
+  },
+  {
+    name: 'A page that isn’t there',
+    path: () => '/nowhere',
+    ready: (page) => page.getByRole('heading').first().waitFor(),
+    script: 170,
+  },
+];
+
+for (const { name, signedOut, path, ready, script } of PLACES) {
+  for (const colorScheme of ['dark', 'light'] as const) {
+    test(`${name}, ${colorScheme}: everybody can use it`, async ({ person }) => {
+      const asha = await person('asha', { signedOut });
+      await asha.page.emulateMedia({ colorScheme });
+      await asha.open(await path(asha));
+      await ready(asha.page);
+      expect(await problemsOn(asha.page)).toEqual([]);
+    });
+  }
+
+  test(`${name}: comes up fast on a slow phone`, async ({ person, isMobile }, info) => {
+    test.skip(!isMobile, 'Phones are where it hurts');
+    const asha = await person('asha', { signedOut });
+    const address = `https://sang.test${await path(asha)}`;
+    asha.line.shape = SLOW_4G;
+    const load = await measureLoad(asha.context, address, ready);
+    info.annotations.push({ type: 'load', description: JSON.stringify(load) });
+    console.info(name, JSON.stringify(load));
+    expect(load.script, 'kB of script').toBeLessThanOrEqual(script);
+    expect(load.shift, 'things jumping about').toBeLessThanOrEqual(0.05);
+  });
+}

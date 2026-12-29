@@ -9,6 +9,7 @@ export default defineConfig({
       'apps/web/{src,test}/**/*.test.{ts,tsx}',
       'apps/server/scripts/*.test.ts',
       'tools/**/*.test.ts',
+      'e2e/**/*.test.ts',
     ],
   },
 });

@@ -1,0 +1,55 @@
+// Can everybody use this page: with a keyboard, a screen reader, a thumb, weak eyes?
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+
+/** Pixels a thumb needs, in both directions. */
+const THUMB = 44;
+
+export interface Problem {
+  rule: string;
+  where: string;
+}
+
+/** Everything wrong with the page as it is now. A page passes with an empty list. */
+export async function problemsOn(page: Page): Promise<Problem[]> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+    .analyze();
+  const small = await page.evaluate(tooSmall, THUMB);
+  return [
+    ...violations.flatMap(({ id, nodes }) => nodes.map((node) => ({ rule: id, where: node.target.join(' ') }))),
+    ...small.map((where) => ({ rule: `under ${THUMB} px to touch`, where })),
+  ];
+}
+
+/** Runs in the page: the controls whose touchable area, drawn or not, is smaller than a thumb. */
+function tooSmall(thumb: number): string[] {
+  const controls = document.querySelectorAll<HTMLElement>(
+    'a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=tab], [role=switch], [role=slider], [role^=menuitem]',
+  );
+  const found: string[] = [];
+  for (const control of controls) {
+    if (!control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    // A link inside a sentence is as small as its words.
+    if (control.matches('p a, li p a')) continue;
+    control.scrollIntoView({ block: 'center', inline: 'center' });
+    const { left, top, width, height } = control.getBoundingClientRect();
+    if (width === 0 || height === 0) continue;
+    const label = control instanceof HTMLInputElement ? control.labels?.[0] : undefined;
+    const mine = (x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y);
+      return hit !== null && (control.contains(hit) || Boolean(label?.contains(hit)));
+    };
+    const [x, y] = [left + width / 2, top + height / 2];
+    // Something lies over it: then this isn't what a finger meets now.
+    if (!mine(x, y)) continue;
+    // A pixel short of the edge, for controls that start at half a pixel.
+    const reach = thumb / 2 - 1;
+    if ([mine(x - reach, y), mine(x + reach, y), mine(x, y - reach), mine(x, y + reach)].includes(false)) {
+      found.push(
+        `${control.tagName.toLowerCase()} "${(control.ariaLabel ?? control.textContent ?? '').trim().slice(0, 40)}" ${Math.round(width)}×${Math.round(height)}`,
+      );
+    }
+  }
+  return found;
+}

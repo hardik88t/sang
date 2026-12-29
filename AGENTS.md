@@ -13,6 +13,7 @@ pnpm lint          Biome, and the rules in tools/checks/files.ts
 pnpm typecheck
 pnpm test          rooms, sync, page logic (Node, under a second)
 pnpm test:server   routes, sockets, database (Workers runtime)
+pnpm test:browser  what people do, on phone and laptop sizes, after pnpm build: e2e/README.md
 pnpm behaviours    which promises of the old Sang a test holds, and which none does yet
 pnpm db:generate   the next migration, after a change in apps/server/src/db/schema
 ```

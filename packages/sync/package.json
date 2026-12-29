@@ -1,0 +1,17 @@
+{
+  "name": "@sang/sync",
+  "private": true,
+  "type": "module",
+  "description": "Keeps every device in a room on the same second: the room's rules, and the device's side of them",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}

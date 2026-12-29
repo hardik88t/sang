@@ -168,6 +168,30 @@ const room = createRoute({
   }, 'RoomPage'),
 });
 
+/** A film for one, with the window to itself as well. */
+const watch = createRoute({
+  getParentRoute: () => inside,
+  path: '/watch/$key',
+  /** Written by features/library/places.ts. */
+  validateSearch: ({
+    list,
+    shuffle,
+    at,
+  }: Record<string, unknown>): { list?: string; shuffle?: 'yes'; at?: number } => ({
+    ...(typeof list === 'string' && { list }),
+    ...(shuffle === 'yes' && { shuffle }),
+    ...(typeof at === 'number' && at >= 0 && { at }),
+  }),
+  component: page(async () => {
+    // As with the room: what draws the film is a part of its own.
+    const [watch] = await Promise.all([
+      import('@/features/alone/WatchPage.tsx'),
+      import('@/features/alone/AloneHost.tsx'),
+    ]);
+    return watch;
+  }, 'WatchPage'),
+});
+
 export const router = createRouter({
   routeTree: root.addChildren([
     signIn,
@@ -188,6 +212,7 @@ export const router = createRouter({
         admins.addChildren([admin, adminLog]),
       ]),
       room,
+      watch,
     ]),
   ]),
   context: { queryClient },

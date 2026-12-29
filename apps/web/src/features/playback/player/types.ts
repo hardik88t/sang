@@ -1,5 +1,5 @@
 import type { Film } from '@sang/protocol';
-import type { Driver, Secs } from '@sang/sync';
+import type { Driver, FollowLimits, Secs } from '@sang/sync';
 import { type Reason, WORDS } from './reasons.ts';
 
 export type Range = readonly [from: Secs, to: Secs];
@@ -61,6 +61,8 @@ export class CannotOpen extends Error {
 
 /** What a player tells whoever runs it. */
 export interface ScreenHooks {
+  /** How close it keeps to the room. */
+  limits?: FollowLimits;
   /** Something about it is different: look again. */
   changed(): void;
   /** It gave up. */

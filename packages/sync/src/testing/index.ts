@@ -33,6 +33,10 @@ export class World {
     this.timers.advance(ms);
   }
   in = (ms: number, run: () => void) => this.timers.after(ms, run);
+  /** The computer sleeps, and the film in this player stands still. */
+  sleep(ms: number, player: FakePlayer) {
+    player.asleep(() => this.timers.sleep(ms));
+  }
 }
 
 export interface Net {

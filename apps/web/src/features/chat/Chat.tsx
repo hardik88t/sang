@@ -3,8 +3,9 @@ import type { ChatClient } from '@sang/moments/web';
 import type { ReactionSize } from '@sang/protocol/room';
 import { SmilePlus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useStore } from '../../app/useStore.ts';
+import { useStore } from '@/app/useStore.ts';
 import { HoldEmoji } from '../reactions/HoldEmoji.tsx';
+import { SolidFace } from '../reactions/SolidFace.tsx';
 import { reactionSettings } from '../reactions/settings.ts';
 import { Composer } from './Composer.tsx';
 import type { MessageActions } from './Message.tsx';
@@ -28,35 +29,8 @@ export interface ChatProps extends Omit<MessageActions, 'onReact' | 'onAgain'> {
   onCustomize: () => void;
 }
 
-/** While the row is out: a solid face, its eyes and mouth in the colour of the button. */
-const SolidFace = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <circle cx="12" cy="12" r="10" fill="currentColor" />
-    <path
-      d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"
-      fill="none"
-      stroke="var(--button)"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-    />
-  </svg>
-);
-
 /** The room's chat, as tall as the box it's in. */
-export function Chat({
-  chat,
-  me,
-  off,
-  film,
-  row,
-  onRow,
-  onSend,
-  onCustomize,
-  avatar,
-  onSeek,
-  onQueue,
-  onPlay,
-}: ChatProps) {
+export function Chat({ chat, me, off, film, row, onRow, onSend, onCustomize, onSeek, onQueue, onPlay }: ChatProps) {
   const lines = useStore(chat.lines);
   const typing = typingText(useStore(chat.typing));
   const { emojis } = useStore(reactionSettings);
@@ -64,14 +38,13 @@ export function Chat({
   const [text, setText] = useState(chat.draft);
   const actions = useMemo<MessageActions>(
     () => ({
-      avatar,
       onSeek,
       onQueue,
       onPlay,
       onReact: (id, emoji) => chat.react(id, emoji),
       onAgain: (key) => chat.again(key),
     }),
-    [chat, avatar, onSeek, onQueue, onPlay],
+    [chat, onSeek, onQueue, onPlay],
   );
 
   return (

@@ -1,6 +1,6 @@
 import type { CallSession } from '@sang/call/web';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useStore } from '../../app/useStore.ts';
+import { useEffect, useRef, useState } from 'react';
+import { useStore } from '@/app/useStore.ts';
 import { Circle } from './Circle.tsx';
 import { type Box, keepPlace, type Place, placeKeys, readPlace, type Size, spots } from './places.ts';
 import './circles.css';
@@ -10,7 +10,6 @@ export interface CirclesProps {
   /** Your own name, and the name of anyone in the call by their id. */
   me: string;
   nameOf: (id: string) => string;
-  avatar: (name: string) => ReactNode;
   /** The film's box; null while it isn't on the page. */
   player: HTMLElement | null;
   /** The film is in the mini player: the circles stay where they were, over the whole app. */
@@ -24,7 +23,7 @@ const MINE = 'me';
  * Everyone in the call as a circle over the film, anywhere on the screen. Others in the
  * order they joined, you last. One at a time shows its buttons.
  */
-export function Circles({ call, me, nameOf, avatar, player, mini }: CirclesProps) {
+export function Circles({ call, me, nameOf, player, mini }: CirclesProps) {
   const self = useStore(call.self);
   const others = useStore(call.others);
   const speaking = useStore(call.speaking);
@@ -70,7 +69,6 @@ export function Circles({ call, me, nameOf, avatar, player, mini }: CirclesProps
             {...at}
             name={name}
             mine={false}
-            avatar={avatar(name)}
             mic={o.mic}
             cam={o.cam}
             micOffBy={o.micOffBy ?? null}
@@ -89,7 +87,6 @@ export function Circles({ call, me, nameOf, avatar, player, mini }: CirclesProps
         {...mine}
         name={me}
         mine
-        avatar={avatar(me)}
         mic={self.mic}
         cam={self.cam}
         micOffBy={null}

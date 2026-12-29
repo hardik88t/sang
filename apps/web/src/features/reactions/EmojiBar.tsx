@@ -1,7 +1,7 @@
 import type { ReactionSize } from '@sang/protocol/room';
 import { GripHorizontal, GripVertical } from 'lucide-react';
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
-import { useStore } from '../../app/useStore.ts';
+import { useStore } from '@/app/useStore.ts';
 import { type BarEdge, edgeAt, floatStyle, inside, type Size, shareOf } from './barPlace.ts';
 import { HoldEmoji } from './HoldEmoji.tsx';
 import { Leaving } from './Leaving.tsx';
@@ -16,8 +16,6 @@ const EDGES: { [key: string]: BarEdge } = { ArrowLeft: 'left', ArrowRight: 'righ
 export interface EmojiBarProps {
   /** Not on an upright phone, nor beside an open chat. */
   show: boolean;
-  /** The film's controls are out: at the bottom, the bar stands above them. */
-  controls: boolean;
   onSend: (emoji: string, size: ReactionSize) => void;
   onCustomize: () => void;
 }
@@ -40,7 +38,7 @@ interface Drag {
 }
 
 /** Your reactions over the film. Inside the film's box, which must be positioned. */
-export function EmojiBar({ show, controls, onSend, onCustomize }: EmojiBarProps) {
+export function EmojiBar({ show, onSend, onCustomize }: EmojiBarProps) {
   const { emojis, size, opacity, place } = useStore(reactionSettings);
   const bar = useRef<HTMLElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -150,10 +148,10 @@ export function EmojiBar({ show, controls, onSend, onCustomize }: EmojiBarProps)
             ref={bar}
             aria-label="Reactions"
             className="sang-bar"
+            data-own-touch
             data-side={side}
             data-size={size}
             data-opacity={opacity}
-            data-raised={controls || undefined}
             data-lifted={lifted || undefined}
             data-leaving={leaving || undefined}
             style={floating ? undefined : floatStyle(place)}

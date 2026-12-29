@@ -1,43 +1,26 @@
-import { createStore, type Readable } from '@sang/kit';
-import { RoomClient } from '@sang/room-client';
-import { deviceName } from './device.ts';
-import { socketTo } from './events.ts';
+import type { CallSession } from '@sang/call/web';
+import { createStore, type Store } from '@sang/kit';
+import type { ChatClient, ReactionsClient } from '@sang/moments/web';
+import type { RoomClient } from '@sang/room-client';
+import type { Companion } from '@/features/companion/companion.ts';
 
 /**
  * The room this page is in. It lives outside the pages, so the film and the call go on while someone
- * looks through the Library. Every feature adds its own side of the room here, made before `join`.
+ * looks through the Library. Every feature's side of it is made in enterRoom.ts, which only a room's
+ * page loads: here are the types alone.
  */
 export interface RoomSession {
   readonly id: string;
   readonly client: RoomClient;
+  readonly call: CallSession;
+  readonly chat: ChatClient;
+  readonly reactions: ReactionsClient;
+  readonly companion: Companion;
 }
 
-const current = createStore<RoomSession | null>(null);
-export const currentRoom: Readable<RoomSession | null> = current;
-
-const memory = (id: string) => ({
-  get: () => sessionStorage.getItem(`room:${id}`),
-  set: (resume: string | null) =>
-    resume === null ? sessionStorage.removeItem(`room:${id}`) : sessionStorage.setItem(`room:${id}`, resume),
-});
-
-/** Goes into a room, leaving the one before. In that room already: nothing happens. */
-export function enterRoom(id: string): RoomSession {
-  const now = current.get();
-  if (now?.id === id && now.client.status.get().is !== 'ended') return now;
-  now?.client.leave();
-  const client = new RoomClient({
-    connect: socketTo(`/ws/rooms/${encodeURIComponent(id)}`),
-    device: deviceName(),
-    memory: memory(id),
-  });
-  const session: RoomSession = { id, client };
-  current.set(session);
-  client.join();
-  return session;
-}
+export const currentRoom: Store<RoomSession | null> = createStore<RoomSession | null>(null);
 
 export function leaveRoom() {
-  current.get()?.client.leave();
-  current.set(null);
+  currentRoom.get()?.client.leave();
+  currentRoom.set(null);
 }

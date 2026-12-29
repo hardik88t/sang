@@ -1,7 +1,8 @@
 // Your reactions on this device: which ones, how the bar looks and where it stands.
+import { createStore } from '@sang/kit';
 import { DEFAULT_EMOJIS, oneEmoji } from '@sang/moments/emojis';
-import { kept, oneOf, onOff } from '../../app/kept.ts';
 import { type BarPlace, readPlace } from './barPlace.ts';
+import { kept, oneOf, onOff } from './kept.ts';
 
 export const BAR_SIZES = ['sm', 'md', 'lg'] as const;
 export const BAR_OPACITIES = ['subtle', 'medium', 'solid'] as const;
@@ -16,10 +17,6 @@ export interface ReactionSettings {
   place: BarPlace;
   /** The bar over the film is out. */
   bar: boolean;
-  /** Everyone's reactions show over the film. */
-  show: boolean;
-  /** So do the glow and the special effects. */
-  effects: boolean;
 }
 
 export const reactionSettings = kept<ReactionSettings>('sang-reactions', (was) => ({
@@ -28,13 +25,14 @@ export const reactionSettings = kept<ReactionSettings>('sang-reactions', (was) =
   opacity: oneOf(BAR_OPACITIES, was.opacity, 'medium'),
   place: readPlace(was.place),
   bar: onOff(was.bar, true),
-  show: onOff(was.show, true),
-  effects: onOff(was.effects, true),
 }));
 
 function readEmojis(list: unknown): readonly string[] {
   if (!Array.isArray(list) || !list.length || !list.every((e) => oneEmoji(e) === e)) return DEFAULT_EMOJIS;
   return [...new Set(list as string[])];
 }
+
+/** The row of them over the box you write in is out. */
+export const chatRow = createStore(false);
 
 export const resetReactions = () => reactionSettings.set({ emojis: DEFAULT_EMOJIS });

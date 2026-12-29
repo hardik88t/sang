@@ -1,0 +1,30 @@
+/* What the call adds to the film's own buttons. */
+.sang-call-count,
+.sang-call-deaf {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  height: 16px;
+  min-width: 16px;
+  border-radius: 99px;
+}
+.sang-call-count {
+  top: 2px;
+  right: 2px;
+  padding: 0 4px;
+  background: #fff;
+  color: #000;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.sang-call-deaf {
+  right: 0;
+  bottom: 2px;
+  background: rgb(0 0 0 / 0.8);
+  color: #fff;
+}
+.sang-call-deaf svg {
+  width: 12px;
+  height: 12px;
+}

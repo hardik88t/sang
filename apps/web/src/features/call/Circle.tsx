@@ -1,13 +1,6 @@
 import { Mic, MicOff, MoveDiagonal2, Video, VideoOff } from 'lucide-react';
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { hue, useAvatar } from '@/ui';
 import { circleGestures } from './circleGestures.ts';
 import { diameter, type Place, type Spot, shareOf } from './places.ts';
 
@@ -26,8 +19,6 @@ export interface CircleProps {
   /** Its buttons are out. */
   picked: boolean;
   spot: Spot;
-  /** Shown while the camera is off. */
-  avatar: ReactNode;
   onPick: () => void;
   onPlace: (place: Place) => void;
   onMic: () => void;
@@ -46,23 +37,8 @@ const ARROWS: { [key: string]: { x: number; y: number } } = {
 };
 
 export function Circle(props: CircleProps) {
-  const {
-    name,
-    mine,
-    mic,
-    cam,
-    micOffBy,
-    video,
-    connecting,
-    speaking,
-    live,
-    picked,
-    spot,
-    avatar,
-    onPick,
-    onPlace,
-    onTalk,
-  } = props;
+  const { name, mine, mic, cam, micOffBy, video, connecting, speaking, live, picked, spot, onPick, onPlace, onTalk } =
+    props;
   const box = useRef<HTMLDivElement>(null);
   const face = useRef<HTMLButtonElement>(null);
   const [moving, setMoving] = useState<'drag' | 'size' | undefined>();
@@ -151,6 +127,7 @@ export function Circle(props: CircleProps) {
       ref={box}
       className="sang-circle"
       data-call-circle
+      data-own-touch
       data-over={spot.overFilm || undefined}
       data-picked={picked || undefined}
       data-moving={moving}
@@ -171,7 +148,7 @@ export function Circle(props: CircleProps) {
         }}
         onKeyDown={key}
       >
-        {avatar}
+        <Portrait name={name} />
         {cam && video && <Picture stream={video} mine={mine} />}
       </button>
       {picked && (
@@ -186,6 +163,17 @@ export function Circle(props: CircleProps) {
         />
       )}
     </div>
+  );
+}
+
+/** While the camera is off. Its letter first, until the pictures have been fetched. */
+function Portrait({ name }: { name: string }) {
+  const src = useAvatar('face', name);
+  if (src) return <img src={src} alt="" />;
+  return (
+    <span aria-hidden="true" style={{ background: `hsl(${hue(name)} 38% 38%)` }}>
+      {name.charAt(0).toUpperCase()}
+    </span>
   );
 }
 

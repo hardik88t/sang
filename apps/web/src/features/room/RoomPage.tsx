@@ -1,7 +1,8 @@
 import { CLOSE } from '@sang/protocol';
 import { useParams } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { currentRoom, enterRoom, leaveRoom, type RoomSession } from '@/app/room.ts';
+import { enterRoom } from '@/app/enterRoom.ts';
+import { currentRoom, leaveRoom, type RoomSession } from '@/app/room.ts';
 import { useStore } from '@/app/useStore.ts';
 import { ButtonLink } from '@/ui';
 

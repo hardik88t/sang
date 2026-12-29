@@ -1,26 +1,14 @@
 import type { ChatClient } from '@sang/moments/web';
-import { type ReactNode, useEffect, useState } from 'react';
-import { useStore } from '../../app/useStore.ts';
-import './chat.css';
+import { useEffect, useState } from 'react';
+import { useStore } from '@/app/useStore.ts';
+import { Face } from '@/ui';
+import './popups.css';
 
 const LAST_MS = 4_500;
 const MOST = 3;
 
 /** What the others write while the chat is away, over the film for a moment. Tapping one opens the chat. */
-export function ChatPopups({
-  chat,
-  show,
-  raised,
-  avatar,
-  onOpen,
-}: {
-  chat: ChatClient;
-  show: boolean;
-  /** The film's controls are out: it stands above them. */
-  raised: boolean;
-  avatar: (name: string, size: number) => ReactNode;
-  onOpen: () => void;
-}) {
+export function ChatPopups({ chat, show, onOpen }: { chat: ChatClient; show: boolean; onOpen: () => void }) {
   const [popups, setPopups] = useState<readonly { id: string; name: string; text: string }[]>([]);
   useEffect(() => {
     if (!show) return;
@@ -41,19 +29,20 @@ export function ChatPopups({
   }, [chat, show]);
   if (!popups.length) return null;
   return (
-    <div className="sang-chat-popups" data-raised={raised || undefined}>
+    <div className="sang-chat-popups">
       {popups.map(({ id, name, text }) => (
         <button
           key={id}
           type="button"
           data-chat-pop
+          data-own-touch
           title="Open the chat"
           onClick={(e) => {
             e.stopPropagation();
             onOpen();
           }}
         >
-          {avatar(name, 18)}
+          <Face name={name} size={18} />
           <span>
             <b>{name}</b> {text}
           </span>

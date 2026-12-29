@@ -1,12 +1,11 @@
 import type { ShownLine } from '@sang/moments/web';
 import { ListPlus } from 'lucide-react';
-import { memo, type ReactNode } from 'react';
+import { memo } from 'react';
+import { Face } from '@/ui';
 import { MessageReacts } from './MessageReacts.tsx';
 import { pieces, videoLink } from './text.ts';
 
 export interface MessageActions {
-  /** Someone's picture, this many pixels across. */
-  avatar: (name: string, size: number) => ReactNode;
   /** Moves the whole room. */
   onSeek: (seconds: number) => void;
   onQueue: (link: string) => void;
@@ -39,7 +38,7 @@ export const Message = memo(function Message({
       data-waiting={line.still === 'waiting' || undefined}
       title={line.still === 'waiting' ? 'Goes when the connection is back' : undefined}
     >
-      {actions.avatar(from.name, 21)}
+      <Face name={from.name} size={21} />
       <div className="sang-chat-body">
         <div className="sang-chat-text">
           <b data-mine={from.account === me || undefined}>{from.name}</b>

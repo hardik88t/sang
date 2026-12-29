@@ -2,12 +2,8 @@
 .sang-circles {
   position: fixed;
   inset: 0;
-  z-index: 45;
+  z-index: 35; /* over the small film (30), under a sheet (40) */
   pointer-events: none;
-}
-/* Over the rest of the app while the film is in the mini player. */
-.sang-circles[data-mini] {
-  z-index: 60;
 }
 .sang-circle {
   position: absolute;
@@ -80,6 +76,14 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+/* A letter, until the pictures are there. */
+.sang-circle-face span {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 40px;
+  font-weight: 600;
 }
 .sang-circle-face video {
   object-fit: cover;

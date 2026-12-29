@@ -9,6 +9,7 @@ import {
   ListVideo,
   Pencil,
   Play,
+  RotateCcw,
   Sofa,
   Trash2,
   Upload,
@@ -158,7 +159,7 @@ export function Video(p: VideoProps) {
                       Watch in a room
                     </Button>
                     {resumes && (
-                      <Button look="quiet" onClick={() => p.onPlay('start')}>
+                      <Button icon={RotateCcw} onClick={() => p.onPlay('start')}>
                         From the start
                       </Button>
                     )}

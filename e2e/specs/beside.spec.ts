@@ -26,7 +26,12 @@ test('a big reaction leaves its mark on the film’s line, and typing shows [Q-4
   await big;
   for (const { page } of [asha, ravi]) {
     await wake(page);
-    await expect(page.locator('.sang-seek-marks').getByText('😱')).toBeVisible();
+    const marks = page.locator('.sang-seek-marks').getByText('😱');
+    await expect(marks).toBeVisible();
+    // It goes with the controls, and then nothing lies on the film.
+    await expect
+      .poll(() => marks.evaluateAll((all) => all.some((el) => el.checkVisibility({ opacityProperty: true }))))
+      .toBe(false);
   }
 });
 

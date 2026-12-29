@@ -140,8 +140,8 @@ export function FilmRow({
           // Its buttons work. A press on anything else opens the film.
           <div className="pointer-events-none relative z-1 mt-1 [&_button]:pointer-events-auto">{below}</div>
         ) : (
-          // On a phone it takes a second line: what's last can be when a download goes.
-          <p className="line-clamp-2 text-muted text-small tablet:line-clamp-1">{line(film, true)}</p>
+          // Where there's little room it takes a second line: what's last can be who sees it, or when a download goes.
+          <p className="line-clamp-2 text-muted text-small">{line(film, true)}</p>
         )}
       </div>
       {!onPick && menu && <MoreMenu name={film.title} groups={menu} className="z-1" />}

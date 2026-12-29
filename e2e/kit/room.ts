@@ -14,7 +14,7 @@ export const comeIn = (id: string, ...people: Person[]) =>
       await one.open(`/r/${id}`);
       await one.page
         .getByRole('main')
-        .getByText(new RegExp(`^${people.length} here`))
+        .getByText(people.length > 1 ? new RegExp(`^${people.length} here`) : 'Only you here')
         .waitFor();
     }),
   );

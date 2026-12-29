@@ -67,8 +67,8 @@ export function hue(name: string): number {
 
 /** One line on what is going on: "41 min into Copper Moon". */
 export function happening(r: RoomView): string {
-  if (!r.here.length) return r.last ? `Last watched ${r.last}` : 'Nobody here yet';
-  if (!r.film) return 'Choosing what to watch';
+  if (!r.here.length && !r.inside) return r.last ? `Last watched ${r.last}` : 'Nobody here yet';
+  if (!r.film) return r.here.length ? 'Choosing what to watch' : 'Only you here';
   if (!r.film.playing) return `Paused on ${r.film.title}`;
   return r.film.at && r.film.at >= 60 ? `${span(r.film.at)} into ${r.film.title}` : `Watching ${r.film.title}`;
 }

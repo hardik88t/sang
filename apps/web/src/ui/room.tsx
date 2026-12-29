@@ -11,6 +11,8 @@ export interface RoomView {
   href: string;
   /** Usernames of who is inside, you left out. */
   here: readonly string[];
+  /** This page is in it. */
+  inside?: boolean;
   film?: { title: string; poster?: string | null; at?: number; length?: number; playing: boolean } | null;
   /** The last film, when nobody is in. */
   last?: string | null;

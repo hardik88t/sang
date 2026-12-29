@@ -28,7 +28,7 @@ packages/
   call/           calls     call part (server), CallSession, PeerLink, sound (DOM allowed under src/web)
   moments/        calls     chat part, reactions part, effects, marks, stage (DOM allowed under src/web)
   library/ device-films/              library
-  film-jobs/      storage   copying, unpacking, converting: every rule of it, without Cloudflare
+  film-jobs/      storage   copying, converting: every rule of it, without Cloudflare
   safe-url/       sign-in   which links people add may be opened by our machines
   bridge/         android   the typed bridge: messages, capabilities, web side
 apps/

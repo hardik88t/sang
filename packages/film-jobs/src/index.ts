@@ -5,6 +5,7 @@ export * from './file.ts';
 export * from './job.ts';
 export { openLink, webAddress } from './link.ts';
 export * from './ports.ts';
+export { effortOf } from './remake.ts';
 export { JobRunner } from './runner.ts';
 export { type Asking, pour, type Reply, replyFor } from './serve.ts';
 export { type Answer, type Site, type SiteOptions, type Source, siteOf } from './site.ts';

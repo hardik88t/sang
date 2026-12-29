@@ -125,14 +125,14 @@ const copy = (id: keyof typeof FILMS, bytes: number, i: number, more: Partial<Co
   libraries: 1,
   playing: false,
   hidden: false,
-  canShrink: true,
+  shrink: 'can',
   ...more,
 });
 export const COPIES: CopyView[] = [
   copy('lantern', 4.2e9, 0, { playing: true, libraries: 3 }),
   copy('snowline', 11.8e9, 1, { goesAt: null, keep: 'forever', by: 'mira' }),
   copy('tide', 7.1e9, 2, {
-    canShrink: false,
+    shrink: 'going',
     job: { doing: 'Making it smaller', state: 'running', part: 0.34, onCancel: () => {} },
   }),
   copy('harbour', 0, 3, {

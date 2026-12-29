@@ -13,6 +13,7 @@ import {
   type FilmNews,
   filmChanges,
   filmTimers,
+  leaveOut,
   opened,
   openFailed,
   reachedEnd,
@@ -46,6 +47,8 @@ export interface PlaybackRoom {
   onNow(): { film: string; at: number } | null;
   /** The server knows more about a film: its copy is ready, or it has another length. Its name here stays. */
   renew(news: FilmNews): void;
+  /** Nobody may see this film any more: it goes out of the queue, and stops if it's on. */
+  takeOff(film: string, why: string): void;
 }
 
 /**
@@ -270,5 +273,6 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
     },
     onNow: () => (s.film ? { film: s.film.key, at: position(s, ctx.now()) } : null),
     renew: (news) => step((d) => renew(d, news)),
+    takeOff: (film, why) => step((d) => leaveOut(d, film, why)),
   };
 }

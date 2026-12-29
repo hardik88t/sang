@@ -229,6 +229,11 @@ export class RoomObject extends DurableObject<Env> {
     this.#with((core) => core.part<PlaybackRoom>('playback').renew(news));
   }
 
+  /** A film nobody here may see any more. If it's on, it stops, and the chat says why. */
+  takeOff(film: string, why: string) {
+    this.#with((core) => core.part<PlaybackRoom>('playback').takeOff(film, why));
+  }
+
   /** The room is no more. */
   async close() {
     this.#with((core) => core.only(() => false, CLOSE.gone));

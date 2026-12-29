@@ -5,7 +5,7 @@ import { ownFilm } from '../kit/film.ts';
 import { expect, test, type World } from '../kit/test.ts';
 import { second } from '../kit/watching.ts';
 
-const { kept, library } = routes;
+const { kept, library, storage } = routes;
 
 /** A film of theirs, at an address no other test has. */
 const filmOf = (world: World, name: string) =>
@@ -64,4 +64,44 @@ test('goes on by itself when the address of a kept film has ended', async ({ wor
   await asha.open(`/watch/${key}`);
   await expect.poll(() => second(asha.page), { timeout: 15_000 }).toBeGreaterThan(1);
   expect(hasEnded).toBe(false);
+});
+
+test('the admin sees what the copies take, keeps one for good, and deletes one with its film [Q-228, Q-230]', async ({
+  world,
+  person,
+}) => {
+  const [asha, ravi] = [await person('asha', { role: 'admin' }), await person('ravi')];
+  for (const name of ['one', 'two']) {
+    const { videos } = await ravi.call(library.add, {
+      links: [filmOf(world, `${ravi.name}-${name}`)],
+      visibility: name === 'one' ? 'public' : 'private',
+    });
+    const key = videos[0]?.key ?? '';
+    await ravi.call(kept.keep, { key });
+    await expect.poll(async () => (await ravi.call(kept.get, { key })).state).toBe('ready');
+  }
+  const { page } = asha;
+  await asha.open('/admin/storage');
+  // Other tests' films share the server.
+  await page.getByRole('combobox', { name: 'Added by' }).selectOption(ravi.name);
+  await expect(page.getByText('Goes in 24 hours')).toHaveCount(2);
+  const choose = async (name: string | RegExp, what: string) => {
+    await page.getByRole('button', { name }).click();
+    const action = { name: new RegExp(`^${what}`) };
+    const button = page.getByRole('menuitem', action).or(page.getByRole('dialog').getByRole('button', action));
+    await button.click();
+    // The next menu opens only once this one is gone.
+    await expect(button).toHaveCount(0);
+  };
+  await choose('More for harbour', 'Keep for good');
+  await expect(page.getByText('Kept for good')).toBeVisible();
+
+  // Someone's private film: whose it is, and not which.
+  const hidden = `Private to ${ravi.name}`;
+  await expect(page.getByText(hidden)).toBeVisible();
+  await choose(`More for ${hidden}`, 'Delete the film');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText(hidden)).toHaveCount(0);
+  expect((await ravi.call(library.videos, { in: 'mine' })).videos).toHaveLength(1);
+  expect((await asha.call(storage.look, { by: ravi.name })).films).toMatchObject([{ keep: 'forever' }]);
 });

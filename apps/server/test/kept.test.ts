@@ -1,16 +1,15 @@
-import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
-import { type KeptFilm, routes } from '@sang/protocol';
+import { routes } from '@sang/protocol';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { doChores } from '../src/kept/chores.ts';
 import { SPACE } from '../src/kept/space.ts';
-import { eventually, objectOf, reset, type Seat, Visitor } from './helpers.ts';
+import { eventually, reset, Visitor } from './helpers.ts';
 import { driveLink, filmOf, Internet, youTubeLink, zipOf } from './internet.ts';
+import { add, files, keep, MB, putOn, rows, until } from './keeping.ts';
 
 const { admin, films, kept, library, rooms } = routes;
 const LINK = 'https://films.example/harbour.mp4';
 const OTHER = 'https://elsewhere.example/copy-of-harbour.mp4';
-const MB = 1024 * 1024;
 const film = filmOf(17 * MB + 123);
 const ALL = SPACE.most;
 
@@ -33,39 +32,13 @@ afterEach(async () => {
   await reset();
 });
 
-const add = async (who: Visitor, link: string, more: object = {}) =>
-  (await who.call(library.add, { links: [link], ...more })).videos[0]?.key ?? '';
-const until = (who: Visitor, key: string, state: KeptFilm['state'], more: object = {}) =>
-  eventually(async () => {
-    const now = await who.call(kept.get, { key, ...more });
-    return now.state === state && now;
-  }, `"${state}"`);
-const keep = async (who: Visitor, key: string) => {
-  await who.call(kept.keep, { key });
-  return until(who, key, 'ready');
-};
 const get = async (url: string, headers: Record<string, string> = {}) => {
   const answer = await new Visitor().fetch('GET', new URL(url).pathname, undefined, headers);
   return { status: answer.status, headers: answer.headers, bytes: new Uint8Array(await answer.arrayBuffer()) };
 };
-/** Puts a film on in a room. The lobby knows of it a few seconds later, and here at once. */
-async function putOn(room: string, seat: Seat, key: string, title = 'Harbour') {
-  const { turn } = await seat.wait('pb.state');
-  seat.say({ t: 'q.cmd', id: 1, turn, cmd: { do: 'put', item: { key, title } } });
-  const { film: on } = await seat.wait('pb.film', (m) => m.film?.key === key);
-  const object = await objectOf(room);
-  await runInDurableObject(object, (_room, { storage: { kv } }) =>
-    kv.put('lobby', { ...kv.get<object>('lobby'), at: 0 }),
-  );
-  await runDurableObjectAlarm(object);
-  await eventually(async () => (await rows(`SELECT id FROM rooms WHERE now ->> '$.film.key' = '${key}'`)).length);
-  return on;
-}
 /** Two films in one line each: comparing them byte by byte takes seconds. */
 const print = async (bytes: Uint8Array<ArrayBuffer>) =>
   new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).join();
-const files = async () => (await env.FILMS?.list())?.objects.map(({ key }) => key) ?? [];
-const rows = async <T>(sql: string) => (await env.DB.prepare(sql).all<T>()).results;
 
 it('plays from Sang’s own copy, any part of it, when its link is dead [Q-186, Q-176]', async () => {
   const key = await add(ann, LINK);

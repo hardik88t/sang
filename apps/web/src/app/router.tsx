@@ -151,6 +151,11 @@ const adminLog = createRoute({
   path: '/admin/log',
   component: page(() => import('@/features/admin/AdminLogPage.tsx'), 'AdminLogPage'),
 });
+const storage = createRoute({
+  getParentRoute: () => admins,
+  path: '/admin/storage',
+  component: page(() => import('@/features/kept/StoragePage.tsx'), 'StoragePage'),
+});
 
 /** The room has the whole window to itself. */
 const room = createRoute({
@@ -209,7 +214,7 @@ export const router = createRouter({
         you,
         settings,
         account,
-        admins.addChildren([admin, adminLog]),
+        admins.addChildren([admin, adminLog, storage]),
       ]),
       room,
       watch,

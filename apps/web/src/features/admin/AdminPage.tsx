@@ -6,7 +6,7 @@ import { type ApiError, api, ask, sentence } from '@/app/api.ts';
 import { loaded } from '@/app/loaded.ts';
 import { meQuery, queryClient } from '@/app/queries.ts';
 import { Admin, type AdminData, type PersonDo } from '@/screens/admin/Admin.tsx';
-import { type Loaded, later, say } from '@/ui';
+import { bytes, type Loaded, later, say } from '@/ui';
 import type { MadeLink } from './sheets.tsx';
 
 // The list comes first; these are fetched when one is opened.
@@ -160,6 +160,8 @@ function useAdminData(q: string): Loaded<AdminData> {
   const invites = useQuery(ask(a.invites, {}));
   const settings = useQuery(settingsQuery);
   const rooms = useQuery({ ...ask(a.rooms, {}), refetchInterval: 15_000 });
+  // A line on the way to that page. Without an answer it's left out.
+  const { data: films } = useQuery(ask(routes.storage.look, { n: 1 }));
   const [p, i, s, r] = [loaded(people), loaded(invites), loaded(settings), loaded(rooms)];
   if (p.state !== 'ready') return p;
   if (i.state !== 'ready') return i;
@@ -175,6 +177,7 @@ function useAdminData(q: string): Loaded<AdminData> {
       invites: i.data.invites,
       rooms: r.data.rooms,
       settings: s.data,
+      ...(films ? { storage: `${bytes(films.used)} of ${bytes(films.limit)}` } : {}),
     },
   };
 }

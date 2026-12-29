@@ -66,28 +66,35 @@ export function makeRoom(
 }
 
 export interface Counted extends KeptFilm {
-  /** What it's the same as, going by its print. */ print: string | null;
-  failed: boolean /** Whether it's in anyone's Library, or in a folder or zip someone follows. */;
+  /** What it's the same as, going by its print. */
+  print: string | null;
+  failed: boolean;
+  /** Whether it's in anyone's Library, or in a folder or zip someone follows. */
   wanted: boolean;
+}
+export interface Goes {
+  past: string[];
+  failed: string[];
+  /** Films that are there twice. `same`: the one that stays, for whoever has this one. */
+  twice: { id: string; same: string }[];
+  unwanted: string[];
 }
 
 /** What "Clean up now" would delete, and why. Each film in one group only, the first that fits. */
-export function cleanUp(
-  films: Counted[],
-  now: number,
-): { past: string[]; failed: string[]; twice: string[]; unwanted: string[] } {
-  const out = { past: [] as string[], failed: [] as string[], twice: [] as string[], unwanted: [] as string[] };
+export function cleanUp(films: Counted[], now: number): Goes {
+  const out: Goes = { past: [], failed: [], twice: [], unwanted: [] };
   const first = new Map<string, string>();
   const byAge = [...films].sort((a, b) => a.since - b.since);
-  // The one that stays of two alike is the pinned one, else the oldest.
+  // The one that stays of two alike is the pinned one, else the oldest whose time isn't over.
   for (const f of [...byAge.filter((x) => x.pinned), ...byAge])
-    if (f.print && !f.failed && !first.has(f.print)) first.set(f.print, f.id);
+    if (f.print && !f.failed && !isPast(f, now) && !first.has(f.print)) first.set(f.print, f.id);
   for (const f of byAge) {
     if (f.busy) continue;
+    const same = f.print ? first.get(f.print) : undefined;
     if (isPast(f, now)) out.past.push(f.id);
     else if (f.failed) out.failed.push(f.id);
     else if (f.pinned || !canGo(f, now)) continue;
-    else if (f.print && first.get(f.print) !== f.id) out.twice.push(f.id);
+    else if (same && same !== f.id) out.twice.push({ id: f.id, same });
     else if (!f.wanted && now - f.since > HOUR) out.unwanted.push(f.id);
   }
   return out;

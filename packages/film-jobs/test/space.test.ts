@@ -78,9 +78,14 @@ it('cleans up what’s past, failed, there twice or in nobody’s Library', () =
   expect(cleanUp([past, failed, second, first, nobody, ...kept], NOW)).toEqual({
     past: [past.id],
     failed: [failed.id],
-    twice: [second.id],
+    twice: [{ id: second.id, same: first.id }],
     unwanted: [nobody.id],
   });
+});
+
+it('keeps the younger of two alike when the time of the older is over [Q-223]', () => {
+  const [older, younger] = [film({ until: NOW - 1, since: 1, print: 'p' }), film({ print: 'p' })];
+  expect(cleanUp([older, younger], NOW)).toMatchObject({ past: [older.id], twice: [] });
 });
 
 describe('handing out a film', () => {

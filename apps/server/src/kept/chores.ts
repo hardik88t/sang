@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { bookOf } from './book.ts';
+import { clear } from './clean.ts';
 import { jobOf, report } from './jobs.ts';
 import { eraseLeft, makeWay } from './space.ts';
 
@@ -19,8 +20,10 @@ export async function doChores(env: Env, at: number): Promise<void> {
   if (!env.FILMS) return;
   await eraseLeft(env);
   await askSilentJobs(env, at);
-  // Once an hour, what is past its time goes, and from half full on the oldest.
-  if (isHour) await makeWay(env);
+  // Once an hour, what is past its time goes, and from half full on the oldest. At night whatever else may go too.
+  if (!isHour) return;
+  if (time.getUTCHours() === NIGHT) await clear(env);
+  await makeWay(env);
 }
 
 /** What someone took out of their history is kept for a day, so that a page that was still open can't put it back. */

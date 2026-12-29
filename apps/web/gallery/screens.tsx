@@ -363,6 +363,7 @@ export function Screen({
         onStopShrink={nope}
         onKeep={nope}
         onOnlyMine={nope}
+        onRemove={nope}
         onDelete={nope}
         onCleanUp={nope}
       />

@@ -218,6 +218,20 @@ export function unshare(d: Step, id: string) {
   if (d.s.film?.host === id) takeOff(d);
 }
 
+/** A film that was deleted: out of the queue, and if it was on, what's next comes on. */
+export function leaveOut(d: Step, key: string, why: string) {
+  const { s } = d;
+  s.queue = {
+    ...s.queue,
+    items: s.queue.items.filter((x) => x.key !== key),
+    earlier: s.queue.earlier.filter((x) => x.key !== key),
+  };
+  if (s.film?.key !== key) return;
+  d.say(`${s.film.title} stopped: ${why}`);
+  takeOff(d);
+  next(d, null);
+}
+
 /** What the server learned of a film. `until`: null when all of it is there now. */
 export type FilmNews = Pick<Film, 'key' | 'version' | 'length'> & { until?: number | null };
 /** What is known about a film has changed: a copy is ready, say. With another version, players load it anew. */

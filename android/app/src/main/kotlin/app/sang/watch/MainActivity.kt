@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.webkit.WebChromeClient.FileChooserParams
+import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -16,6 +17,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import app.sang.core.bridge.CallButton
@@ -69,6 +71,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     private var crashedAt = 0L
     private var pageHasBack = false
     private var permissionsDone: ((Set<String>) -> Unit)? = null
+    private val waiting = ArrayDeque<() -> Unit>()
     private var filesDone: ((Array<Uri>?) -> Unit)? = null
 
     private val back = object : OnBackPressedCallback(false) {
@@ -79,6 +82,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         val done = permissionsDone
         permissionsDone = null
         done?.invoke(answers.filterValues { it }.keys)
+        while (permissionsDone == null) waiting.removeFirstOrNull()?.invoke() ?: break
     }
 
     private val files = registerForActivityResult(StartActivityForResult()) { result ->
@@ -96,7 +100,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         splash.setKeepOnScreenCondition { !shown }
 
         val version = webViewVersion(this)
-        if (version.major < OLDEST_WEBVIEW) {
+        if (version.major < oldestWebView) {
             shown = true
             show(Notice(this, R.string.old_webview_title, R.string.old_webview_text, R.string.update) { openStore(version.packageName) })
             return
@@ -119,7 +123,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
 
     private fun makePage() {
         chrome = PageChrome(origin, this)
-        web = newPage(this, version = BuildConfig.VERSION_CODE)
+        web = newPage(this, origin, version = BuildConfig.VERSION_CODE)
         web.webViewClient = PageClient(origin, this)
         web.webChromeClient = chrome
         bridge.attach(web)
@@ -160,7 +164,8 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     /** Only paths on our own site; whatever else an intent holds is ignored. */
     private fun pathFrom(intent: Intent?): String? = when (intent?.action) {
         Intent.ACTION_VIEW -> intent.data?.takeIf { it.isOurs(origin) }?.let { url ->
-            url.encodedPath.orEmpty().ifEmpty { "/" } + (url.encodedQuery?.let { "?$it" } ?: "")
+            // An invite's secret word is after the "#", where no server and no log sees it.
+            url.encodedPath.orEmpty().ifEmpty { "/" } + (url.encodedQuery?.let { "?$it" } ?: "") + (url.encodedFragment?.let { "#$it" } ?: "")
         }
         Intent.ACTION_SEND -> Uri.Builder().path("/share")
             .appendQueryParameter("title", intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty().take(500))
@@ -218,14 +223,15 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
 
     /** Android wants to know beforehand whether back does something here, for its own movement. */
     private fun refreshBack() {
-        back.isEnabled = pageHasBack || over != null || pip.ready || !bridge.connected && web.canGoBack()
+        back.isEnabled = pageHasBack || over != null || pip.ready || web.canGoBack()
     }
 
     private fun goBack() {
         when {
             chrome.leaveFullScreen() -> Unit
             pageHasBack -> bridge.tell(Signals.back, Empty)
-            !bridge.connected && web.canGoBack() -> web.goBack()
+            // The page's own steps: from one screen to another, and one for each sheet that is open.
+            web.canGoBack() -> web.goBack()
             pip.ready && pip.enter() -> Unit
             else -> moveTaskToBack(true)
         }
@@ -246,6 +252,8 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         refreshBack()
     }
 
+    override fun onPageMoved() = refreshBack()
+
     override fun onPageUnreachable() {
         shown = true
         show(
@@ -255,23 +263,31 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         )
     }
 
-    override fun onPageCrashed() {
-        val address = web.url
+    override fun onPageCrashed(page: WebView) {
+        // Older phones say it twice.
+        if (page.parent == null) return
+        val address = web.url?.takeIf { it.toUri().isOurs(origin) } ?: origin
         val again = SystemClock.elapsedRealtime() - crashedAt < CRASH_PAUSE
         crashedAt = SystemClock.elapsedRealtime()
         bridge.lost()
         media.clear()
         Session.clear()
         root.removeView(web)
+        // Not inside the old page's own call: it's destroyed there.
+        root.post { newPageAfterCrash(address, ask = again) }
+    }
+
+    /** `ask`: it crashed twice in a short time, so only when the person wants to. */
+    private fun newPageAfterCrash(address: String, ask: Boolean) {
+        if (isDestroyed) return
         web.destroy()
         makePage()
         pip = PipWindow(this, web)
-        val load = { web.loadUrl(address?.takeIf { it.toUri().isOurs(origin) } ?: origin) }
-        if (!again) return load()
+        if (!ask) return web.loadUrl(address)
         show(
             Notice(this, R.string.crashed_title, R.string.crashed_text, R.string.try_again) {
                 hideNotice()
-                load()
+                web.loadUrl(address)
             },
         )
     }
@@ -299,10 +315,14 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     // --- questions to the person
 
     override fun askPermissions(names: List<String>, done: (Set<String>) -> Unit) {
+        // A second question while one is on the screen would cancel it: mic and camera are often asked for at once.
+        if (permissionsDone != null) {
+            waiting += { askPermissions(names, done) }
+            return
+        }
         val given = names.filter { checkSelfPermission(it) == PERMISSION_GRANTED }.toSet()
         val missing = names - given
-        // A second question while one is on the screen would cancel it.
-        if (missing.isEmpty() || permissionsDone != null) return done(given)
+        if (missing.isEmpty()) return done(given)
         permissionsDone = { done(given + it) }
         permissions.launch(missing.toTypedArray())
     }
@@ -327,12 +347,12 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         }
     }
 
-    private companion object {
-        /** The first WebView that draws the page's styles right. */
-        const val OLDEST_WEBVIEW = 111
+    companion object {
+        /** The first WebView that draws the page's styles right. Tests with a simpler page go lower. */
+        @VisibleForTesting var oldestWebView = 111
 
         /** From here on WebView makes room for the keyboard by itself. */
-        const val KEYBOARD_WEBVIEW = 139
-        const val CRASH_PAUSE = 60_000L
+        private const val KEYBOARD_WEBVIEW = 139
+        private const val CRASH_PAUSE = 60_000L
     }
 }

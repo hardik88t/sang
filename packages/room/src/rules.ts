@@ -1,6 +1,10 @@
 import type { RoomRules, RoomRulesOwn } from '@sang/protocol';
 
-export const SITE_RULES: RoomRules = { calls: true, chat: true, callMax: 8, maxPeople: 20 };
+/**
+ * What the site allows until its admin says otherwise. In a call everyone sends to everyone, which gets heavy for a
+ * phone beyond four.
+ */
+export const SITE_RULES: RoomRules = { calls: true, chat: true, callMax: 4, maxPeople: 8 };
 
 /** A room's own rules only narrow what the site allows. */
 export function roomRules(site: RoomRules, own: RoomRulesOwn, maxPeople: number | null): RoomRules {

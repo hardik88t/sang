@@ -4,8 +4,9 @@ import { useStage } from './stage.ts';
 
 /** On the stage while nothing is on. */
 export function NoFilm({ room, onPick, onLink }: { room: string; onPick: () => void; onLink: () => void }) {
-  // In the corner of another page there is room for which room it is, and the whole of it is one button back.
-  if (useStage().mini)
+  const { mini, alone } = useStage();
+  // In the corner of another page, or over another app, there is room for which room it is, and the whole of it is one button back.
+  if (mini || alone)
     return (
       <div className="flex size-full items-center gap-3 bg-surface px-4 text-text">
         <Emblem name={room} size={44} />

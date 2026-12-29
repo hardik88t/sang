@@ -55,11 +55,14 @@ function RoomFace({ room, size }: { room: RoomHead; size: number }) {
 
 /** Over the film on a laptop: where you are, who is here, how others get in. */
 export function RoomBar({
+  name,
   room,
   menu,
   onSmall,
   onShare,
 }: {
+  /** The room's, or the film's for someone watching alone. */
+  name: string;
   room: RoomHead | null;
   menu: MenuGroups;
   onSmall: () => void;
@@ -87,7 +90,7 @@ export function RoomBar({
       <Button small icon={room ? Share2 : UsersRound} onClick={onShare}>
         {room ? 'Share link' : TOGETHER}
       </Button>
-      <MoreMenu name={room?.name ?? 'this film'} groups={menu} className="-mr-2" />
+      <MoreMenu name={name} groups={menu} className="-mr-2" />
     </header>
   );
 }
@@ -101,12 +104,15 @@ const under = (room: RoomHead | null, film: FilmHead | null) => {
 
 /** Under the film on an upright phone: one line for the film and the room, so the chat keeps the height. */
 export function RoomLine({
+  name,
   room,
   film,
   queued,
   menu,
   onShare,
 }: {
+  /** The room's, or the film's for someone watching alone. */
+  name: string;
   room: RoomHead | null;
   film: FilmHead | null;
   queued: number;
@@ -122,7 +128,7 @@ export function RoomLine({
           <p className="truncate text-muted text-small">{under(room, film)}</p>
         </div>
         <IconButton label={TOGETHER} icon={UsersRound} onClick={onShare} />
-        <MoreMenu name="this film" groups={menu} />
+        <MoreMenu name={name} groups={menu} />
       </header>
     );
   const swap = (to: 'people' | 'queue') => () => setSide(side === to ? null : to);
@@ -148,7 +154,7 @@ export function RoomLine({
         className={cx(side === 'queue' && 'bg-raised')}
         dot={queued > 0 && <Badge>{queued}</Badge>}
       />
-      <MoreMenu name={room.name} groups={menu} />
+      <MoreMenu name={name} groups={menu} />
     </header>
   );
 }
@@ -166,7 +172,13 @@ export function FilmBar({
   const { layout, side, setSide } = useStage();
   const opens = room ? 'people' : 'queue';
   return (
-    <div className="flex items-center gap-1 pt-[max(4px,var(--safe-t))] pl-[max(4px,env(safe-area-inset-left))]">
+    <div
+      className={cx(
+        'flex items-center gap-1 pl-[max(4px,var(--safe-l))]',
+        // Held upright, the film begins below the clock already.
+        layout === 'side' ? 'pt-[max(4px,var(--safe-t))]' : 'pt-1',
+      )}
+    >
       <IconButton label="Keep watching in a corner" icon={ChevronDown} onClick={onSmall} look="clear" />
       {layout !== 'upright' && (
         <button

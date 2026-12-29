@@ -70,7 +70,11 @@ interface CastWindow {
 export const castType = (type: string) =>
   type === 'video/webm' || type === 'application/x-mpegurl' ? type : 'video/mp4';
 
-export function createGoogleCast(): Tv {
+let one: Tv | null = null;
+/** The whole page has one: Google's script is loaded once, and answers whoever asked for it first. */
+export const googleCast = (): Tv => (one ??= createGoogleCast());
+
+function createGoogleCast(): Tv {
   const w = () => window as unknown as CastWindow;
   const state = createFields<TvState>({ ready: false, found: false, name: null });
   let loading = false;

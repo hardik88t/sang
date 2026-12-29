@@ -21,7 +21,7 @@ fun webViewVersion(context: Context): WebViewVersion {
 
 /** A WebView with everything off that Sang's page doesn't use. */
 @SuppressLint("SetJavaScriptEnabled")
-fun newPage(context: Context, version: Int): SangWebView = SangWebView(context).apply {
+fun newPage(context: Context, origin: String, version: Int): SangWebView = SangWebView(context).apply {
     setBackgroundColor(Color.TRANSPARENT)
     isVerticalScrollBarEnabled = false
     settings.apply {
@@ -34,7 +34,7 @@ fun newPage(context: Context, version: Int): SangWebView = SangWebView(context).
         setSupportMultipleWindows(false)
         setSupportZoom(false)
         setGeolocationEnabled(false)
-        // The site knows by this mark that films may come from the phone itself.
+        // The site knows by this mark, and by the cookie below, that films may come from the phone itself.
         userAgentString = "$userAgentString SangApp/$version"
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(this, false)
@@ -43,6 +43,10 @@ fun newPage(context: Context, version: Int): SangWebView = SangWebView(context).
             WebSettingsCompat.setWebAuthenticationSupport(this, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
         }
     }
-    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+    CookieManager.getInstance().run {
+        setAcceptThirdPartyCookies(this@apply, false)
+        // A service worker asks without our mark: it has the phone's own name.
+        setCookie(origin, "sang-app=$version; Path=/; Max-Age=31536000; SameSite=Lax" + if (origin.startsWith("https")) "; Secure" else "")
+    }
     WebView.setWebContentsDebuggingEnabled(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
 }

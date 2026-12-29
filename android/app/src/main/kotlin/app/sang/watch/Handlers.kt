@@ -103,7 +103,7 @@ class Handlers(private val activity: MainActivity, private val app: SangApp) {
      */
     private suspend fun startCall(call: CallStart) = with(activity) {
         val names = buildList {
-            add(RECORD_AUDIO)
+            if (call.mic) add(RECORD_AUDIO)
             if (call.camera) add(CAMERA)
             if (SDK_INT >= TIRAMISU) add(POST_NOTIFICATIONS)
         }

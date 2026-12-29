@@ -225,7 +225,7 @@ test('everybody can use it', async ({ world, person }) => {
   await wake(page);
   await button(page, 'Pause').click();
   expect(await filmProblems(page)).toEqual([]);
-  await page.getByRole('main').getByRole('button', { name: 'More for this film' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'More for One' }).click();
   await choose(page, 'Stop watching');
   await expect(page.locator('[data-film]')).toHaveCount(0);
 });

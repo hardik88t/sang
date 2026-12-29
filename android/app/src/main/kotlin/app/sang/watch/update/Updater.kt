@@ -43,6 +43,8 @@ class Updater(private val context: Context, private val scope: CoroutineScope) {
 
     suspend fun check(): UpdateState {
         if (!possible || now.value.state == UpdatePhase.LOADING) return now.value
+        // Back from Android's settings, where updates were allowed: go on with the one that was asked for.
+        if (now.value.state == UpdatePhase.NEEDS_PERMISSION && context.packageManager.canRequestPackageInstalls()) return install()
         val answer = withContext(Dispatchers.IO) { ask() } ?: return now.value
         when (val verdict = judge(answer, BuildConfig.VERSION_CODE.toLong(), BuildConfig.ORIGIN)) {
             is Verdict.Newer -> {

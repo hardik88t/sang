@@ -5,6 +5,7 @@ import java.io.Closeable
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
@@ -15,7 +16,8 @@ class TestSite(private val assets: AssetManager) : Closeable {
 
     /** Paths asked for, with their query. */
     val asked = CopyOnWriteArrayList<String>()
-    @Volatile var agent = ""
+    /** Who asked for a path the last time: its user agent and its cookies. */
+    val who: MutableMap<String, String> = ConcurrentHashMap()
 
     init {
         thread(isDaemon = true) {
@@ -32,15 +34,17 @@ class TestSite(private val assets: AssetManager) : Closeable {
         while (true) lines += reader.readLine()?.ifEmpty { null } ?: break
         val path = lines.firstOrNull()?.split(' ')?.getOrNull(1) ?: return
         asked += path
-        lines.firstOrNull { it.startsWith("user-agent:", true) }?.let { agent = it }
+        who[path] = lines.filter { it.startsWith("user-agent:", true) || it.startsWith("cookie:", true) }.joinToString("\n")
         if (path.startsWith("/film.mp4")) return film(client, lines.firstOrNull { it.startsWith("range:", true) })
         val body = when {
             path == "/frame" -> "<script>parent.postMessage(typeof sangNative, '*')</script>".toByteArray()
             path == "/favicon.ico" -> ByteArray(0)
+            path == "/sw.js" -> WORKER.toByteArray()
             else -> assets.open("page.html").use { it.readBytes() }
         }
+        val type = if (path == "/sw.js") "text/javascript" else "text/html"
         client.getOutputStream().run {
-            write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+            write("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
             write(body)
         }
     }
@@ -60,4 +64,9 @@ class TestSite(private val assets: AssetManager) : Closeable {
     }
 
     override fun close() = door.close()
+
+    private companion object {
+        /** Passes on what the page asks for, and asks for something itself. */
+        const val WORKER = "onfetch = (e) => { e.respondWith(fetch(e.request)); if (e.request.mode === 'navigate') e.waitUntil(fetch('/from-the-worker')); };"
+    }
 }

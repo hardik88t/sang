@@ -14,6 +14,7 @@ import { RoomFrame } from '@/screens/room/RoomFrame.tsx';
 import { shareRoom } from '@/screens/rooms/share.ts';
 import { later, say } from '@/ui';
 import { RoomChat } from '../chat/RoomChat.tsx';
+import { useSmallWindow } from '../phone/useSmallWindow.ts';
 import { OverControls } from '../together/OverControls.tsx';
 import { OverFilm } from '../together/OverFilm.tsx';
 import { OverRoom } from '../together/OverRoom.tsx';
@@ -71,6 +72,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
   const seats = useStore(call.seats);
   const second = useStore(companion.on);
   const [customizing, setCustomizing] = useState(false);
+  const { inCall } = useStore(call.self);
   const me = useQuery(meQuery).data?.viewer?.username ?? '';
   const { data: details } = useQuery(ask(routes.rooms.get, { id }));
   const name = info?.name ?? details?.name ?? 'Room';
@@ -90,6 +92,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
   };
   const customize = () => setCustomizing(true);
   const film = useRoomFilm(session, { me, name, onSmall: small });
+  const alone = useSmallWindow(inCall || film.slots.running);
   const twoOfMe = here.some((person) => person.me && person.twoDevices);
   return (
     <>
@@ -97,6 +100,9 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
         room={{ id, name, here: here.map((person) => person.name), me, line: LINE[status.is] }}
         {...film.slots}
         mini={mini}
+        alone={alone}
+        // Alone with the faces, they are all there is.
+        stage={alone && inCall && !film.slots.film ? null : film.slots.stage}
         menu={roomMenu({
           addVideos: film.addVideos,
           share,

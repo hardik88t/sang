@@ -102,3 +102,60 @@ test('the admin sees what the copies take, keeps one for good, and deletes one w
   expect((await ravi.call(library.videos, { in: 'mine' })).videos).toHaveLength(1);
   expect((await asha.call(storage.look, { by: ravi.name })).films).toMatchObject([{ keep: 'forever' }]);
 });
+
+test('the admin picks how small a film gets, and whether the large one stays', async ({ world, person }) => {
+  const asha = await person('asha', { role: 'admin' });
+  const { videos } = await asha.call(library.add, { links: [filmOf(world, `${asha.name}-large`)] });
+  const key = videos[0]?.key ?? '';
+  await asha.call(kept.keep, { key });
+  await expect.poll(async () => (await asha.call(kept.get, { key })).state).toBe('ready');
+  // There is no converter here: apps/server/test/shrink.test.ts has what comes of it.
+  await asha.context.route('**/api/admin/storage?*', async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    await route.fulfill({
+      response: answer,
+      json: { ...body, films: body.films.map((film: object) => ({ ...film, canShrink: true })) },
+    });
+  });
+  const small = { height: 720, everywhere: false };
+  const asked: unknown[] = [];
+  await asha.context.route('**/api/admin/storage/*/smaller', (route) => {
+    if (route.request().method() === 'POST') {
+      asked.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    }
+    const ways = [
+      { to: small, seconds: 8640 },
+      { to: { height: 1080, everywhere: false }, seconds: 18_000 },
+      { to: { height: 480, everywhere: false }, seconds: 5760 },
+      { to: { height: 720, everywhere: true }, seconds: 6480 },
+      { to: { most: 2e9 }, seconds: 12_960 },
+    ];
+    return route.fulfill({ json: { bytes: 4.2e9, ways, left: 14_400, both: true } });
+  });
+  const { page } = asha;
+  await asha.open('/admin/storage');
+  await page.getByRole('combobox', { name: 'Added by' }).selectOption(asha.name);
+  const open = async () => {
+    await expect(page.getByRole('menu').or(page.getByRole('dialog'))).toHaveCount(0);
+    await page.getByRole('button', { name: 'More for harbour' }).click();
+    const action = { name: /^Shrink/ };
+    await page.getByRole('menuitem', action).or(page.getByRole('dialog').getByRole('button', action)).click();
+  };
+  await open();
+  const sheet = page.getByRole('dialog', { name: /^Shrink harbour/ });
+  // What needs more than the month has left isn't offered.
+  await expect(sheet.getByRole('radio')).toHaveCount(4);
+  await sheet.getByRole('button', { name: 'Replace it' }).click();
+  await expect(sheet).toHaveCount(0);
+  await open();
+  await sheet.getByText('Fit in 2 GB').click();
+  await sheet.getByRole('button', { name: 'Keep both' }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(asked).toEqual([
+    { to: small, both: false },
+    { to: { most: 2e9 }, both: true },
+  ]);
+  await asha.context.unrouteAll({ behavior: 'ignoreErrors' });
+});

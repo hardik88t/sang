@@ -60,7 +60,8 @@ export async function keptOf(env: Env, db: Db, viewer: Viewer, film: FilmRow): P
     why: words(row.why ?? (row.state === 'ready' ? row.note : null)),
     bytes: row.size,
     goesAt: row.state === 'failed' ? null : goesAt(row),
-    mine: isTheirs(viewer, row),
+    // A copy that only Sang has goes with its film: on the admin's Storage page.
+    mine: film.kind !== 'sang' && isTheirs(viewer, row),
     work: readWork(row.job, row.state),
   };
 }

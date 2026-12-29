@@ -55,7 +55,9 @@ export function copyOf(key: string, film: KeptFilm, now: number): VideoData['cop
   if (state === 'never') return { state, ...(why ? { note: why } : {}) };
   if (state === 'none') return { state };
   if (state === 'failed') return { state: 'none', job: { state, doing: '', why, onRetry: again } };
-  const job = work && jobView(work, mine ? () => void letFilmGo(key) : undefined);
+  // Making it smaller is the admin's to stop, and stopping that isn't deleting it.
+  const stops = mine && work?.doing !== 'shrink';
+  const job = work && jobView(work, stops ? () => void letFilmGo(key) : undefined);
   const size = film.bytes ? `${bytes(film.bytes)}, ` : '';
   return {
     state: state === 'coming' ? 'making' : 'kept',

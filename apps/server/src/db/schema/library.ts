@@ -27,8 +27,8 @@ export const videos = sqliteTable(
   'videos',
   {
     id: text('id').primaryKey(), // 16 hex, random
-    kind: text('kind', { enum: ['drive', 'youtube', 'link', 'zip'] }).notNull(),
-    ref: text('ref').notNull(), // file id, video id, the link, or <source>/<n>
+    kind: text('kind', { enum: ['drive', 'youtube', 'link', 'zip', 'sang'] }).notNull(),
+    ref: text('ref').notNull(), // file id, video id, the link, <source>/<n>, or an id in `kept`
     title: text('title').notNull(), // the one it came with
     info: text('info', { mode: 'json' }).$type<VideoInfo>().notNull().default({}),
     fails: integer('fails').notNull().default(0),

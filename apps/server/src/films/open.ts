@@ -1,4 +1,4 @@
-import { Problem, thumbOf } from '@sang/library';
+import { Problem, thumbOf, type VideoKind } from '@sang/library';
 import type { PlayableFilm, Viewer } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
 import { openVideo } from '../access/videos.ts';
@@ -22,7 +22,7 @@ const ONE_FAILURE_MS = 30_000;
 
 export interface FilmRow {
   key: string;
-  kind: 'drive' | 'youtube' | 'link' | 'zip';
+  kind: VideoKind;
   ref: string;
   title: string;
   info: string;
@@ -116,7 +116,7 @@ export async function lookOnce(env: Env, db: Db, film: OpenFilm, request: Reques
  * keeps doesn't depend on its site any more.
  */
 export async function lookAgain(env: Env, db: Db, film: OpenFilm, request: Request): Promise<OpenFilm> {
-  if (film.kept) return film;
+  if (film.kept || film.kind === 'sang') return film;
   const google = googleOf(env, request);
   try {
     if (film.kind === 'zip') {

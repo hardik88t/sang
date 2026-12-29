@@ -9,7 +9,7 @@ reactions are the same code as on the web, and it adds what a page can't do for 
 | `packages/bridge/contract` | Examples of every call and event. The TypeScript and the Kotlin tests both read them, so a change on one side alone turns red |
 | `android/core` | Everything that needs no Android: the contract in Kotlin, saved films, the rules for updates. Tested on a plain JVM |
 | `android/app` | The app: window, page, calls, media buttons, small window, TV, updates, a player for films the page can't play |
-| `android/decoders` | The film decoders that come with the app, built from FFmpeg's source. Needs Linux and the NDK (`sdkmanager "ndk;30.0.16248370"`) |
+| `android/decoders` | The film decoders that come with the app, built from the source of FFmpeg and dav1d. Needs Linux, ninja, pkg-config, Python and the NDK (`sdkmanager "ndk;30.0.16248370"`) |
 
 ```
 cd android
@@ -75,13 +75,19 @@ circles, reactions, lights, controls, words. So the page says where the picture 
 **The app's own decoders** (`android/decoders`) are FFmpeg's, for what a phone may lack: AC-3, E-AC-3, DTS, TrueHD, and
 pictures such as MPEG-2, MPEG-4 (DivX, Xvid) and VC-1, and H.264 or HEVC in a form its own decoder refuses. `build.sh` fetches
 FFmpeg's source, checks it, and builds only those, with `decoders.c` around them; Gradle runs it and keeps the result until
-something there changes. The first time takes about two minutes. AV1 and VP9 are left to Android, which always has them.
-A film in HDR that the phone can't decode by itself plays, but pale.
+something there changes. The first time takes about two minutes. AV1 comes from dav1d, by way of FFmpeg: from Android 14 on
+every phone has it, before that it's up to its maker. VP9 is left to Android, which always has it.
+
+- Their pictures go to the screen as red, green and blue. Up to Android 13 a surface refuses the colours films are stored in.
+- 10 bits and HDR have a fast way of their own (`colours.c`): no phone decodes H.264 with 10 bits by itself, so for those films
+  it's always used. HDR becomes what an ordinary screen shows.
+- Who draws on a surface keeps it, and the phone's decoder can't have it for the next film. So they hold it by a copy, and let
+  that go with the film (`Renderers.kt`).
 
 **Licences.** FFmpeg is used under the LGPL 2.1: nothing that is only under the GPL is switched on, and it must stay so. The GPL
 doesn't go together with Google's Cast library in one app that is given to others, and that rules out the ready-made
 builds for Media3 as well (nextlib, Jellyfin). The LGPL asks that people know FFmpeg is in the app, get its licence, and can put
-a changed one in: `/licences.txt` on the site says so, and this repository has all it takes to build the app.
+a changed one in, and dav1d (BSD) that its licence is shown: `/licences.txt` on the site does so, and this repository has all it takes to build the app.
 
 ## Why it is like this
 

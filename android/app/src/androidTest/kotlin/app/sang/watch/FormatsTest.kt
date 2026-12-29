@@ -16,10 +16,17 @@ class FormatsTest : WithPlayer() {
 
     @Test fun theAppPlaysThemAll() = assertEquals("these don't play", emptyList<String>(), films.filterNot(::plays))
 
-    /** On a phone that has no decoder for them. Those it leaves to the phone, such as AV1, every phone has. */
+    /** On a phone that has no decoder for them. VP9 is left to the phone: every one has it. */
     @Test fun theAppsOwnDecodersPlayThem() {
         onMain { player.alwaysByItself = true }
-        assertEquals("these don't play", emptyList<String>(), films.filter { film -> OWN.any(film::contains) }.filterNot(::plays))
+        assertEquals("these don't play", emptyList<String>(), films.filterNot { "vp9" in it }.filterNot(::plays))
+    }
+
+    @Test fun thePhonesDecoderGetsTheScreenAfterTheAppsOwn() {
+        onMain { player.alwaysByItself = true }
+        assertTrue("its own", plays("mpeg2.ac3.ts"))
+        onMain { player.alwaysByItself = false }
+        assertTrue("the phone's", plays("vp9.flac.mkv"))
     }
 
     private fun plays(film: String): Boolean {
@@ -87,8 +94,4 @@ class FormatsTest : WithPlayer() {
     private fun decoders() = onMain { player.inside?.run { "${videoFormat?.sampleMimeType} ${audioFormat?.sampleMimeType}" } }
 
     private fun mime(film: String) = JSONObject.quote(if (film.endsWith("mkv")) "video/x-matroska" else if (film.endsWith("ts")) "video/mp2t" else "video/x-msvideo")
-
-    private companion object {
-        val OWN = listOf("h264", "hevc", "mpeg4", "mpeg2")
-    }
 }

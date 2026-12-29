@@ -97,29 +97,37 @@ internal class SoundDecoder(format: Format) : FfmpegDecoder<SimpleDecoderOutputB
     }
 }
 
+/** A picture stays where FFmpeg put it until its moment comes. Here is only which one it is. */
 @OptIn(UnstableApi::class)
-internal class PictureDecoder(format: Format) : FfmpegDecoder<VideoDecoderOutputBuffer>(format, 8, arrayOfNulls(4)) {
-    private val facts = LongArray(6)
+internal class Picture(val place: Int, owner: Owner<VideoDecoderOutputBuffer>, private val gone: (Int) -> Unit) : VideoDecoderOutputBuffer(owner) {
+    override fun clear() {
+        super.clear()
+        gone(place)
+    }
+}
 
-    override fun createOutputBuffer() = VideoDecoderOutputBuffer(::releaseOutputBuffer)
+@OptIn(UnstableApi::class)
+internal class PictureDecoder(format: Format) : FfmpegDecoder<VideoDecoderOutputBuffer>(format, 8, arrayOfNulls(Ffmpeg.PLACES)) {
+    private val about = LongArray(3)
+    private var places = 0
+
+    // Called for each place, by the class above this one, before anything here has its value.
+    override fun createOutputBuffer() = Picture(places++, ::releaseOutputBuffer) { if (at != 0L) Ffmpeg.letGo(at, it) }
 
     override fun decode(input: DecoderInputBuffer, output: VideoDecoderOutputBuffer, size: Int): Int {
-        val done = Ffmpeg.decodePicture(at, checkNotNull(input.data), size, input.timeUs)
+        val done = Ffmpeg.decodePicture(at, checkNotNull(input.data), size, input.timeUs, (output as Picture).place, about)
         if (done <= 0) return done
-        Ffmpeg.about(at, facts)
-        val (time, width, height, colours, wide) = facts
+        val (time, width, height) = about
         output.init(time, C.VIDEO_OUTPUT_MODE_SURFACE_YUV, null)
-        if (!output.initForYuvFrame(width.toInt(), height.toInt(), wide.toInt(), facts[5].toInt(), colours.toInt())) return Ffmpeg.FAILED
+        output.width = width.toInt()
+        output.height = height.toInt()
         output.format = input.format
         // After a jump: Media3 looks at what went in, but this is an earlier picture that was still inside.
         if (!isAtLeastOutputStartTimeUs(time)) output.shouldBeSkipped = true
-        return if (Ffmpeg.takePicture(at, checkNotNull(output.data))) 1 else Ffmpeg.FAILED
+        return done
     }
 
     fun show(picture: VideoDecoderOutputBuffer, surface: Surface) {
-        val data = checkNotNull(picture.data)
-        if (!Ffmpeg.show(surface, data, picture.width, picture.height, picture.yStride, picture.uvStride, picture.colorspace)) {
-            throw DecoderException("The picture can't be shown")
-        }
+        if (!Ffmpeg.show(at, (picture as Picture).place, surface)) throw DecoderException("The picture can't be shown")
     }
 }

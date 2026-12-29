@@ -1,9 +1,6 @@
 package app.sang.watch
 
 import android.graphics.Color
-import android.media.MediaFormat
-import androidx.media3.common.Format
-import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -24,18 +21,14 @@ abstract class WithPlayer : OnTestPage() {
         ask("call('player.open', { turn: ${++turn}, url: '${address(film)}', at: $at, rate: 1 })")
         ask("call('player.place', { stage: { x: 0, y: 40, w: innerWidth, h: 200 }, picture: { x: 0, y: 40, w: innerWidth, h: 200 } })")
         onMain {
-            val player = checkNotNull(player.inside)
-            player.setVideoFrameMetadataListener(
-                object : VideoFrameMetadataListener {
-                    override fun onVideoFrameAboutToBeRendered(presentationTimeUs: Long, releaseTimeNs: Long, format: Format, mediaFormat: MediaFormat?) {
-                        shown = presentationTimeUs / 1e6
-                        activity.web.post {
-                            val then = player.currentPosition * 1000 + ((releaseTimeNs - System.nanoTime()) / 1000 * player.playbackParameters.speed).toLong()
-                            if (player.isPlaying) off += then - presentationTimeUs
-                        }
-                    }
-                },
-            )
+            val inside = checkNotNull(player.inside)
+            player.onPicture = { from, due ->
+                shown = from / 1e6
+                activity.web.post {
+                    val then = inside.currentPosition * 1000 + ((due - System.nanoTime()) / 1000 * inside.playbackParameters.speed).toLong()
+                    if (inside.isPlaying) off += then - from
+                }
+            }
         }
         if (ready) until("it's ready", 30) { state().let { check(it.optString("why") == "") { "$film: $it" }; it.getString("state") == "ready" && !it.getBoolean("seeking") } }
     }

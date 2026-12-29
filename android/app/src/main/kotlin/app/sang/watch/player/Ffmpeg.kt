@@ -16,6 +16,8 @@ internal object Ffmpeg {
 
     const val BROKEN_PIECE = -1
     const val FAILED = -2
+    /** So many pictures can wait to be shown. */
+    const val PLACES = 4
 
     private val NAMES = mapOf(
         MimeTypes.AUDIO_AC3 to "ac3",
@@ -31,6 +33,7 @@ internal object Ffmpeg {
         MimeTypes.AUDIO_AAC to "aac",
         MimeTypes.VIDEO_H264 to "h264",
         MimeTypes.VIDEO_H265 to "hevc",
+        MimeTypes.VIDEO_AV1 to "libdav1d",
         MimeTypes.VIDEO_MPEG to "mpeg1video",
         MimeTypes.VIDEO_MPEG2 to "mpeg2video",
         MimeTypes.VIDEO_MP4V to "mpeg4",
@@ -54,10 +57,8 @@ internal object Ffmpeg {
     external fun soundRate(at: Long): Int
     external fun soundChannels(at: Long): Int
 
-    /** 1: there is a picture, for [about] and [takePicture]. 0: it comes with a later piece. */
-    external fun decodePicture(at: Long, data: ByteBuffer, size: Int, time: Long): Int
-    /** Its moment, width, height, colours, and the bytes in each line of its brightness and of its colours. */
-    external fun about(at: Long, into: LongArray)
-    external fun takePicture(at: Long, into: ByteBuffer): Boolean
-    external fun show(surface: Surface, data: ByteBuffer, width: Int, height: Int, wide: Int, half: Int, colours: Int): Boolean
+    /** 1: a picture lies in `place`, and `about` holds its moment, width and height. 0: it comes with a later piece. */
+    external fun decodePicture(at: Long, data: ByteBuffer, size: Int, time: Long, place: Int, about: LongArray): Int
+    external fun letGo(at: Long, place: Int)
+    external fun show(at: Long, place: Int, surface: Surface): Boolean
 }

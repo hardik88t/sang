@@ -103,7 +103,7 @@ android {
 }
 
 val buildDecoders = tasks.register<BuildDecoders>("buildDecoders") {
-    source.from("../decoders/build.sh", "../decoders/decoders.c")
+    source.from(fileTree("../decoders") { include("*.sh", "*.c", "*.h") })
     // All of them, for the test build and the real one. Each takes what `abiFilters` says.
     processors = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
     ndkVersion = android.ndkVersion

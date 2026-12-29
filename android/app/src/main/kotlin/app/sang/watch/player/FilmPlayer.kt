@@ -82,7 +82,10 @@ class FilmPlayer(
         init {
             player.addListener(this)
             player.setVideoSurfaceView(under.picture)
-            player.setVideoFrameMetadataListener { _, due, _, _ -> pictures.update { now -> now?.let { it.first + 1 to due } } }
+            player.setVideoFrameMetadataListener { from, due, _, _ ->
+                pictures.update { now -> now?.let { it.first + 1 to due } }
+                onPicture?.invoke(from, due)
+            }
             player.setMediaItem(MediaItem.fromUri(film.url), at.ms)
             player.prepare()
         }
@@ -134,6 +137,9 @@ class FilmPlayer(
 
     /** For tests, which look at what it really decodes and shows. */
     internal val inside: ExoPlayer? get() = loaded?.player
+
+    /** For tests: the moment in the film (microseconds) of each picture, and when it's to be on the screen (nanoseconds). */
+    internal var onPicture: ((from: Long, due: Long) -> Unit)? = null
 
     /** For tests: as if the phone had no decoder that works. */
     internal var alwaysByItself = false

@@ -3,6 +3,7 @@ package app.sang.watch.player
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.Parcel
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -80,9 +81,23 @@ private class SoundRenderer(handler: Handler, listener: AudioRendererEventListen
     override fun getOutputFormat(decoder: SoundDecoder): Format = Util.getPcmFormat(C.ENCODING_PCM_16BIT, decoder.channels, decoder.rate)
 }
 
+/** The same surface, with a life of its own. */
+private fun Surface.again(): Surface {
+    val parcel = Parcel.obtain()
+    try {
+        writeToParcel(parcel, 0)
+        parcel.setDataPosition(0)
+        return Surface.CREATOR.createFromParcel(parcel)
+    } finally {
+        parcel.recycle()
+    }
+}
+
 @OptIn(UnstableApi::class)
 private class PictureRenderer(joiningMs: Long, handler: Handler, listener: VideoRendererEventListener) : DecoderVideoRenderer(joiningMs, handler, listener, DROPPED) {
     private var decoder: PictureDecoder? = null
+    /** The player's surface, and our own hold on it. */
+    private var held: Pair<Surface, Surface>? = null
 
     override fun getName() = "FFmpeg pictures"
 
@@ -98,8 +113,23 @@ private class PictureRenderer(joiningMs: Long, handler: Handler, listener: Video
     override fun createDecoder(format: Format, cryptoConfig: CryptoConfig?) = PictureDecoder(format).also { decoder = it }
 
     override fun renderOutputBufferToSurface(outputBuffer: VideoDecoderOutputBuffer, surface: Surface) {
-        checkNotNull(decoder).show(outputBuffer, surface)
+        if (held?.first !== surface) {
+            letGo()
+            held = surface to surface.again()
+        }
+        checkNotNull(decoder).show(outputBuffer, checkNotNull(held).second)
         outputBuffer.release()
+    }
+
+    /** Who puts pictures on a surface as we do keeps it until its hold is gone. The next film's decoder has to have it. */
+    private fun letGo() {
+        held?.second?.release()
+        held = null
+    }
+
+    override fun onDisabled() {
+        super.onDisabled()
+        letGo()
     }
 
     override fun setDecoderOutputMode(outputMode: Int) = Unit // There is one way: onto the surface.

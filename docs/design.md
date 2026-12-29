@@ -101,6 +101,8 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
   The parts read it: `useStage()` gives `layout awake wake rest side setSide mini`, `--foot` the height the controls take now.
 - On an upright phone the film's line lies on its lower edge, over the frame's: 16 px of it above, 8 below for a finger. While
   the controls are away a tap on it only brings them.
+- **`room={null}`: someone watches alone** (`?solo` in the gallery). The bar has no people, the film's name is the page's, and
+  the window beside the film has only what is there: one thing has a heading, two or more have tabs.
 - `notice` is for what the room waits for. `say` is for what happened. People coming and going are a line in the chat.
 - `RoomEnded` says why there is no room any more and offers the way on. `roomMenu` is the room's `⋮`: watch, room, yours.
 

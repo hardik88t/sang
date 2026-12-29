@@ -37,16 +37,21 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
   const film = F.lantern as (typeof FILMS)[keyof typeof FILMS];
   const here = query.get('alone') === null ? ['asha', 'mira', 'leo', 'noor'] : ['asha'];
   const share = () => say('Room link copied');
+  const solo = query.get('solo') !== null;
   return (
     <RoomFrame
-      room={{
-        id: 'friday',
-        name: 'Friday night',
-        here,
-        me: 'asha',
-        line: query.get('notice') === 'lost' ? 'coming' : 'good',
-      }}
-      film={on ? { title: film.title, facts: '1 h 52 min · added by mira' } : null}
+      room={
+        solo
+          ? null
+          : {
+              id: 'friday',
+              name: 'Friday night',
+              here,
+              me: 'asha',
+              line: query.get('notice') === 'lost' ? 'coming' : 'good',
+            }
+      }
+      film={on ? { title: film.title, facts: `1 h 52 min${solo ? '' : ' · added by mira'}` } : null}
       running={on && playing}
       mini={mini}
       queued={on ? NEXT.length : 0}
@@ -78,9 +83,9 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
           </>
         ) : null
       }
-      circles={<FakeCircles names={here.slice(0, Number(query.get('call') ?? 3))} />}
+      circles={!solo && <FakeCircles names={here.slice(0, Number(query.get('call') ?? 3))} />}
       side={{
-        chat: <FakeChat />,
+        ...(solo ? {} : { chat: <FakeChat /> }),
         queue: (
           <ul>
             {NEXT.map((f) => (
@@ -88,22 +93,26 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
             ))}
           </ul>
         ),
-        people: (
-          <PeopleHere
-            onShare={share}
-            menuOf={(p) =>
-              p.me ? [] : [[{ label: `Send ${p.name} out`, icon: Trash2, danger: true, onSelect: nope }]]
-            }
-            people={here.map((name, i) => ({
-              name,
-              me: i === 0,
-              inCall: i < 3,
-              muted: i === 1,
-              away: i === 3,
-              owner: i === 0,
-            }))}
-          />
-        ),
+        ...(solo
+          ? {}
+          : {
+              people: (
+                <PeopleHere
+                  onShare={share}
+                  menuOf={(p) =>
+                    p.me ? [] : [[{ label: `Send ${p.name} out`, icon: Trash2, danger: true, onSelect: nope }]]
+                  }
+                  people={here.map((name, i) => ({
+                    name,
+                    me: i === 0,
+                    inCall: i < 3,
+                    muted: i === 1,
+                    away: i === 3,
+                    owner: i === 0,
+                  }))}
+                />
+              ),
+            }),
       }}
       filmActions={<Button small>Save</Button>}
       next={<UpNext films={NEXT.map(({ id, title, poster }) => ({ id, title, poster }))} onPlay={nope} />}

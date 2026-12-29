@@ -1,7 +1,8 @@
 import type { ShownLine } from '@sang/moments/web';
 import { ArrowDown } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Message, type MessageActions } from './Message.tsx';
+import { comingsAndGoings } from './moved.ts';
 
 const toEnd = (el: HTMLElement | null) => {
   if (el) el.scrollTop = el.scrollHeight;
@@ -26,6 +27,7 @@ export function MessageList({
   const following = useRef(true);
   const last = useRef<string | undefined>(undefined);
   const [more, setMore] = useState(false);
+  const shown = useMemo(() => comingsAndGoings(lines), [lines]);
 
   const scrolled = (el: HTMLElement) => {
     following.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
@@ -56,7 +58,7 @@ export function MessageList({
     <div className="sang-chat-lines">
       <div ref={list} data-hold-menu role="log" aria-label="Chat" onScroll={(e) => scrolled(e.currentTarget)}>
         <ol>
-          {lines.map((line) => (
+          {shown.map((line) => (
             <Message key={line.key ?? line.id} line={line} me={me} film={film} choices={choices} actions={actions} />
           ))}
         </ol>

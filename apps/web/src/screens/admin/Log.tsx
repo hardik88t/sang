@@ -1,4 +1,3 @@
-import { groupBy } from '@sang/kit';
 import { Button, Empty, type Loaded, Page, PageState, RowBones } from '@/ui';
 
 export interface LogLine {
@@ -21,7 +20,7 @@ export function AdminLog({
         {({ lines, more, loadingMore }) =>
           lines.length ? (
             <>
-              {[...groupBy(lines, (l) => l.day)].map(([day, of]) => (
+              {[...Map.groupBy(lines, (l) => l.day)].map(([day, of]) => (
                 <section key={day} className="mb-6">
                   <h2 className="mb-1 font-semibold text-label text-muted">{day}</h2>
                   <ul className="divide-y divide-line rounded-film bg-surface px-4">

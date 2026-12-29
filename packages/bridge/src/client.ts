@@ -105,8 +105,9 @@ export function connect(port: Port): Bridge {
 function read(data: unknown) {
   if (typeof data !== 'string') return null;
   try {
-    const parsed = FromApp.safeParse(JSON.parse(data));
-    return parsed.success ? parsed.data : null;
+    const message = JSON.parse(data);
+    const parsed = FromApp.safeParse(message);
+    return parsed.success ? { ...parsed.data, value: message.value as unknown, data: message.data as unknown } : null;
   } catch {
     return null;
   }

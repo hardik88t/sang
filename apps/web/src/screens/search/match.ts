@@ -13,15 +13,6 @@ export function matcher(q: string): (...texts: (string | null | undefined)[]) =>
   };
 }
 
-// Not `URL.canParse`: Chrome before 120 doesn't have it.
-function asUrl(text: string): URL | null {
-  try {
-    return new URL(text);
-  } catch {
-    return null;
-  }
-}
-
 /** The link in a text that has more around it. */
 export const linkIn = (text: string): string | null => /https?:\/\/[^\s"'<>]+/i.exec(text)?.[0] ?? null;
 
@@ -32,8 +23,8 @@ export function shared({ title = '', text = '', url = '' }: { title?: string; te
 
 /** A link to somewhere in this Sang, as an address: a friend's room or playlist, an invite. */
 export function ownLink(text: string, origin: string): string | null {
-  const url = asUrl(text.trim());
-  if (!url) return null;
+  if (!URL.canParse(text.trim())) return null;
+  const url = new URL(text.trim());
   const place = /^\/(r|l|playlist|video)\/./.test(url.pathname);
   // Their word is after the #, so it never reaches a server's log.
   const word = /^\/(invite|signin)$/.test(url.pathname) && url.hash.length > 1;

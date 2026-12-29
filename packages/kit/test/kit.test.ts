@@ -1,14 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  backoff,
-  createStore,
-  derive,
-  FakeTimers,
-  groupBy,
-  livingTimers,
-  randomId,
-  shallowEqual,
-} from '../src/index.ts';
+import { backoff, createStore, derive, FakeTimers, livingTimers, randomId, shallowEqual } from '../src/index.ts';
 
 describe('store', () => {
   it('tells listeners about changes only', () => {
@@ -79,12 +70,4 @@ it('lets time stand still while the computer sleeps', () => {
   expect(timers.now()).toBe(4_000);
   real.advance(2_000);
   expect(timers.now()).toBe(6_000);
-});
-
-it('puts things in groups, in the order they came', () => {
-  const groups = groupBy(['ann', 'bo', 'al'], (name) => name[0]);
-  expect([...groups]).toEqual([
-    ['a', ['ann', 'al']],
-    ['b', ['bo']],
-  ]);
 });

@@ -29,6 +29,5 @@ function draw() {
   );
 }
 // In the Android app, first hear from it what it can do. A browser goes on at once, and loads that code only with a room.
-if (window.sangNative)
-  import('./native.ts').then((it) => it.startNative((path) => router.history.push(path))).finally(draw);
+if (window.sangNative) import('./native.ts').then((it) => it.startNative(router.history)).finally(draw);
 else draw();

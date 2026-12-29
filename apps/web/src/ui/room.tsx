@@ -48,7 +48,7 @@ export function RoomDoor({ room, className, big }: { room: RoomView; className?:
           <div className="min-w-0 flex-1">
             <h3 className={cx('truncate font-voice', big ? 'text-title laptop:text-display' : 'text-title')}>
               <Link href={room.href} className={cx(COVER, 'focus-visible:after:outline-on-film')}>
-                <span className="sr-only">Join </span>
+                <span className="sr-only">{room.inside ? 'Go back to ' : 'Join '}</span>
                 {room.name}
               </Link>
             </h3>
@@ -60,7 +60,7 @@ export function RoomDoor({ room, className, big }: { room: RoomView; className?:
             aria-hidden
             className="grid h-(--control-small) shrink-0 place-items-center rounded-full bg-accent px-5 font-semibold text-label text-on-accent"
           >
-            Join
+            {room.inside ? 'Go back' : 'Join'}
           </span>
         </div>
       </Still>

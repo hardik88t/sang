@@ -1,7 +1,7 @@
 import type { UserEvent } from '@sang/protocol';
 import { readViewer } from '../auth/viewer.ts';
 import type { Env } from '../core/env.ts';
-import { errorResponse, refuse } from '../core/errors.ts';
+import { refuse, socketRefusal } from '../core/errors.ts';
 import type { App } from '../core/implement.ts';
 import { mustBeOurPage } from '../core/request.ts';
 
@@ -30,7 +30,7 @@ export function userRoutes(app: App) {
         headers: { upgrade: 'websocket', 'x-sang-session': session },
       });
     } catch (error) {
-      return errorResponse(error, 'GET /ws/me');
+      return socketRefusal(error, 'GET /ws/me');
     }
   });
 }

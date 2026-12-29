@@ -19,6 +19,9 @@
   border: 1px solid rgb(255 255 255 / 0.15);
   border-radius: 14px;
   color: #fff;
+  box-shadow:
+    0 20px 25px -5px rgb(0 0 0 / 0.1),
+    0 8px 10px -6px rgb(0 0 0 / 0.1);
   backdrop-filter: blur(12px);
 }
 .sang-bar-look > .sang-bar-cell {
@@ -69,11 +72,14 @@
   grid-template-rows: repeat(3, 40px);
   grid-auto-columns: 40px;
   gap: 4px;
+  padding: 2px;
+  margin: -2px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 .sang-setup-choices > button {
+  position: relative;
   display: grid;
   place-items: center;
   padding: 0;
@@ -85,6 +91,12 @@
   touch-action: pan-x;
   user-select: none;
   -webkit-user-select: none;
+}
+/* A thumb's 44 px, with the gaps between them. */
+.sang-setup-choices > button::after {
+  position: absolute;
+  inset: -2px;
+  content: "";
 }
 .sang-setup-choices > button[aria-disabled="true"],
 .sang-setup-choices > button[data-dragged] {

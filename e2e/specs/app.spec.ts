@@ -53,6 +53,6 @@ test('an app that is too old says so until its update is pressed', async ({ pers
   await expect.poll(() => phone.asked('update.install')).toEqual({});
   await expect(update).toHaveCount(0);
   await phone.tell('update', { ...loading, state: 'failed' });
-  // Twice on the page: a bad message is also there for screen readers alone.
-  await expect(asha.page.getByText('Try again').first()).toBeVisible();
+  // Not by its role: a bad message is read out from another place than where it is seen.
+  await expect(asha.page.getByText('Try again').filter({ visible: true })).toBeVisible();
 });

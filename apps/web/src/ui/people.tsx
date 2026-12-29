@@ -19,7 +19,13 @@ function Mark({ kind, name, size = 36, className }: MarkProps & { kind: 'face' |
         kind === 'face' ? 'rounded-full' : 'rounded-emblem',
         className,
       )}
-      style={{ width: size, height: size, fontSize: size * 0.42, background: `hsl(${hue(name)} 38% 38%)` }}
+      style={{
+        width: size,
+        height: size,
+        fontSize: size * 0.42,
+        // Behind the letter only: behind the picture it would show as a hairline around the corners.
+        ...(!src && { background: `hsl(${hue(name)} 38% 38%)` }),
+      }}
     >
       {src ? (
         <img src={src} alt="" width={size} height={size} className="size-full" />

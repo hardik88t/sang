@@ -82,8 +82,9 @@ export const FILE_HEADERS = { 'x-content-type-options': 'nosniff' };
 export const pageHeaders = (request: Request): Record<string, string> => ({
   ...FILE_HEADERS,
   'content-security-policy': contentPolicy(request),
-  // Not `no-referrer`: YouTube refuses to play for a page that doesn't say where it is.
-  'referrer-policy': 'strict-origin-when-cross-origin',
+  // YouTube and Google Drive only play for a page that says where it is. The site is enough: a whole address may hold
+  // a link that someone shared, and would then stand in our own logs with every request the page makes.
+  'referrer-policy': 'strict-origin',
   'permissions-policy': permissions,
   'strict-transport-security': 'max-age=31536000',
   // Casting opens a window of Google's that has to answer us.

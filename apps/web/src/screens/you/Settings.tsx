@@ -4,7 +4,6 @@ import {
   MessageSquare,
   MonitorSmartphone,
   Moon,
-  RectangleHorizontal,
   Smile,
   Sparkles,
   Sun,
@@ -34,12 +33,6 @@ const WATCHING: readonly Line[] = [
     icon: Sparkles,
     label: 'Special effects',
     note: 'A glow at the edges, and more when people tap fast or together: try ❤️ 😂 🔥 👏 😭 🍿 🎉 😘 👻, or hold one down',
-  },
-  {
-    key: 'cinema',
-    icon: RectangleHorizontal,
-    label: 'Cinema mode',
-    note: 'A film as wide as the window with everything around it dimmed, on a computer',
   },
 ];
 const SOUND: readonly Line[] = [
@@ -135,7 +128,8 @@ export function Settings({ prefs, set, reactions, onResetReactions, app }: Setti
             </Button>
           </div>
           <p className="mb-3 text-label text-muted">
-            The bar over the film and the row in the chat. Shift and 1 to 8 send the first eight.
+            The bar over the film and the row in the chat.{' '}
+            <span className="hidden mouse:inline">Shift and 1 to 8 send the first eight.</span>
           </p>
           {reactions}
         </section>

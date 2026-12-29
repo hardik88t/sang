@@ -56,6 +56,7 @@ worker, the camera and the content policy behave as they do for people. An addre
 names, contrast, order, and controls too small for a thumb.
 
 Every new page gets a line in `specs/pages.spec.ts`. That checks it in the dark and in the light, and holds its script to a
-size. A limit is not raised to make a test pass.
+size. A limit is not raised to make a test pass. A page's code and the answers it starts with are asked for while the main
+script is still on its way: they stand in `apps/web/vite/firstLoad.ts`, and the build says so when a page is missing there.
 
 What these can't tell: a real camera and microphone, echo, a real TV, Safari, and how a real phone feels.

@@ -42,6 +42,6 @@ describe('what a page may load', () => {
 
 it('are headers a server can send', () => {
   const headers = new Headers(pageHeaders(app));
-  expect(headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+  expect(headers.get('referrer-policy')).toBe('strict-origin');
   expect(headers.get('permissions-policy')).toContain('geolocation=()');
 });

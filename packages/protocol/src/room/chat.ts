@@ -40,6 +40,8 @@ export interface ChatLine {
   /** It begins with a moment of this film, which is a link only while that is on. */
   film?: string;
   reacts?: ChatReact[];
+  /** All it says is that someone came in or left, so a page can put many of these in one line. */
+  moved?: { name: string; in: boolean };
 }
 
 export type ChatOut =

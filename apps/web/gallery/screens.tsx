@@ -43,7 +43,6 @@ export function Screen({
     toasts: true,
     reactions: true,
     effects: true,
-    cinema: false,
     duck: false,
     wired: false,
     bluetooth: true,

@@ -1,5 +1,5 @@
 // A film in a room, as the people in it see it.
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { gaps, summary, takePictures, watchPictures } from '../measure/instep.ts';
 import { problemsOn } from './access.ts';
 import type { Person } from './person.ts';
@@ -25,7 +25,10 @@ export const plays = async (page: Page) => (await film(page)).plays;
 
 /** Opens a menu's line, or the button for it: a menu on a laptop, a sheet on a phone. */
 export async function choose(page: Page, name: string | RegExp) {
-  await page.getByRole('menuitem', { name }).or(page.getByRole('button', { name })).click();
+  const line = page.getByRole('menuitem', { name }).or(page.getByRole('button', { name }));
+  // The menu before may still be on its way out.
+  await expect(line).toHaveCount(1);
+  await line.click();
 }
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search, or paste a link' });
 

@@ -8,7 +8,7 @@
 //   sound    every sound track, in one go, so there's nothing to hear at the cuts
 //   join     the pieces and the sound in one film, as they are
 
-import { budget } from './converter-contract.ts';
+import { budget, type Goal } from './converter-contract.ts';
 import { Fail, Trouble } from './failure.ts';
 import type { CopyWork, ShrinkWork } from './job.ts';
 import { captionFacts, captionsFrom, publish } from './make.ts';
@@ -29,6 +29,19 @@ export async function lookFirst(ctx: Ctx<ShrinkWork>): Promise<Next> {
 }
 
 const isShrink = (ctx: Making): ctx is Ctx<ShrinkWork> => ctx.work.kind === 'shrink';
+
+/** Seconds of one processor for each second of film, measured with apps/converter on films with 1920 x 1080 pixels. */
+const EFFORT = { everywhere: { 1080: 1.8, 720: 0.9, 480: 0.5 }, small: { 1080: 2.5, 720: 1.2, 480: 0.8 } };
+
+/** About how many seconds of one processor it takes. A film with fewer lines than asked takes less. */
+export function effortOf(
+  { height = 1080, everywhere }: Goal,
+  film: { seconds: number; height: number | null },
+): number {
+  const lines = film.height && film.height <= 480 ? 480 : film.height && film.height <= 720 ? 720 : 1080;
+  const most = Math.min(height, lines) as keyof typeof EFFORT.small;
+  return Math.round(film.seconds * EFFORT[everywhere ? 'everywhere' : 'small'][most]);
+}
 
 /** What the goal leaves for the picture and each sound track. */
 function plan({ work }: Making) {

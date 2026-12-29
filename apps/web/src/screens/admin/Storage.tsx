@@ -51,6 +51,10 @@ export interface CopyView {
   job?: JobView;
   /** Its link stopped partway, so that's all there is of it. */
   half?: boolean;
+  /** A second, smaller one that isn't there yet, so there's nothing to play. */
+  unfinished?: boolean;
+  /** What the admin tried with it, and why that came to nothing. */
+  trouble?: string;
   /** Left out when it can't be made smaller. */
   shrink?: 'can' | 'going';
 }
@@ -76,8 +80,8 @@ export interface StorageProps {
   onView: (change: Partial<StorageView>) => void;
   now: number;
   onPlay: (id: string) => void;
-  onShrink?: (id: string) => void;
-  onStopShrink?: (id: string) => void;
+  onShrink: (id: string) => void;
+  onStopShrink: (id: string) => void;
   onKeep: (id: string, keep: 'week' | 'month' | 'forever') => void;
   onOnlyMine: (id: string) => void;
   /** Only Sang's copy. */
@@ -95,19 +99,19 @@ export const copyName = ({ hidden, by, title }: Pick<CopyView, 'hidden' | 'by' |
 export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProps) {
   const menu = (c: CopyView): MenuGroups => [
     [
-      !c.hidden && { label: 'Play', icon: Play, onSelect: () => act.onPlay(c.id) },
+      !c.hidden && !c.unfinished && { label: 'Play', icon: Play, onSelect: () => act.onPlay(c.id) },
       c.shrink === 'going'
         ? {
             label: 'Stop making it smaller',
             icon: Square,
             note: 'The film stays as it is',
-            onSelect: () => act.onStopShrink?.(c.id),
+            onSelect: () => act.onStopShrink(c.id),
           }
         : c.shrink === 'can' && {
             label: 'Shrink',
             icon: Shrink,
             note: 'Make it take less space',
-            onSelect: () => act.onShrink?.(c.id),
+            onSelect: () => act.onShrink(c.id),
           },
     ],
     [
@@ -264,6 +268,7 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                             )}
                           </p>
                         )}
+                        {c.trouble && <p className="text-muted text-small">{c.trouble}</p>}
                       </div>
                       <MoreMenu name={copyName(c)} groups={menu(c)} className="-mt-1.5 -mr-2" />
                     </li>

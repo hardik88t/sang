@@ -1,5 +1,7 @@
 // What a pasted text means. The page and the server both ask, so this knows nothing of either.
 
+/** Where a video is from. `sang`: only here, as a smaller copy that the admin had made. */
+export type VideoKind = FilmKind | 'zip' | 'sang';
 export type SourceKind = 'drive_folder' | 'youtube_playlist' | 'zip';
 export type FilmKind = 'drive' | 'youtube' | 'link';
 
@@ -106,15 +108,15 @@ export function readLink(text: string): Pasted | null {
   return { is: 'film', kind: 'link', ref: u.href };
 }
 
-/** Where a film can be opened outside Sang. A link is its own; a zip's films have no address. */
-export function pageOf(kind: FilmKind | 'zip', ref: string): string | null {
+/** Where a film can be opened outside Sang. A link is its own; a zip's films and Sang's own have no address. */
+export function pageOf(kind: VideoKind, ref: string): string | null {
   if (kind === 'drive') return `https://drive.google.com/file/d/${ref}/view`;
   if (kind === 'youtube') return `https://www.youtube.com/watch?v=${ref}`;
   return kind === 'link' ? ref : null;
 }
 
 /** The picture its own site has of it. */
-export function thumbOf(kind: FilmKind | 'zip', ref: string): string | null {
+export function thumbOf(kind: VideoKind, ref: string): string | null {
   if (kind === 'drive') return `https://drive.google.com/thumbnail?id=${ref}&sz=w480`;
   return kind === 'youtube' ? `https://i.ytimg.com/vi/${ref}/mqdefault.jpg` : null;
 }

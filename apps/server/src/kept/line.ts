@@ -15,7 +15,7 @@ const countOf = (kind: string, more = sql`true`) =>
 /** Takes one of the places, unless they're all taken. Counted where it's taken, so there's never one too many. */
 export async function takePlace(db: Db, { id, who }: Pick<JobNote, 'id' | 'who'>): Promise<boolean> {
   const userId = Number(who);
-  const { meta } = await db.run(sql`UPDATE film_jobs SET placed = 1 WHERE id = ${id} AND (placed OR kind = 'zip'
+  const { meta } = await db.run(sql`UPDATE film_jobs SET placed = 1 WHERE id = ${id} AND (placed
     OR (kind = 'shrink' AND ${countOf('shrink')} < ${PLACES.encodes})
     OR (kind = 'copy' AND ${countOf('copy')} < ${PLACES.copies}
       AND (EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND role = 'admin')

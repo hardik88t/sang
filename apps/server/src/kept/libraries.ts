@@ -20,9 +20,23 @@ export const librariesOf = sql`SELECT hi.owner_id AS id FROM videos hv JOIN item
     WHERE hv.kept_id = c.id AND NOT EXISTS (SELECT 1 FROM playlist_hidden hh
       WHERE hh.playlist_id = hp.id AND hh.video_id = hv.id)`;
 
-/** One of a kept film's videos that `me` may see by themselves, or NULL. For a query with the same row. */
+/**
+ * One of a kept film's videos that `me` may see by themselves, or NULL. A smaller copy is in nobody's Library until it's
+ * finished, and whoever had it made sees what it is. For a query with the same row.
+ */
 export const openTo = (me: Viewer): SQL =>
-  sql`(SELECT v.id FROM videos v WHERE v.kept_id = c.id AND ${openVideo(me)} ORDER BY v.created_at LIMIT 1)`;
+  sql`(SELECT v.id FROM videos v WHERE v.kept_id = c.id
+    AND (${openVideo(me)} OR (v.kind = 'sang' AND c.owner_id = ${me.id})) ORDER BY v.created_at LIMIT 1)`;
+
+/** The videos of these kept films that are nowhere else. They go with their copy. */
+export const onlyHere = (films: readonly string[]) =>
+  ids<string>(sql`SELECT id FROM videos WHERE kind = 'sang' AND ref IN ${inList(films)}`);
+/** Once their copy is gone, and they're in nobody's Library any more. */
+export const forgetOnlyHere = (films: readonly string[]) =>
+  change(sql`DELETE FROM videos WHERE kind = 'sang' AND ref IN ${inList(films)} AND kept_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM items WHERE video_id = videos.id)
+    AND NOT EXISTS (SELECT 1 FROM playlist_videos WHERE video_id = videos.id)
+    AND NOT EXISTS (SELECT 1 FROM progress WHERE video_id = videos.id)`);
 
 /**
  * Takes videos out of every Library, playlist and history, and hides them in the folders and zips people follow.

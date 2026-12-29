@@ -11,7 +11,7 @@ export const MOST_AT_ONCE = 500;
 export const MOST_IN_PLAYLIST = 500;
 const Keys = z.array(VideoKey).check(z.minLength(1, 'Which videos?'), z.maxLength(MOST_AT_ONCE));
 
-export const Site = z.enum(['drive', 'youtube', 'link', 'zip']);
+export const Site = z.enum(['drive', 'youtube', 'link', 'zip', 'sang']);
 export type Site = z.infer<typeof Site>;
 export const Followed = z.enum(['drive_folder', 'youtube_playlist', 'zip']);
 export type Followed = z.infer<typeof Followed>;

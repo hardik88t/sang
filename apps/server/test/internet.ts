@@ -20,9 +20,13 @@ export class Internet {
   links = new Map<string, number>();
   /** Whole files at a link, or on Drive by name, which any part can be asked of. */
   zips = new Map<string, Uint8Array<ArrayBuffer>>();
+  /** From this byte on, the file at this link isn't sent any more. */
+  stops = new Map<string, number>();
   /** Links that never answer. */
   silent = new Set<string>();
   asked: string[] = [];
+  /** What was asked of whole files: which link, and from which byte. */
+  parts: { link: string; from: number }[] = [];
 
   constructor() {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -53,7 +57,12 @@ export class Internet {
       return new Response(`<feed><title>A list</title>${videos.map(entry).join('')}</feed>`);
     }
     const zip = this.zips.get(url.href);
-    if (zip) return part(zip, headers.get('range'));
+    if (zip) {
+      const from = Number(/^bytes=(\d+)/.exec(headers.get('range') ?? '')?.[1] ?? 0);
+      this.parts.push({ link: url.href, from });
+      if (from >= (this.stops.get(url.href) ?? Number.POSITIVE_INFINITY)) return new Response(null, { status: 410 });
+      return part(zip, headers.get('range'));
+    }
     const status = this.links.get(url.href);
     if (status === undefined) throw new TypeError('no such host');
     return new Response(status < 400 ? mp4 : null, {

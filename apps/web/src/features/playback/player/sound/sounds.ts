@@ -269,9 +269,10 @@ export function createSounds(film: HTMLVideoElement, alt: HTMLAudioElement, hook
       delays.set(state.on, clean);
       set({ delay: clean });
     },
-    /** Call a few times a second, and whenever the film starts, stops or jumps. */
-    follow(now: Pick<DriverState, 'time' | 'paused' | 'ready' | 'seeking' | 'rate' | 'ended'>) {
-      if (separate)
+    /** Call a few times a second, and whenever the film starts, stops or jumps. undefined: it isn't on this screen. */
+    follow(now: Pick<DriverState, 'time' | 'paused' | 'ready' | 'seeking' | 'rate' | 'ended'> | undefined) {
+      if (separate && !now) alt.pause();
+      else if (separate && now)
         followFilm(
           alt,
           { time: now.time, rate: now.rate, going: !now.paused && now.ready && !now.seeking && !now.ended },

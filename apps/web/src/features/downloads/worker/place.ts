@@ -7,3 +7,8 @@ export const folder = async (id: string) => (await films()).getDirectoryHandle(i
 
 /** Poster, captions and such, which play along with the film. In a cache of its own, so they go when it goes. */
 export const extrasOf = (id: string) => `sang:film:${id}`;
+/** What one is kept as. Sang signs an address of its own anew each time, after the `?`: before that it stays the same. */
+export function extraAt(url: string): string {
+  const { origin, pathname, href } = new URL(url, location.origin);
+  return origin === location.origin && pathname.startsWith('/media/') ? origin + pathname : href;
+}

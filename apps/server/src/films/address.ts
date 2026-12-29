@@ -1,4 +1,4 @@
-import { driveAddress, pageOf } from '@sang/library';
+import { driveAddress, languageIn, pageOf } from '@sang/library';
 import type { Viewer } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
 import { openVideo } from '../access/videos.ts';
@@ -8,7 +8,8 @@ import type { Env } from '../core/env.ts';
 import { refuse } from '../core/errors.ts';
 import { readSigned, sign } from '../core/sign.ts';
 import { captionsOf, type Extra, sendExtra } from '../kept/extras.ts';
-import { keptFile, readKept, sendKept } from '../kept/files.ts';
+import { keptFile, readKept, sendKept, sendObjects } from '../kept/files.ts';
+import { type SoundRow, soundFile, soundsFor } from '../library/sounds.ts';
 import { versionOf } from './mime.ts';
 import type { OpenFilm } from './open.ts';
 import { sendZipped, zipRow } from './zipped.ts';
@@ -16,6 +17,9 @@ import { sendZipped, zipRow } from './zipped.ts';
 /** What signed addresses are for, and how long they last. Longer than a film, shorter than a day. */
 const MEDIA = 'media';
 const ADDRESS_SECONDS = 6 * 3600;
+
+/** Nobody asks for another address of a sound track while it plays, so this one is for the whole day. */
+const SOUND_SECONDS = 24 * 3600;
 
 /** An address works without a cookie, so it says itself whose it is, and ends with what let them see the film. */
 interface MediaToken {
@@ -27,6 +31,8 @@ interface MediaToken {
   by: Pick<Viewer, 'id' | 'role'>;
   /** Not the film itself, but this of what came with it. */
   extra?: Extra;
+  /** Not the film either, but this sound track that somebody brought to it. */
+  sound?: string;
 }
 
 /** Who asks, and from where. */
@@ -53,23 +59,51 @@ export async function addressOf(
   return { url: await signed(env, film, { session, request }), expires: Date.now() + ADDRESS_SECONDS * 1000 };
 }
 
-async function signed(env: Env, film: OpenFilm, { session, request }: Asker, extra?: Extra): Promise<string> {
+async function signed(
+  env: Env,
+  film: OpenFilm,
+  { session, request }: Asker,
+  part: Pick<MediaToken, 'extra' | 'sound'> = {},
+): Promise<string> {
   const { key, by } = film;
-  const says: MediaToken = {
-    key,
-    version: versionOf(film),
-    session: session ?? '',
-    by,
-    ...(extra === undefined ? {} : { extra }),
-  };
-  return `${new URL(request.url).origin}/media/${await sign(env, MEDIA, says, ADDRESS_SECONDS)}`;
+  const says: MediaToken = { key, version: versionOf(film), session: session ?? '', by, ...part };
+  const { origin } = new URL(request.url);
+  if (part.sound === undefined && part.extra === undefined)
+    return `${origin}/media/${await sign(env, MEDIA, says, ADDRESS_SECONDS)}`;
+  // What a device keeps with a film has a name that stays, so it's not fetched again for being signed again.
+  const name = part.sound ?? `${key}-${says.version}-${part.extra}`;
+  const token = await sign(env, MEDIA, says, part.sound ? SOUND_SECONDS : ADDRESS_SECONDS);
+  return `${origin}/media/${encodeURIComponent(name)}?t=${token}`;
+}
+
+/** The sound tracks people brought to a film, as far as these may hear them: who asks, and who put it on. */
+export async function soundsOf(env: Env, db: Db, film: OpenFilm, who: readonly OpenFilm['by'][], asker: Asker) {
+  const found = new Map<string, Omit<SoundRow, 'by'> & Pick<OpenFilm, 'by'>>();
+  for (const [i, rows] of (
+    await batch(
+      db,
+      who.map((by) => soundsFor(by, film.key)),
+    )
+  ).entries())
+    for (const row of rows) {
+      const by = who[i];
+      if (by && !found.has(row.id)) found.set(row.id, { ...row, by });
+    }
+  return Promise.all(
+    [...found.values()].map(async ({ id, label, by }) => ({
+      id,
+      label,
+      language: languageIn(label),
+      url: await signed(env, { ...film, by }, asker, { sound: id }),
+    })),
+  );
 }
 
 /** What came with a film that Sang keeps, at addresses like the film's own. */
 export async function extrasOf(env: Env, film: OpenFilm, asker: Asker) {
   const kept = readKept(film.kept);
   if (!kept) return { poster: null, captions: [], chapters: [] };
-  const address = (extra: Extra) => signed(env, film, asker, extra);
+  const address = (extra: Extra) => signed(env, film, asker, { extra });
   return {
     poster: kept.poster && (await address('poster')),
     captions: await captionsOf(kept, address),
@@ -94,8 +128,8 @@ export async function sendMedia(
 ): Promise<Response> {
   const says = await readSigned<MediaToken>(env, MEDIA, token);
   if (!says) return ended();
-  const { key, version, session, by, extra } = says;
-  const [[holds], [zip]] = await batch(db, [
+  const { key, version, session, by, extra, sound } = says;
+  const [[holds], [zip], own] = await batch(db, [
     read<{
       holds: number;
       info: string;
@@ -104,8 +138,12 @@ export async function sendMedia(
         AND EXISTS (SELECT 1 FROM users WHERE id = ${by.id} AND role = ${by.role}) AND ${openVideo(by)} AS holds, v.info, ${keptFile} AS kept
       FROM videos v LEFT JOIN kept c ON c.id = v.kept_id WHERE v.id = ${key}`),
     zipRow(key),
+    soundFile(by, key, sound ?? ''),
   ]);
-  if (!holds?.holds || versionOf(holds) !== version) return ended();
+  if (!holds?.holds) return ended();
+  // It's the same whatever becomes of the film's own file.
+  if (sound) return own && env.FILMS ? sendObjects(env.FILMS, own, request, later) : ended();
+  if (versionOf(holds) !== version) return ended();
   const kept = readKept(holds.kept);
   if (extra !== undefined) return (kept && env.FILMS && (await sendExtra(env.FILMS, kept, extra))) || ended();
   if (kept && env.FILMS) return sendKept(env.FILMS, db, kept, request, later);

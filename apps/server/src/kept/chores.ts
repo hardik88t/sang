@@ -2,6 +2,7 @@ import type { JobNote } from '@sang/film-jobs';
 import { sql } from 'drizzle-orm';
 import { database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
+import { dropSilent } from '../library/sounds.ts';
 import { bookOf } from './book.ts';
 import { clear } from './clean.ts';
 import { jobOf, report } from './jobs.ts';
@@ -18,6 +19,7 @@ export async function doChores(env: Env, at: number): Promise<void> {
   const isHour = time.getUTCMinutes() < 10;
   if (isHour && time.getUTCHours() === NIGHT) await forget(env, at);
   if (!env.FILMS) return;
+  await dropSilent(database(env), at);
   await eraseLeft(env);
   await askSilentJobs(env, at);
   // Once an hour, what is past its time goes, and from half full on the oldest. At night whatever else may go too.

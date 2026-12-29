@@ -37,6 +37,7 @@ export type LibraryAsk =
       from: 'library' | 'history' | { by: string };
       done?: () => void;
     }
+  | { is: 'removeSound'; id: string; label: string }
   | { is: 'renamePlaylist'; list: PlaylistCard }
   | { is: 'playlistLevel'; list: PlaylistCard }
   | { is: 'deletePlaylist'; list: PlaylistCard; done?: () => void };

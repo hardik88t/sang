@@ -194,6 +194,10 @@ describe('downloads', () => {
     // Opened only when it's their turn, since each asks the server.
     expect(device.opened).toEqual(['three', 'two']);
     expect([...device.knew]).toEqual(['one', 'three', 'two']);
+    // The one that was only watched is whole too, but nobody downloaded it: until now.
+    expect([...device.whole]).toEqual(['three', 'two']);
+    save('one');
+    expect([...device.whole]).toEqual(['three', 'two', 'one']);
   });
 
   it('pause where they are, let the next one go, and carry on after it [Q-367]', async () => {

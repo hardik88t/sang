@@ -24,7 +24,7 @@ function openedOf(film: PlayableFilm): Opened {
     // Of a film nobody knows the kind of, the browser may try first: it's looked into when that goes wrong.
     ...(film.ready === 'check' && film.mime ? { check: true } : {}),
     captions: film.captions.map(({ label, url, language }) => ({ label, url, ...(language ? { language } : {}) })),
-    audio: film.audio,
+    audio: film.audio.map(({ label, url, language }) => ({ label, url, ...(language ? { language } : {}) })),
     chapters: film.chapters,
     poster: film.poster,
   };

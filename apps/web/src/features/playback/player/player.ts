@@ -136,7 +136,7 @@ export function createPlayer(options: PlayerOptions) {
   const loudness = createLoudness(keep, (volume, muted) => {
     if (showing.get().on === 'tv') tv?.setSound(volume, muted);
     video.sound(volume, muted || sounds.separate());
-    youtube.sound(volume, muted);
+    youtube.sound(volume, muted || sounds.separate());
     parts.sound.volume = volume;
     parts.sound.muted = muted;
   });

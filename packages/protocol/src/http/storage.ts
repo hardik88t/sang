@@ -47,6 +47,8 @@ export const Storage = z.object({
   limit: z.number(),
   /** Seconds of processor time that converting films took this month, and may take. null: there is no converter. */
   converting: z.nullable(z.object({ used: z.number(), limit: z.number() })),
+  /** What of it is people's own sound tracks. */
+  sounds: z.number(),
   /** Who has how much, most first. null: accounts that are gone. */
   people: z.array(z.object({ name: z.nullable(z.string()), bytes: z.number(), films: z.number() })),
 });

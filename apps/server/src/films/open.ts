@@ -13,7 +13,7 @@ import { googleOf, lookUp, tell } from '../library/sites.ts';
 import { refreshSource } from '../library/sources.ts';
 import { saveVideos } from '../library/videos.ts';
 import { findRoom } from '../rooms/repo.ts';
-import { type Asker, addressOf, extrasOf } from './address.ts';
+import { type Asker, addressOf, extrasOf, soundsOf } from './address.ts';
 import { mimeOf, playsAsIs, versionOf } from './mime.ts';
 import { zipRow } from './zipped.ts';
 
@@ -35,12 +35,15 @@ export interface FilmRow {
   forgotten: number | null;
   /** They may see it by themselves, not only in a room. */
   open: number;
+  /** Somebody brought a sound track to it. */
+  sounded: number;
 }
 
 /** A film as one person sees it: under their own name for it, from where they left it. */
 export async function readFilm(db: Db, me: Pick<Viewer, 'id' | 'role'>, key: string): Promise<FilmRow | null> {
   const [row] = await db.all<FilmRow>(sql`SELECT v.id AS key, v.kind, v.ref, COALESCE(i.title, v.title) AS title,
-      v.info, ${keptFile} AS kept, v.fails, g.position AS at, g.watched, g.forgotten, ${openVideo(me)} AS open
+      v.info, ${keptFile} AS kept, v.fails, g.position AS at, g.watched, g.forgotten, ${openVideo(me)} AS open,
+      EXISTS (SELECT 1 FROM items si JOIN sounds s ON s.item_id = si.id AND s.ready WHERE si.video_id = v.id) AS sounded
     FROM videos v LEFT JOIN kept c ON c.id = v.kept_id LEFT JOIN items i ON i.owner_id = ${me.id} AND i.video_id = v.id
     LEFT JOIN progress g ON g.user_id = ${me.id} AND g.video_id = v.id WHERE v.id = ${key}`);
   return row ?? null;
@@ -71,6 +74,12 @@ export async function filmFor(env: Env, db: Db, me: Viewer, key: string, room?: 
   return film && by ? { ...film, by } : gone('video');
 }
 
+/** Whoever put each of these on or next in this room, while `me` is in it. */
+async function broughtInto(env: Env, db: Db, me: Viewer, keys: string[], room: string): Promise<string[][]> {
+  const { room: found } = await findRoom(db, me, room);
+  return env.ROOMS.get(env.ROOMS.idFromName(found.id)).broughtBy(me.username, keys);
+}
+
 /**
  * Which of these are on or next in this room, where they are now, and may be opened by someone who brought them:
  * each with that person.
@@ -82,8 +91,7 @@ export async function openInRoom(
   keys: string[],
   room: string,
 ): Promise<Map<string, Person>> {
-  const { room: found } = await findRoom(db, me, room);
-  const brought = await env.ROOMS.get(env.ROOMS.idFromName(found.id)).broughtBy(me.username, keys);
+  const brought = await broughtInto(env, db, me, keys, room);
   const open = new Map<string, Person>();
   for (const account of new Set(brought.flat())) {
     const theirs = keys.filter((key, i) => !open.has(key) && brought[i]?.includes(account));
@@ -136,7 +144,27 @@ export async function lookAgain(env: Env, db: Db, film: OpenFilm, request: Reque
   }
 }
 
-export async function playable(env: Env, film: OpenFilm, asker: Asker): Promise<PlayableFilm> {
+/** The sound tracks people brought to it: this person's and their friends', and in a room those of whoever put it on. */
+export async function soundsWith(env: Env, db: Db, me: Viewer, film: OpenFilm, asker: Asker, room?: string) {
+  if (!film.sounded) return [];
+  const who = new Map([[film.by.id, film.by]]);
+  if (room) {
+    // Not being in it any more is no reason not to hear one's own.
+    const brought = await broughtInto(env, db, me, [film.key], room).catch(() => []);
+    for (const name of new Set(brought.flat())) {
+      const person = await personOf(db, name);
+      if (person) who.set(person.id, person);
+    }
+  }
+  return soundsOf(env, db, film, [...who.values()], asker);
+}
+
+export async function playable(
+  env: Env,
+  film: OpenFilm,
+  asker: Asker,
+  audio: PlayableFilm['audio'],
+): Promise<PlayableFilm> {
   const kept = readKept(film.kept);
   const known = JSON.parse(film.info) as VideoInfo;
   const info: VideoInfo = kept
@@ -160,7 +188,7 @@ export async function playable(env: Env, film: OpenFilm, asker: Asker): Promise<
     ready: playsAsIs(info) || isStream || film.kind === 'youtube' ? 'as-is' : 'check',
     poster: thumbOf(film.kind, film.ref) ?? poster,
     captions,
-    audio: [],
+    audio,
     chapters,
     at: film.watched ? 0 : (film.at ?? 0),
   };

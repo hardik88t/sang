@@ -223,7 +223,16 @@ export function Screen({
                   job: { doing: 'Copying', state: 'running', part: 0.38, partly: 'plays up to 41 min', onCancel: nope },
                 },
                 device: { state: 'none' },
-                tracks: [{ id: 'hi', label: 'Hindi', note: 'Added by you' }],
+                sound: {
+                  add: 'yes',
+                  tracks: [
+                    { id: 'hi', label: 'Hindi', note: '48 MB', mine: true },
+                    { id: 'ta', label: 'Tamil', note: 'From ravi', mine: false },
+                  ],
+                  coming: [
+                    { id: 1, label: 'English', job: { doing: 'Sending', state: 'running', part: 0.6, onCancel: nope } },
+                  ],
+                },
               }
             : null,
         )}
@@ -237,7 +246,7 @@ export function Screen({
         onCopy={nope}
         onDownload={nope}
         onExport={nope}
-        onTrack={nope}
+        onSound={nope}
         onRemove={() => go('/library')}
       />
     );
@@ -361,6 +370,7 @@ export function Screen({
             total: COPIES.length,
             used: 33.4e9,
             limit: 40e9,
+            sounds: 1.2e9,
             converting: { used: 5400, limit: 21_600 },
             people: [
               { name: 'asha', bytes: 11.3e9 },
@@ -368,7 +378,7 @@ export function Screen({
               { name: 'theo', bytes: 7.7e9 },
             ],
           },
-          { copies: [], total: 0, used: 0, limit: 40e9, converting: null, people: [] },
+          { copies: [], total: 0, used: 0, limit: 40e9, sounds: 0, converting: null, people: [] },
         )}
         onPlay={nope}
         onShrink={nope}

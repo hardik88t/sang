@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useGo } from '@/app/go.ts';
 import { orNone, shown } from '@/app/loaded.ts';
+import { useStore } from '@/app/useStore.ts';
 import { device, type FilmHere } from '@/features/downloads/device.ts';
 import { canDownload, download } from '@/features/downloads/menu.ts';
 import { jobOf } from '@/features/downloads/shown.ts';
@@ -10,7 +11,8 @@ import { useFilmsHere } from '@/features/downloads/useDevice.ts';
 import { copyOf, keepFilm, keptQuery, letFilmGo } from '@/features/kept/kept.ts';
 import { change } from '@/features/library/doIt.ts';
 import { libraryAt, playlistAt, watchAt } from '@/features/library/places.ts';
-import { videoQuery } from '@/features/library/queries.ts';
+import { soundsQuery, videoQuery } from '@/features/library/queries.ts';
+import { addSounds, sending, soundsOf } from '@/features/library/sounds.ts';
 import { SITE, troubleOf } from '@/features/library/view.ts';
 import { useSheets } from '@/shell/sheets.ts';
 import { Video, type VideoData } from './Video.tsx';
@@ -24,6 +26,8 @@ export function VideoPage() {
   // Beside the page and not before it: a video shows without it too.
   const { data: kept } = useQuery(keptQuery(key));
   const copy = kept && copyOf(key, kept, Date.now());
+  const { data: sounds } = useQuery(soundsQuery(key));
+  const coming = useStore(sending).filter((one) => one.key === key);
   const leave = (tab: 'videos' | 'shared') => go(libraryAt({ tab }), { replace: true });
   /** What can be done with it once it's known. */
   const act = (what: (video: VideoDetails) => void) => () => {
@@ -51,11 +55,16 @@ export function VideoPage() {
             ...dataOf(one),
             ...(canDownload(one) || here ? { device: onDevice(here, keep) } : {}),
             ...(copy ? { copy } : {}),
+            ...(sounds ? { sound: soundsOf(sounds, coming) } : {}),
           },
       )}
       onDownload={(on) => (on ? keep() : void device.remove(key))}
       onCopy={(on) => void (on ? keepFilm(key) : letFilmGo(key))}
       {...(here?.state === 'done' ? { onExport: () => void device.toFile(key, here.film?.title ?? 'Film') } : {})}
+      onSound={(what) => {
+        if ('add' in what) void addSounds(key, what.add);
+        else sheets.open({ is: 'removeSound', ...what.remove });
+      }}
       onPlay={(from) => go(watchAt(key, from === 'start' ? { at: 0 } : {}))}
       onRoom={act(({ title }) => sheets.open({ is: 'intoRoom', bring: { title, what: { add: key } } }))}
       onRename={act((one) => sheets.open({ is: 'renameVideo', video: one }))}

@@ -25,6 +25,20 @@ export async function readJson(request: Request): Promise<unknown> {
   }
 }
 
+/** A piece of a file that has to be `size` bytes, no more and no less. */
+export async function readPiece(request: Request, size: number): Promise<Uint8Array> {
+  const wrong = () => refuse('bad_input', 'That piece of the file came in the wrong size. Try again');
+  if (Number(request.headers.get('content-length') ?? size) !== size || !request.body) return wrong();
+  const piece = new Uint8Array(size);
+  let at = 0;
+  for await (const chunk of request.body as unknown as AsyncIterable<Uint8Array>) {
+    if (at + chunk.byteLength > size) return wrong();
+    piece.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return at === size ? piece : wrong();
+}
+
 async function textUpTo(request: Request, most: number): Promise<string> {
   if (!request.body) return '';
   const decoder = new TextDecoder();

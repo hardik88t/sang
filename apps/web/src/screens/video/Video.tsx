@@ -12,6 +12,7 @@ import {
   Sofa,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   Bone,
@@ -55,7 +56,13 @@ export interface VideoData {
   /** The copy Sang keeps. `fixed`: someone else's. Left out, like the two below it, where there is no such thing. */
   copy?: { state: 'none' | 'kept' | 'making' | 'never'; note?: string; job?: JobView; fixed?: boolean };
   device?: { state: 'none' | 'part' | 'here'; note?: string; job?: JobView };
-  tracks?: ReadonlyArray<{ id: string; label: string; note: string }>;
+  /** Sound people brought to it. `add`: whether they may too. off: this Sang has nowhere to keep it. */
+  sound?: {
+    add: 'yes' | 'no' | 'off';
+    tracks: ReadonlyArray<{ id: string; label: string; note: string; mine: boolean }>;
+    /** On their way there. */
+    coming: ReadonlyArray<{ id: number; label: string; job: JobView }>;
+  };
 }
 export interface VideoProps {
   of: Loaded<VideoData | null>;
@@ -70,7 +77,7 @@ export interface VideoProps {
   onCopy?: (keep: boolean) => void;
   onDownload?: (keep: boolean) => void;
   onExport?: () => void;
-  onTrack?: (what: { add: File } | { remove: string }) => void;
+  onSound?: (what: { add: readonly File[] } | { remove: { id: string; label: string } }) => void;
   /** Left out when it isn't on any list of theirs by itself. */
   onRemove?: () => void;
 }
@@ -242,7 +249,7 @@ export function Video(p: VideoProps) {
                       )}
                       {v.copy &&
                         (v.copy.state === 'never' ? (
-                          <div className="flex min-h-14 items-center gap-4 py-2.5 opacity-60">
+                          <div className="flex min-h-14 items-center gap-4 py-2.5 text-muted">
                             <RowText icon={Bookmark} label="In Sang" note={v.copy.note} />
                           </div>
                         ) : (
@@ -268,39 +275,7 @@ export function Video(p: VideoProps) {
                       )}
                     </Rows>
                   )}
-                  {v.tracks && (
-                    <Rows title="Sound" note="More languages for this video. Which one you hear stays on your device.">
-                      {v.tracks.map((t) => (
-                        <div key={t.id} className="flex min-h-14 items-center gap-4 py-2">
-                          <RowText icon={AudioLines} label={t.label} note={t.note} />
-                          {v.mine && (
-                            <IconButton
-                              label={`Remove the track ${t.label}`}
-                              icon={Trash2}
-                              onClick={() => p.onTrack?.({ remove: t.id })}
-                            />
-                          )}
-                        </div>
-                      ))}
-                      <label className="flex min-h-14 cursor-pointer items-center gap-4 py-2.5 has-focus-visible:outline-2 has-focus-visible:outline-accent-text">
-                        <RowText
-                          icon={Upload}
-                          label="Add a sound track"
-                          note="mp3, m4a, wav, ogg, opus, aac or flac, up to 100 MB"
-                        />
-                        <input
-                          type="file"
-                          accept="audio/*,.m4a,.opus,.flac"
-                          className="sr-only"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) p.onTrack?.({ add: f });
-                            e.target.value = '';
-                          }}
-                        />
-                      </label>
-                    </Rows>
-                  )}
+                  {v.sound && <Sound sound={v.sound} on={p.onSound} />}
                 </div>
               </div>
               {p.onRemove && (
@@ -313,6 +288,65 @@ export function Video(p: VideoProps) {
         }}
       </PageState>
     </Page>
+  );
+}
+
+const NEW_SOUND = 'Add a sound track';
+
+function Sound({
+  sound: { add, tracks, coming },
+  on,
+}: {
+  sound: NonNullable<VideoData['sound']>;
+  on: VideoProps['onSound'];
+}) {
+  if (add === 'no' && !tracks.length) return null;
+  return (
+    <Rows title="Sound" note="More languages for this video. Each person picks their own while it plays.">
+      {tracks.map(({ id, label, note, mine }) => (
+        <div key={id} className="flex min-h-14 items-center gap-4 py-2">
+          <RowText icon={AudioLines} label={label} note={note} />
+          {mine && (
+            <IconButton
+              label={`Remove the track ${label}`}
+              icon={Trash2}
+              onClick={() => on?.({ remove: { id, label } })}
+            />
+          )}
+        </div>
+      ))}
+      {coming.map(({ id, label, job }) => (
+        <div key={id} className="py-2.5">
+          <div className="flex min-h-9 items-center gap-4">
+            <RowText icon={AudioLines} label={label} />
+            {job.state === 'failed' && job.onCancel && (
+              <IconButton label={`Don’t add ${label}`} icon={X} onClick={job.onCancel} />
+            )}
+          </div>
+          <JobLine job={job} className="mt-1 pl-9" />
+        </div>
+      ))}
+      {add === 'yes' && (
+        <label className="flex min-h-14 cursor-pointer items-center gap-4 py-2.5 has-focus-visible:outline-2 has-focus-visible:outline-accent-text">
+          <RowText icon={Upload} label={NEW_SOUND} note="mp3, m4a, wav, ogg, opus, aac or flac, up to 300 MB" />
+          <input
+            type="file"
+            accept="audio/*,.m4a,.opus,.flac"
+            multiple
+            className="sr-only"
+            onChange={({ target }) => {
+              if (target.files?.length) on?.({ add: [...target.files] });
+              target.value = '';
+            }}
+          />
+        </label>
+      )}
+      {add === 'off' && (
+        <div className="flex min-h-14 items-center gap-4 py-2.5 text-muted">
+          <RowText icon={Upload} label={NEW_SOUND} note="This Sang has nowhere to keep them yet" />
+        </div>
+      )}
+    </Rows>
   );
 }
 

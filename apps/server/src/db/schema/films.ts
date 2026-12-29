@@ -1,41 +1,24 @@
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { users } from './accounts.ts';
 import { at } from './columns.ts';
-import { videos } from './library.ts';
+import { items } from './library.ts';
 
 // Owner: the library thread.
 
-// Every object in R2, whatever made it: the quota and the storage page read this and nothing else.
-export const objects = sqliteTable(
-  'objects',
-  {
-    key: text('key').primaryKey(),
-    what: text('what', { enum: ['copy', 'audio'] }).notNull(),
-    size: integer('size').notNull(),
-    createdAt: at('created_at').notNull(),
-  },
-  (t) => [index('objects_what').on(t.what)],
-);
-export const audioTracks = sqliteTable(
-  'audio_tracks',
+// Sound someone brought to a video of theirs. It goes with the video when that leaves their Library, and a trigger then
+// puts its file in `leaving`.
+export const sounds = sqliteTable(
+  'sounds',
   {
     id: text('id').primaryKey(),
-    ownerId: integer('owner_id')
+    itemId: text('item_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    videoId: text('video_id')
-      .notNull()
-      .references(() => videos.id, { onDelete: 'cascade' }),
+      .references(() => items.id, { onDelete: 'cascade' }),
     label: text('label').notNull(),
-    objectKey: text('object_key')
-      .notNull()
-      .references(() => objects.key),
-    contentType: text('content_type').notNull(),
-    createdAt: at('created_at').notNull(),
+    type: text('type'), // what its first bytes say it is; NULL: they aren't here yet
+    bytes: integer('bytes').notNull(), // all of it, also while it's still coming
+    piece: integer('piece').notNull(), // the size of the objects it's kept as, but for the last
+    ready: integer('ready', { mode: 'boolean' }).notNull().default(false),
+    heardAt: at('heard_at').notNull(), // when the last piece came
   },
-  (t) => [
-    index('audio_tracks_video').on(t.videoId, t.ownerId),
-    index('audio_tracks_owner').on(t.ownerId),
-    index('audio_tracks_object').on(t.objectKey),
-  ],
+  (t) => [index('sounds_item').on(t.itemId)],
 );

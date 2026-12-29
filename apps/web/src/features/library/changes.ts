@@ -56,6 +56,8 @@ export function removeVideos(keys: readonly string[], by?: string) {
   return doIt(() => api(library.remove, { keys: [...keys], ...(by ? { by } : {}) }));
 }
 
+export const removeSound = (id: string) => doIt(() => api(routes.sounds.remove, { id }));
+
 const MOST_UNDO = 20;
 /** Out of a playlist. Undo puts them back where they were. */
 export async function takeOut(playlist: { id: string; name: string }, keys: readonly string[]) {

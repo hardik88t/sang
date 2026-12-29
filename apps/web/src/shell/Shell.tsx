@@ -1,7 +1,6 @@
 import { Outlet, useLocation, useRouteContext } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useRooms } from '@/screens/rooms/useRooms.ts';
-import { roomView } from '@/screens/rooms/view.ts';
 import { whenQuiet } from '@/ui';
 import { Frame } from './Frame.tsx';
 import { type Sheets, SheetsContext } from './sheets.ts';
@@ -19,10 +18,7 @@ export function Shell() {
   const { viewer } = useRouteContext({ from: '/inside' });
   const path = useLocation({ select: (l) => l.pathname });
   const rooms = useRooms();
-  const views = useMemo(
-    () => (rooms.data ?? []).map((r) => roomView(r, viewer.username)),
-    [rooms.data, viewer.username],
-  );
+  const views = rooms.data ?? [];
   const [open, setOpen] = useState<Open | null>(null);
   const [used, setUsed] = useState<Record<Open, boolean>>({ newRoom: false, search: false });
   const close = () => setOpen(null);

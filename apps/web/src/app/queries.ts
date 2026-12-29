@@ -18,6 +18,10 @@ export const queryClient = new QueryClient({
 /** Who is here and what this Sang can do. */
 export const meQuery = { ...ask(routes.auth.me, {}), staleTime: 5 * 60_000 };
 
+/** The rooms someone sees. Here because the first page asks for them before its code is there.
+    Who is inside changes all the time, so every page that shows them asks again; the two seconds are for that first page. */
+export const roomsQuery = { ...ask(routes.rooms.list, {}), staleTime: 2_000, refetchInterval: 15_000 };
+
 /** Someone signed in or out: nothing the page knew, and no room it was in, belongs to them. */
 export function forgetEverything() {
   leaveRoom();

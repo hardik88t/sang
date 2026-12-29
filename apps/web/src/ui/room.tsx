@@ -3,7 +3,7 @@ import { cx } from './cx.ts';
 import { Link } from './link.tsx';
 import { Emblem, Faces } from './people.tsx';
 import { Still } from './still.tsx';
-import { people, span } from './words.ts';
+import { happening, people } from './words.ts';
 
 export interface RoomView {
   id: string;
@@ -11,6 +11,8 @@ export interface RoomView {
   href: string;
   /** Usernames of who is inside, you left out. */
   here: readonly string[];
+  /** This page is in it. */
+  inside?: boolean;
   film?: { title: string; poster?: string | null; at?: number; length?: number; playing: boolean } | null;
   /** The last film, when nobody is in. */
   last?: string | null;
@@ -21,14 +23,6 @@ export interface RoomView {
 const COVER =
   'after:absolute after:inset-0 after:rounded-film focus-visible:outline-none focus-visible:after:outline-[2.5px] focus-visible:after:outline-offset-3';
 const PLAIN = `${COVER} focus-visible:after:outline-accent-text`;
-
-/** One line on what is going on: "41 min into Copper Moon". */
-export function happening(r: RoomView): string {
-  if (!r.here.length) return r.last ? `Last watched ${r.last}` : 'Nobody here yet';
-  if (!r.film) return 'Choosing what to watch';
-  if (!r.film.playing) return `Paused on ${r.film.title}`;
-  return r.film.at && r.film.at >= 60 ? `${span(r.film.at)} into ${r.film.title}` : `Watching ${r.film.title}`;
-}
 
 /** The door to a room that has people in it. It looks like the room: the film with its light,
     and the faces where the call's circles are. */

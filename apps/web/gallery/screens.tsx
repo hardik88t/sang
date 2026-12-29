@@ -18,7 +18,7 @@ import { Downloads } from '@/screens/you/Downloads.tsx';
 import { Settings } from '@/screens/you/Settings.tsx';
 import { You } from '@/screens/you/You.tsx';
 import { type FilmView, type Level, type Loaded, say } from '@/ui';
-import { COPIES, DAY, DETAILS, FILMS, GOING, NOW, PEOPLE, PLAYLISTS, ROOMS, SHARED } from './data.ts';
+import { COPIES, DAY, DETAILS, EVERY_ROOM, FILMS, GOING, NOW, PEOPLE, PLAYLISTS, ROOMS, SHARED } from './data.ts';
 import { menuOf } from './menu.ts';
 import { go } from './router.tsx';
 
@@ -53,7 +53,7 @@ export function Screen({
   const [rules, setRules] = useState<RoomRulesOwn>({});
   const [level, setLevel] = useState<Level>('unlisted');
   const [watched, setWatched] = useState(false);
-  const [site, setSite] = useState({ signUps: false, calls: true, chat: true, people: 8, cameras: 6 });
+  const [site, setSite] = useState({ signUps: false, calls: true, chat: true, maxPeople: 8, callMax: 6 });
   const [storage, setStorage] = useState<StorageView>({ sort: 'new', by: '', pinned: false });
   const [list, setList] = useState(PLAYLISTS[0]?.films ?? []);
   const empty = state === 'empty';
@@ -302,26 +302,28 @@ export function Screen({
         freshLink={false}
         of={of({
           sessions: [
-            { id: 'a', device: 'Chrome on Android', seenAt: NOW, here: true },
-            { id: 'b', device: 'Firefox on Linux', seenAt: NOW - DAY * 2, here: false },
+            { id: 'a', device: 'Chrome on Android', createdAt: NOW - DAY * 40, seenAt: NOW, here: true },
+            { id: 'b', device: 'Firefox on Linux', createdAt: NOW - DAY * 9, seenAt: NOW - DAY * 2, here: false },
           ],
         })}
         onPassword={wait}
         onEnd={nope}
         onDelete={wait}
+        onSheet={nope}
       />
     );
   if (path === '/admin')
     return (
       <Admin
+        me="asha"
         now={NOW}
         q=""
         onQ={nope}
         of={of({
           people: PEOPLE,
           peopleTotal: 6,
-          invites: [{ id: 'i', note: 'theo', expiresAt: NOW + DAY * 0.6 }],
-          rooms: ROOMS.map((r, i) => ({ ...r, owner: 'mira', hidden: i === 1 })),
+          invites: [{ id: 'i', by: 'asha', createdAt: NOW, expiresAt: NOW + DAY * 0.6 }],
+          rooms: EVERY_ROOM,
           settings: site,
           storage: '31 GB of 40 GB',
         })}

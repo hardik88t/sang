@@ -1,0 +1,168 @@
+// Letting people in, and what they and the admin do about accounts.
+import { routes } from '@sang/protocol';
+import type { Person } from '../kit/person.ts';
+import { expect, test } from '../kit/test.ts';
+
+/** The admin's page, with only this person in its list: other tests' people share the server. */
+async function find(admin: Person, whom: Person): Promise<void> {
+  await admin.open('/admin');
+  const search = admin.page.getByRole('searchbox', { name: 'Find someone' });
+  const menu = admin.page.getByRole('button', { name: `More for ${whom.name}` });
+  await expect(search.or(menu).first()).toBeVisible();
+  if (await search.isVisible()) await search.fill(whom.name);
+  await expect(menu).toBeVisible();
+}
+async function choose({ page }: Person, whom: Person, what: string): Promise<void> {
+  await page.getByRole('button', { name: `More for ${whom.name}` }).click();
+  // A menu beside the button on a laptop, a sheet of buttons on a phone.
+  const action = { name: new RegExp(`^${what}`) };
+  await page.getByRole('menuitem', action).or(page.getByRole('dialog').getByRole('button', action)).click();
+}
+/** The link in the sheet that just opened. It is shown this once. */
+async function shownLink({ page }: Person): Promise<string> {
+  const link = page.getByRole('dialog').getByText(/^https:\/\//);
+  await expect(link).toBeVisible();
+  return (await link.textContent()) ?? '';
+}
+const home = ({ page }: Person) => page.getByRole('button', { name: 'New room' }).first();
+
+test('an invite makes one account, and then it is used up [Q-156]', async ({ person }) => {
+  const asha = await person('asha', { role: 'admin' });
+  const [ravi, noor] = await Promise.all([person('ravi', { signedOut: true }), person('noor', { signedOut: true })]);
+  await asha.open('/admin');
+  await asha.page.getByRole('button', { name: 'Invite', exact: true }).click();
+  const link = await shownLink(asha);
+
+  await ravi.page.goto(link);
+  await expect(ravi.page.getByRole('heading', { name: `${asha.name} invites you to Sang` })).toBeVisible();
+  // A name somebody has is said beside the name, and the invite is still good.
+  await ravi.page.getByRole('textbox', { name: 'Pick a username' }).fill(ravi.name);
+  await ravi.page.getByRole('textbox', { name: 'Pick a password' }).fill('a long enough one');
+  await ravi.page.getByRole('button', { name: 'Join' }).click();
+  await expect(ravi.page.getByText('Someone already has that name')).toBeVisible();
+  await ravi.page.getByRole('textbox', { name: 'Pick a username' }).fill(`${ravi.name}-new`);
+  await ravi.page.getByRole('button', { name: 'Join' }).click();
+  await expect(home(ravi)).toBeVisible();
+  // The word in the link isn't left behind for whoever uses this browser next.
+  expect(ravi.page.url()).not.toContain('#');
+
+  await noor.page.goto(link);
+  await expect(noor.page.getByText('This link was already used')).toBeVisible();
+});
+
+test('a sign-in link lets someone back in, once, to choose a new password [Q-161]', async ({ person }) => {
+  const asha = await person('asha', { role: 'admin' });
+  const ravi = await person('ravi', { signedOut: true });
+  await find(asha, ravi);
+  await choose(asha, ravi, 'Make a sign-in link');
+  const link = await shownLink(asha);
+
+  const { page } = ravi;
+  await page.goto(link);
+  await page.getByRole('button', { name: `Sign in as ${ravi.name}` }).click();
+  await expect(home(ravi)).toBeVisible();
+  const again = await ravi.context.newPage();
+  await again.goto(link);
+  await expect(again.getByText('This link was already used')).toBeVisible();
+
+  await ravi.open('/you/account');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await page.getByRole('dialog').getByRole('textbox', { name: 'New password' }).fill('remembered this time');
+  await page.getByRole('dialog').getByRole('button', { name: 'Change it' }).click();
+  await expect(page.getByText('Password changed')).toBeVisible();
+  await ravi.context.clearCookies();
+  await ravi.call(routes.auth.signIn, { username: ravi.name, password: 'remembered this time' });
+});
+
+test('the admin pages aren’t there for anyone else [Q-157]', async ({ person }) => {
+  const ravi = await person('ravi');
+  for (const path of ['/admin', '/admin/log']) {
+    await ravi.open(path);
+    await expect(ravi.page.getByRole('heading', { name: 'Not here' })).toBeVisible();
+  }
+  await ravi.open('/you');
+  await expect(ravi.page.getByRole('link', { name: /^Account/ })).toBeVisible();
+  await expect(ravi.page.getByRole('link', { name: /^Admin/ })).toHaveCount(0);
+});
+
+test('the admin trusts someone, signs them out, and it is written down [Q-157]', async ({ person }) => {
+  const asha = await person('asha', { role: 'admin' });
+  const ravi = await person('ravi');
+  await ravi.open('/');
+  await expect(home(ravi)).toBeVisible();
+  await find(asha, ravi);
+  await choose(asha, ravi, 'Trust');
+  await expect(asha.page.getByText('Trusted', { exact: true })).toBeVisible();
+  await choose(asha, ravi, 'Sign out everywhere');
+  await expect(asha.page.getByText('signed out', { exact: false }).first()).toBeVisible();
+  await ravi.open('/you');
+  await expect(ravi.page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+
+  await asha.open('/admin/log');
+  for (const did of [`trusted ${ravi.name}`, `signed ${ravi.name} out everywhere`])
+    await expect(asha.page.getByText(did)).toBeVisible();
+});
+
+test('the admin closes a private room without being told whose evening it was [Q-253]', async ({ person }) => {
+  const asha = await person('asha', { role: 'admin' });
+  const ravi = await person('ravi');
+  const { id } = await ravi.call(routes.rooms.create, { name: 'Just the two of us', visibility: 'private' });
+  await ravi.open(`/r/${id}`);
+  await expect(ravi.page.getByRole('heading', { name: 'Just the two of us' })).toBeVisible();
+  await asha.open('/admin');
+  const close = asha.page.getByRole('button', { name: `Close the private room of ${ravi.name}` });
+  const all = asha.page.getByRole('button', { name: /^Show all/ });
+  await expect(close.or(all).first()).toBeVisible();
+  if (await all.isVisible()) await all.click();
+  await expect(asha.page.getByText('Just the two of us')).toHaveCount(0);
+  await close.click();
+  await asha.page.getByRole('dialog').getByRole('button', { name: 'Close the room' }).click();
+  await expect(close).toHaveCount(0);
+  await expect(ravi.page.getByRole('heading', { name: 'This room is gone' })).toBeVisible();
+});
+
+test('someone signs out their other devices, and deletes their account', async ({ person }) => {
+  await person('asha', { role: 'admin' }); // without anyone, Sang would ask to be set up
+  const ravi = await person('ravi', { signedOut: true });
+  const { page } = ravi;
+  const who = { username: ravi.name, password: ravi.password };
+  await ravi.call(routes.auth.signIn, who); // somewhere else
+  await ravi.context.clearCookies();
+  await ravi.call(routes.auth.signIn, who);
+  await ravi.open('/you/account');
+  await page.getByRole('button', { name: 'Sign out the others' }).click();
+  await expect(page.getByRole('button', { name: 'Sign out the others' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Delete your account' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('textbox', { name: 'Your password' }).fill('not this one');
+  await sheet.getByRole('button', { name: 'Delete account' }).click();
+  await expect(sheet.getByText(/wrong|isn’t/i)).toBeVisible();
+  await sheet.getByRole('textbox', { name: 'Your password' }).fill(ravi.password);
+  await sheet.getByRole('button', { name: 'Delete account' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(ravi.call(routes.auth.signIn, who)).rejects.toThrow('don’t go together');
+});
+
+test('while the admin lets anyone in, a stranger makes an account and lands where they were going', async ({
+  person,
+}) => {
+  const asha = await person('asha', { role: 'admin' });
+  const noor = await person('noor', { signedOut: true });
+  const { id } = await asha.makeRoom();
+  await asha.open('/admin');
+  const open = asha.page.getByRole('switch', { name: /Anyone can make an account/ });
+  await open.click();
+  await expect(open).toBeChecked();
+  try {
+    await noor.open(`/r/${id}`);
+    await noor.page.getByRole('button', { name: 'Make an account' }).click();
+    await noor.page.getByRole('textbox', { name: 'Pick a username' }).fill(`${noor.name}-new`);
+    await noor.page.getByRole('textbox', { name: 'Pick a password' }).fill('a long enough one');
+    await noor.page.getByRole('button', { name: 'Join' }).click();
+    await expect(noor.page.getByRole('heading', { name: 'Film night' }).first()).toBeVisible();
+  } finally {
+    // Other tests share this Sang.
+    await asha.call(routes.admin.changeSettings, { signUps: false });
+  }
+});

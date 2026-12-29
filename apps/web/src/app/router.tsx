@@ -4,11 +4,12 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  notFound,
   redirect,
 } from '@tanstack/react-router';
 import { NotFound } from '@/screens/NotFound.tsx';
 import { Trouble } from '@/screens/Trouble.tsx';
-import { meQuery, queryClient } from './queries.ts';
+import { meQuery, queryClient, roomsQuery } from './queries.ts';
 import { Root } from './Root.tsx';
 
 // Every page there is. Each loads its own code, and the router fetches it as soon as a finger comes near the link.
@@ -46,6 +47,7 @@ const inside = createRoute({
 const framed = createRoute({
   getParentRoute: () => inside,
   id: 'framed',
+  loader: ({ context }) => void context.queryClient.prefetchQuery(roomsQuery),
   component: lazyRouteComponent(() => import('@/shell/Shell.tsx'), 'Shell'),
 });
 const home = createRoute({
@@ -75,6 +77,32 @@ const settings = createRoute({
   component: lazyRouteComponent(() => import('@/screens/you/SettingsPage.tsx'), 'SettingsPage'),
 });
 
+const account = createRoute({
+  getParentRoute: () => framed,
+  path: '/you/account',
+  component: lazyRouteComponent(() => import('@/features/account/AccountPage.tsx'), 'AccountPage'),
+});
+
+/** The server says no to anyone else, whatever the page shows: for them these pages aren't there. */
+const admins = createRoute({
+  getParentRoute: () => framed,
+  id: 'admins',
+  beforeLoad: ({ context }) => {
+    if (context.viewer.role !== 'admin') throw notFound();
+  },
+  notFoundComponent: NotFound,
+});
+const admin = createRoute({
+  getParentRoute: () => admins,
+  path: '/admin',
+  component: lazyRouteComponent(() => import('@/features/admin/AdminPage.tsx'), 'AdminPage'),
+});
+const adminLog = createRoute({
+  getParentRoute: () => admins,
+  path: '/admin/log',
+  component: lazyRouteComponent(() => import('@/features/admin/AdminLogPage.tsx'), 'AdminLogPage'),
+});
+
 /** The room has the whole window to itself. */
 const room = createRoute({
   getParentRoute: () => inside,
@@ -86,7 +114,10 @@ export const router = createRouter({
   routeTree: root.addChildren([
     signIn,
     invite,
-    inside.addChildren([framed.addChildren([home, rooms, roomDetails, you, settings]), room]),
+    inside.addChildren([
+      framed.addChildren([home, rooms, roomDetails, you, settings, account, admins.addChildren([admin, adminLog])]),
+      room,
+    ]),
   ]),
   context: { queryClient },
   defaultPreload: 'intent',

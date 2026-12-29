@@ -1,5 +1,6 @@
 // Every page: usable by everybody, in the dark and in the light, and light to load.
 import type { Page } from '@playwright/test';
+import { routes } from '@sang/protocol';
 import { problemsOn } from '../kit/access.ts';
 import { SLOW_4G } from '../kit/line.ts';
 import type { Person } from '../kit/person.ts';
@@ -9,6 +10,7 @@ import { measureLoad } from '../measure/load.ts';
 interface Place {
   name: string;
   signedOut?: boolean;
+  role?: 'admin';
   path: (visitor: Person) => string | Promise<string>;
   /** What makes the page usable. */
   ready: (page: Page) => Promise<unknown>;
@@ -29,7 +31,7 @@ const PLACES: Place[] = [
     name: 'Home',
     path: () => '/',
     ready: (page) => page.getByRole('button', { name: 'New room' }).waitFor(),
-    script: 170,
+    script: 160,
   },
   {
     name: 'A room',
@@ -38,17 +40,40 @@ const PLACES: Place[] = [
     script: 250,
   },
   {
+    name: 'Account',
+    path: () => '/you/account',
+    ready: (page) => page.getByText('This device').waitFor(),
+    script: 170,
+  },
+  {
+    name: 'Admin',
+    role: 'admin',
+    path: () => '/admin',
+    ready: (page) => page.getByRole('button', { name: 'Invite', exact: true }).waitFor(),
+    script: 175,
+  },
+  {
+    name: 'What admins did',
+    role: 'admin',
+    path: async (admin) => {
+      await admin.call(routes.admin.invite, {});
+      return '/admin/log';
+    },
+    ready: (page) => page.getByText('made an invite link').first().waitFor(),
+    script: 170,
+  },
+  {
     name: 'A page that isn’t there',
     path: () => '/nowhere',
     ready: (page) => page.getByRole('heading').first().waitFor(),
-    script: 170,
+    script: 135,
   },
 ];
 
-for (const { name, signedOut, path, ready, script } of PLACES) {
+for (const { name, signedOut, role, path, ready, script } of PLACES) {
   for (const colorScheme of ['dark', 'light'] as const) {
     test(`${name}, ${colorScheme}: everybody can use it`, async ({ person }) => {
-      const asha = await person('asha', { signedOut });
+      const asha = await person('asha', { signedOut, ...(role && { role }) });
       await asha.page.emulateMedia({ colorScheme });
       await asha.open(await path(asha));
       await ready(asha.page);
@@ -58,7 +83,7 @@ for (const { name, signedOut, path, ready, script } of PLACES) {
 
   test(`${name}: comes up fast on a slow phone`, async ({ person, isMobile }, info) => {
     test.skip(!isMobile, 'Phones are where it hurts');
-    const asha = await person('asha', { signedOut });
+    const asha = await person('asha', { signedOut, ...(role && { role }) });
     const address = `https://sang.test${await path(asha)}`;
     asha.line.shape = SLOW_4G;
     const load = await measureLoad(asha.context, address, ready);

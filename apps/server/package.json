@@ -9,7 +9,9 @@
     "config": "node scripts/config.ts"
   },
   "dependencies": {
+    "@sang/call": "workspace:*",
     "@sang/kit": "workspace:*",
+    "@sang/moments": "workspace:*",
     "@sang/protocol": "workspace:*",
     "@sang/room": "workspace:*",
     "drizzle-orm": "0.45.4",

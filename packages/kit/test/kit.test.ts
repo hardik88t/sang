@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { backoff, createStore, derive, FakeTimers, randomId, shallowEqual } from '../src/index.ts';
+import { backoff, createStore, derive, FakeTimers, livingTimers, randomId, shallowEqual } from '../src/index.ts';
 
 describe('store', () => {
   it('tells listeners about changes only', () => {
@@ -59,4 +59,15 @@ it('runs timers in order when time moves', () => {
   timers.advance(30);
   expect(ran).toEqual(['a10', 'c15', 'b20']);
   expect(timers.now()).toBe(30);
+});
+
+it('lets time stand still while the computer sleeps', () => {
+  const real = new FakeTimers(0);
+  const timers = livingTimers(real);
+  real.advance(4_000);
+  expect(timers.now()).toBe(4_000);
+  real.sleep(3_600_000);
+  expect(timers.now()).toBe(4_000);
+  real.advance(2_000);
+  expect(timers.now()).toBe(6_000);
 });

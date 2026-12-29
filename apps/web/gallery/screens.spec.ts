@@ -28,6 +28,7 @@ const SCREENS = [
   '/nowhere',
   '/r/friday?paused=1&notice=wait',
   '/r/friday?film=none',
+  '/r/friday?solo&paused',
   '/r/friday?ended=full',
   '/library?mini=1',
 ];

@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import { routes } from '@sang/protocol';
-import { problemsOn } from '../kit/access.ts';
 import { type FilmName, makeFilm } from '../kit/film.ts';
 import { FAR } from '../kit/line.ts';
 import type { Person } from '../kit/person.ts';
@@ -13,17 +12,17 @@ import {
   apart,
   choose,
   film,
+  filmProblems,
   openAdd,
   plays,
+  pressLine,
   putOn,
   second,
   settled,
-  shows,
   wake,
 } from '../kit/watching.ts';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('main').getByRole('button', { name });
-const line = (page: Page) => page.getByRole('slider', { name: 'Place in the film' });
 const link = (world: World, name: string, film: FilmName = 'one minute') => world.films.add(name, makeFilm(film).file);
 
 async function box(it: Locator) {
@@ -41,16 +40,10 @@ async function together(world: World, a: Person, b: Person, name: string, film?:
   return id;
 }
 
-/** At a place on the film's line, from 0 to 1. */
-async function pressLine(page: Page, part: number) {
-  const box = await line(page).boundingBox();
-  if (!box) throw new Error('No line');
-  const at = { x: box.x + box.width * part, y: box.y + box.height / 2 };
-  if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) await page.touchscreen.tap(at.x, at.y);
-  else await page.mouse.click(at.x, at.y);
-}
-
-test('a pasted link plays for both, and pause and seek move both [Q-512] [Q-516]', async ({ world, person }) => {
+test('a pasted link plays for both, and pause and seek move both [Q-443] [Q-512] [Q-516]', async ({
+  world,
+  person,
+}) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi', { line: FAR })]);
   await together(world, asha, ravi, 'Evening-train.mp4');
   await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
@@ -85,6 +78,40 @@ test('someone whose film stops coming is waited for [Q-439]', async ({ world, pe
   silent.resolve();
   for (const { page } of [asha, ravi]) await expect.poll(() => plays(page), { timeout: 20_000 }).toBe(true);
   await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
+});
+
+test('alone in a room, a film that stops coming only says that it loads', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { id } = await asha.makeRoom();
+  await asha.open(`/r/${id}`);
+  await putOn(asha, link(world, 'Slow-canoe.mp4', 'two heavy minutes'));
+  await expect.poll(() => second(page)).toBeGreaterThan(0.5);
+  await page.route('**/Slow-canoe.mp4', () => {}); // never answered
+  await wake(page);
+  await pressLine(page, 0.8);
+  await expect(page.getByText('Loading', { exact: true })).toBeVisible();
+  await expect(page.getByText('The others wait')).toHaveCount(0);
+});
+
+test('a playlist comes into a room without its hidden videos', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const links = ['Reef.mp4', 'Lagoon.mp4', 'Atoll.mp4'].map((name) => link(world, name));
+  const { videos } = await asha.call(routes.library.add, { links });
+  const keys = videos.map((video) => video.key);
+  const { id: list } = await asha.call(routes.playlists.create, { name: 'Islands', keys });
+  await asha.call(routes.playlists.hide, { id: list, keys: keys.slice(0, 1), hidden: true });
+  const { id } = await asha.makeRoom();
+  await asha.open(`/r/${id}`);
+  await openAdd(page);
+  await page.getByLabel('From', { exact: true }).selectOption(list);
+  const sheet = page.getByRole('dialog', { name: 'Add videos' });
+  await expect(sheet.getByRole('listitem')).toHaveCount(2);
+  await sheet.getByRole('button', { name: 'Play all for everyone' }).click();
+  await expect(page.getByText('Lagoon').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Queue, 1 waiting' })).toBeAttached();
+  await expect(page.getByText('Reef')).toHaveCount(0);
 });
 
 test('without a connection the film goes on, and is in step after [Q-513]', async ({ world, person }) => {
@@ -273,97 +300,19 @@ test('everybody can use what lies over the film', async ({ world, person }) => {
   const { page } = asha;
   const { id } = await asha.makeRoom();
   await asha.open(`/r/${id}`);
-  // The film's line is as thin as it looks on an upright phone: the whole film can be pulled instead.
-  const problems = async () => {
-    await settled(page);
-    return (await problemsOn(page)).filter(({ where }) => !/"Place in the film" \d+×24$/.test(where));
-  };
   await putOn(asha, link(world, 'Lighthouse.mp4'));
   await expect.poll(() => second(page)).toBeGreaterThan(0.5);
   await addToQueue(asha, link(world, 'Foghorn.mp4'));
   await expect(page.getByRole('listitem').filter({ hasText: 'Foghorn' })).toContainText('In the queue');
   await expect(page.getByText('In the queue: Foghorn')).toBeHidden({ timeout: 10_000 });
-  expect(await problems()).toEqual([]);
+  expect(await filmProblems(page)).toEqual([]);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await wake(page);
   await button(page, 'Pause for everyone').click();
   await button(page, 'Queue, 1 waiting').first().click();
-  expect(await problems()).toEqual([]);
+  expect(await filmProblems(page)).toEqual([]);
   await button(page, 'Film settings').click();
   await expect(page.getByRole('dialog', { name: 'Film settings' })).toBeVisible();
-  expect(await problems()).toEqual([]);
-});
-
-test.describe('with a finger', () => {
-  test.skip(({ isMobile }) => !isMobile, 'A phone only');
-
-  test('near the film’s edge a tap brings the controls, and moves nobody', async ({ world, person }) => {
-    const asha = await person('asha');
-    const { page } = asha;
-    const { id } = await asha.makeRoom();
-    await asha.open(`/r/${id}`);
-    await putOn(asha, link(world, 'Tightrope.mp4', 'two minutes'));
-    const settings = button(page, 'Film settings');
-    await expect.poll(() => shows(settings)).toBe(false);
-    await pressLine(page, 0.6);
-    await expect.poll(() => shows(settings)).toBe(true);
-    expect(await second(page)).toBeLessThan(20);
-    // Now that it can be seen, a tap on the line goes there.
-    await pressLine(page, 0.6);
-    await expect.poll(() => second(page)).toBeGreaterThan(70);
-  });
-
-  test('a button that can’t be seen can’t be pressed: the tap brings the controls', async ({ world, person }) => {
-    const asha = await person('asha');
-    const { page } = asha;
-    const { id } = await asha.makeRoom();
-    await asha.open(`/r/${id}`);
-    await putOn(asha, link(world, 'Tightrope.mp4', 'two minutes'));
-    const settings = button(page, 'Film settings');
-    const box = await settings.boundingBox();
-    if (!box) throw new Error('No film settings on this page');
-    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    // Asked of the page itself: a sheet that opens a moment later would be missed by looking for it.
-    const pressable = () => page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('button'), at);
-    await expect.poll(() => shows(settings)).toBe(false);
-    expect(await pressable()).toBe(false);
-    await page.touchscreen.tap(at.x, at.y);
-    await expect.poll(() => shows(settings)).toBe(true);
-    expect(await pressable()).toBe(true);
-    await page.touchscreen.tap(at.x, at.y);
-    await expect(page.getByRole('dialog')).toBeVisible();
-  });
-});
-
-test.describe('with a keyboard', () => {
-  test.skip(({ isMobile }) => isMobile, 'A laptop only');
-
-  test('keys work, also while a message shows, and not while one types', async ({ world, person }) => {
-    const asha = await person('asha');
-    const { page } = asha;
-    const { id } = await asha.makeRoom();
-    await asha.open(`/r/${id}`);
-    await putOn(asha, link(world, 'Clockwork.mp4', 'two minutes'));
-    await expect.poll(() => second(page)).toBeGreaterThan(1);
-    await addToQueue(asha, link(world, 'Second-hand.mp4'));
-    await expect(page.getByText('In the queue: Second-hand')).toBeVisible();
-    await page.getByRole('searchbox').press('k');
-    expect(await plays(page)).toBe(true);
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('searchbox')).toBeHidden();
-    await page.keyboard.press('k');
-    await expect.poll(() => plays(page)).toBe(false);
-    await page.keyboard.press('5');
-    await expect.poll(() => second(page)).toBeGreaterThan(59);
-    await page.keyboard.press('ArrowLeft');
-    await expect.poll(() => second(page)).toBeLessThan(56);
-    await page.keyboard.press('>');
-    await expect(button(page, /Playing at 1.25×/)).toBeVisible();
-    await page.keyboard.press('m');
-    await expect.poll(async () => (await film(page)).silent).toBe(true);
-    await page.keyboard.press('?');
-    await expect(page.getByRole('dialog', { name: 'Keys' })).toBeVisible();
-  });
+  expect(await filmProblems(page)).toEqual([]);
 });

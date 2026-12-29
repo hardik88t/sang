@@ -4,14 +4,14 @@ import { makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
 import { comeIn } from '../kit/room.ts';
 import { expect, test, type World } from '../kit/test.ts';
-import { film, plays, putOn, second, wake } from '../kit/watching.ts';
+import { film, plays, putOn, runsPast, second, wake } from '../kit/watching.ts';
 
 async function watch(world: World, people: Person[], name: string) {
   const [first] = people as [Person];
   const { id } = await first.makeRoom();
   await comeIn(id, ...people);
   await putOn(first, world.films.add(name, makeFilm('one minute').file));
-  for (const { page } of people) await expect.poll(() => second(page)).toBeGreaterThan(0.5);
+  await runsPast(0.5, ...people.map(({ page }) => page));
 }
 
 test('a big reaction leaves its mark on the film’s line, and typing shows [Q-447]', async ({ world, person }) => {

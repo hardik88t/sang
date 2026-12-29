@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { type FilmName, makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test, type World } from '../kit/test.ts';
-import { apart, film, filmProblems, openAdd, pressLine, putOn, second, wake } from '../kit/watching.ts';
+import { apart, film, filmProblems, openAdd, pressLine, putOn, runsPast, second, wake } from '../kit/watching.ts';
 
 const TYPES = { mp4: 'video/mp4', mkv: 'video/x-matroska', ts: 'video/mp2t' };
 const link = (world: World, name: FilmName) => {
@@ -25,7 +25,7 @@ for (const name of ['MKV with AC-3', 'MKV with DTS', 'MP4 with AC-3', 'TS file']
   test(`${name}: plays with its sound, together, also after a jump [Q-489]`, async ({ world, person }) => {
     const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
     await roomWith([asha, ravi], link(world, name));
-    for (const { page } of [asha, ravi]) await expect.poll(() => second(page)).toBeGreaterThan(1);
+    await runsPast(1, asha.page, ravi.page);
     for (const who of [asha, ravi]) await expect.poll(() => heard(who)).toBeGreaterThan(0);
     await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
 

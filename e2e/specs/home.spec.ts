@@ -15,6 +15,8 @@ test('a room made small is live on Home at once, with who is in it now', async (
   const pages = asha.page.getByRole('main');
   await expect(pages.getByText('Only you here')).toBeVisible({ timeout: 3_000 });
   await ravi.open(`/r/${id}`);
+  // "At once" begins when Ravi is in, not when Ravi's page begins to load.
+  await expect(ravi.page.getByRole('main').getByText(/^2 here/)).toBeVisible();
   await expect(pages.getByRole('link', { name: 'Go back to Monsoon night' })).toBeVisible({ timeout: 3_000 });
   await expect(pages.getByText(ravi.name).first()).toBeVisible();
 });

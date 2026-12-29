@@ -4,7 +4,7 @@ import { makeFilm } from '../kit/film.ts';
 import { comeIn } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
 import { onTv } from '../kit/tv.ts';
-import { apart, choose, film, plays, putOn, second, wake } from '../kit/watching.ts';
+import { apart, choose, film, plays, putOn, runsPast, second, wake } from '../kit/watching.ts';
 
 /** The button is among the film's on a wide screen, and in its settings on an upright phone. */
 async function playOnTv(page: Page) {
@@ -25,7 +25,7 @@ test('the film goes to a TV in the room’s time, does as the room does, and com
   const { id } = await asha.makeRoom();
   await comeIn(id, asha, ravi);
   await putOn(asha, world.films.add('Harbour.mp4', makeFilm('two minutes').file));
-  for (const { page } of [asha, ravi]) await expect.poll(() => second(page)).toBeGreaterThan(0.5);
+  await runsPast(0.5, asha.page, ravi.page);
 
   await playOnTv(asha.page);
   await expect(asha.page.getByText('Playing on Living room TV')).toBeVisible();

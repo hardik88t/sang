@@ -1,3 +1,4 @@
+import { LIMITS } from '@sang/film-jobs';
 import { aLook, audio, type Converter } from '@sang/film-jobs/testing';
 import { routes, type Smaller } from '@sang/protocol';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ const { films, library, storage } = routes;
 const SIZE = 3 * MB;
 const LINK = 'https://films.example/harbour.mp4';
 const MONTH = HOURS.month;
+const PIECE = LIMITS.pieceSeconds;
 const PUBLIC = { visibility: 'public' };
 const SMALL: Smaller = { height: 720, everywhere: false };
 
@@ -29,6 +31,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   HOURS.month = MONTH;
+  LIMITS.pieceSeconds = PIECE;
   vi.restoreAllMocks();
   await reset();
 });
@@ -165,14 +168,13 @@ it('leaves nothing of a second film either when the one it’s made of is delete
 });
 
 it('gives the space back when the month runs out halfway', async () => {
-  net.zips.set(LINK, filmOf(40 * MB, 3));
-  look = aLook({ seconds: 600, audio: [audio('aac')] });
+  LIMITS.pieceSeconds = 20;
   const { id } = await finished();
   const space = () => rows('SELECT bytes FROM kept');
   const before = await space();
   withConverter((box) => {
     box.look = look;
-    box.perSecond = 30_000;
+    box.perSecond = 30_000; // enough for its first piece to ask for more space
     box.behave = (task) => {
       if (task.do === 'piece' && task.from > 0) HOURS.month = -1;
       return undefined;

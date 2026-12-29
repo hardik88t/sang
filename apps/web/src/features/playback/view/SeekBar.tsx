@@ -2,6 +2,7 @@ import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRe
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { useStage } from '@/screens/room/stage.ts';
 import { clock as clockText, cx } from '@/ui';
+import { filmsHere } from '../../downloads/device.ts';
 import { barKey, barParts, barText, chapterAt, placeAt } from '../hands/bar.ts';
 import type { Playback } from '../playback.ts';
 
@@ -17,6 +18,9 @@ export function SeekBar({ playback, seam, marks }: { playback: Playback; seam?: 
   const length = useSelect(player.clock, (c) => c.length);
   const loaded = useSelect(player.clock, (c) => c.loaded);
   const live = useSelect(player.movie, (m) => m.live);
+  const key = useSelect(player.room, ({ film }) => film?.key);
+  // On this device, so it plays without a connection. In bytes, which is near enough to where it is in the film.
+  const saved = useSelect(filmsHere, (films) => films?.find((film) => film.key === key && film.size));
   const chapters = useSelect(player.movie, (m) => m.opened?.chapters);
   const { finding } = useStore(look);
   const [hover, setHover] = useState<number | null>(null);
@@ -54,8 +58,8 @@ export function SeekBar({ playback, seam, marks }: { playback: Playback; seam?: 
   };
   const shown = finding ?? hover;
   const chapter = shown === null ? undefined : chapterAt(chapters ?? [], shown);
-  const parts = (ranges: Parameters<typeof barParts>[0], colour: string) =>
-    barParts(ranges, length).map(({ left, width }) => (
+  const parts = (ranges: Parameters<typeof barParts>[0], of: number, colour: string) =>
+    barParts(ranges, of).map(({ left, width }) => (
       <span key={left} className={cx('absolute inset-y-0', colour)} style={{ left: `${left}%`, width: `${width}%` }} />
     ));
   return (
@@ -119,7 +123,8 @@ export function SeekBar({ playback, seam, marks }: { playback: Playback; seam?: 
           seam ? 'bottom-2 h-[3px]' : '-translate-y-1/2 top-1/2 h-1 rounded-full mouse:group-hover/seek:h-1.5',
         )}
       >
-        {parts(loaded, 'bg-white/35')}
+        {saved?.size && parts(saved.have, saved.size, 'bg-white/20')}
+        {parts(loaded, length, 'bg-white/35')}
         <span className="absolute inset-0 origin-left scale-x-(--at) bg-accent" />
       </span>
       <span

@@ -291,7 +291,7 @@ it('says so when a film got lost on its way, and frees its place', async () => {
   expect(await ann.call(kept.get, { key })).toMatchObject({ state: 'failed', work: null });
 });
 
-it('keeps a film out of a zip', async () => {
+it('keeps a film out of a zip, and then plays it without the zip [Q-266]', async () => {
   const [one, two] = [filmOf(9 * MB, 3), filmOf(9 * MB, 5)];
   const zip = 'https://files.example/show.zip';
   net.zips.set(
@@ -303,12 +303,16 @@ it('keeps a film out of a zip', async () => {
   );
   const { playlists: made } = await ann.call(library.add, { links: [zip] });
   const { videos } = await ann.call(library.videos, { in: made[0]?.id as 'mine' });
-  for (const [i, bytes] of [one, two].entries()) {
-    const key = videos[i]?.key ?? '';
-    const { version } = await ann.call(films.open, { key });
+  const keys = videos.map(({ key }) => key);
+  const versions: (string | null)[] = [];
+  for (const key of keys) {
+    versions.push((await ann.call(films.open, { key })).version);
     await keep(ann, key);
-    const open = await ann.call(films.open, { key });
-    expect(open.version).toBe(version);
+  }
+  net.zips.delete(zip);
+  for (const [i, bytes] of [one, two].entries()) {
+    const open = await ann.call(films.open, { key: keys[i] ?? '' });
+    expect(open.version).toBe(versions[i]);
     expect(await print((await get(open.url)).bytes)).toBe(await print(bytes));
   }
 });

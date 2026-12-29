@@ -209,7 +209,7 @@ describe('the seek bar', () => {
       placeAt(999, { left: 100, width: 200 }, 100),
     ]).toEqual([25, 0, 100]);
   });
-  it('joins loaded parts and leaves out specks', () => {
+  it('joins parts that are loaded, or saved here, and leaves out specks [Q-384]', () => {
     expect(
       barParts(
         [
@@ -224,6 +224,7 @@ describe('the seek bar', () => {
       { left: 0, width: 20 },
       { left: 50, width: 10 },
     ]);
+    expect(barParts([], 100)).toEqual([]);
   });
   it('moves by keys, and knows the chapter', () => {
     expect([

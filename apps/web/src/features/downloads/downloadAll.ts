@@ -1,8 +1,10 @@
 import { routes, type VideoCard } from '@sang/protocol';
 import { api, sentence } from '@/app/api.ts';
 import { say } from '@/ui';
+import { device } from './device.ts';
 import { type AllHere, isComing } from './here.ts';
 import { canDownload, download } from './menu.ts';
+import { comingWords } from './total.ts';
 
 /** All videos of a playlist, also those the page hasn't read yet. */
 async function allOf(id: string): Promise<VideoCard[]> {
@@ -23,7 +25,7 @@ export async function downloadAll(id: string, here: AllHere): Promise<void> {
     const wanted = (await allOf(id)).filter((video) => canDownload(video) && !video.hidden);
     const missing = wanted.filter(({ key }) => here[key] !== 'kept' && !isComing(here[key]));
     for (const video of missing) download(video);
-    if (!missing.length) say('All of it is on this device already');
+    say(missing.length ? comingWords(missing, await device.free()) : 'All of it is on this device already');
   } catch (error) {
     say(sentence(error), { bad: true });
   }

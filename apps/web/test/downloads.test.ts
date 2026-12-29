@@ -5,6 +5,7 @@ import { listDownload } from '../src/features/downloads/many.ts';
 import { downloadLine } from '../src/features/downloads/menu.ts';
 import { downloadsOf, jobOf } from '../src/features/downloads/shown.ts';
 import { fileName } from '../src/features/downloads/toFile.ts';
+import { comingWords } from '../src/features/downloads/total.ts';
 import type { KnownFilm } from '../src/features/downloads/wire.ts';
 
 vi.mock('@/app/native.ts', () => ({ native: () => ({ films: null }) }));
@@ -105,4 +106,17 @@ it('gives a file a name that every system takes', () => {
   expect(fileName('.hidden. ', 'video/webm')).toBe('hidden.webm');
   expect(fileName('???', '')).toBe('Film.mp4');
   expect(fileName('x'.repeat(300), 'video/mp4')).toHaveLength(124);
+});
+
+it('says how much a whole playlist takes, and when that’s more than there is [Q-336]', () => {
+  const films = (...sizes: (number | null)[]) => sizes.map((size) => ({ size }));
+  expect(comingWords(films(4e9, 1.2e9), 20e9)).toBe('2 films are coming, 5.2 GB');
+  expect(comingWords(films(4e9, null, 1.2e9), null)).toBe('3 films are coming, at least 5.2 GB');
+  expect(comingWords(films(null), 20e9)).toBe('One film is coming');
+  expect(comingWords(films(4e9, 9e9), 2.5e9)).toBe(
+    '2 films are coming, 13 GB. This device has 2.5 GB left, so not all of it fits',
+  );
+  expect(downloadLine({ key: 'a', title: 'A', size: 4e9 }, undefined)).toMatchObject({
+    note: '4 GB, to watch without internet, in Sang',
+  });
 });

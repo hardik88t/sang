@@ -11,6 +11,7 @@ const VIDEO = 'dQw4w9WgXcQ';
 const card = (more: Partial<VideoCard> = {}): VideoCard => ({
   key: 'a'.repeat(16),
   title: 'Harbour lights',
+  size: null,
   site: 'drive',
   thumb: null,
   length: 60,

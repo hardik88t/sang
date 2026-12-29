@@ -185,7 +185,8 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
     },
     async toFile(key, name) {
       const film = here.get(key);
-      return film?.state === 'done' ? phone.toGallery({ key, version: film.version, name }) : null;
+      if (film?.state !== 'done') return null;
+      return `is in ${await phone.toGallery({ key, version: film.version, name })}`;
     },
     free: async () => (await phone.list()).free,
     rule(to) {

@@ -39,5 +39,5 @@ export async function toFile(key: string, title: string): Promise<string | null>
   link.download = fileName(title, mime);
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), DONE_MS);
-  return 'your browser’s downloads';
+  return 'goes to your browser’s downloads';
 }

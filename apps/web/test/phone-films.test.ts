@@ -30,7 +30,7 @@ class App implements NativeFilms {
   };
   list: NativeFilms['list'] = async () => ({ films: [...this.films.values()], free: 5e9 });
   open: NativeFilms['open'] = async ({ key }) => `http://127.0.0.1/${key}`;
-  toGallery: NativeFilms['toGallery'] = async ({ name }) => `Movies/Sang/${name}`;
+  toGallery: NativeFilms['toGallery'] = async () => 'Movies/Sang';
   onChange: NativeFilms['onChange'] = (listener) => {
     this.#tell = listener;
     return () => {};
@@ -161,7 +161,7 @@ describe('films the app keeps', () => {
     await watch(films, 'one');
     expect(await films.toFile('one', 'Harbour')).toBeNull();
     app.says('one', { state: 'done', ranges: [[0, 100]], have: 100 });
-    expect(await films.toFile('one', 'Harbour')).toBe('Movies/Sang/Harbour');
+    expect(await films.toFile('one', 'Harbour')).toBe('is in Movies/Sang');
     expect(await films.free()).toBe(5e9);
   });
 

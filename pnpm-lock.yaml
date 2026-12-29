@@ -102,9 +102,15 @@ importers:
       '@dicebear/styles':
         specifier: 10.6.0
         version: 10.6.0
+      '@sang/call':
+        specifier: workspace:*
+        version: link:../../packages/call
       '@sang/kit':
         specifier: workspace:*
         version: link:../../packages/kit
+      '@sang/moments':
+        specifier: workspace:*
+        version: link:../../packages/moments
       '@sang/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

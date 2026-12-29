@@ -6,6 +6,7 @@
     "*.css"
   ],
   "exports": {
+    "./clock": "./src/clock.ts",
     "./emojis": "./src/emojis.ts",
     "./marks": "./src/marks.ts",
     "./part": "./src/part/index.ts",

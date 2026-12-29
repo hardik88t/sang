@@ -43,6 +43,7 @@ globalThis.RTCPeerConnection = class extends Real {
 };
 
 const api = {
+  room,
   call,
   log,
   self: (): Self => call.self.get(),

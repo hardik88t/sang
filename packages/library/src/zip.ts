@@ -1,7 +1,7 @@
-import { Fail, type FailureCode, listZip, siteOf, Trouble, titleOf, type ZipFilm } from '@sang/film-jobs';
+import { Fail, type FailureCode, listZip, siteOf, Trouble, type ZipFilm } from '@sang/film-jobs';
 import { type Fetch, Problem } from './ask.ts';
 import type { Listed } from './drive.ts';
-import { nameOfLink, tidy } from './names.ts';
+import { filmName, nameOfLink } from './names.ts';
 
 const GB = 1024 ** 3;
 export const MOST_ZIP_GB = 20;
@@ -45,7 +45,7 @@ export async function zipFilms(link: string, fetch: Fetch): Promise<Listed<Zippe
       size,
       more: false,
       films: films.map((entry) => ({
-        title: tidy(titleOf(entry.name), 200) || 'Video',
+        title: filmName(entry.name.split('/').pop() ?? '') || 'Video',
         path: entry.name,
         version: `${entry.size.toString(36)}-${entry.packed.toString(36)}-${entry.at.toString(36)}`,
         entry,

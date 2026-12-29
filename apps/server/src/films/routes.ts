@@ -17,7 +17,7 @@ import {
   playable,
   versionOf,
 } from './open.ts';
-import { saveOwnProgress } from './progress.ts';
+import { playsAgain, saveOwnProgress } from './progress.ts';
 import { sendZipped } from './zipped.ts';
 
 export function filmRoutes(app: App) {
@@ -44,6 +44,7 @@ export function filmRoutes(app: App) {
     const known = await filmFor(env, db, viewer, input.key, input.room);
     const film = await (input.again ? lookAgain : lookOnce)(env, db, known, request);
     const answer = await playable(env, film, request);
+    if (film.forgotten) await db.run(playsAgain(viewer.id, film.key));
     // A friend's private link stays theirs: seeing it in their room doesn't put it in anyone's Library.
     if (film.open || film.kind !== 'link') later(db.run(keepPlayed(viewer.id, film.key)));
     return answer;

@@ -36,6 +36,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: pnpm build
+  # Short films through the real ffmpeg.
+  converter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends ffmpeg
+      - run: pnpm test:converter
   # What people do, in real browsers against the real Worker: e2e/README.md.
   browser:
     strategy:
@@ -98,7 +107,7 @@ jobs:
   # The one to wait for. A job that was left out on purpose is fine, a stopped one isn't.
   all:
     if: always()
-    needs: [code, server, build, browser, call, screens, secrets]
+    needs: [code, server, converter, build, browser, call, screens, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

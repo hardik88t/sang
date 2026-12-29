@@ -57,7 +57,9 @@ export async function linkFilm(link: string, fetch: Fetch): Promise<LinkFilm> {
     if (status === 401 || status === 403)
       throw no('gone', 'That link refused (it may have expired, or need the site’s cookies).');
     if (status === 429) throw no('busy', 'That link is asked for too often right now. Try again in a while.');
-    throw no('gone', `That link answered ${status}.`);
+    if (status === 404 || status === 410)
+      throw no('gone', 'Nothing is at that link any more. Check it, or ask for a new one.');
+    throw no('gone', 'That link’s site has a problem right now. Try again in a while.');
   }
   const taker = new Taker(res.body, 10_000);
   const first = await taker.take(LOOK_AT).catch(() => new Uint8Array());

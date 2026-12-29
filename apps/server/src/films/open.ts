@@ -35,6 +35,8 @@ export interface FilmRow {
   fails: number;
   at: number | null;
   watched: number | null;
+  /** They took it out of their history. */
+  forgotten: number | null;
   /** They may see it by themselves, not only in a room. */
   open: number;
 }
@@ -42,7 +44,7 @@ export interface FilmRow {
 /** A film as one person sees it: under their own name for it, from where they left it. */
 export async function readFilm(db: Db, me: Pick<Viewer, 'id' | 'role'>, key: string): Promise<FilmRow | null> {
   const [row] = await db.all<FilmRow>(sql`SELECT v.id AS key, v.kind, v.ref, COALESCE(i.title, v.title) AS title,
-      v.info, v.fails, g.position AS at, g.watched, ${openVideo(me)} AS open
+      v.info, v.fails, g.position AS at, g.watched, g.forgotten, ${openVideo(me)} AS open
     FROM videos v LEFT JOIN items i ON i.owner_id = ${me.id} AND i.video_id = v.id
     LEFT JOIN progress g ON g.user_id = ${me.id} AND g.video_id = v.id WHERE v.id = ${key}`);
   return row ?? null;

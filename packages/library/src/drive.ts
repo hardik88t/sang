@@ -1,6 +1,6 @@
 import { type Answer, askJson, type Google, listOf, Problem, record, textOf } from './ask.ts';
 import { isDriveId } from './links.ts';
-import { byPath, tidy, withoutKind } from './names.ts';
+import { byPath, filmName, tidy } from './names.ts';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
@@ -59,7 +59,7 @@ function filmOf(f: Record<string, unknown>, id: string): DriveFilm {
   return {
     id,
     file,
-    title: withoutKind(file),
+    title: filmName(file) || 'Drive video',
     size: Number(f.size) || 0,
     type: textOf(f.mimeType),
     version: textOf(f.md5Checksum) || textOf(f.modifiedTime),

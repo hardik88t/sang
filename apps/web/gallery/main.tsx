@@ -1,7 +1,7 @@
 import { ListPlus, Plus, Sofa } from 'lucide-react';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@/ui/theme.css';
+import './theme.css';
 import { AddSheet, type LinkKind } from '@/screens/library/AddSheet.tsx';
 import { NewRoom } from '@/screens/rooms/NewRoom.tsx';
 import { type Found, Search } from '@/screens/search/Search.tsx';
@@ -9,6 +9,7 @@ import { Frame } from '@/shell/Frame.tsx';
 import { LinkProvider, say, Toasts } from '@/ui';
 import { FILMS, PLAYLISTS, ROOMS } from './data.ts';
 import { EntryScreen } from './entry.tsx';
+import { RoomScreen } from './room.tsx';
 import { go, RouterLink, useUrl } from './router.tsx';
 import { Screen } from './screens.tsx';
 
@@ -75,64 +76,71 @@ function App() {
     { id: 'list', kind: 'do', title: 'New playlist', icon: ListPlus, onSelect: () => say('New playlist') },
   ];
   if (/^\/(signin|invite)/.test(path)) return <EntryScreen path={path} query={query} />;
+  const inRoom = path.startsWith('/r/');
+  // As in the app: the room is there on every page while someone is in it, and only changes its shape.
+  const room = (inRoom || query.get('mini') !== null) && <RoomScreen query={query} mini={!inRoom} />;
+  if (inRoom) return room;
   return (
-    <Frame
-      path={path}
-      me={{ name: 'asha' }}
-      rooms={state === 'empty' ? [] : ROOMS}
-      playlists={state === 'empty' ? [] : PLAYLISTS}
-      downloading={1}
-      onAdd={() => setSheet('add')}
-      onSearch={() => setSheet('search')}
-    >
-      <Screen
-        key={path}
+    <>
+      <Frame
         path={path}
-        query={query}
-        state={state}
-        onNewRoom={() => setSheet('room')}
+        me={{ name: 'asha' }}
+        rooms={state === 'empty' ? [] : ROOMS}
+        playlists={state === 'empty' ? [] : PLAYLISTS}
+        downloading={1}
         onAdd={() => setSheet('add')}
-      />
-      <AddSheet
-        open={sheet === 'add'}
-        onClose={close}
-        kindOf={kindOf}
-        onAdd={(c) => {
-          close();
-          say(`${c.what}: ${c.link}`);
-        }}
-        onNewRoom={() => setSheet('room')}
-      />
-      <NewRoom
-        open={sheet === 'room'}
-        onClose={close}
-        mostPeople={8}
-        playlists={PLAYLISTS}
-        onCreate={(r) => {
-          close();
-          say(`${r.name} is ready`);
-          go('/rooms/friday');
-        }}
-      />
-      <Search
-        open={sheet === 'search'}
-        onClose={close}
-        q={q}
-        onQ={setQ}
-        recent={[...(found[2]?.items.slice(0, 4) ?? []), ...doing]}
-        of={{ state: 'ready', data: found }}
-        link={
-          kindOf(q)
-            ? {
-                label: 'Link to a video',
-                open: 'Play',
-                onOpen: () => say('Playing'),
-                onAdd: () => say('Added to your Library'),
-              }
-            : null
-        }
-      />
-    </Frame>
+        onSearch={() => setSheet('search')}
+      >
+        <Screen
+          key={path}
+          path={path}
+          query={query}
+          state={state}
+          onNewRoom={() => setSheet('room')}
+          onAdd={() => setSheet('add')}
+        />
+        <AddSheet
+          open={sheet === 'add'}
+          onClose={close}
+          kindOf={kindOf}
+          onAdd={(c) => {
+            close();
+            say(`${c.what}: ${c.link}`);
+          }}
+          onNewRoom={() => setSheet('room')}
+        />
+        <NewRoom
+          open={sheet === 'room'}
+          onClose={close}
+          mostPeople={8}
+          playlists={PLAYLISTS}
+          onCreate={(r) => {
+            close();
+            say(`${r.name} is ready`);
+            go('/rooms/friday');
+          }}
+        />
+        <Search
+          open={sheet === 'search'}
+          onClose={close}
+          q={q}
+          onQ={setQ}
+          recent={[...(found[2]?.items.slice(0, 4) ?? []), ...doing]}
+          of={{ state: 'ready', data: found }}
+          link={
+            kindOf(q)
+              ? {
+                  label: 'Link to a video',
+                  open: 'Play',
+                  onOpen: () => say('Playing'),
+                  onAdd: () => say('Added to your Library'),
+                }
+              : null
+          }
+        />
+      </Frame>
+      {room}
+    </>
   );
 }
 createRoot(document.getElementById('app') as HTMLElement).render(

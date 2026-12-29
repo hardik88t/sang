@@ -70,7 +70,7 @@ describe('the first account', () => {
 describe('an invite', () => {
   it('lets one person in, as an ordinary account', async () => {
     const word = wordOf(await makeInvite(db, olga.id, T));
-    expect(await lookAtLink(db, word, T)).toEqual({ is: 'invite' });
+    expect(await lookAtLink(db, word, T)).toEqual({ is: 'invite', from: 'olga' });
     const ana = await join('ana', word);
     if (typeof ana === 'string') throw new Error(ana);
     expect((await readSession(db, ana.word, T))?.viewer).toMatchObject({

@@ -24,6 +24,8 @@ export class FakePlayer implements Driver {
   #speed = 1;
   #seekEnds: number | null = null;
   #startsAt = 0;
+  /** It was sent somewhere, and has shown nothing from there yet. */
+  #sent = false;
 
   constructor(world: Clock, jumpMs = 120, startMs = 40, readyIn = 300) {
     this.world = world;
@@ -46,7 +48,10 @@ export class FakePlayer implements Driver {
       const end = Math.min(this.length ?? Number.POSITIVE_INFINITY, this.#loaded);
       if (now > from) this.#at = Math.min(end, this.#at + ((now - from) / 1000) * this.#speed);
     }
-    if (this.#seekEnds === null) this.#since = now;
+    if (this.#seekEnds === null) {
+      this.#since = now;
+      if (this.#loaded > this.#at) this.#sent = false;
+    }
   }
   get time() {
     this.#catchUp();
@@ -60,8 +65,9 @@ export class FakePlayer implements Driver {
     return {
       time: this.#at,
       paused: !this.#wants,
-      seeking: this.#seekEnds !== null,
-      ready: this.#loaded > this.#at + 0.05 && this.#seekEnds === null,
+      // As a browser has it: also while film is fetched there.
+      seeking: this.#sent,
+      ready: this.#loaded > this.#at + 0.05 && !this.#sent,
       rate: this.#speed,
       ended: this.length !== null && this.#at >= this.length,
       length: this.length,
@@ -84,6 +90,7 @@ export class FakePlayer implements Driver {
     this.#catchUp();
     this.jumps++;
     this.#at = to;
+    this.#sent = true;
     this.#seekEnds = this.world.now + this.#jumpMs;
   }
   setRate(rate: number) {

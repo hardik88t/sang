@@ -1,17 +1,19 @@
-import type { Viewer, Visibility } from '@sang/protocol';
+import type { Viewer } from '@sang/protocol';
+import { and, eq, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
+import { roomMembers, rooms } from '../db/schema/index.ts';
+import { onTheirPages, type Role, roleOf, type Thing } from './rules.ts';
 
-// Owner: the sign-in thread. One place decides who may do what; nobody else looks at `visibility` or `owner_id`.
+// Owner: the sign-in thread.
 
-/** owner: everything. manager: the admin, everything but who gets in. guest: be in it. */
-export type RoomRole = 'owner' | 'manager' | 'guest';
+type Is = (typeof roomMembers.$inferSelect)['is'] | null;
 
-export function roomRole(
-  viewer: Pick<Viewer, 'id' | 'role'>,
-  room: { ownerId: number; visibility: Visibility },
-  is: 'visitor' | 'added' | 'blocked' | null,
-): RoomRole | null {
-  if (room.ownerId === viewer.id) return 'owner';
-  if (is === 'blocked') return null;
-  if (room.visibility === 'private' && is !== 'added') return null;
-  return viewer.role === 'admin' ? 'manager' : 'guest';
-}
+/** What someone is to a room. Whoever asks for a room has its link: that is the only way to name one. */
+export const roomRole = (viewer: Pick<Viewer, 'id' | 'role'>, room: Thing, is: Is): Role | null =>
+  roleOf(viewer, room, is === 'visitor' ? 'opened' : is, true);
+
+/** For a list, joined with the person's own `room_members` row: the rooms on their pages. */
+export const roomsOnTheirPages = (viewer: Pick<Viewer, 'id'>): SQL | undefined =>
+  and(
+    or(eq(roomMembers.is, 'added'), onTheirPages(viewer, rooms, sql`${roomMembers.is} = 'visitor'`)),
+    or(isNull(roomMembers.is), ne(roomMembers.is, 'blocked'), eq(rooms.ownerId, viewer.id)),
+  );

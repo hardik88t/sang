@@ -4,7 +4,7 @@ import { devRoutes } from './auth/dev.ts';
 import { authRoutes } from './auth/routes.ts';
 import type { Env } from './core/env.ts';
 import { errorResponse, Refused } from './core/errors.ts';
-import { pageHeaders } from './core/headers.ts';
+import { FILE_HEADERS, pageHeaders } from './core/headers.ts';
 import type { App } from './core/implement.ts';
 import { filmRoutes } from './films/routes.ts';
 import { playlistRoutes } from './library/playlist-routes.ts';
@@ -47,7 +47,7 @@ app.get('*', async (c) => {
   const file = await c.env.ASSETS.fetch(c.req.raw);
   const isPage = file.headers.get('content-type')?.startsWith('text/html');
   const answer = new Response(file.body, file);
-  for (const [name, value] of Object.entries(isPage ? pageHeaders(c.req.raw) : { 'x-content-type-options': 'nosniff' }))
+  for (const [name, value] of Object.entries(isPage ? pageHeaders(c.req.raw) : FILE_HEADERS))
     answer.headers.set(name, value);
   return answer;
 });

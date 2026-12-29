@@ -33,6 +33,12 @@ export class FilmSite {
     this.host = host;
   }
 
+  /** As at the start of a test: nothing goes wrong, and nobody has asked for anything. */
+  reset(): void {
+    this.trouble = () => undefined;
+    this.asked.length = 0;
+  }
+
   /** Puts a file on the site and gives its address. */
   add(name: string, file: string, type = 'video/mp4'): string {
     this.#files.set(`/${name}`, { file, type });

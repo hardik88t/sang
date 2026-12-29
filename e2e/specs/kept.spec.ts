@@ -191,9 +191,12 @@ test('the admin picks how small a film gets, and whether the large one stays', a
   const { page } = asha;
   await asha.open('/admin/storage');
   await page.getByRole('combobox', { name: 'Added by' }).selectOption(asha.name);
+  // Other tests keep films of this name too, and they go once the choice is made.
+  const more = page.getByRole('button', { name: 'More for harbour' });
+  await expect(more).toHaveCount(1);
   const open = async () => {
     await expect(page.getByRole('menu').or(page.getByRole('dialog'))).toHaveCount(0);
-    await page.getByRole('button', { name: 'More for harbour' }).click();
+    await more.click();
     const action = { name: /^Shrink/ };
     await page.getByRole('menuitem', action).or(page.getByRole('dialog').getByRole('button', action)).click();
   };

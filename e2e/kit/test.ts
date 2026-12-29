@@ -94,6 +94,7 @@ export const test = base.extend<
       await context.close();
       await line.close();
     }
+    world.films.reset();
     const strangers = [...world.internet.strangers];
     world.internet.strangers.clear();
     // Something in Sang asks for an address of the real internet, which a test has to answer: `internet.site`.

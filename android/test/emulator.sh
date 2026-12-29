@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Starts an emulated phone, runs the app's tests on it and collects what they saw in android/build/phone.
+#   android/test/emulator.sh 36
+set -euo pipefail
+api="$1"
+cd "$(dirname "$0")/.."
+sdk="${ANDROID_HOME:?}"
+tools="$sdk/cmdline-tools/latest/bin"
+image="system-images;android-$api;google_apis;x86_64"
+out="build/phone"
+mkdir -p "$out"
+
+# Not a pipe: "yes" is cut off at the end, and that would count as a failure.
+"$tools/sdkmanager" --install platform-tools emulator "$image" > "$out/sdk.log" 2>&1 < <(yes 2> /dev/null) ||
+  { tr '\r' '\n' < "$out/sdk.log" | tail -20; exit 1; }
+echo no | "$tools/avdmanager" create avd --force --name phone --package "$image" --device pixel_6 > /dev/null
+
+"$sdk/emulator/emulator" -avd phone -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 \
+  -camera-back emulated -camera-front emulated > "$out/emulator.log" 2>&1 &
+trap '"$sdk/platform-tools/adb" emu kill > /dev/null 2>&1 || true' EXIT
+adb="$sdk/platform-tools/adb"
+timeout 240 "$adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' ||
+  { echo "::error::The emulator didn't start"; tail -40 "$out/emulator.log"; exit 1; }
+echo "Started after $SECONDS s"
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global $scale 0; done
+"$adb" shell svc power stayon false
+"$adb" logcat -c || true
+
+"$adb" install -r -t app/build/outputs/apk/debug/app-debug.apk > /dev/null
+"$adb" install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > /dev/null
+runner=app.sang.watch.debug.test/androidx.test.runner.AndroidJUnitRunner
+"$adb" shell am instrument -w -r "$runner" > "$out/result.txt" || true
+
+"$adb" logcat -d > "$out/logcat.txt" || true
+"$adb" pull /sdcard/Android/data/app.sang.watch.debug/files "$out/files" > /dev/null 2>&1 || true
+echo "--- notes"; cat "$out/files/notes.txt" 2> /dev/null || true
+echo "--- result"
+grep -E '^INSTRUMENTATION_STATUS: (test|stack)=|^OK|^FAILURES|^Tests run|^INSTRUMENTATION_(FAILED|ABORTED|RESULT)' "$out/result.txt" | sort -u | head -60 || true
+grep -A14 'stack=' "$out/result.txt" | grep -vE 'androidx|java\.|reflect|junit' | head -80 || true
+grep -q '^OK (' "$out/result.txt"

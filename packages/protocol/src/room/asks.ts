@@ -1,3 +1,5 @@
+import type { Film } from './playback.ts';
+
 /**
  * What a room may ask the server for. The server answers in apps/server/src/rooms/asks.ts,
  * a room on one page (solo) through the same routes the page uses, a test with made-up ones.
@@ -9,17 +11,4 @@ export interface Asks {
   'progress.save': { in: { accounts: string[]; key: string; at: number; length: number | null }; out: undefined };
 }
 
-export type OpenedFilm =
-  | {
-      ok: true;
-      key: string;
-      title: string;
-      kind: 'film' | 'youtube';
-      /** Changes when the file behind the key does. */
-      version?: string;
-      length?: number;
-      thumb?: string;
-      /** It can't be played after this (a one-time link). */
-      until?: number;
-    }
-  | { ok: false; text: string };
+export type OpenedFilm = ({ ok: true } & Omit<Film, 'host'>) | { ok: false; text: string };

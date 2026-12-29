@@ -97,6 +97,7 @@ export class TestRoom {
 
   /** The object is thrown away and made again from what it stored. The connections stay. */
   sleep() {
+    this.#core.stop();
     this.#core = this.#start();
   }
 

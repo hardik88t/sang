@@ -1,0 +1,181 @@
+import {
+  ClipboardPaste,
+  FileArchive,
+  Folder,
+  Link2,
+  ListVideo,
+  type LucideIcon,
+  MonitorPlay,
+  Play,
+  Sofa,
+} from 'lucide-react';
+import { type FormEvent, useId, useRef, useState } from 'react';
+import { Button, Field, IconButton, LinkRow, Rows, Segments, Sheet } from '@/ui';
+
+export type LinkKind = 'drive-folder' | 'drive-video' | 'youtube' | 'youtube-list' | 'youtube-both' | 'zip' | 'link';
+const KIND: Record<LinkKind, { label: string; icon: LucideIcon; list?: string }> = {
+  'drive-folder': {
+    label: 'Google Drive folder',
+    icon: Folder,
+    list: 'It becomes a playlist that keeps up with the folder.',
+  },
+  'drive-video': { label: 'Google Drive video', icon: MonitorPlay },
+  youtube: { label: 'YouTube video', icon: MonitorPlay },
+  'youtube-list': {
+    label: 'YouTube playlist',
+    icon: ListVideo,
+    list: 'It becomes a playlist that keeps up with the one on YouTube.',
+  },
+  'youtube-both': { label: 'YouTube video in a playlist', icon: ListVideo },
+  zip: {
+    label: 'Zip file',
+    icon: FileArchive,
+    list: 'It becomes a playlist of the videos inside. Sang copies the zip once to open it.',
+  },
+  link: { label: 'Link to a video', icon: Link2 },
+};
+export interface AddChoice {
+  link: string;
+  name: string;
+  what: 'play' | 'add' | 'room';
+  /** A YouTube video opened from a playlist: the video, or all of it. */
+  whole: boolean;
+}
+export interface AddSheetProps {
+  open: boolean;
+  onClose: () => void;
+  /** What the link is, or null when it isn't one. Pure, so it answers while they type. */
+  kindOf: (text: string) => LinkKind | null;
+  start?: string;
+  busy?: AddChoice['what'] | null;
+  error?: string | null;
+  onAdd: (choice: AddChoice) => void;
+  onNewRoom: () => void;
+}
+
+/** The + on every screen. One box takes anything; what can be done with it appears once it's known. */
+export function AddSheet({ open, onClose, kindOf, start = '', busy, error, onAdd, onNewRoom }: AddSheetProps) {
+  const form = useId();
+  const box = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(start);
+  const [name, setName] = useState('');
+  const [whole, setWhole] = useState(false);
+  const [hint, setHint] = useState<string | null>(null);
+  const link = text.trim();
+  const kind = link ? kindOf(link) : null;
+  const list = kind && (KIND[kind].list || (kind === 'youtube-both' && whole));
+  const send = (what: AddChoice['what']) => onAdd({ link, name: name.trim(), what, whole });
+  const paste = async () => {
+    try {
+      const got = (await navigator.clipboard.readText()).trim();
+      setHint(got ? null : 'Nothing copied yet');
+      if (got) setText(got);
+    } catch {
+      setHint('Hold the box and choose Paste');
+      box.current?.focus();
+    }
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (kind) send(list ? 'add' : 'play');
+  };
+  const Kind = kind && KIND[kind];
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Play or add"
+      actions={
+        kind ? (
+          <>
+            <Button
+              type={list ? 'submit' : 'button'}
+              form={list ? form : undefined}
+              look={list ? 'main' : 'plain'}
+              busy={busy === 'add'}
+              onClick={list ? undefined : () => send('add')}
+            >
+              Add to Library
+            </Button>
+            {!list && (
+              <Button look="main" type="submit" form={form} icon={Play} busy={busy === 'play'}>
+                Play
+              </Button>
+            )}
+          </>
+        ) : undefined
+      }
+    >
+      <form id={form} onSubmit={submit}>
+        <Field
+          ref={box}
+          label="A link to a video, a Drive folder, YouTube or a zip"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setHint(null);
+          }}
+          placeholder="https://"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          error={error ?? hint ?? (link && !kind ? 'That isn’t a link' : null)}
+          end={<IconButton label="Paste" icon={ClipboardPaste} onClick={paste} />}
+        />
+        {Kind && (
+          <div className="mt-4 space-y-4">
+            <p role="status" className="flex items-center gap-3 text-label">
+              <span className="grid size-10 shrink-0 place-items-center rounded-field bg-raised text-muted">
+                <Kind.icon size={20} aria-hidden />
+              </span>
+              <span>
+                <span className="block font-semibold">{Kind.label}</span>
+                {Kind.list && <span className="block text-muted">{Kind.list}</span>}
+              </span>
+            </p>
+            {kind === 'youtube-both' && (
+              <Segments
+                label="Which"
+                value={whole ? 'all' : 'one'}
+                onChange={(v) => setWhole(v === 'all')}
+                options={[
+                  { value: 'one', label: 'This video' },
+                  { value: 'all', label: 'Whole playlist' },
+                ]}
+              />
+            )}
+            <Field
+              label="Name (optional)"
+              hint="Only its name in Sang. Without one it keeps its own."
+              value={name}
+              maxLength={120}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="off"
+            />
+            {!list && <LinkRowButton onClick={() => send('room')} />}
+          </div>
+        )}
+      </form>
+      {!link && (
+        <div className="mt-4">
+          <Rows>
+            <LinkRow
+              icon={Sofa}
+              label="New room"
+              note="Then share its link with whoever should come"
+              onClick={onNewRoom}
+            />
+          </Rows>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+const LinkRowButton = ({ onClick }: { onClick: () => void }) => (
+  <div className="border-line border-t">
+    <LinkRow icon={Sofa} label="Watch it in a room" note="A new one, or one of yours" onClick={onClick} />
+  </div>
+);

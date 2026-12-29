@@ -7,6 +7,7 @@ import type { App } from '../core/implement.ts';
 import { mustBeOurPage, readJson } from '../core/request.ts';
 import { sessions, users } from '../db/schema/index.ts';
 import { sessionCookie } from './cookie.ts';
+import { hashPassword } from './password.ts';
 import { newSession } from './sessions.ts';
 
 /** A name is enough on a developer's own machine and in tests. The live site never has DEV_SIGN_IN. */
@@ -15,16 +16,17 @@ export function devRoutes(app: App) {
     try {
       if (c.env.DEV_SIGN_IN !== 'yes') return refuse('gone', 'Not here');
       mustBeOurPage(c.req.raw);
-      const { username, role } = z.parse(
-        z.object({ username: Username, role: z.optional(Role) }),
+      const { username, role, password } = z.parse(
+        z.object({ username: Username, role: z.optional(Role), password: z.optional(z.string()) }),
         await readJson(c.req.raw),
       );
       const db = database(c.env);
       const now = Date.now();
-      // No password fits this hash, so such an account opens only here.
+      // Without a password it's a hash that none fits, so such an account opens only here.
+      const passHash = password ? await hashPassword(password) : '-';
       await db
         .insert(users)
-        .values({ username, passHash: '-', role: role ?? 'user', createdAt: now })
+        .values({ username, passHash, role: role ?? 'user', createdAt: now })
         .onConflictDoNothing();
       const [user] = await db.select({ id: users.id }).from(users).where(eq(users.username, username));
       if (!user) throw new Error('The account was not made');

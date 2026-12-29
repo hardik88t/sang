@@ -1,0 +1,168 @@
+[
+  {
+    "call": "app.hello",
+    "args": {},
+    "value": {
+      "bridge": 1,
+      "app": "2026.12.29",
+      "code": 2026122901,
+      "webview": "143.0.7499.52",
+      "sdk": 36,
+      "can": ["pip-room", "background", "media-buttons", "cast", "save-films", "export-films", "share", "update"]
+    }
+  },
+  { "call": "system.immersive", "args": { "on": true }, "value": {} },
+  { "call": "system.orientation", "args": { "to": "landscape" }, "value": {} },
+  { "call": "system.keepOn", "args": { "on": true }, "value": {} },
+  { "call": "system.bars", "args": { "dark": true, "colour": "#111015" }, "value": {} },
+  { "call": "system.backAvailable", "args": { "on": true }, "value": {} },
+  {
+    "call": "system.share",
+    "args": { "title": "Movie night", "text": "Come and watch", "url": "https://sang.example/r/abc" },
+    "value": {}
+  },
+  { "call": "system.openSettings", "args": { "page": "links" }, "value": {} },
+  {
+    "call": "call.start",
+    "args": { "title": "Movie night", "mic": true, "camera": false },
+    "value": { "out": "bluetooth", "name": "Buds", "mics": ["phone", "bluetooth"], "callMode": false }
+  },
+  { "call": "call.update", "args": { "mic": false, "camera": true }, "value": {} },
+  { "call": "call.end", "args": {}, "value": {} },
+  { "call": "audio.state", "args": {}, "value": { "out": "speaker", "mics": ["phone"], "callMode": true } },
+  {
+    "call": "media.set",
+    "args": {
+      "title": "A film",
+      "room": "Movie night",
+      "art": "https://sang.example/poster.jpg",
+      "duration": 5400.5,
+      "canSeek": true,
+      "background": true
+    },
+    "value": {}
+  },
+  {
+    "call": "media.state",
+    "args": { "playing": true, "at": 61.5, "rate": 1.25, "atWall": 1798560000000 },
+    "value": {}
+  },
+  { "call": "media.clear", "args": {}, "value": {} },
+  {
+    "call": "pip.configure",
+    "args": { "auto": true, "w": 1920, "h": 800, "rect": { "x": 0, "y": 80, "w": 412, "h": 172 } },
+    "value": {}
+  },
+  { "call": "pip.enter", "args": {}, "value": { "entered": true } },
+  {
+    "call": "films.save",
+    "args": {
+      "key": "drive:abc",
+      "version": "v1",
+      "title": "A film",
+      "url": "https://sang.example/films/1/v1.mp4?s=x",
+      "size": 5368709120,
+      "mime": "video/mp4",
+      "referer": "https://sang.example/",
+      "wifiOnly": true,
+      "whole": true
+    },
+    "value": {
+      "key": "drive:abc",
+      "version": "v1",
+      "title": "A film",
+      "state": "saving",
+      "have": 1048576,
+      "size": 5368709120,
+      "ranges": [[0, 1048576]]
+    }
+  },
+  {
+    "call": "films.pause",
+    "args": { "key": "drive:abc", "version": "v1" },
+    "value": {
+      "key": "drive:abc",
+      "version": "v1",
+      "title": "A film",
+      "state": "paused",
+      "have": 1048576,
+      "size": 5368709120,
+      "ranges": [[0, 1048576]]
+    }
+  },
+  {
+    "call": "films.resume",
+    "args": { "key": "drive:abc", "version": "v1" },
+    "value": {
+      "key": "drive:abc",
+      "version": "v1",
+      "title": "A film",
+      "state": "saving",
+      "have": 1048576,
+      "size": 5368709120,
+      "ranges": [[0, 1048576]]
+    }
+  },
+  { "call": "films.remove", "args": { "key": "drive:abc", "version": "v1" }, "value": {} },
+  {
+    "call": "films.list",
+    "args": {},
+    "value": {
+      "films": [
+        {
+          "key": "drive:abc",
+          "version": "v1",
+          "title": "A film",
+          "state": "done",
+          "have": 5368709120,
+          "size": 5368709120,
+          "ranges": [[0, 5368709120]]
+        }
+      ],
+      "free": 21474836480
+    }
+  },
+  {
+    "call": "films.open",
+    "args": { "key": "drive:abc", "version": "v1" },
+    "value": { "url": "http://127.0.0.1:41234/0123456789abcdef0123456789abcdef/abc" }
+  },
+  {
+    "call": "films.export",
+    "args": { "key": "drive:abc", "version": "v1", "name": "A film.mp4" },
+    "value": { "where": "Movies/Sang/A film.mp4" }
+  },
+  { "call": "cast.state", "args": {}, "value": { "state": "available" } },
+  { "call": "cast.pick", "args": {}, "value": { "state": "connecting", "tv": "Living room" } },
+  { "call": "cast.stop", "args": {}, "value": { "state": "available" } },
+  {
+    "call": "cast.load",
+    "args": {
+      "url": "https://sang.example/tv/x",
+      "mime": "video/mp4",
+      "title": "A film",
+      "art": "https://sang.example/poster.jpg",
+      "at": 61.5,
+      "playing": true,
+      "rate": 1.25
+    },
+    "value": {
+      "state": "on",
+      "tv": "Living room",
+      "playing": true,
+      "loading": false,
+      "at": 61.5,
+      "atWall": 1798560000000,
+      "rate": 1.25,
+      "ended": false,
+      "failed": false
+    }
+  },
+  { "call": "cast.control", "args": { "do": "seek", "to": 61.5 }, "value": {} },
+  { "call": "update.check", "args": {}, "value": { "state": "found", "version": "2026.12.30", "required": false } },
+  {
+    "call": "update.install",
+    "args": {},
+    "value": { "state": "needs-permission", "version": "2026.12.30", "required": true }
+  }
+]

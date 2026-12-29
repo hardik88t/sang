@@ -1,0 +1,155 @@
+import { playbackAccepts, queueAccepts } from '@sang/protocol';
+import { describe, expect, it } from 'vitest';
+import * as z from 'zod/mini';
+import { createFollower, createReadiness, createRoomClock, type Order, YOUTUBE } from '../src/index.ts';
+
+describe('the room’s clock', () => {
+  it('trusts the quickest answer, and a newer one once that has grown old', () => {
+    let t = 0;
+    const clock = createRoomClock(() => t);
+    const answer = (at: number, rtt: number, room: number) => {
+      t = at + rtt;
+      clock.answered(at, room);
+    };
+    expect(clock.error()).toBe(Number.POSITIVE_INFINITY);
+    answer(0, 40, 1_020);
+    expect(clock.now() - t).toBe(1_000);
+    answer(1_000, 900, 2_800); // slow, and uneven
+    expect(clock.now() - t).toBe(1_000);
+    answer(2_000_000, 60, 2_001_130); // half an hour later: clocks drift
+    expect(clock.now() - t).toBe(1_100);
+  });
+  it('guesses from what the room stamped until it has asked', () => {
+    let t = 500;
+    const clock = createRoomClock(() => t);
+    clock.heard(9_400);
+    t = 600;
+    clock.heard(9_550);
+    expect(clock.now()).toBe(9_550);
+    clock.answered(600, 9_600);
+    expect(clock.now()).toBe(9_600);
+  });
+});
+
+describe('what the room reads', () => {
+  const read = (m: { t: string }) => {
+    const schema = { ...playbackAccepts, ...queueAccepts }[m.t as 'pb.cmd'];
+    return z.safeParse(schema, m);
+  };
+  const cmd = (what: unknown) => ({ t: 'pb.cmd', id: 1, turn: 0, when: 0, cmd: what });
+  const queue = (what: unknown) => ({ t: 'q.cmd', id: 1, turn: 0, cmd: what });
+
+  it('takes only what makes sense', () => {
+    for (const bad of [
+      { t: 'pb.cmd' },
+      cmd({ do: 'seek', to: Number.NaN }),
+      cmd({ do: 'seek', to: -4 }),
+      cmd({ do: 'rate', rate: 40 }),
+      cmd({ do: 'explode' }),
+      { ...cmd({ do: 'play' }), id: 1.5 },
+      { t: 'pb.ready', cue: '1', ready: true },
+      { t: 'pb.ready', cue: 1, ready: false, why: '<b>' },
+      { t: 'pb.length', turn: 1, secs: Number.POSITIVE_INFINITY },
+      { t: 'pb.length', turn: 1, secs: 0 },
+      queue({ do: 'put', item: { key: 'shared:someone', title: '' } }),
+      queue({ do: 'remove', item: {} }),
+      queue({ do: 'add', items: [] }),
+      { t: 'pb.time', a: 'now' },
+    ])
+      expect([bad, read(bad).success]).toEqual([bad, false]);
+    expect(read(cmd({ do: 'rate', rate: 1.5 })).success).toBe(true);
+  });
+  it('tidies what people typed, and drops what it doesn’t know', () => {
+    expect(read(queue({ do: 'put', item: { key: 'yt:x', title: ' a\n b ', evil: 1 } })).data).toEqual({
+      id: 1,
+      turn: 0,
+      cmd: { do: 'put', item: { key: 'yt:x', title: 'a b' } },
+    });
+  });
+});
+
+describe('saying when it’s ready', () => {
+  const ok = { canPlay: true, moreLoaded: true };
+  const not = { canPlay: false, moreLoaded: true };
+  it('says so once, keeps a hiccup to itself, and tells of a stall again and again', () => {
+    const r = createReadiness();
+    expect(r.step(1, not, 0)).toEqual({ cue: 1, ready: false, why: 'load' });
+    expect(r.step(1, ok, 100)).toEqual({ cue: 1, ready: true });
+    expect(r.step(1, ok, 200)).toBeNull();
+    expect(r.step(1, not, 300)).toBeNull();
+    expect(r.step(1, ok, 1_200)).toBeNull();
+    expect(r.step(1, not, 2_000)).toBeNull();
+    expect(r.step(1, not, 3_000)).toEqual({ cue: 1, ready: false, why: 'load' });
+    expect(r.step(1, not, 5_000)).toBeNull();
+    expect(r.step(1, not, 8_000)).toEqual({ cue: 1, ready: false, why: 'load' });
+    expect(r.step(2, ok, 8_100)).toEqual({ cue: 2, ready: true });
+  });
+  it('with nothing loaded it says so at once, and after its own jump it takes longer', () => {
+    const r = createReadiness();
+    r.step(1, ok, 0);
+    expect(r.step(1, { canPlay: false, moreLoaded: false }, 10)).toMatchObject({ ready: false });
+    r.step(1, ok, 20);
+    r.ownJump(30);
+    r.step(1, not, 40);
+    expect(r.step(1, not, 2_000)).toBeNull();
+    expect(r.step(1, not, 4_100)).toMatchObject({ ready: false });
+  });
+});
+
+describe('YouTube, which only takes its own speeds', () => {
+  it('jumps when it’s far off, and learns how far ahead to aim', () => {
+    const f = createFollower(YOUTUBE);
+    let at = 0;
+    const later = (ms: number) => {
+      at += ms;
+      return at;
+    };
+    const player = (time: number) => ({
+      time,
+      paused: false,
+      seeking: false,
+      ready: true,
+      ended: false,
+      length: 600,
+      rate: 1,
+    });
+    const room = (pos: number) => ({ pos, running: true, startsIn: -1, rate: 1, cue: 1 });
+    f.step(room(10), player(10), at);
+    const first = f.step(room(20), player(12), later(5_000));
+    expect(first).toEqual([{ do: 'seek', to: 20.15 }]);
+    f.step(room(21), player(20.4), later(1_000)); // landed 0.6 s behind
+    expect(f.lead()).toBeCloseTo(0.45);
+  });
+  it('catches up by its own next speed, and only once it’s surely behind', () => {
+    const f = createFollower(YOUTUBE);
+    let at = 0;
+    const later = (ms: number) => {
+      at += ms;
+      return at;
+    };
+    const player = (off: number, rate = 1) => ({
+      time: 50 + at / 1000 + off,
+      paused: false,
+      seeking: false,
+      ready: true,
+      ended: false,
+      length: 600,
+      rate,
+    });
+    const room = () => ({ pos: 50 + at / 1000, running: true, startsIn: -1, rate: 1, cue: 1 });
+    f.step(room(), player(0), at);
+    at += 2_000;
+    for (const off of [-0.02, -0.4, 0.01, -0.05, 0]) {
+      expect(f.step(room(), player(off), at)).toEqual([]);
+      at += 250;
+    }
+    const said: Order[] = [];
+    for (let i = 0; i < 5; i++) {
+      said.push(...f.step(room(), player(-0.4), at));
+      at += 250;
+    }
+    expect(said).toEqual([{ do: 'rate', rate: 1.25 }]);
+    expect(f.step(room(), player(-0.2, 1.25), at)).toEqual([]);
+    expect(f.step(room(), player(-0.03, 1.25), later(250))).toEqual([{ do: 'rate', rate: 1 }]);
+  });
+});

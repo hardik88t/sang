@@ -64,6 +64,7 @@ export class RoomObject extends DurableObject<Env> {
       ports: {
         now: () => Date.now(),
         send: (socket, frame) => this.#socket(socket)?.send(frame),
+        sendBytes: (socket, bytes) => this.#socket(socket)?.send(bytes),
         close: (socket, code, reason) => this.#socket(socket)?.close(code, reason),
         lastHeard: (socket) => this.#lastHeard(socket),
         save: (key, value) =>
@@ -168,10 +169,11 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
-    if (typeof message !== 'string') return;
     const { socket } = ws.deserializeAttachment() as Attached;
     this.#heardAt.set(socket, Date.now());
-    this.#with((core) => core.heard(socket, message));
+    this.#with((core) =>
+      typeof message === 'string' ? core.heard(socket, message) : core.heardBytes(socket, new Uint8Array(message)),
+    );
   }
 
   override webSocketClose(ws: WebSocket, code: number) {

@@ -67,6 +67,33 @@ describe.each([false, true])('the call (the room sleeps in between: %s)', (sleep
     expect(cy.all('call.signal')).toEqual([]);
   });
 
+  it('a voice goes through the room to those who can’t be reached otherwise', () => {
+    const { room, asha, ben, seats } = night();
+    const cy = room.join('cy');
+    const voice = new Uint8Array([0, 7, 1, 2, 3]);
+    const say = () => {
+      for (const page of [asha, ben, cy]) page.clear();
+      asha.sayBytes(voice);
+      cy.sayBytes(voice);
+      return [asha, ben, cy].map((page) => page.heardBytes);
+    };
+    expect(say()).toEqual([[], [], []]);
+    ben.say({ t: 'call.through', ids: [asha.id, cy.id, ben.id, asha.id] });
+    expect(seats()?.[1]).toEqual({ id: ben.id, n: 2, mic: true, cam: false, through: [asha.id] });
+    // The speaker's seat number first. Only from someone in the call, to those who asked.
+    expect(say()).toEqual([[], [new Uint8Array([0, 0, 0, 1, ...voice])], []]);
+    asha.sayBytes(new Uint8Array(501));
+    expect(ben.heardBytes).toHaveLength(1);
+    // Muted by someone else, whatever their own page goes on sending.
+    ben.say({ t: 'call.off', id: asha.id, what: 'mic' });
+    expect(say()).toEqual([[], [], []]);
+    asha.say({ t: 'call.set', what: 'mic', on: true, own: true });
+    expect(say()[1]).toHaveLength(1);
+    ben.say({ t: 'call.through', ids: [] });
+    expect([say()[1], seats()?.[1]?.through]).toEqual([[], undefined]);
+    expect(room.errors).toEqual([]);
+  });
+
   it('the room’s rules hold: how many, and whether at all', () => {
     const { room, seats } = night({ own: { callMax: 2 } });
     const cy = room.join('cy');
@@ -85,6 +112,7 @@ describe.each([false, true])('the call (the room sleeps in between: %s)', (sleep
     { t: 'call.signal', to: 'id1', data: { ...offer(), sdp: { type: 'rollback', sdp: '' } } },
     { t: 'call.signal', to: 'id1', data: offer('x'.repeat(32_001)) },
     { t: 'call.signal', to: 'id1', data: { k: 'want', fps: 500 } },
+    { t: 'call.through', ids: Array.from({ length: 21 }, String) },
   ])('does not take %j', (message) => {
     const { asha, ben } = night();
     ben.clear();

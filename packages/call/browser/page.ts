@@ -42,6 +42,15 @@ globalThis.RTCPeerConnection = class extends Real {
   }
 };
 
+// Every voice it plays, to listen to what comes out.
+const players: HTMLAudioElement[] = [];
+globalThis.Audio = class extends Audio {
+  constructor() {
+    super();
+    players.push(this);
+  }
+};
+
 const api = {
   room,
   call,
@@ -68,6 +77,21 @@ const api = {
     const sdp = made.at(-1)?.remoteDescription?.sdp ?? '';
     const type = /^m=audio \d+ \S+ (\d+)/m.exec(sdp)?.[1];
     return new RegExp(`^a=rtpmap:${type} (\\w+)`, 'm').exec(sdp)?.[1];
+  },
+  /** How loud the voice it plays gets within a second, 0 to 1. */
+  async loudest() {
+    const ctx = new AudioContext();
+    const heard = ctx.createAnalyser();
+    ctx.createMediaStreamSource(players.at(-1)?.srcObject as MediaStream).connect(heard);
+    const wave = new Float32Array(heard.fftSize);
+    let most = 0;
+    for (const end = performance.now() + 1_000; performance.now() < end; ) {
+      await new Promise(requestAnimationFrame);
+      heard.getFloatTimeDomainData(wave);
+      most = Math.max(most, ...wave);
+    }
+    void ctx.close();
+    return most;
   },
   /** Breaks the newest connection from this side, as a crash would. */
   breakOne: () => made.at(-1)?.close(),

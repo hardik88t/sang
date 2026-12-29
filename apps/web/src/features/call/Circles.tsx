@@ -73,7 +73,8 @@ export function Circles({ call, me, nameOf, player, mini }: CirclesProps) {
             cam={o.cam}
             micOffBy={o.micOffBy ?? null}
             video={o.video}
-            connecting={o.link !== 'on'}
+            connecting={o.link !== 'on' && o.link !== 'room'}
+            onlyVoice={o.link === 'room'}
             speaking={speaking.has(o.id) && !self.deaf}
             live={false}
             onMic={() => call.turnOff(o.id, 'mic')}
@@ -92,6 +93,7 @@ export function Circles({ call, me, nameOf, player, mini }: CirclesProps) {
         micOffBy={null}
         video={self.video}
         connecting={false}
+        onlyVoice={false}
         speaking={false}
         live={self.talking}
         onMic={() => void call.toggle('mic')}

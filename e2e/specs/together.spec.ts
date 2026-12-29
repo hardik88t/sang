@@ -53,6 +53,32 @@ test('the call goes on over the other pages, and after coming in again', async (
   await expect(circle(asha.page, ravi.name, 'mic on, camera off$')).toBeVisible();
 });
 
+test('a call between two devices that can’t reach each other goes through the room, as voice only', async ({
+  person,
+}) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  // No address of theirs is ever offered to the other.
+  for (const { page } of [asha, ravi])
+    await page.addInitScript(() => {
+      const Real = RTCPeerConnection;
+      globalThis.RTCPeerConnection = class extends Real {
+        constructor(config?: RTCConfiguration) {
+          super({ ...config, iceServers: [], iceTransportPolicy: 'relay' });
+        }
+      };
+    });
+  await comeIn((await asha.makeRoom()).id, asha, ravi);
+  await asha.page.getByRole('button', { name: 'Start a call' }).click();
+  await ravi.page.getByRole('button', { name: /^Join the call/ }).click();
+  for (const [here, other] of [
+    [asha, ravi],
+    [ravi, asha],
+  ] as const) {
+    await expect(circle(here.page, other.name, 'voice only$')).toBeVisible();
+    await expect(circle(here.page, other.name, 'voice only$')).toHaveAttribute('data-speaking');
+  }
+});
+
 test('the chat: what is said without a connection arrives once it is back, and once [Q-118]', async ({ person }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   await comeIn((await asha.makeRoom()).id, asha, ravi);

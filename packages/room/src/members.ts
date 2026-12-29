@@ -48,6 +48,11 @@ export class Members {
   }
   byResume = (resume: string, account: string): Seat | undefined =>
     this.all().find((s) => s.resume === resume && s.account === account);
+  /** The connections of one member, of everyone, or of everyone but one. */
+  sockets(to: string | 'all' | { except: string }): string[] {
+    const meant = (id: string) => (typeof to === 'object' ? id !== to.except : to === 'all' || id === to);
+    return this.all().flatMap((s) => (meant(s.id) ? (s.socket ?? []) : []));
+  }
   accounts = (): Set<string> => new Set(this.all().map((s) => s.account));
 
   add(who: Pick<Seat, 'account' | 'name' | 'device' | 'companion'>, socket: string, now: number): Seat {

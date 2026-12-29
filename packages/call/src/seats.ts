@@ -78,6 +78,12 @@ export function callMessage(
       if (to === me.id || !seatOf(call, to)) return { call };
       return { call, send: [{ to, message: { t: 'call.signal', from: me.id, data } }] };
     }
+    case 'call.through': {
+      const { through: had = [], ...rest } = mine;
+      const through = [...new Set(message.ids)].filter((id) => id !== me.id && seatOf(call, id));
+      if (through.length === had.length && through.every((id) => had.includes(id))) return { call };
+      return { call: change(call, through.length ? { ...rest, through } : rest) };
+    }
   }
 }
 
@@ -92,6 +98,19 @@ function join(call: CallState, me: Person, wants: Extract<CallIn, { t: 'call.joi
     call: { count: n, seats: [...call.seats, { id: me.id, n, mic: wants.mic, cam: wants.cam }] },
     say: call.seats.length ? `${me.name} joined the call` : `${me.name} started a ${wants.video ? 'video ' : ''}call`,
   };
+}
+
+const VOICE_MOST = 500;
+
+/** A piece of someone's voice, for those who hear them through the room: whom it goes to, and what. */
+export function voiceThrough(call: CallState, from: string, bytes: Uint8Array): { to: string[]; bytes: Uint8Array } {
+  const speaker = seatOf(call, from);
+  const to = call.seats.filter((seat) => seat.through?.includes(from)).map((seat) => seat.id);
+  if (!speaker?.mic || !to.length || bytes.length > VOICE_MOST) return { to: [], bytes };
+  const marked = new Uint8Array(4 + bytes.length);
+  new DataView(marked.buffer).setUint32(0, speaker.n);
+  marked.set(bytes, 4);
+  return { to, bytes: marked };
 }
 
 /** Their connection to the room broke, or is back. Their seat waits for them. */

@@ -7,6 +7,7 @@
 // Mouse: a click plays or pauses, two are full screen, holding plays at 2×.
 import type { Timers } from '@sang/kit';
 import type { Ms, Secs } from '@sang/sync';
+import { noClick } from '@/ui';
 import { namedTimers } from '../player/named.ts';
 
 export interface Zoom {
@@ -253,20 +254,6 @@ export type Gestures = ReturnType<typeof createGestures>;
 /** What has its own touches: a press that begins there is never the film's. */
 const OWN = 'button, input, a, select, textarea, [data-own-touch]';
 
-/** The click this touch ends in goes nowhere, whatever has come under the finger by then. */
-function noClick() {
-  const over = new AbortController();
-  const how = { capture: true, signal: over.signal };
-  const drop = (e: MouseEvent) => {
-    over.abort();
-    if (!e.detail) return; // a key's
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  window.addEventListener('click', drop, how);
-  window.addEventListener('pointerdown', () => over.abort(), how);
-}
-
 /** Gives a part of the page these gestures. Gives back how to take them away.
     `taken`: asked as a finger comes down. This touch is for something else than the film. */
 export function bindGestures(el: HTMLElement, g: Gestures, taken: () => boolean): () => void {
@@ -281,7 +268,9 @@ export function bindGestures(el: HTMLElement, g: Gestures, taken: () => boolean)
       'pointerdown',
       (e) => {
         if ((e.pointerType === 'mouse' && e.button !== 0) || (e.target as Element).closest(OWN)) return;
-        if (taken()) return noClick();
+        const others = taken();
+        if (others || e.pointerType !== 'mouse') noClick();
+        if (others) return;
         // Letting go outside the player counts too.
         try {
           el.setPointerCapture(e.pointerId);

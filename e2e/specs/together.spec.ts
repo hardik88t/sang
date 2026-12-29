@@ -37,6 +37,30 @@ test('a call: who is muted for everyone comes back by their own press only [Q-10
   await expect(call(ravi.page)).toHaveCount(0);
 });
 
+test('a tap on a circle only brings its buttons, and never presses the one that comes under the finger', async ({
+  person,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'With a finger');
+  const asha = await person('asha');
+  const { page } = asha;
+  await asha.open(`/r/${(await asha.makeRoom()).id}`);
+  await page.getByRole('button', { name: 'Start a call' }).click();
+  const mine = circle(page, 'You');
+  const size = (await mine.boundingBox())?.width ?? 0;
+  // Where the mic’s button comes, and the camera’s.
+  for (const position of [
+    { x: 8, y: size - 14 },
+    { x: size - 14, y: 8 },
+  ]) {
+    await mine.tap({ position });
+    await expect(mine).toHaveAttribute('aria-expanded', 'true');
+    await mine.tap();
+    await expect(mine).toHaveAttribute('aria-expanded', 'false');
+    await expect(mine).toHaveAccessibleName('You: mic on, camera off');
+  }
+});
+
 test('the call goes on over the other pages, and after coming in again', async ({ person, isMobile }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   await comeIn((await asha.makeRoom()).id, asha, ravi);

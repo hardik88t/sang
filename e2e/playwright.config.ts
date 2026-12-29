@@ -11,8 +11,9 @@ export default defineConfig({
   outputDir: '../test-results',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
-  // A second try only on GitHub, whose machines stop for a moment now and then. What needed one is listed as flaky.
+  // A second try only on GitHub, to write down what happens. A test that needed it fails the checks all the same.
   retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: true,
   // They wait more than they work: three side by side are no slower each on four processors.
   workers: 3,
   timeout: 30_000,

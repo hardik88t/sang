@@ -251,12 +251,18 @@ importers:
 
   packages/moments:
     dependencies:
+      '@sang/kit':
+        specifier: workspace:*
+        version: link:../kit
       '@sang/protocol':
         specifier: workspace:*
         version: link:../protocol
       '@sang/room':
         specifier: workspace:*
         version: link:../room
+      '@sang/room-client':
+        specifier: workspace:*
+        version: link:../room-client
     devDependencies:
       '@sang/call':
         specifier: workspace:*

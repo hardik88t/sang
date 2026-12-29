@@ -2,18 +2,24 @@
   "name": "@sang/moments",
   "private": true,
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css"
+  ],
   "exports": {
     "./emojis": "./src/emojis.ts",
     "./marks": "./src/marks.ts",
-    "./part": "./src/part/index.ts"
+    "./part": "./src/part/index.ts",
+    "./web": "./src/web/index.ts",
+    "./web/moments.css": "./src/web/moments.css"
   },
   "scripts": {
-    "typecheck": "tsc"
+    "typecheck": "tsc && tsc -p tsconfig.web.json"
   },
   "dependencies": {
+    "@sang/kit": "workspace:*",
     "@sang/protocol": "workspace:*",
-    "@sang/room": "workspace:*"
+    "@sang/room": "workspace:*",
+    "@sang/room-client": "workspace:*"
   },
   "devDependencies": {
     "@sang/call": "workspace:*"

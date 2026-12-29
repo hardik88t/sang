@@ -164,7 +164,11 @@ test('a private playlist is opened for a friend by its link, and by nothing else
   await choose(ravi.page, 'For friends', /^Take off my list/);
   await expect(ravi.page.getByText('For friends is off your list')).toBeVisible();
   await ravi.open('/library?tab=shared');
-  await expect(ravi.page.getByText('Nothing shared with you')).toBeVisible();
+  // Other tests share the server, and make things public.
+  const main = ravi.page.getByRole('main');
+  const some = main.getByRole('article').or(videos(ravi.page));
+  await expect(main.getByText('Nothing shared with you').or(some).first()).toBeVisible();
+  await expect(main.getByRole('link', { name: 'For friends' })).toHaveCount(0);
 });
 
 test('the Library says who can see each thing, or whose it is [Q-428] [Q-430]', async ({ world, person }) => {
@@ -213,7 +217,7 @@ test('a video a friend shared goes off the list, and Undo brings it back', async
   await page.getByRole('button', { name: 'Take off my list' }).click();
   await expect(page).toHaveURL(/tab=shared/);
   await expect(page.getByText('For Ravi is off your list')).toBeVisible();
-  await expect(videos(page)).toHaveCount(0);
+  await expect(videos(page).filter({ hasText: 'For Ravi' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(videos(page).getByRole('link', { name: 'For Ravi' })).toBeVisible();
 });
@@ -238,18 +242,19 @@ test('from a video into a room that is made for it, and goes when the evening is
 test('search finds what is typed, and plays a link', async ({ world, person }) => {
   const asha = await person('asha');
   const { page } = asha;
-  await makePlaylist(asha, world, 'Harbour evenings', ['Harbour lights', 'Snow']);
+  // A word no other test uses: what those make public is found here too.
+  await makePlaylist(asha, world, 'Marsh evenings', ['Marsh birds', 'Snow']);
   await asha.open('/');
   await page.getByRole('button', { name: 'Search' }).first().click();
   const box = page
     .getByRole('searchbox')
     .or(page.getByRole('textbox', { name: /paste a link/ }))
     .last();
-  await box.fill('harbour');
+  await box.fill('marsh');
   const found = page.getByRole('dialog').getByRole('link');
   await expect(found).toHaveCount(2);
-  await expect(found.nth(0)).toContainText('Harbour evenings');
-  await expect(found.nth(1)).toContainText('Harbour lights');
+  await expect(found.nth(0)).toContainText('Marsh evenings');
+  await expect(found.nth(1)).toContainText('Marsh birds');
 
   const [link] = links(world, asha, ['Pasted']);
   await box.fill(link ?? '');

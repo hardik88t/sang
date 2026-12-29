@@ -8,6 +8,9 @@ import { makeFilm } from '../kit/film.ts';
 import { expect, test } from '../kit/test.ts';
 import { choose, plays, second, wake } from '../kit/watching.ts';
 
+/** A sheet that closes takes a step back in the history. Opening an address before that is cut off by it. */
+const sheetGone = (page: Page) => expect.poll(() => page.evaluate(() => Boolean(history.state?.sangLayer))).toBe(false);
+
 /** ⋮ of one thing, and what's chosen in it. */
 async function pick(page: Page, name: string, what: string | RegExp) {
   await page
@@ -16,8 +19,7 @@ async function pick(page: Page, name: string, what: string | RegExp) {
     .first()
     .click();
   await choose(page, what);
-  // A sheet that closes takes a step back in the history. Opening an address before that is cut off by it.
-  await expect.poll(() => page.evaluate(() => Boolean(history.state?.sangLayer))).toBe(false);
+  await sheetGone(page);
 }
 const part = (page: Page, name: string) =>
   page
@@ -141,6 +143,7 @@ test('a film downloaded from the player still plays when it has left Sang', asyn
   await wake(page);
   await page.getByRole('main').getByRole('button', { name: /^More/ }).first().click();
   await choose(page, /^(Download|Keep on this device)/);
+  await sheetGone(page);
   await asha.open('/you/downloads');
   await expect(here(page)).toContainText('Stays until you delete it', { timeout: 15_000 });
 

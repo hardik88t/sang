@@ -18,9 +18,9 @@ import { write } from './writer.ts';
 /**
  * What goes before `-i`, so that ffmpeg counts from `at` seconds into the film, whatever is taken from it.
  *
- * Without `-copyts` it counts from the first thing it uses. A recording from TV starts with sound, or with a picture:
- * then the sound made here on its own, and the pictures, would each start at 0, and no longer go together. And what
- * lies between the place it can start reading and `at` is for `trim` to leave out, which goes by the same count.
+ * Without `-copyts` it would count from the first thing it uses. A recording from TV often starts with one of the two:
+ * the sound, made on its own, and the picture would then each start at 0, and no longer go together. It starts reading
+ * where it can, a little before `at`. What's too much is for `trim` to leave out, which goes by the same count.
  */
 const countFrom = ({ start }: Seen, at = 0): string[] => [
   '-copyts',

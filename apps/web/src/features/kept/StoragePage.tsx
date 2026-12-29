@@ -1,4 +1,4 @@
-import { routes, type StoredFilm } from '@sang/protocol';
+import { routes, type Smaller, type StoredFilm, type Ways } from '@sang/protocol';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -12,6 +12,7 @@ import { jobView } from './kept.ts';
 
 // The page comes first; this is fetched when something is asked.
 const AskFirst = later(async () => (await import('./AskFirst.tsx')).AskFirst);
+const ShrinkSheet = later(async () => (await import('./ShrinkSheet.tsx')).ShrinkSheet);
 
 const s = routes.storage;
 const PAGE = 100;
@@ -20,7 +21,8 @@ const [SOON_MS, LATER_MS] = [4_000, 20_000];
 
 type Change =
   | { what: 'keep'; id: string; keep: 'week' | 'month' | 'forever' }
-  | { what: 'mine' | 'remove' | 'delete'; id: string }
+  | { what: 'mine' | 'remove' | 'delete' | 'stopShrink'; id: string }
+  | { what: 'shrink'; id: string; to: Smaller; both: boolean }
   | { what: 'clear'; ids: string[] };
 
 /** Does it, and gives back what to say: only what the page doesn't show by itself. */
@@ -28,6 +30,12 @@ async function doIt(change: Change): Promise<string | undefined> {
   switch (change.what) {
     case 'keep':
       await api(s.keep, { id: change.id, keep: change.keep });
+      return undefined;
+    case 'shrink':
+      await api(s.shrink, { id: change.id, to: change.to, both: change.both });
+      return undefined;
+    case 'stopShrink':
+      await api(s.stopShrink, { id: change.id });
       return undefined;
     case 'mine':
       await api(s.onlyMine, { id: change.id });
@@ -43,8 +51,11 @@ async function doIt(change: Change): Promise<string | undefined> {
   }
 }
 
-function toCopy(film: StoredFilm, onStop: () => void): CopyView {
+function toCopy(film: StoredFilm, onStop: (what: 'remove' | 'stopShrink') => void): CopyView {
   const { work, state } = film;
+  const shrinks = work?.doing === 'shrink';
+  // Deleting half a film isn't what stopping the rest of it means.
+  const stop = shrinks ? () => onStop('stopShrink') : state === 'part' ? undefined : () => onStop('remove');
   return {
     id: film.id,
     title: film.film?.title ?? '',
@@ -60,7 +71,10 @@ function toCopy(film: StoredFilm, onStop: () => void): CopyView {
     hidden: film.film === null,
     half: state === 'part',
     ...(film.film?.zip ? { zip: film.film.zip } : {}),
-    ...(work ? { job: jobView(work, onStop) } : {}),
+    unfinished: shrinks && state === 'coming',
+    ...(film.canShrink ? { shrink: 'can' } : shrinks ? { shrink: 'going' } : {}),
+    ...(state === 'ready' && film.why ? { trouble: `Not made smaller. ${film.why}` } : {}),
+    ...(work ? { job: jobView(work, stop) } : {}),
     ...(state === 'failed' ? { job: { state, doing: '', why: film.why } } : {}),
   };
 }
@@ -71,6 +85,7 @@ export function StoragePage() {
   const [view, setView] = useState<StorageView>({ sort: 'new', by: '', pinned: false });
   const [n, setN] = useState(PAGE);
   const [asking, setAsking] = useState<Asking | null>(null);
+  const [shrinking, setShrinking] = useState<{ film: StoredFilm; ways: Ways } | null>(null);
   const { sort, by, pinned } = view;
   const query = useQuery({
     // What the server does by itself is left out: vite/firstLoad.ts asks for just the address.
@@ -88,6 +103,7 @@ export function StoragePage() {
     mutationFn: doIt,
     onSuccess: (done) => {
       setAsking(null);
+      setShrinking(null);
       if (done) say(done);
     },
     onError: (error) => say(sentence(error), { bad: true }),
@@ -102,10 +118,15 @@ export function StoragePage() {
     onError: (error) => say(sentence(error), { bad: true }),
   });
 
-  const stop = (id: string) => change.mutate({ what: 'remove', id });
-  const films = query.data?.films ?? [];
+  const finding = useMutation({
+    mutationFn: async (film: StoredFilm) => ({ film, ways: await api(s.ways, { id: film.id }) }),
+    onSuccess: setShrinking,
+    onError: (error) => say(sentence(error), { bad: true }),
+  });
+
+  const byId = (id: string) => query.data?.films.find((one) => one.id === id);
   const about = (what: 'mine' | 'delete') => (id: string) => {
-    const film = films.find((one) => one.id === id);
+    const film = byId(id);
     if (film) setAsking({ what, copy: toCopy(film, () => {}) });
   };
   const more = { more: () => setN((now) => now + PAGE), loadingMore: query.isPlaceholderData };
@@ -115,7 +136,7 @@ export function StoragePage() {
       <Storage
         now={Date.now()}
         of={shown(loaded(query), (d) => ({
-          copies: d.films.map((film) => toCopy(film, () => stop(film.id))),
+          copies: d.films.map((film) => toCopy(film, (what) => change.mutate({ what, id: film.id }))),
           total: d.total,
           used: d.used,
           limit: d.limit,
@@ -130,12 +151,17 @@ export function StoragePage() {
           setN(PAGE);
         }}
         onPlay={(id) => {
-          const key = films.find((one) => one.id === id)?.film?.key;
+          const key = byId(id)?.film?.key;
           if (key) void navigate({ to: '/watch/$key', params: { key } });
         }}
         onKeep={(id, keep) => change.mutate({ what: 'keep', id, keep })}
         onOnlyMine={about('mine')}
-        onRemove={stop}
+        onRemove={(id) => change.mutate({ what: 'remove', id })}
+        onShrink={(id) => {
+          const film = byId(id);
+          if (film) finding.mutate(film);
+        }}
+        onStopShrink={(id) => change.mutate({ what: 'stopShrink', id })}
         onDelete={about('delete')}
         onCleanUp={() => cleaning.mutate()}
         cleaning={cleaning.isPending}
@@ -152,6 +178,15 @@ export function StoragePage() {
             )
           }
           onClose={() => setAsking(null)}
+        />
+      )}
+      {shrinking && (
+        <ShrinkSheet
+          copy={toCopy(shrinking.film, () => {})}
+          ways={shrinking.ways}
+          busy={change.isPending}
+          onShrink={(to, both) => change.mutate({ what: 'shrink', id: shrinking.film.id, to, both })}
+          onClose={() => setShrinking(null)}
         />
       )}
     </>

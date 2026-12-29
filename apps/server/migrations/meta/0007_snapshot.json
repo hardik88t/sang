@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "49a325f0-3df2-4e04-b997-2756be37c1dc",
+  "id": "a88d5f6d-900b-4254-95d2-ac7d449e0fb8",
   "prevId": "11ad9e55-854f-4bb2-b151-8029c8b9910c",
   "tables": {
     "admin_log": {
@@ -461,8 +461,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "sounds": {
-      "name": "sounds",
+    "audio_tracks": {
+      "name": "audio_tracks",
       "columns": {
         "id": {
           "name": "id",
@@ -471,8 +471,15 @@
           "notNull": true,
           "autoincrement": false
         },
-        "item_id": {
-          "name": "item_id",
+        "owner_id": {
+          "name": "owner_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "video_id": {
+          "name": "video_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -485,37 +492,22 @@
           "notNull": true,
           "autoincrement": false
         },
-        "type": {
-          "name": "type",
+        "object_key": {
+          "name": "object_key",
           "type": "text",
           "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "autoincrement": false
         },
-        "bytes": {
-          "name": "bytes",
-          "type": "integer",
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-        "piece": {
-          "name": "piece",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "ready": {
-          "name": "ready",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "heard_at": {
-          "name": "heard_at",
+        "created_at": {
+          "name": "created_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -523,29 +515,116 @@
         }
       },
       "indexes": {
-        "sounds_item": {
-          "name": "sounds_item",
+        "audio_tracks_video": {
+          "name": "audio_tracks_video",
           "columns": [
-            "item_id"
+            "video_id",
+            "owner_id"
+          ],
+          "isUnique": false
+        },
+        "audio_tracks_owner": {
+          "name": "audio_tracks_owner",
+          "columns": [
+            "owner_id"
+          ],
+          "isUnique": false
+        },
+        "audio_tracks_object": {
+          "name": "audio_tracks_object",
+          "columns": [
+            "object_key"
           ],
           "isUnique": false
         }
       },
       "foreignKeys": {
-        "sounds_item_id_items_id_fk": {
-          "name": "sounds_item_id_items_id_fk",
-          "tableFrom": "sounds",
-          "tableTo": "items",
+        "audio_tracks_owner_id_users_id_fk": {
+          "name": "audio_tracks_owner_id_users_id_fk",
+          "tableFrom": "audio_tracks",
+          "tableTo": "users",
           "columnsFrom": [
-            "item_id"
+            "owner_id"
           ],
           "columnsTo": [
             "id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "audio_tracks_video_id_videos_id_fk": {
+          "name": "audio_tracks_video_id_videos_id_fk",
+          "tableFrom": "audio_tracks",
+          "tableTo": "videos",
+          "columnsFrom": [
+            "video_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "audio_tracks_object_key_objects_key_fk": {
+          "name": "audio_tracks_object_key_objects_key_fk",
+          "tableFrom": "audio_tracks",
+          "tableTo": "objects",
+          "columnsFrom": [
+            "object_key"
+          ],
+          "columnsTo": [
+            "key"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "objects": {
+      "name": "objects",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "what": {
+          "name": "what",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "objects_what": {
+          "name": "objects_what",
+          "columns": [
+            "what"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -608,13 +687,6 @@
         "user_id": {
           "name": "user_id",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "parent": {
-          "name": "parent",
-          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -720,13 +792,6 @@
           "name": "film_jobs_of",
           "columns": [
             "of"
-          ],
-          "isUnique": false
-        },
-        "film_jobs_parent": {
-          "name": "film_jobs_parent",
-          "columns": [
-            "parent"
           ],
           "isUnique": false
         },

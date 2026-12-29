@@ -52,7 +52,6 @@ async function askSilentJobs(env: Env, at: number): Promise<void> {
         id,
         film,
         who: String(who ?? 0),
-        parent: null,
         kind: 'copy',
         state: 'failed',
         step: 'open',

@@ -197,6 +197,22 @@ test('the emoji bar: its place and sizes, and it snaps to an edge or floats', as
   await expect.poll(async () => Math.round((await box(bar)).x - there.x)).toBe(0);
 });
 
+test('a button on the film puts the emoji bar away, and it stays away until it’s asked for', async ({
+  person,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'An upright phone has none');
+  const asha = await person('asha');
+  const { page } = asha;
+  const bar = await withBar(asha);
+  await page.getByRole('button', { name: 'Hide the reactions bar' }).click();
+  await expect(bar).toBeHidden();
+  await page.reload();
+  await page.getByRole('button', { name: 'Close, and make the film bigger' }).click();
+  await page.getByRole('button', { name: 'Show the reactions bar' }).click();
+  await expect(bar).toBeVisible();
+});
+
 const floats = (page: Page) => film(page).locator('.sang-float');
 /** The size of its letters: 30 px times how big it is. */
 const sizeOf = (float: Locator) =>
@@ -253,6 +269,12 @@ test('a tap flies up small; held it grows under the finger, and flies big, then 
   }
 });
 
+/** As fast as a finger taps. `click` looks each time whether the button stands still, and a run has 1.6 seconds. */
+async function tapFast(emoji: Locator, times: number) {
+  const { cx, cy } = await box(emoji);
+  for (let i = 0; i < times; i++) await emoji.page().mouse.click(cx, cy);
+}
+
 // What sets each effect off, and what is seen of it on the other's film.
 const EFFECTS: { name: string; emoji: string; taps: number; shows: string }[] = [
   { name: 'hearts gather in a bubble', emoji: '❤️', taps: 5, shows: '.sang-fx-bubble' },
@@ -276,7 +298,7 @@ test('a run of reactions has its effect, one alone has none, and it all goes by 
       await button.click();
       await expect(floats(ravi.page).filter({ hasText: emoji })).toHaveCount(1);
       await expect(film(ravi.page).locator(shows)).toHaveCount(0);
-      for (let i = 1; i < taps; i++) await button.click();
+      await tapFast(button, taps);
       await expect(film(ravi.page).locator(shows).first()).toBeAttached();
     });
   await expect(film(ravi.page).locator('.sang-moments-stage > *')).toHaveCount(0);
@@ -300,7 +322,7 @@ test('the same from everyone at once bursts, and circles clap along', async ({ p
     await expect(circles(page)).not.toHaveCount(0);
   }
   await expect(circles(ravi.page)).toHaveCount(2);
-  for (let i = 0; i < 5; i++) await bar.getByRole('button', { name: '👏' }).click();
+  await tapFast(bar.getByRole('button', { name: '👏' }), 5);
   // Each hops twice.
   const hops = () =>
     circles(ravi.page)
@@ -320,11 +342,11 @@ test('six laughs from more than one person shake the picture', async ({ world, p
     asha.page
       .locator('[data-film]')
       .evaluate((el) => el.getAnimations().filter((one) => one.effect?.getTiming().duration === 520).length);
-  const [hers, his] = [bar, ravis].map((one) => one.getByRole('button', { name: '😂' }));
-  for (let i = 0; i < 5; i++) await hers?.click();
+  const laugh = (of: Locator) => of.getByRole('button', { name: '😂' });
+  await tapFast(laugh(bar), 5);
   await expect(floats(asha.page).filter({ hasText: '😂' })).not.toHaveCount(0);
   expect(await shakes()).toBe(0);
-  await his?.click();
+  await tapFast(laugh(ravis), 1);
   await expect.poll(shakes, { intervals: [50] }).toBe(1);
   // And it lies where it lay.
   await expect.poll(shakes).toBe(0);

@@ -61,7 +61,8 @@ export async function addressOf(
   if (!kept && kind === 'drive') {
     if (!env.DRIVE_KEY) refuse('off', 'Drive links aren’t set up on this Sang (it needs a Drive API key).');
     if (!tv) return { url: driveAddress(ref, env.DRIVE_KEY ?? ''), expires: null };
-  } else if (!kept && kind !== 'zip') return { url: pageOf(kind, ref) ?? '', expires: null };
+  } else if (!kept && kind === 'sang') refuse('gone', 'This was a copy that only Sang had, and it’s deleted');
+  else if (!kept && kind !== 'zip') return { url: pageOf(kind, ref) ?? '', expires: null };
   return { url: await signed(env, film, { session, request }), expires: Date.now() + ADDRESS_SECONDS * 1000 };
 }
 

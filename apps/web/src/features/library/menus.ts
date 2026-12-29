@@ -1,5 +1,6 @@
 import type { PlaylistDetails, VideoCard } from '@sang/protocol';
 import {
+  Bookmark,
   CheckCheck,
   ExternalLink,
   Eye,
@@ -51,7 +52,7 @@ export function filmMenu(videos: Iterable<VideoCard>, around: Around): (film: Fi
 }
 
 function videoMenu(video: VideoCard, { sheets, go, admin, list, playlist, ...around }: Around): MenuGroups {
-  const { key, title, mine, by, watched, visibility } = video;
+  const { key, title, site, mine, by, watched, visibility } = video;
   const forget = list && {
     label: list === 'history' ? 'Remove from history' : 'Take off Continue',
     icon: X,
@@ -79,7 +80,17 @@ function videoMenu(video: VideoCard, { sheets, go, admin, list, playlist, ...aro
         onSelect: () => void change((it) => it.markWatched([key], !watched)),
       },
     ],
-    [canDownload(video) && downloadLine(video, here), fileLine(video, here)],
+    [
+      canDownload(video) && downloadLine(video, here),
+      fileLine(video, here),
+      site !== 'youtube' &&
+        site !== 'sang' && {
+          label: 'Keep a copy in Sang',
+          icon: Bookmark,
+          note: 'So it plays even if the link stops',
+          onSelect: () => void change((it) => it.keepCopy(key)),
+        },
+    ],
     [
       mine && { label: 'Rename', icon: Pencil, onSelect: () => sheets.open({ is: 'renameVideo', video }) },
       mine && {
@@ -156,6 +167,13 @@ export function playlistMenu(list: PlaylistDetails, { sheets }: Around, act: Pla
         icon: ListPlus,
         disabled: !list.videos,
         onSelect: () => sheets.open({ is: 'save', saving: { title: name, playlist: id } }),
+      },
+      list.follows !== 'youtube_playlist' && {
+        label: 'Keep copies in Sang',
+        icon: Bookmark,
+        note: 'So they play even if their links stop',
+        disabled: !list.videos,
+        onSelect: () => void change((it) => it.keepCopies(id)),
       },
       page !== null && {
         label: list.follows === 'youtube_playlist' ? 'Open on YouTube' : 'Open in Google Drive',

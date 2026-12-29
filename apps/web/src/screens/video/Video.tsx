@@ -372,11 +372,13 @@ function Keep({
   remove: string;
   onChange: (keep: boolean) => void;
 }) {
+  // What's here can be deleted while something is made of it. Before that, the job has its own buttons.
+  const isHere = on || !job;
   return (
     <div className="py-2.5">
       <div className="flex min-h-9 items-center gap-4">
-        <RowText icon={icon} label={label} note={job ? undefined : note} />
-        {!job && !fixed && (
+        <RowText icon={icon} label={label} note={isHere ? note : undefined} />
+        {isHere && !fixed && (
           <Button small onClick={() => onChange(!on)}>
             {on ? remove : add}
           </Button>

@@ -15,8 +15,11 @@ export interface KeptFile extends Pick<FilmFacts, 'file' | 'poster'> {
   chapters: FilmFacts['chapters'] | null;
 }
 
-/** It as JSON, or NULL, for a query with the row of `kept` as `c`. */
-export const keptFile = sql`CASE WHEN c.file IS NOT NULL THEN json_object('id', c.id, 'file', json(c.file),
+/**
+ * It as JSON, or NULL, for a query with the video as `v` and its row of `kept` as `c`. Half a film only plays when its
+ * link doesn't.
+ */
+export const keptFile = sql`CASE WHEN c.file IS NOT NULL AND (c.state <> 'part' OR v.fails > 0) THEN json_object('id', c.id, 'file', json(c.file),
   'type', c.type, 'version', c.version, 'seconds', c.seconds, 'part', c.state = 'part', 'poster', c.poster,
   'captions', json(c.captions), 'chapters', json(c.chapters)) END`;
 export const readKept = (text: string | null | undefined) => (text ? (JSON.parse(text) as KeptFile) : null);

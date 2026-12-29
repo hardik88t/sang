@@ -4,7 +4,7 @@ import { errorResponse, refuse } from '../core/errors.ts';
 import { type App, implement } from '../core/implement.ts';
 import { videosByKey } from '../library/lists.ts';
 import { isKey } from '../library/rows.ts';
-import { keepPlayed } from '../library/videos.ts';
+import { isForThem, keepPlayed } from '../library/videos.ts';
 import { addressOf, sendMedia } from './address.ts';
 import { versionOf } from './mime.ts';
 import { filmFor, lookAgain, lookOnce, openInRoom, playable, soundsWith } from './open.ts';
@@ -36,7 +36,7 @@ export function filmRoutes(app: App) {
     const answer = await playable(env, film, { session, request }, sounds);
     if (film.forgotten) await db.run(playsAgain(viewer.id, film.key));
     // A friend's private link stays theirs: seeing it in their room doesn't put it in anyone's Library.
-    if (film.open || film.kind !== 'link') later(db.run(keepPlayed(viewer.id, film.key)));
+    if (isForThem(film)) later(db.run(keepPlayed(viewer.id, film.key)));
     return answer;
   });
 

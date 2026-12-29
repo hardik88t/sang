@@ -8,10 +8,7 @@ import { JobRunner } from '../src/runner.ts';
 import { sure } from '../src/sure.ts';
 import { CHUNK, type Converter, converter } from '../src/testing.ts';
 import { type Held, LIMITS, type Limits, type Ports } from '../src/work.ts';
-import type { ZipFilm } from '../src/zip.ts';
 import { hurried, type MemoryBucket, type MemoryStore, memoryBucket, memoryStore, until } from './kit.ts';
-
-const BUSY = new Set(['queued', 'running', 'waiting']);
 
 export interface Film extends Partial<FilmFacts> {
   id: string;
@@ -51,7 +48,6 @@ export interface World {
     more?: {
       film?: string;
       job?: string;
-      parent?: string | null;
       held?: Held;
       hasBox?: boolean;
       setUp?: (box: Converter) => void;
@@ -98,12 +94,7 @@ export function world({ times = 2000, limits = {} }: { times?: number; limits?: 
     async ended(job) {
       await book.note(job);
       running.delete(job.id);
-      if (job.kind === 'zip' && job.state === 'cancelled') {
-        for (const n of w.notes.values())
-          if (n.parent === job.id && BUSY.has(n.state)) await sure(w.places.get(n.id)).runner.cancel();
-      }
-      for (const n of w.notes.values())
-        if (n.state === 'queued' || n.id === job.parent) await w.places.get(n.id)?.runner.nudge();
+      for (const n of w.notes.values()) if (n.state === 'queued') await w.places.get(n.id)?.runner.nudge();
     },
     room: async (_film, bytes) => bytes <= w.most,
     async spend(_job, seconds) {
@@ -129,24 +120,6 @@ export function world({ times = 2000, limits = {} }: { times?: number; limits?: 
       return true;
     },
     uses: async (film) => usesOf(w.films.get(film)),
-    async unpack(zip, film: ZipFilm) {
-      const name = `${zip.film}/${film.n}`;
-      const before = [...w.notes.values()].find((n) => n.film === name);
-      if (before) return { film: name, job: before.id };
-      const job = await w.start(
-        { kind: 'copy', source: { kind: 'entry', url: zip.url, film } },
-        { film: name, parent: zip.job },
-      );
-      return { film: `${zip.film}/${film.n}`, job };
-    },
-    async jobs(ids) {
-      return new Map(
-        ids.flatMap((id) => {
-          const n = w.notes.get(id);
-          return n ? [[id, { state: n.state, step: n.step }] as const] : [];
-        }),
-      );
-    },
   };
 
   function place(id: string, hasBox: boolean): Place {
@@ -243,12 +216,12 @@ export function world({ times = 2000, limits = {} }: { times?: number; limits?: 
     spent: 0,
     reports: [],
     restartAt: () => false,
-    async start(ask, { film = 'film', job = `job${++named}`, parent = null, held, hasBox = true, setUp } = {}) {
+    async start(ask, { film = 'film', job = `job${++named}`, held, hasBox = true, setUp } = {}) {
       if (!w.films.has(film)) w.films.set(film, { id: film });
       const p = place(job, hasBox);
       setUp?.(p.box);
       w.places.set(job, p);
-      await p.runner.start({ id: job, film, who: 'someone', parent, ask }, held ?? null);
+      await p.runner.start({ id: job, film, who: 'someone', ask }, held ?? null);
       return job;
     },
     async over(job) {

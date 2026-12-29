@@ -1,4 +1,4 @@
-import { type FailureCode, LIMITS, type Source, type ZipFilm } from '@sang/film-jobs';
+import { type Ask, type FailureCode, type Half, LIMITS, type Source, type ZipFilm } from '@sang/film-jobs';
 import { randomId } from '@sang/kit';
 import type { KeptFilm, Viewer } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
@@ -10,13 +10,13 @@ import type { VideoInfo } from '../db/schema/library.ts';
 import type { FilmRow } from '../films/open.ts';
 import { zipRow } from '../films/zipped.ts';
 import { CONVERTER } from './converter.ts';
-import { jobOf } from './jobs.ts';
+import { jobOf, stopJobs } from './jobs.ts';
 import { deleteKept, fits, goesAt, isTrusted, makeWay, type Staying } from './space.ts';
 import { WORDS } from './words.ts';
-import { lastJob, readWork } from './work.ts';
+import { lastJob, readWork, whyItStopped } from './work.ts';
 
 /** Someone may have this many on their way, those that wait for their turn too. */
-const MOST_COMING = 20;
+const MOST_COMING = 50;
 /** Promised to a film whose size nobody knows yet: what arrives before it asks for more. */
 const FIRST_BYTES = 16 * 1024 * 1024;
 
@@ -37,31 +37,37 @@ interface KeptRow extends Staying {
   why: FailureCode | null;
   note: FailureCode | null;
   size: number | null;
+  /** Of half a film, as JSON: `KeptFilm.half`. */
+  half: string | null;
   job: string | null;
 }
 const readRow = async (db: Db, key: string): Promise<KeptRow | null> =>
   (
     await db.all<KeptRow>(sql`SELECT c.id, c.owner_id AS ownerId, c.state, c.why, c.note, c.file ->> '$.size' AS size, c.keep,
-      c.until, c.since, ${isTrusted} AS trusted, ${lastJob} AS job
+      CASE WHEN c.state = 'part' THEN json_object('until', c.seconds, 'pct', MIN(99, 100 * (c.half ->> '$.came')
+        * (c.half ->> '$.file.chunk') / (c.half ->> '$.file.size'))) END AS half, c.until, c.since, ${isTrusted} AS trusted, ${lastJob} AS job
     FROM videos v JOIN kept c ON c.id = v.kept_id LEFT JOIN users u ON u.id = c.owner_id WHERE v.id = ${key}`)
   )[0] ?? null;
 
 /** How it stands with Sang's own copy of a film. */
 export async function keptOf(env: Env, db: Db, viewer: Viewer, film: FilmRow): Promise<KeptFilm> {
-  const nothing = { why: null, bytes: null, goesAt: null, mine: false, work: null };
+  const nothing = { why: null, bytes: null, half: null, goesAt: null, mine: false, work: null };
   if (!isOn(env)) return { state: 'off', ...nothing };
   const row = await readRow(db, film.key);
   if (!row) {
     const why = whyNever(env, film);
     return { state: why ? 'never' : 'none', ...nothing, why };
   }
+  const { state } = row;
   return {
-    state: row.state,
-    why: words(row.why ?? (row.state === 'ready' ? row.note : null)),
+    state,
+    why: words(state === 'part' ? whyItStopped(row.job) : (row.why ?? (state === 'ready' ? row.note : null))),
     bytes: row.size,
-    goesAt: row.state === 'failed' ? null : goesAt(row),
-    mine: isTheirs(viewer, row),
-    work: readWork(row.job, row.state),
+    half: row.half ? (JSON.parse(row.half) as KeptFilm['half']) : null,
+    goesAt: state === 'failed' ? null : goesAt(row),
+    // A copy that only Sang has goes with its film: on the admin's Storage page.
+    mine: film.kind !== 'sang' && isTheirs(viewer, row),
+    work: readWork(row.job, state),
   };
 }
 const words = (code: FailureCode | null) => code && WORDS[code];
@@ -89,8 +95,10 @@ export async function keepFilm(env: Env, db: Db, viewer: Viewer, film: FilmRow, 
     refuse('full', `You have ${MOST_COMING} films on their way already. Wait until some of them are here`);
 
   const { key } = film;
-  const [id, job, now] = [randomId(16), randomId(16), Date.now()];
   const source = await sourceOf(db, film);
+  const half = await halfOf(db, key);
+  if (half) return goOn(env, db, viewer, key, half, source, site);
+  const [id, job, now] = [randomId(16), randomId(16), Date.now()];
   const trusted = viewer.trusted || viewer.role === 'admin';
   const need = Math.max(size, FIRST_BYTES);
   const put = async () => {
@@ -119,10 +127,56 @@ export async function keepFilm(env: Env, db: Db, viewer: Viewer, film: FilmRow, 
   }
 }
 
-/** Stops what is being done to it, or deletes it. */
+interface HalfFilm {
+  id: string;
+  half: Half;
+}
+/**
+ * The half that came of a film before its link stopped: this video's own, or one whose link sent a file of the same
+ * size with the same first bytes, whoever had it kept. Whoever has the file loses nothing by finishing that one.
+ */
+async function halfOf(db: Db, key: string): Promise<HalfFilm | null> {
+  const [row] = await db.all<{ id: string; half: string }>(sql`SELECT c.id, c.half FROM videos v JOIN kept c
+      ON c.state = 'part' AND CASE WHEN v.kept_id IS NOT NULL THEN c.id = v.kept_id
+        ELSE v.kind = 'link' AND instr(c.print, (v.info ->> '$.version') || ':') = 1 END
+    WHERE v.id = ${key} ORDER BY c.half ->> '$.came' DESC LIMIT 1`);
+  return row ? { id: row.id, half: JSON.parse(row.half) as Half } : null;
+}
+
+/** Gets the rest of it, unless somebody does already. The video plays from its own link meanwhile. */
+async function goOn(
+  env: Env,
+  db: Db,
+  viewer: Viewer,
+  key: string,
+  { id, half }: HalfFilm,
+  source: Source,
+  site: string,
+): Promise<void> {
+  const [job, now] = [randomId(16), Date.now()];
+  await batch(db, [
+    change(sql`INSERT INTO film_jobs (id, film, kind, user_id, state, step, created_at, updated_at)
+      SELECT ${job}, id, 'copy', ${viewer.id}, 'queued', 'carry', ${now}, ${now} FROM kept WHERE id = ${id}
+        AND state = 'part' AND NOT EXISTS (SELECT 1 FROM film_jobs WHERE film = ${id} AND ended_at IS NULL)`),
+    change(sql`UPDATE videos SET kept_id = (SELECT id FROM kept WHERE id = ${id})
+      WHERE id = ${key} AND kept_id IS NULL`),
+  ]);
+  const [has] = await db.all(sql`SELECT id FROM film_jobs WHERE id = ${job}`);
+  if (!has) return;
+  const ask: Ask = { kind: 'copy', source, half };
+  try {
+    await jobOf(env, job).begin({ id: job, film: id, who: String(viewer.id), ask, site });
+  } catch (error) {
+    await db.run(sql`DELETE FROM film_jobs WHERE id = ${job}`);
+    throw error;
+  }
+}
+
+/** Stops what is being done to it, or deletes it. Getting the rest of half a film only stops: the half stays. */
 export async function letGo(env: Env, db: Db, viewer: Viewer, { key }: FilmRow): Promise<void> {
   const row = await readRow(db, key);
   if (!row) return;
   if (!isTheirs(viewer, row)) refuse('not_allowed', 'Only whoever had Sang keep it, or the admin, can delete it');
+  if (row.state === 'part' && (await stopJobs(env, db, row.id, 'copy'))) return;
   await deleteKept(env, [row.id]);
 }

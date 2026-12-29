@@ -8,7 +8,7 @@ import { editVideos, videoQuery } from './queries.ts';
 
 // What people do with videos, shown at once and put right if the server says no.
 
-const { library, playlists } = routes;
+const { kept, library, playlists } = routes;
 
 export function markWatched(keys: readonly string[], watched: boolean) {
   editVideos(keys, (video) => ({ ...video, watched }));
@@ -86,3 +86,20 @@ export function hideVideos(playlist: string, keys: readonly string[], hidden: bo
   editVideos(keys, (video) => ({ ...video, hidden }), playlist);
   return doIt(() => api(playlists.hide, { id: playlist, keys: [...keys], hidden }));
 }
+
+/** Asks Sang for a copy of its own, which plays when the link doesn't. */
+export const keepCopy = (key: string) =>
+  doIt(async () => {
+    const { state } = await api(kept.keep, { key });
+    say(state === 'ready' ? 'Sang has a copy of it' : 'Sang is getting a copy. Its page shows how far that is');
+  });
+
+/** The same for all of a playlist, as far as there's room. */
+export const keepCopies = (playlist: string) =>
+  doIt(async () => {
+    const { kept: n, left, why } = await api(kept.keepAll, { id: playlist });
+    const reason = why ? `. ${why}` : '';
+    if (!n) say(why ?? 'There is nothing in it to keep', { bad: true });
+    else if (left) say(`Sang has ${n} of ${n + left}, or is getting them${reason}`, { bad: true });
+    else say(n === 1 ? 'Sang has a copy, or is getting it' : `Sang has all ${n}, or is getting them`);
+  });

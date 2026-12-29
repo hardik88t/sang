@@ -7,7 +7,7 @@ import { eventually, pathOf, reset, Visitor } from './helpers.ts';
 import { driveLink, filmOf, Internet, youTubeLink, zipOf } from './internet.ts';
 import { add, files, keep, MB, putOn, rows, until } from './keeping.ts';
 
-const { admin, films, kept, library, rooms } = routes;
+const { admin, films, kept, library, playlists, rooms } = routes;
 const LINK = 'https://films.example/harbour.mp4';
 const OTHER = 'https://elsewhere.example/copy-of-harbour.mp4';
 const film = filmOf(17 * MB + 123);
@@ -315,6 +315,30 @@ it('keeps a film out of a zip, and then plays it without the zip [Q-266]', async
     expect(open.version).toBe(versions[i]);
     expect(await print((await get(open.url)).bytes)).toBe(await print(bytes));
   }
+});
+
+it('keeps all of a playlist with one ask, in order, as far as there’s room [Q-264]', async () => {
+  const links = [1, 2, 3].map((n) => `https://films.example/episode-${n}.mp4`);
+  for (const [n, link] of links.entries()) net.zips.set(link, filmOf(9 * MB, 2 * n + 3));
+  const { id } = await ann.call(playlists.create, { name: 'Show' });
+  const { videos } = await ann.call(library.add, { links: [...links, youTubeLink('trailer')], playlist: id });
+  // Of which people the admin doesn't trust have four fifths. Each film is promised 16 at least.
+  SPACE.most = 40 * MB;
+  expect(await ben.no(kept.keepAll, { id })).toMatchObject({ status: 404 });
+  const { why, ...first } = await ann.call(kept.keepAll, { id });
+  expect(first).toEqual({ kept: 2, left: 2 });
+  expect(why).toMatch(/storage is full/);
+  const stateOf = async (i: number) => (await ann.call(kept.get, { key: videos[i]?.key ?? '' })).state;
+  await eventually(async () => (await stateOf(0)) === 'ready' && (await stateOf(1)) === 'ready');
+  expect(await stateOf(2)).toBe('none');
+
+  // Asked again with more room, it goes on with those that aren't here, and says what can't be.
+  SPACE.most = ALL;
+  expect(await ann.call(kept.keepAll, { id })).toEqual({
+    kept: 3,
+    left: 1,
+    why: 'YouTube doesn’t let its videos be saved',
+  });
 });
 
 it('takes what someone took out of their history out of the database too, a day later', async () => {

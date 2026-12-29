@@ -5,6 +5,7 @@ import { routes } from '@sang/protocol';
 import { problemsOn } from '../kit/access.ts';
 import { hasFilm, saved, settles } from '../kit/device.ts';
 import { makeFilm } from '../kit/film.ts';
+import { hold } from '../kit/picking.ts';
 import { expect, test } from '../kit/test.ts';
 import { choose, plays, second, wake } from '../kit/watching.ts';
 
@@ -110,6 +111,26 @@ test('a playlist comes one film after another, stops, and carries on', async ({ 
   await stopped.getByRole('button', { name: 'Carry on' }).click();
   await expect(here(page)).toHaveCount(3, { timeout: 15_000 });
   world.films.trouble = () => undefined;
+});
+
+test('several picked in the Library are downloaded together, all but YouTube’s', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  for (const name of ['One', 'Two', 'Three']) await hasFilm(asha, world, name);
+  const song = world.youtube.link(world.youtube.video('Lantern song', makeFilm('one minute')));
+  await asha.call(routes.library.add, { links: [song] });
+  await asha.open('/library?tab=videos');
+  const list = page.getByRole('main');
+  const picked = async (first: string, ...others: string[]) => {
+    await hold(page, list.getByRole('listitem').filter({ hasText: first }));
+    for (const name of others) await list.getByRole('button', { name }).click();
+    await page.getByRole('toolbar').getByRole('button', { name: 'Download' }).click();
+  };
+  await picked('Lantern song');
+  await expect(page.getByText('None of these can be downloaded. YouTube’s videos never can')).toBeVisible();
+  await picked('One', 'Three', 'Lantern song');
+  await expect(page.getByText(/^2 films are coming, [\d.]+ MB$/)).toBeVisible();
+  await expect(list.getByRole('img', { name: 'On this device' })).toHaveCount(2, { timeout: 15_000 });
 });
 
 test('a film whose site says no stops, says why, and lets the others go on', async ({ world, person }) => {

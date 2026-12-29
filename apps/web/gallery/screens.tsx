@@ -184,6 +184,7 @@ export function Screen({
         download={{ label: 'Download', coming: false, onPress: nope }}
         onLevel={nope}
         onMany={nope}
+        downloads
         onMove={(a, b) =>
           setList((l) => {
             const n = [...l];

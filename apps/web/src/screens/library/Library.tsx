@@ -1,4 +1,4 @@
-import { CheckCheck, Film, ListPlus, Plus, Trash2 } from 'lucide-react';
+import { CheckCheck, Download, Film, ListPlus, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useDeferredValue, useMemo } from 'react';
 import {
   Button,
@@ -12,6 +12,7 @@ import {
   Heading,
   IconButton,
   type Loaded,
+  type Many,
   type MenuGroups,
   Page,
   PageState,
@@ -54,7 +55,9 @@ export interface LibraryProps {
   onAdd: () => void;
   onNewPlaylist: () => void;
   /** With many at once. */
-  onMany: (what: 'watched' | 'playlist' | 'remove', ids: readonly string[]) => void;
+  onMany: (what: Many, ids: readonly string[]) => void;
+  /** This device can keep films. */
+  downloads?: boolean;
 }
 const TABS: ReadonlyArray<{ id: LibraryTab; label: string }> = [
   { id: 'playlists', label: 'Playlists' },
@@ -72,12 +75,12 @@ const NONE: Record<LibraryTab, [string, string]> = {
   ],
 };
 
-export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylist, onMany }: LibraryProps) {
+export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylist, onMany, downloads }: LibraryProps) {
   const films = of.state === 'ready' ? of.data.films : [];
   const picking = usePicking(useMemo(() => films.map((f) => f.id), [films]));
   const q = useDeferredValue(view.q);
   const narrowed = Boolean(q) || view.level !== 'any' || view.loose;
-  const many = (what: 'watched' | 'playlist' | 'remove') => () => {
+  const many = (what: Many) => () => {
     onMany(what, [...picking.ids]);
     picking.stop();
   };
@@ -249,6 +252,7 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
         actions={[
           { label: 'Watched', icon: CheckCheck, onClick: many('watched') },
           { label: 'Playlist', icon: ListPlus, onClick: many('playlist') },
+          ...(downloads ? [{ label: 'Download', icon: Download, onClick: many('download') }] : []),
           { label: 'Remove', icon: Trash2, danger: true, onClick: many('remove') },
         ]}
       />

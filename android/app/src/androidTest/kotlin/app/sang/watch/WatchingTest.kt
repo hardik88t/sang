@@ -3,6 +3,8 @@ package app.sang.watch
 import android.Manifest.permission.CAMERA
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.RECORD_AUDIO
+import android.app.Notification
+import android.app.NotificationManager
 import android.media.AudioManager
 import android.media.session.MediaController
 import android.os.Build.VERSION.SDK_INT
@@ -100,8 +102,13 @@ class WatchingTest : OnTestPage() {
         until("pause arrives") { heard("media.button").any { it.getString("do") == "pause" } }
         controls.transportControls.seekTo(61_500)
         until("a jump arrives") { heard("media.button").any { it.optDouble("to") == 61.5 } }
-        shell("cmd statusbar expand-notifications")
-        SystemClock.sleep(1500)
+        val notices = context.getSystemService(NotificationManager::class.java)
+        until("the notification is there") {
+            notices.activeNotifications.any { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == "Test film" }
+        }
+        // For a person to look at; the system takes its time to draw these on a slow phone.
+        shell("cmd statusbar expand-settings")
+        SystemClock.sleep(4000)
         picture("notification")
         shell("cmd statusbar collapse")
         note("Who holds the sound: " + shell("dumpsys audio").lineSequence().filter { "pack: " in it }.joinToString().take(600))

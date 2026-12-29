@@ -115,6 +115,11 @@ const adminLog = createRoute({
 const room = createRoute({
   getParentRoute: () => inside,
   path: '/r/$id',
+  /** What to put in the room's queue on the way in: a video, or a playlist. */
+  validateSearch: ({ add, playlist }: Record<string, unknown>): { add?: string; playlist?: string } => ({
+    ...(typeof add === 'string' && { add }),
+    ...(typeof playlist === 'string' && { playlist }),
+  }),
   component: lazyRouteComponent(() => import('@/features/room/RoomPage.tsx'), 'RoomPage'),
 });
 

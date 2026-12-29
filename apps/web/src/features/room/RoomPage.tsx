@@ -1,12 +1,19 @@
-import { useParams } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useEffect } from 'react';
+import { bringAlong } from '../queue/bring.ts';
 import { enterRoom } from './enter.ts';
 
 /** /r/:id. It only goes in: RoomHost draws the room, beside the pages, so it stays when this one goes. */
 export function RoomPage() {
   const { id } = useParams({ from: '/inside/r/$id' });
+  const { add, playlist } = useSearch({ from: '/inside/r/$id' });
+  const navigate = useNavigate();
   useEffect(() => {
-    enterRoom(id);
-  }, [id]);
+    const { playback } = enterRoom(id);
+    if (!add && !playlist) return;
+    void bringAlong(playback.player, { add, playlist });
+    // Out of the address, so that a page that loads again brings nothing twice.
+    void navigate({ to: '/r/$id', params: { id }, search: {}, replace: true });
+  }, [id, add, playlist, navigate]);
   return null;
 }

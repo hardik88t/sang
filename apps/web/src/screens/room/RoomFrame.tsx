@@ -101,7 +101,7 @@ export function RoomFrame(p: RoomFrameProps) {
   const calm = p.running && !awake;
   // Alone on an upright screen the film has black above and below it: the controls lie there, not on the picture.
   const apart = look === 'tall' && !side;
-  const foot = !awake || apart || p.mini || !p.controls ? 0 : look === 'upright' ? 44 : 84;
+  const foot = !awake || apart || p.mini || !p.controls ? 0 : look === 'upright' ? 52 : 84;
   const dark = look === 'side' || look === 'tall' || undefined;
   const seen = cx(
     'pointer-events-none transition-opacity duration-(--enter)',
@@ -136,7 +136,8 @@ export function RoomFrame(p: RoomFrameProps) {
             className={cx(
               'bg-black',
               !p.mini && 'relative',
-              !apart && 'overflow-hidden',
+              // On an upright phone the film's line lies on the edge, half of it below.
+              !apart && look !== 'upright' && 'overflow-hidden',
               FILM[look],
               !awake && !p.mini && 'cursor-none',
             )}

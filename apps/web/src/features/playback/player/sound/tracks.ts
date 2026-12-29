@@ -39,11 +39,23 @@ export const usualTrack = (
   plays: (codec: string) => boolean,
 ): number | null => tracks.find((t) => t.codec && plays(t.codec))?.number ?? null;
 
+/** Files say eng, phones say en. */
+export function isSameLanguage(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b || a === 'und' || b === 'und') return false;
+  const short = (code: string) => {
+    try {
+      return new Intl.Locale(code).language;
+    } catch {
+      return code;
+    }
+  };
+  return a === b || short(a) === short(b);
+}
 /** The track in a language picked on an earlier film. */
 export const trackIn = <T extends Pick<FileTrack, 'language'>>(
   tracks: readonly T[],
   language: string | null,
-): T | null => (language && language !== 'und' ? tracks.find((t) => t.language === language) : null) ?? null;
+): T | null => tracks.find((t) => isSameLanguage(t.language, language)) ?? null;
 
 export const canPlaySound = (codec: string): boolean => {
   const probe = document.createElement('audio');

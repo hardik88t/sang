@@ -1,7 +1,7 @@
 // Captions are read here and drawn by the page: size, timing and a person's own file work the same on every kind
 // of film.
 import type { Secs } from '@sang/sync';
-import { type Cue, createCueFinder, plain, readCaptions } from './read.ts';
+import { type Cue, createCueFinder, cuesOf, type Heard, plain, readCaptions, withHeard } from './read.ts';
 
 export interface CaptionChoice {
   id: string;
@@ -29,6 +29,8 @@ export interface CaptionHooks {
   failed(label: string): void;
   /** YouTube draws its own. */
   youtube(language: string | null): void;
+  /** The app's own player reads this track of the film's file. */
+  app(track: number | null, delay: Secs): void;
 }
 
 interface Source extends CaptionChoice {
@@ -38,6 +40,9 @@ interface Source extends CaptionChoice {
   track?: TextTrack;
   /** YouTube's own. */
   yt?: string;
+  /** In the film's file, read by the app: its words come with `heard`, and pictures of words it draws itself. */
+  app?: number;
+  heard?: Heard[];
 }
 
 async function fetchBytes(url: string): Promise<Uint8Array> {
@@ -99,6 +104,7 @@ export function createCaptions(hooks: CaptionHooks, el: HTMLVideoElement | null 
     const source = sources.find((s) => s.id === id) ?? null;
     set({ on: source?.id ?? null, lines: [], loading: false });
     hooks.youtube(source?.yt ?? null);
+    hooks.app(source?.app ?? null, state.delay);
     if (source?.track) {
       track = source.track;
       track.mode = 'hidden';
@@ -131,25 +137,39 @@ export function createCaptions(hooks: CaptionHooks, el: HTMLVideoElement | null 
       sources = files.map((f, i) => ({ id: `file-${i}`, ...f }));
       state = { list: [], on: null, lines: [], delay: 0, loading: false };
       hooks.youtube(null);
+      hooks.app(null, 0);
       relist();
       hooks.changed(state);
       fillMirror();
     },
-    /** What a stream or YouTube says it has. */
-    found(kind: 'yt' | 'in', list: ReadonlyArray<{ label: string; language?: string; track?: TextTrack }>) {
+    /** What a stream, YouTube or the app says it has. */
+    found(
+      kind: 'yt' | 'in' | 'app',
+      list: ReadonlyArray<{ label: string; language?: string; track?: TextTrack; app?: number }>,
+    ) {
       const rest = sources.filter((s) => !s.id.startsWith(`${kind}-`));
       sources = [
         ...rest,
         ...list.map((c, i) => ({
-          id: `${kind}-${c.language ?? i}`,
+          id: `${kind}-${c.app ?? c.language ?? i}`,
           label: c.label,
           ...(c.language ? { language: c.language } : {}),
           ...(c.track ? { track: c.track } : {}),
+          ...(c.app ? { app: c.app } : {}),
           ...(kind === 'yt' ? { yt: c.language ?? '' } : {}),
         })),
       ];
       relist();
       if (state.on && !sources.some((s) => s.id === state.on)) void pick(null);
+    },
+    /** The app read words in the film's file. */
+    heard({ track: n, from, to, text }: Heard & { track: number }) {
+      const source = sources.find((s) => s.app === n);
+      const said = plain(text);
+      if (!source || !said) return;
+      source.heard = withHeard(source.heard ?? [], { from, to, text: said });
+      source.cues = cuesOf(source.heard);
+      if (state.on === source.id) finder = createCueFinder(source.cues);
     },
     /** A file from this device. It stays here. */
     addOwn(name: string, bytes: Uint8Array): boolean {
@@ -167,6 +187,7 @@ export function createCaptions(hooks: CaptionHooks, el: HTMLVideoElement | null 
     pick,
     setDelay(delay: Secs) {
       set({ delay: Math.round(delay * 10) / 10 });
+      hooks.app(sources.find((s) => s.id === state.on)?.app ?? null, state.delay);
       fillMirror();
     },
     /** Call as the film moves. Gives the film's second at which it should be called again. */

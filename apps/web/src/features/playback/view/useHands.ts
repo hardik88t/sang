@@ -119,7 +119,7 @@ export function useHands(
       },
       realTimers,
     );
-    const off = bindGestures(el, gestures);
+    const off = bindGestures(el, gestures, () => player.movie.get().tap === 'sound'); // it brings the sound
     return () => {
       window.clearTimeout(hide);
       off();

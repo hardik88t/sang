@@ -18,7 +18,7 @@ export interface Movie extends Showing {
   tap: 'sound' | 'all' | null;
   /** The film should be moving and isn't: it loads. */
   loading: boolean;
-  /** YouTube shows its own buttons still: the film's picture belongs over them. */
+  /** Its first picture here isn't the one the room is at, or YouTube shows its own buttons still. */
   covered: boolean;
   /** No end and no jumping: a live stream, or a film from someone's device. */
   live: boolean;

@@ -54,6 +54,8 @@ export interface Asking {
   online(): boolean;
 }
 
+export const webAsk: Asking = { fetch: (url, init) => fetch(url, init), online: () => navigator.onLine };
+
 /** Media error codes, from the HTML standard. */
 export const NETWORK = 2;
 const DECODE = 3;

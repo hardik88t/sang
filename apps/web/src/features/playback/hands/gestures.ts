@@ -254,7 +254,22 @@ export type Gestures = ReturnType<typeof createGestures>;
 const OWN = 'button, input, a, select, textarea, [data-own-touch]';
 
 /** Gives a part of the page these gestures. Gives back how to take them away. */
-export function bindGestures(el: HTMLElement, g: Gestures): () => void {
+/** The click this touch ends in goes nowhere, whatever has come under the finger by then. */
+function noClick() {
+  const over = new AbortController();
+  const how = { capture: true, signal: over.signal };
+  const drop = (e: MouseEvent) => {
+    over.abort();
+    if (!e.detail) return; // a key's
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  window.addEventListener('click', drop, how);
+  window.addEventListener('pointerdown', () => over.abort(), how);
+}
+
+/** `taken`: asked as a finger comes down. This touch is for something else than the film. */
+export function bindGestures(el: HTMLElement, g: Gestures, taken: () => boolean): () => void {
   const point = (e: PointerEvent): Point => ({
     id: e.pointerId,
     mouse: e.pointerType === 'mouse',
@@ -266,6 +281,7 @@ export function bindGestures(el: HTMLElement, g: Gestures): () => void {
       'pointerdown',
       (e) => {
         if ((e.pointerType === 'mouse' && e.button !== 0) || (e.target as Element).closest(OWN)) return;
+        if (taken()) return noClick();
         // Letting go outside the player counts too.
         try {
           el.setPointerCapture(e.pointerId);

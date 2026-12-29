@@ -1,5 +1,6 @@
 import type { Film } from '@sang/protocol';
 import type { Driver, FollowLimits, Secs } from '@sang/sync';
+import type { Size } from './box.ts';
 import { type Reason, WORDS } from './reasons.ts';
 
 export type Range = readonly [from: Secs, to: Secs];
@@ -86,7 +87,7 @@ export interface Screen extends Driver {
   /** What's loaded. */
   loaded(): Range[];
   /** The picture's own size. null: not known yet. */
-  picture(): { width: number; height: number } | null;
+  picture(): Size | null;
   /** Let go of the film. */
   clear(): void;
 }

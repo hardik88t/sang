@@ -32,6 +32,8 @@ describe('which sound track plays', () => {
     expect(trackIn([track(1, 'eng'), track(2, 'hin')], 'hin')?.number).toBe(2);
     expect(trackIn([track(1, 'eng')], 'hin')).toBeNull();
     expect(trackIn([track(1)], 'und')).toBeNull();
+    // Files say it with three letters, phones with two.
+    expect(trackIn([track(1, 'eng'), track(2, 'hi')], 'hin')?.number).toBe(2);
     expect(trackIn([track(1, 'eng')], null)).toBeNull();
   });
   it('is switched in the film itself only when its list is the file’s [Q-283]', () => {

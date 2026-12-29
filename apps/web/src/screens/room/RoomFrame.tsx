@@ -212,13 +212,12 @@ export function RoomFrame(p: RoomFrameProps) {
                   <div
                     role="status"
                     className={cx(
-                      'words-on-film absolute left-3 flex max-w-[60%] items-center gap-2 font-medium text-label transition-[top,bottom] duration-(--enter)',
-                      // On an upright phone the circles reach across the top, so it lies above the time instead.
+                      'words-on-film absolute left-3 flex items-center gap-2 font-medium text-label transition-[top,bottom] duration-(--enter)',
+                      // On an upright phone the circles reach across the top, so it lies above the time instead,
+                      // on one line: there is no room for more under the pause button.
                       look === 'upright'
-                        ? 'bottom-[calc(var(--foot)+4px)]'
-                        : look !== 'wide' && awake && !apart
-                          ? 'top-14'
-                          : 'top-3',
+                        ? 'right-3 bottom-[max(4px,var(--foot))]'
+                        : cx('max-w-[60%]', look !== 'wide' && awake && !apart ? 'top-14' : 'top-3'),
                     )}
                   >
                     {p.notice}

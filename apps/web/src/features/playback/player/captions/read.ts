@@ -108,6 +108,21 @@ export function readCaptions(file: Uint8Array | string): Cue[] {
   return cues.filter((c) => c.text && c.to > c.from).sort((a, b) => a.from - b.from);
 }
 
+/** Words that come one by one, in any order, and again after a jump back. Without a `to` they last until the next. */
+export interface Heard {
+  from: Secs;
+  to?: Secs | undefined;
+  text: string;
+}
+export const withHeard = (list: readonly Heard[], one: Heard): Heard[] =>
+  [...list.filter((c) => c.from !== one.from || c.text !== one.text), one].sort((a, b) => a.from - b.from);
+export const cuesOf = (list: readonly Heard[]): Cue[] =>
+  list.map(({ from, to, text }, i) => ({
+    from,
+    to: to ?? list.slice(i + 1).find((c) => c.from > from)?.from ?? Number.POSITIVE_INFINITY,
+    text,
+  }));
+
 /** What's said at a moment, and when that changes. */
 export function createCueFinder(cues: readonly Cue[]) {
   const longest = cues.reduce((most, c) => Math.max(most, c.to - c.from), 0);

@@ -5,11 +5,14 @@ import { ALONE, connectPlayback, createEngine, createPlaybackClient, type Secs }
 import { createTvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
 import { createAct } from './act.ts';
-import { createBox, pictureOnPage } from './box.ts';
+import { createBox, seenPicture, wholePicture } from './box.ts';
 import { type CaptionState, createCaptions } from './captions/captions.ts';
 import { createFields } from './fields.ts';
+import { createInApp } from './inApp.ts';
+import { captionsIn } from './inside/captions.ts';
 import { isMissing } from './inside/missing.ts';
 import { createLoudness } from './loudness.ts';
+import type { Reason } from './reasons.ts';
 import { createShare } from './share.ts';
 import { createShowing } from './showing.ts';
 import { createSleep } from './sleep.ts';
@@ -90,14 +93,23 @@ export function createPlayer(options: PlayerOptions) {
       look();
     },
   };
-  const video = createVideoScreen(parts.video, {
+  const filmHooks = {
     ...screenHooks,
     ...(alone ? { limits: ALONE } : {}),
-    failed: (why) => showing.broke(why),
+    failed: (why: Reason) => showing.broke(why),
     renew: async () => {
       const film = showing.get().opened;
       return film && source.renew ? (await source.renew(film)).url : null;
     },
+  };
+  const video = createVideoScreen(parts.video, filmHooks);
+  const phone = createInApp(native.player, {
+    hooks: filmHooks,
+    timers,
+    words: (said) => captions.heard(said),
+    box: parts.box,
+    whole: () => picture(wholePicture),
+    came: () => loudness.again(),
   });
   const youtube = createYouTubeScreen(parts.youtube, {
     ...screenHooks,
@@ -124,6 +136,7 @@ export function createPlayer(options: PlayerOptions) {
       changed: captionState.set,
       failed: (label) => said(`Couldn’t read the captions “${label}”`),
       youtube: (language) => youtube.setCaption(language),
+      app: (track, delay) => phone.screen()?.setCaption(track, delay),
     },
     parts.video,
   );
@@ -136,6 +149,7 @@ export function createPlayer(options: PlayerOptions) {
   const loudness = createLoudness(keep, (volume, muted) => {
     if (showing.get().on === 'tv') tv?.setSound(volume, muted);
     video.sound(volume, muted || sounds.separate());
+    phone.screen()?.sound(volume, muted || sounds.separate());
     youtube.sound(volume, muted);
     parts.sound.volume = volume;
     parts.sound.muted = muted;
@@ -146,6 +160,7 @@ export function createPlayer(options: PlayerOptions) {
     source,
     video,
     youtube,
+    phone: phone.screen,
     share,
     tv: tv && tvEngine && { device: tv, engine: tvEngine },
     el: parts.video,
@@ -160,13 +175,20 @@ export function createPlayer(options: PlayerOptions) {
     },
     async suit(film) {
       const { suit } = await import('./inside/suit.ts');
-      return suit(film, keep.get('sound-language'));
+      return suit(film, { language: keep.get('sound-language'), askApp: phone.look });
     },
-    suited({ sound, mute }) {
+    suited({ sound, mute, app }) {
       sounds.usualIs(sound);
+      const player = app && phone.screen();
+      if (player) {
+        sounds.streamHas(player.sounds());
+        captions.found('app', captionsIn(app, showing.get().opened?.captions ?? []));
+      }
       if (mute) said(`This browser can’t play this film’s sound: it’s ${mute}`);
     },
   });
+  const picture = (of: typeof seenPicture) =>
+    of(parts.box, showing.screen()?.picture() ?? null, showing.get().on !== 'youtube' && 'fill' in parts.box.dataset);
   const act = createAct({ client, engine, live: () => movie.get().live });
   const small = createSmallWindow(parts.video, native.pip, (on) => {
     captions.smallWindow(on);
@@ -224,7 +246,7 @@ export function createPlayer(options: PlayerOptions) {
       film: s.film ?? film,
       tap: screen?.tap() ?? null,
       loading: s.stage === 'on' && Boolean(v?.playing) && (at ? !at.ready && !at.ended : !v?.running),
-      covered: s.on === 'youtube' && youtube.covered(),
+      covered: s.on === 'youtube' ? youtube.covered() : at !== undefined && !showing.arrived(at, running && !live),
       live,
       pausedHere: engine.pausedHere(),
       qualities: q.now === known.now && q.list.length === known.list.length ? known : q,
@@ -350,7 +372,8 @@ export function createPlayer(options: PlayerOptions) {
       if (on) showing.stop();
       roomSaid();
     },
-    picture: () => pictureOnPage(showing.get().on, parts, video),
+    /** What of the film's own picture is seen, without the bars beside it. */
+    picture: () => picture(seenPicture),
     stop() {
       stopped = true;
       ends.abort();
@@ -365,6 +388,7 @@ export function createPlayer(options: PlayerOptions) {
       system.stop();
       engine.stop();
       video.destroy();
+      phone.destroy();
       youtube.destroy();
       parts.box.remove();
     },

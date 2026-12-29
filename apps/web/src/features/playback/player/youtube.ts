@@ -66,6 +66,10 @@ export function createYouTubeScreen(
     if (muted || tap !== null || warm === 'going' || warm === 'stopping') player.mute();
     else player.unMute();
   }
+  /** Nobody has touched this page yet: with sound YouTube wouldn't start, or would stop once it has it. */
+  function untouched() {
+    if (tap === null && !muted && navigator.userActivation?.hasBeenActive === false) tap = 'sound';
+  }
   function applyRate() {
     if (!player || !up || player.getPlaybackRate() === rate) return;
     const can = player.getAvailablePlaybackRates();
@@ -97,6 +101,7 @@ export function createYouTubeScreen(
     warm = 'done';
     if (!player) return;
     if (!wants && (state === PLAYING || state === BUFFERING)) player.pauseVideo();
+    if (wants) untouched();
     applySound();
     hooks.changed();
   }
@@ -295,11 +300,8 @@ export function createYouTubeScreen(
       if (state === PLAYING) return;
       toldAt = now();
       moved = false;
-      // No one has touched this page yet: with sound, YouTube wouldn't start.
-      if (tap === null && !muted && navigator.userActivation && !navigator.userActivation.hasBeenActive) {
-        tap = 'sound';
-        applySound();
-      }
+      untouched();
+      applySound();
       player.playVideo();
       timers.start('tap', TAP_MS, () => {
         if (wants && !moved) {
@@ -344,7 +346,7 @@ export function createYouTubeScreen(
       if (!up || !player) return [];
       return [[0, player.getVideoLoadedFraction() * player.getDuration()] as const];
     },
-    picture: () => null,
+    picture: () => ({ width: 16, height: 9 }), // of its frame: what's in it isn't said
     reason: () => broken,
     /** YouTube's own big buttons show until it has played: a picture belongs over it until then. */
     covered: () => !shown,

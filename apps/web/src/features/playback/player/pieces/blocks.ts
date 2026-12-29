@@ -94,6 +94,7 @@ function openBlocks(url: string, get: Get) {
         timer = setTimeout(() => asked.abort(), SILENT_MS);
       };
       try {
+        if (stopped) throw new NoFile(); // while it waited to ask again
         heard();
         const start = next * BLOCK + have;
         const res = await get(url, {

@@ -118,7 +118,7 @@ test('the admin closes a private room without being told whose evening it was [Q
   await close.click();
   await asha.page.getByRole('dialog').getByRole('button', { name: 'Close the room' }).click();
   await expect(close).toHaveCount(0);
-  await expect(ravi.page.getByRole('heading', { name: 'This room is gone' }).first()).toBeVisible();
+  await expect(ravi.page.getByRole('heading', { name: 'This room is gone' })).toBeVisible();
 });
 
 test('someone signs out their other devices, and deletes their account', async ({ person }) => {

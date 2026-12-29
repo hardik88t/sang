@@ -66,10 +66,11 @@ describe('rooms over HTTP', () => {
     expect((await boss.raw(r.addPerson, { id: room.id, name: 'bob' })).status).toBe(403);
   });
 
-  it('opens a private room only for those added, and says nothing to the rest', async () => {
+  it('opens a private room only for those added, and says nothing to the rest [Q-234] [Q-237]', async () => {
     const room = await ann.room('Private', { visibility: 'private' });
     expect((await bob.raw(r.get, { id: room.id })).status).toBe(404);
-    await expect(bob.enter(room.id)).rejects.toThrow('404');
+    const refused = await bob.enter(room.id);
+    expect(await eventually(() => refused.closed)).toBe(CLOSE.gone);
     expect(await ann.call(r.addPerson, { id: room.id, name: 'bob' })).toEqual({ added: ['bob'] });
     expect(await bob.call(r.get, { id: room.id })).toMatchObject({ role: 'guest', owner: 'ann', added: [] });
     const seat = await bob.enter(room.id);
@@ -78,13 +79,14 @@ describe('rooms over HTTP', () => {
     expect(await eventually(() => seat.closed)).toBe(CLOSE.removed);
   });
 
-  it('blocks someone, who is added again only on purpose', async () => {
+  it('blocks someone, who is added again only on purpose [Q-240]', async () => {
     const room = await ann.room();
     const seat = await bob.enter(room.id);
     await seat.wait('welcome');
     expect(await ann.call(r.block, { id: room.id, name: 'bob' })).toEqual({ blocked: ['bob'] });
     expect(await eventually(() => seat.closed)).toBe(CLOSE.removed);
-    await expect(bob.enter(room.id)).rejects.toThrow('404');
+    const refused = await bob.enter(room.id);
+    expect(await eventually(() => refused.closed)).toBe(CLOSE.gone);
     expect((await bob.call(r.list, {})).rooms).toEqual([]);
     await ann.call(r.unblock, { id: room.id, name: 'bob' });
     await (await bob.enter(room.id)).wait('welcome');

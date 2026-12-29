@@ -9,6 +9,7 @@ import type { AddressInfo, Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
+import { constants, createZstdCompress } from 'node:zlib';
 import { certificate } from './certificate.ts';
 
 export type Site = (request: Request) => Response | Promise<Response>;
@@ -114,13 +115,20 @@ export class Internet {
       new URL(req.url ?? '/', to),
       {
         method: req.method,
-        headers: { ...headersOf(req), ...asHttps(host) },
+        headers: { ...headersOf(req), ...asHttps(host), 'accept-encoding': 'identity' },
         agent: false,
       },
       (answer) => {
         const { connection: _, 'transfer-encoding': __, 'keep-alive': ___, ...headers } = answer.headers;
-        res.writeHead(answer.statusCode ?? 502, headers);
-        pipeline(answer, res).catch(() => res.destroy());
+        const status = answer.statusCode ?? 502;
+        const zip = status === 200 && ZIPPED.test(headers['content-type'] ?? '') && takesZstd(req);
+        if (zip) {
+          delete headers['content-length'];
+          headers['content-encoding'] = 'zstd';
+        }
+        res.writeHead(status, headers);
+        const sent = zip ? pipeline(answer, createZstdCompress(AS_CLOUDFLARE), res) : pipeline(answer, res);
+        sent.catch(() => res.destroy());
       },
     );
     onward.on('error', () => res.destroy());
@@ -157,6 +165,12 @@ export class Internet {
     onward.end();
   }
 }
+
+// Cloudflare zips what it sends, and how well decides how fast a page comes up. This gives the size the
+// beta's own script has over the line; the server of the test zips a fifth worse.
+const ZIPPED = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg)/;
+const AS_CLOUDFLARE = { params: { [constants.ZSTD_c_compressionLevel]: 3 } };
+const takesZstd = (req: http.IncomingMessage) => /\bzstd\b/.test(String(req.headers['accept-encoding'] ?? ''));
 
 /** What Cloudflare tells the Worker about how somebody arrived. */
 const asHttps = (host: string) => ({ host, 'x-forwarded-proto': 'https' });

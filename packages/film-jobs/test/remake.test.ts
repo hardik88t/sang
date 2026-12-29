@@ -142,13 +142,21 @@ describe('making a film smaller', () => {
   });
 
   it('counts converter time, and stops at the month’s limit with its pieces kept', async () => {
-    w.budget = 60;
-    const id = await w.start(shrink(), { setUp: usual });
+    // It runs out while the second piece is made, however long the first took on this machine.
+    const id = await w.start(shrink(), {
+      setUp: (box) => {
+        usual(box);
+        box.behave = (t) => {
+          if (t.do === 'piece' && t.from > 0) w.budget = Math.min(w.budget, 0.001);
+          return undefined;
+        };
+      },
+    });
     expect(await w.over(id)).toMatchObject({ state: 'failed', why: 'budget_spent', canGoOn: true });
-    const made = pieces(job(id).box).length;
-    expect(made).toBeGreaterThan(0);
-    expect(w.spent).toBeGreaterThan(60);
+    expect(pieces(job(id).box)).toHaveLength(2);
+    expect(w.spent).toBeGreaterThan(0);
     // A new month.
+    job(id).box.behave = () => undefined;
     w.budget = 1e9;
     expect(await job(id).runner.retry()).toBe(true);
     await until(() => sure(w.notes.get(id)).state === 'done');

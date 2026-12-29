@@ -1,7 +1,7 @@
-import { type SQL, sql } from 'drizzle-orm';
+import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { items, videos } from '../db/schema/index.ts';
-import { openPlaylist, type Playlists, playlistsAs, type Who } from './playlists.ts';
+import { listedPlaylist, openPlaylist, type Playlists, playlistsAs, type Who } from './playlists.ts';
 import { onTheirPages } from './rules.ts';
 
 // Who may play a video and see what it is, as conditions for a query. Someone may when
@@ -35,10 +35,10 @@ export const mayGive = (ownerId: SQL, v: Videos = V): SQL =>
   sql`(${v.kind} <> 'zip' OR EXISTS (SELECT 1 FROM source_videos zv JOIN playlists zp ON zp.source_id = zv.source_id
     WHERE zv.video_id = ${v.id} AND zp.owner_id = ${ownerId}))`;
 
-/** Hidden videos are left out for all but those who manage the playlist. */
-export const notHidden = ({ id, role }: Who, p: Playlists, v: Videos = V): SQL =>
-  sql`(${p.ownerId} = ${id} OR ${role === 'admin' ? 1 : 0} OR NOT EXISTS (SELECT 1 FROM playlist_hidden ph
-    WHERE ph.playlist_id = ${p.id} AND ph.video_id = ${v.id}))`;
+/** Hidden videos are left out for all but those who manage the playlist: not the admin who sees it only in a room. */
+export const notHidden = (who: Who, p: Playlists, v: { id: SQLWrapper } = V): SQL =>
+  sql`(${who.role === 'admin' ? listedPlaylist(who, p) : sql`${p.ownerId} = ${who.id}`} OR NOT EXISTS (SELECT 1
+    FROM playlist_hidden ph WHERE ph.playlist_id = ${p.id} AND ph.video_id = ${v.id}))`;
 
 const [OF_ITEM, OF_LIST] = [itemsAs('ai'), playlistsAs('ap')];
 export const openVideo = (who: Who, v: Videos = V): SQL =>

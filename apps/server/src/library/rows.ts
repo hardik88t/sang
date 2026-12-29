@@ -70,6 +70,8 @@ export interface PlaylistRow {
   hidden: number;
   length: number | null;
   has: number;
+  /** It's on their own pages, not only in a room they're in. */
+  listed: number;
   firsts: string;
 }
 

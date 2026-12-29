@@ -210,6 +210,10 @@ importers:
         version: link:../room
 
   packages/film-jobs:
+    dependencies:
+      '@sang/safe-url':
+        specifier: workspace:*
+        version: link:../safe-url
     devDependencies:
       '@types/node':
         specifier: ^24.0.0

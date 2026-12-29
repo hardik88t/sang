@@ -1,8 +1,8 @@
 import { pageOf } from '@sang/library';
 import type { RouteChecked, routes, Site, VideoDetails, Viewer } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
-import { openPlaylist } from '../access/playlists.ts';
-import { listedItem } from '../access/videos.ts';
+import { openPlaylist, playlistsAs } from '../access/playlists.ts';
+import { listedItem, notHidden } from '../access/videos.ts';
 import { batch, read } from '../core/batch.ts';
 import type { Db } from '../core/db.ts';
 import { gone, refuse } from '../core/errors.ts';
@@ -21,6 +21,7 @@ export async function videoDetails(db: Db, me: Viewer, key: string): Promise<Vid
     read<{ id: string; name: string; mine: number }>(sql`SELECT p.id, p.name, p.owner_id = ${me.id} AS mine
       FROM playlists p WHERE (p.id IN (SELECT playlist_id FROM playlist_videos WHERE video_id = ${key})
         OR p.source_id IN (SELECT source_id FROM source_videos WHERE video_id = ${key})) AND ${openPlaylist(me)}
+        AND ${notHidden(me, playlistsAs('p'), { id: sql`${key}` })}
       ORDER BY mine DESC, p.name LIMIT 50`),
     read<{ share: string; by: string; mine: number }>(sql`SELECT i.share_key AS share, u.username AS "by",
         i.owner_id = ${me.id} AS mine FROM items i JOIN users u ON u.id = i.owner_id

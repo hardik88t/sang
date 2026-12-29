@@ -175,6 +175,22 @@ describe('a video by itself', () => {
   });
 });
 
+it('a hidden video isn’t given away by the playlists it’s hidden in', async () => {
+  // Cat has the video herself, and sees Ann's playlist, where it's hidden.
+  const key = await addOne();
+  const cat = people.stranger;
+  await cat.call(library.add, { links: [driveLink('one')] });
+  const { id } = await ann.call(playlists.create, { name: 'Own', visibility: 'public', keys: [key] });
+  const seen = async (who: Visitor) => ({
+    has: (await who.call(playlists.list, { with: key })).playlists.find((p) => p.id === id)?.has,
+    on: (await who.call(library.video, { key })).playlists.length,
+  });
+  expect(await seen(cat)).toEqual({ has: 1, on: 1 });
+  await ann.call(playlists.hide, { id, keys: [key], hidden: true });
+  expect(await seen(cat)).toEqual({ has: 0, on: 0 });
+  expect(await seen(ann)).toEqual({ has: 1, on: 1 });
+});
+
 describe('links', () => {
   it('stop working when there’s a new one, but whoever came by the old one stays', async () => {
     const { id, share } = await own('unlisted');
@@ -210,6 +226,23 @@ describe('a playlist in a room', () => {
     expect(await status(cat, films.open, { key })).toBe(404);
     await ann.call(rooms.unblock, { id: room.id, name: 'cat' });
     expect(await status(cat, films.open, { key })).toBe(404);
+  });
+
+  it.each(['stranger', 'admin'] as const)('gives the %s no more than the room does', async (who) => {
+    const me = people[who];
+    const keys = [await addOne('one'), await addOne('two')] as const;
+    const { id } = await ann.call(playlists.create, { name: 'Own', visibility: 'unlisted', keys: [...keys] });
+    await ann.call(playlists.hide, { id, keys: [keys[1]], hidden: true });
+    const room = await ann.room('Film night', { playlists: [id] });
+    const seat = await me.enter(room.id);
+    await seat.wait('welcome');
+    await eventually(async () => (await status(me, playlists.get, { id })) === 200);
+    // Its link would let them keep it after the room lets go of it.
+    expect(await me.call(playlists.get, { id })).toMatchObject({ role: 'guest', share: null, hidden: 0, videos: 1 });
+    expect((await me.call(library.videos, { in: id as 'mine' })).videos.map((v) => v.key)).toEqual([keys[0]]);
+    expect(await status(me, playlists.change, { id, name: 'Mine now' })).toBe(403);
+    expect(await status(me, playlists.remove, { id })).toBe(403);
+    expect(await status(me, films.open, { key: keys[1] })).toBe(404);
   });
 
   it('that isn’t the room owner’s counts only while they may open it themselves', async () => {

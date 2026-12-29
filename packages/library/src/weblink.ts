@@ -1,4 +1,4 @@
-import { type Format, printOf, sniff, Taker, webAddress } from '@sang/film-jobs';
+import { Fail, type Format, openLink, printOf, sniff, Taker, webAddress } from '@sang/film-jobs';
 import { type Fetch, Problem } from './ask.ts';
 import { nameOfLink } from './names.ts';
 
@@ -38,17 +38,19 @@ const no = (kind: Problem['kind'], text: string) => new Problem(kind, text, { ma
 
 /** Opens a link and says what it is, going by its first bytes: names and types are often wrong. */
 export async function linkFilm(link: string, fetch: Fetch): Promise<LinkFilm> {
-  const url = playableLink(link);
-  let res: Response;
+  let opened: Awaited<ReturnType<typeof openLink>>;
   try {
-    res = await fetch(url, {
+    opened = await openLink(fetch, playableLink(link), {
       headers: { Range: `bytes=0-${LOOK_AT - 1}`, 'Accept-Encoding': 'identity' },
-      redirect: 'follow',
       signal: AbortSignal.timeout(10_000),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof Problem) throw error;
+    // It leads to a place that Sang doesn't open, and neither does a browser.
+    if (error instanceof Fail) throw new Problem('wrong', 'That link leads somewhere Sang can’t open.');
     throw no('gone', 'Couldn’t reach that link.');
   }
+  const { res, url } = opened;
   const { status } = res;
   if (!res.ok || !res.body) {
     res.body?.cancel().catch(() => {});

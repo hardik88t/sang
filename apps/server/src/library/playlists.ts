@@ -2,8 +2,9 @@ import { randomId } from '@sang/kit';
 import { placeBetween } from '@sang/library';
 import type { PlaylistCard, PlaylistDetails, Viewer, Visibility } from '@sang/protocol';
 import { type SQL, sql } from 'drizzle-orm';
-import { listedPlaylist, nearPlaylists, openPlaylist } from '../access/playlists.ts';
+import { listedPlaylist, nearPlaylists, openPlaylist, playlistsAs } from '../access/playlists.ts';
 import { may, type Role, roleOf } from '../access/rules.ts';
+import { notHidden } from '../access/videos.ts';
 import { batch, change } from '../core/batch.ts';
 import type { Db } from '../core/db.ts';
 import { gone, refuse } from '../core/errors.ts';
@@ -16,16 +17,22 @@ const members = sql`(SELECT video_id, position FROM playlist_videos WHERE playli
   UNION ALL SELECT video_id, position FROM source_videos WHERE source_id = p.source_id)`;
 const shown = sql`NOT EXISTS (SELECT 1 FROM playlist_hidden h WHERE h.playlist_id = p.id AND h.video_id = inside.video_id)`;
 
-const select = (where: SQL, having: readonly string[] = []): SQL =>
+const inside = { id: sql`inside.video_id` };
+const select = (me: Viewer, where: SQL, having: readonly string[] = []): SQL =>
   sql`SELECT p.id, p.name, p.owner_id AS ownerId, u.username AS owner, p.visibility, p.share_key AS shareKey,
       p.created_at AS createdAt, p.source_id AS sourceId, s.kind AS follows, s.ref, s.partial,
-      s.listed_at AS listedAt, s.checked_at AS checkedAt, s.problem,
+      s.listed_at AS listedAt, s.checked_at AS checkedAt, s.problem, ${listedPlaylist(me)} AS listed,
       (SELECT count(*) FROM ${members} inside WHERE ${shown}) AS videos,
       (SELECT count(*) FROM ${members} inside WHERE NOT ${shown}) AS hidden,
       (SELECT SUM(v.info ->> 'duration') FROM ${members} inside JOIN videos v ON v.id = inside.video_id WHERE ${shown}) AS length,
       (SELECT json_group_array(json_array(kind, ref)) FROM (SELECT v.kind, v.ref FROM ${members} inside
         JOIN videos v ON v.id = inside.video_id WHERE ${shown} ORDER BY inside.position LIMIT 3)) AS firsts,
-      ${having.length ? sql`(SELECT count(*) FROM ${members} inside WHERE inside.video_id IN ${inList(having)})` : sql`0`} AS has
+      ${
+        having.length
+          ? sql`(SELECT count(*) FROM ${members} inside
+        WHERE inside.video_id IN ${inList(having)} AND ${notHidden(me, playlistsAs('p'), inside)})`
+          : sql`0`
+      } AS has
     FROM playlists p JOIN users u ON u.id = p.owner_id LEFT JOIN sources s ON s.id = p.source_id
     WHERE ${where}`;
 
@@ -36,9 +43,9 @@ export interface FoundPlaylist {
 
 /** One playlist, if this person may open it. */
 export async function findPlaylist(db: Db, me: Viewer, id: string): Promise<FoundPlaylist> {
-  const [row] = await db.all<PlaylistRow>(select(sql`p.id = ${id} AND ${openPlaylist(me)}`));
-  // The query has let them in, whichever way they came: by a link, a room or as the owner.
-  const role = row && roleOf(me, row, null, true);
+  const [row] = await db.all<PlaylistRow>(select(me, sql`p.id = ${id} AND ${openPlaylist(me)}`));
+  // Whoever sees it only because a room shows it is a guest, the admin too.
+  const role = row?.listed ? roleOf(me, row, 'opened', false) : null;
   return row ? { row, role: role ?? 'guest' } : gone('playlist');
 }
 
@@ -66,7 +73,7 @@ export async function ownList(db: Db, me: Viewer, id: string): Promise<FoundPlay
 /** Theirs, the public ones, and those whose link they opened. */
 export async function listPlaylists(db: Db, me: Viewer, having: readonly string[]): Promise<PlaylistCard[]> {
   const where = sql`p.id IN ${nearPlaylists(me)} AND ${listedPlaylist(me)} ORDER BY p.created_at DESC LIMIT ${MOST_LISTED}`;
-  return (await db.all<PlaylistRow>(select(where, having))).map((row) => toPlaylist(me, row));
+  return (await db.all<PlaylistRow>(select(me, where, having))).map((row) => toPlaylist(me, row));
 }
 
 /** What a room shows: the playlists its owner chose, or null when everyone sees their own. */
@@ -77,8 +84,11 @@ export async function roomPlaylistsOf(
 ): Promise<PlaylistCard[] | null> {
   if (!room.chosen) return null;
   const rows = await db.all<PlaylistRow>(
-    select(sql`p.id IN (SELECT playlist_id FROM room_playlists WHERE room_id = ${room.id}) AND ${listedPlaylist({ id: room.ownerId })}
-      ORDER BY (SELECT position FROM room_playlists WHERE room_id = ${room.id} AND playlist_id = p.id)`),
+    select(
+      me,
+      sql`p.id IN (SELECT playlist_id FROM room_playlists WHERE room_id = ${room.id}) AND ${listedPlaylist({ id: room.ownerId })}
+      ORDER BY (SELECT position FROM room_playlists WHERE room_id = ${room.id} AND playlist_id = p.id)`,
+    ),
   );
   return rows.map((row) => toPlaylist(me, row));
 }
@@ -94,7 +104,8 @@ export function playlistDetails(me: Viewer, { row, role }: FoundPlaylist): Playl
   return {
     ...toPlaylist(me, row),
     role,
-    share: role === 'owner' || row.visibility !== 'private' ? row.shareKey : null,
+    // With its link they'd keep it after the room lets go of it.
+    share: row.listed ? row.shareKey : null,
     length: row.length ?? 0,
     hidden: role === 'guest' ? 0 : row.hidden,
     source: follows && { page, partial: row.partial, listedAt: row.listedAt ?? 0, problem: row.problem },

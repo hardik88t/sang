@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { randomId } from '@sang/kit';
-import { CLOSE, PING, PONG } from '@sang/protocol';
+import { CLOSE, type Film, PING, PONG } from '@sang/protocol';
 import { type Caller, type RoomConfig, RoomCore } from '@sang/room';
+import type { PlaybackRoom } from '@sang/sync/room';
 import type { Env } from '../core/env.ts';
 import type { RoomNow } from '../db/schema/index.ts';
 import { answerRoom } from './asks.ts';
@@ -216,6 +217,11 @@ export class RoomObject extends DurableObject<Env> {
   /** Is this person here, and is this film played or queued here? */
   holds(account: string, film: string): boolean {
     return this.#with((core) => core.holds(account, film)) ?? false;
+  }
+
+  /** A film has a new version, such as a finished copy: if it is on here, everyone goes on with that one. */
+  renewFilm(film: Film) {
+    this.#with((core) => core.part<PlaybackRoom>('playback').renew(film));
   }
 
   /** The room is no more. */

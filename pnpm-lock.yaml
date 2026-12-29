@@ -41,9 +41,15 @@ importers:
 
   apps/server:
     dependencies:
+      '@sang/film-jobs':
+        specifier: workspace:*
+        version: link:../../packages/film-jobs
       '@sang/kit':
         specifier: workspace:*
         version: link:../../packages/kit
+      '@sang/library':
+        specifier: workspace:*
+        version: link:../../packages/library
       '@sang/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

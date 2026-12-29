@@ -4,6 +4,9 @@ import type { Env } from './core/env.ts';
 import { errorResponse, Refused } from './core/errors.ts';
 import { pageHeaders } from './core/headers.ts';
 import type { App } from './core/implement.ts';
+import { filmRoutes } from './films/routes.ts';
+import { playlistRoutes } from './library/playlist-routes.ts';
+import { videoRoutes } from './library/video-routes.ts';
 import { roomRoutes } from './rooms/routes.ts';
 import { userRoutes } from './users/notify.ts';
 
@@ -14,6 +17,9 @@ const app: App = new Hono<{ Bindings: Env }>();
 
 authRoutes(app);
 roomRoutes(app);
+videoRoutes(app);
+playlistRoutes(app);
+filmRoutes(app);
 userRoutes(app);
 
 // Is it up, and does it reach its database? The deploy asks this before it calls itself done.

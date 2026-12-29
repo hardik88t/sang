@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CHUNK } from '@sang/film-jobs/converter';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { words } from '../src/run.ts';
 import { type Lab, lab, picture } from './kit.ts';
 import { complaints } from './seen.ts';
@@ -23,14 +23,30 @@ async function taken(): Promise<number> {
   return sizes.reduce((sum, s) => sum + (s?.isFile() ? s.blocks * 512 : 0), 0);
 }
 
-it('makes a film much larger than the disk it gets', async () => {
+/** Until the film being made grows no more. */
+async function standsStill(): Promise<void> {
+  let was = -1;
+  const isStill = async () => {
+    const [before, now] = [was, await taken()];
+    was = now;
+    return before === now;
+  };
+  await vi.waitUntil(isStill, { interval: 300, timeout: 20_000 });
+}
+
+it('makes a film much larger than the disk it gets, also when the bucket is slow', async () => {
   const film = await on.film('large.mkv', [
     ...picture('1280x720'),
     ...words('-t 14 -c:v libx264 -preset ultrafast -qp 0 -g 24 -pix_fmt yuv420p'),
   ]);
   let most = 0;
+  let slow: Promise<void> | undefined;
   on.bucket.before = async (asked) => {
-    if (asked.startsWith('PUT')) most = Math.max(most, await taken());
+    if (!asked.startsWith('PUT')) return;
+    // The first few aren't answered for so long that ffmpeg could write all of the film meanwhile.
+    slow ??= standsStill();
+    await slow;
+    most = Math.max(most, await taken());
   };
   const made = await on.make({ do: 'film', in: film, out: 'films/large', captions: [], partial: false });
   expect(made.file?.size).toBeGreaterThan(350 * MB);

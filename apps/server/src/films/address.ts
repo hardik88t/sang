@@ -1,0 +1,82 @@
+import { driveAddress, pageOf } from '@sang/library';
+import type { Viewer } from '@sang/protocol';
+import { sql } from 'drizzle-orm';
+import { openVideo } from '../access/videos.ts';
+import { batch, read } from '../core/batch.ts';
+import type { Db } from '../core/db.ts';
+import type { Env } from '../core/env.ts';
+import { refuse } from '../core/errors.ts';
+import { readSigned, sign } from '../core/sign.ts';
+import { versionOf } from './mime.ts';
+import type { OpenFilm } from './open.ts';
+import { sendZipped, zipRow } from './zipped.ts';
+
+/** What signed addresses are for, and how long they last. Longer than a film, shorter than a day. */
+const MEDIA = 'media';
+const ADDRESS_SECONDS = 6 * 3600;
+
+/** An address works without a cookie, so it says itself whose it is, and ends with what let them see the film. */
+interface MediaToken {
+  key: string;
+  version: string;
+  /** Signed out, on that device or everywhere: it's over. */
+  session: string;
+  /** Who may see the film by themselves: the person it's for, or whoever brought it to their room. */
+  by: Pick<Viewer, 'id' | 'role'>;
+}
+
+/** Who asks, and from where. */
+export interface Asker {
+  session: string | null;
+  request: Request;
+}
+
+/**
+ * Where a film's bytes are. Google sends a Drive film itself, with a key that only works on Sang's pages. A film
+ * in a zip comes through Sang.
+ */
+export async function addressOf(
+  env: Env,
+  film: OpenFilm,
+  { session, request }: Asker,
+): Promise<{ url: string; expires: number | null }> {
+  const { kind, ref, key, by } = film;
+  if (kind === 'drive') {
+    if (!env.DRIVE_KEY) refuse('off', 'Drive links aren’t set up on this Sang (it needs a Drive API key).');
+    return { url: driveAddress(ref, env.DRIVE_KEY ?? ''), expires: null };
+  }
+  if (kind !== 'zip') return { url: pageOf(kind, ref) ?? '', expires: null };
+  const says: MediaToken = { key, version: versionOf(film), session: session ?? '', by };
+  const token = await sign(env, MEDIA, says, ADDRESS_SECONDS);
+  return { url: `${new URL(request.url).origin}/media/${token}`, expires: Date.now() + ADDRESS_SECONDS * 1000 };
+}
+
+/** Never says which of the reasons it was. */
+const ended = () =>
+  new Response('This address has ended. Open the film again', {
+    status: 410,
+    headers: { 'cache-control': 'no-store', 'access-control-allow-origin': '*' },
+  });
+
+/** Answers a signed address, as long as what it was signed for still holds. */
+export async function sendMedia(
+  env: Env,
+  db: Db,
+  token: string,
+  request: Request,
+  later: (work: Promise<unknown>) => void,
+): Promise<Response> {
+  const says = await readSigned<MediaToken>(env, MEDIA, token);
+  if (!says) return ended();
+  const { key, version, session, by } = says;
+  const [[holds], [zip]] = await batch(db, [
+    read<{
+      holds: number;
+    }>(sql`SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ${session} AND expires_at > ${Date.now()})
+        AND EXISTS (SELECT 1 FROM users WHERE id = ${by.id} AND role = ${by.role}) AND ${openVideo(by)} AS holds
+      FROM videos v WHERE v.id = ${key}`),
+    zipRow(key),
+  ]);
+  if (!holds?.holds || !zip || versionOf(zip) !== version) return ended();
+  return sendZipped(db, key, zip, request, later);
+}

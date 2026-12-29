@@ -18,3 +18,6 @@ export const mimeOf = ({ type, format, file }: VideoInfo): string | null =>
 
 /** Every browser opens these, if what's inside suits them. The player finds that out by itself. */
 export const playsAsIs = (info: VideoInfo): boolean => PLAIN.includes(mimeOf(info) ?? '');
+
+/** Changes when the file does. A stream and a YouTube video have nothing to go by. */
+export const versionOf = ({ info }: { info: string }): string => (JSON.parse(info) as VideoInfo).version ?? '1';

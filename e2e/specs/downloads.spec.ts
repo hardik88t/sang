@@ -16,6 +16,8 @@ async function pick(page: Page, name: string, what: string | RegExp) {
     .first()
     .click();
   await choose(page, what);
+  // On a phone it's a sheet, and closing it is a step back: that ends a visit to another page that has just begun.
+  await expect(page.getByRole('menu').or(page.getByRole('dialog'))).toHaveCount(0);
 }
 const part = (page: Page, name: string) =>
   page

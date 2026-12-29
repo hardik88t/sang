@@ -109,7 +109,7 @@ export type MakePart = (ctx: RoomContext) => RoomPart;
 export interface RoomSummary {
   /** Accounts in it, each once. */
   people: string[];
-  film: { title: string; thumb: string | null; playing: boolean } | null;
+  film: { key: string; title: string; thumb: string | null; playing: boolean } | null;
 }
 
 /** What the room stands on: the Durable Object, the page (solo) or a test. `socket` is a name the adapter gives. */

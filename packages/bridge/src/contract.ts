@@ -15,6 +15,7 @@ export const Capability = z.enum([
   'export-films',
   'share',
   'update',
+  'player',
 ]);
 export type Capability = z.infer<typeof Capability>;
 
@@ -181,6 +182,76 @@ export type CastLoad = z.infer<typeof CastLoad>;
 const CastControl = z.object({ do: z.enum(['play', 'pause', 'seek', 'rate']), to: z.optional(z.number()) });
 export type CastControl = z.infer<typeof CastControl>;
 
+// --- the app's own player: its picture lies under the page, which is clear there
+
+/** A film to look into or to open. Only http and https; `referer` for a site that asks who shows it. */
+const PlayerFilm = z.object({ url: z.string(), mime: z.optional(z.string()), referer: z.optional(z.string()) });
+export type PlayerFilm = z.infer<typeof PlayerFilm>;
+
+/** A track in the film's file. `n` counts from 1 among its kind. `plays`: this phone can. */
+const Track = {
+  n: z.number(),
+  /** As the phone names it: audio/ac3, video/hevc, application/pgs. */
+  codec: z.string(),
+  language: z.optional(z.string()),
+  title: z.optional(z.string()),
+  plays: z.boolean(),
+  /** What the file itself would show or play. */
+  usual: z.boolean(),
+};
+export const PlayerLook = z.object({
+  length: z.optional(z.number()),
+  picture: z.optional(
+    z.object({ codec: z.string(), w: z.number(), h: z.number(), hdr: z.boolean(), plays: z.boolean() }),
+  ),
+  sounds: z.array(z.object({ ...Track, channels: z.number() })),
+  /** Words come to the page; pictures of words are drawn by the app. */
+  captions: z.array(z.object({ ...Track, kind: z.enum(['words', 'pictures']), forced: z.boolean() })),
+});
+export type PlayerLook = z.infer<typeof PlayerLook>;
+
+/** It loads and stands still at `at`. What the player says carries the same `turn`. */
+const PlayerOpen = z.extend(PlayerFilm, { turn: z.number(), at: z.number(), rate: z.number() });
+export type PlayerOpen = z.infer<typeof PlayerOpen>;
+/** Without a `track`, the film's usual one. */
+const PlayerSound = z.object({ volume: z.number(), muted: z.boolean(), track: z.optional(z.number()) });
+export type PlayerSound = z.infer<typeof PlayerSound>;
+/** Without a `track`, none. `delay` in seconds, for those the app draws. */
+const PlayerCaptions = z.object({ track: z.optional(z.number()), delay: z.number() });
+export type PlayerCaptions = z.infer<typeof PlayerCaptions>;
+const Box = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
+/** In CSS pixels: the clear place in the page, and the picture in it, which may be bigger. Nothing: out of sight. */
+const PlayerPlace = z.object({ stage: z.optional(Box), picture: z.optional(Box) });
+export type PlayerPlace = z.infer<typeof PlayerPlace>;
+
+export const PlayerState = z.object({
+  turn: z.number(),
+  state: z.enum(['loading', 'ready', 'ended', 'failed']),
+  /** The picture moves. */
+  playing: z.boolean(),
+  /** Until the picture of the new place is on the screen. */
+  seeking: z.boolean(),
+  /** The second on the screen, when the phone's clock said `atWall`. */
+  at: z.number(),
+  atWall: z.number(),
+  rate: z.number(),
+  length: z.optional(z.number()),
+  loaded: z.array(z.array(z.number())),
+  w: z.number(),
+  h: z.number(),
+  why: z.optional(ErrorCode),
+});
+export type PlayerState = z.infer<typeof PlayerState>;
+/** Words of the caption track that's on, as they're read from the file: ahead of their time. No `to`: until the next. */
+export const PlayerWords = z.object({
+  turn: z.number(),
+  track: z.number(),
+  from: z.number(),
+  to: z.optional(z.number()),
+  text: z.string(),
+});
+export type PlayerWords = z.infer<typeof PlayerWords>;
+
 // --- updates of the app itself
 
 export const UpdateState = z.object({
@@ -234,6 +305,17 @@ export const calls = {
   'cast.load': call(CastLoad, CastState),
   'cast.control': call(CastControl, Empty),
 
+  'player.look': call(PlayerFilm, PlayerLook),
+  'player.open': call(PlayerOpen, Empty),
+  'player.play': call(Empty, Empty),
+  'player.pause': call(Empty, Empty),
+  'player.seek': call(z.object({ to: z.number() }), Empty),
+  'player.rate': call(z.object({ rate: z.number() }), Empty),
+  'player.sound': call(PlayerSound, Empty),
+  'player.captions': call(PlayerCaptions, Empty),
+  'player.place': call(PlayerPlace, Empty),
+  'player.close': call(Empty, Empty),
+
   'update.check': call(Empty, UpdateState),
   'update.install': call(Empty, UpdateState),
 } as const;
@@ -252,6 +334,8 @@ export const events = {
   pip: PipState,
   film: PhoneFilm,
   cast: CastState,
+  player: PlayerState,
+  'player.words': PlayerWords,
   update: UpdateState,
 } as const;
 
@@ -261,13 +345,14 @@ export type Value<N extends CallName> = z.infer<(typeof calls)[N]['value']>;
 export type EventName = keyof typeof events;
 export type EventData<N extends EventName> = z.infer<(typeof events)[N]>;
 
+/** What the app sends. `value` and `data` aren't checked here: each has a shape of its own, by the name of its call or event. */
 export const FromApp = z.union([
-  z.object({ v: z.number(), id: z.number(), ok: z.literal(true), value: z.unknown() }),
+  z.object({ v: z.number(), id: z.number(), ok: z.literal(true) }),
   z.object({
     v: z.number(),
     id: z.number(),
     ok: z.literal(false),
     error: z.object({ code: ErrorCode, text: z.string() }),
   }),
-  z.object({ v: z.number(), event: z.string(), data: z.unknown() }),
+  z.object({ v: z.number(), event: z.string() }),
 ]);

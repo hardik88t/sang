@@ -1,0 +1,171 @@
+import type { PhoneFilm } from '@sang/bridge';
+import type { NativeFilms } from '@sang/bridge/web';
+import { Trouble } from '@sang/device-films';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FilmInfo } from '../src/features/downloads/keeper.ts';
+import { phoneKeeper } from '../src/features/downloads/phone.ts';
+
+/** The app: it keeps what it's given, and says what became of it when a test tells it to. */
+class App implements NativeFilms {
+  readonly films = new Map<string, PhoneFilm>();
+  readonly did: string[] = [];
+  #tell: (film: PhoneFilm) => void = () => {};
+  save: NativeFilms['save'] = async ({ key, version, title, url, wifiOnly }) => {
+    this.did.push(`save ${key} ${version} ${url}${wifiOnly ? ' over Wi-Fi' : ''}`);
+    const now = { key, version, title, state: 'saving' as const, have: 0, size: 100, ranges: [] };
+    this.films.set(key, now);
+    return now;
+  };
+  pause: NativeFilms['pause'] = async ({ key }) => {
+    this.did.push(`pause ${key}`);
+    return this.says(key, { state: 'paused' });
+  };
+  resume: NativeFilms['resume'] = async ({ key }) => {
+    this.did.push(`resume ${key}`);
+    return this.says(key, { state: 'saving' });
+  };
+  remove: NativeFilms['remove'] = async ({ key, version }) => {
+    this.did.push(`remove ${key} ${version}`);
+    this.films.delete(key);
+  };
+  list: NativeFilms['list'] = async () => ({ films: [...this.films.values()], free: 0 });
+  open: NativeFilms['open'] = async ({ key }) => `http://127.0.0.1/${key}`;
+  toGallery: NativeFilms['toGallery'] = async () => '';
+  onChange: NativeFilms['onChange'] = (listener) => {
+    this.#tell = listener;
+    return () => {};
+  };
+  says(key: string, change: Partial<PhoneFilm>): PhoneFilm {
+    const old = this.films.get(key);
+    if (!old) throw new Error(`No ${key}`);
+    const film = { ...old, ...change };
+    this.films.set(key, film);
+    this.#tell(film);
+    return film;
+  }
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+const infoOf = (key: string) => ({ key, title: `About ${key}`, size: 100, mime: 'video/mp4' }) as FilmInfo;
+const DAY = 24 * 3600_000;
+let app: App;
+let versions: Record<string, string>;
+let asked: string[];
+const asks = {
+  open: async (key: string) => {
+    asked.push(`open ${key}`);
+    const version = versions[key];
+    if (!version) throw new Trouble('gone');
+    return { version, film: infoOf(key), url: `https://films.test/${key}` };
+  },
+  address: async ({ key }: { key: string }) => {
+    asked.push(`address ${key}`);
+    return `https://films.test/${key}/again`;
+  },
+  why: (error: unknown) => (error instanceof Trouble ? error.why : 'network'),
+};
+const open = (rules = { tidy: true, wifiOnly: false }) => phoneKeeper(app, asks, rules);
+const watch = (keeper: ReturnType<typeof open>, key: string, version = 'v1') =>
+  keeper.play({ key, version, film: infoOf(key), url: `https://films.test/${key}`, room: null, who: 'maya' }, 3000);
+const states = (keeper: ReturnType<typeof open>) =>
+  Object.fromEntries((keeper.films.get() ?? []).map(({ key, state }) => [key, state]));
+
+beforeEach(() => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (name: string) => kept.get(name) ?? null,
+    setItem: (name: string, value: string) => void kept.set(name, value),
+  });
+  app = new App();
+  versions = { one: 'v1', two: 'v1' };
+  asked = [];
+});
+
+describe('films the app keeps', () => {
+  it('play from the phone, and half of one is only fetched on for who downloaded it', async () => {
+    const films = open();
+    const playing = await watch(films, 'one');
+    expect(playing?.url).toBe('http://127.0.0.1/one');
+    app.says('one', { ranges: [[0, 40]], have: 40 });
+    expect(films.films.get()).toMatchObject([
+      { state: 'saving', have: [[0, 40]], size: 100, who: ['maya'], playing: true },
+    ]);
+    playing?.leave();
+    await settle();
+    expect(app.did).toEqual(['save one v1 https://films.test/one', 'pause one']);
+    expect(states(films)).toEqual({ one: 'part' });
+
+    films.keep({ key: 'one', film: null, room: null, who: 'maya' });
+    await settle();
+    expect(app.did.at(-1)).toBe('resume one');
+    (await watch(films, 'one'))?.leave();
+    await settle();
+    expect(app.did.at(-1)).toBe('save one v1 https://films.test/one');
+  });
+
+  it('are asked for with what Settings says, and say why when they can’t come', async () => {
+    const films = open({ tidy: true, wifiOnly: true });
+    films.keep({ key: 'one', film: null, room: null, who: 'maya' });
+    films.keep({ key: 'missing', film: null, room: null, who: 'maya' });
+    await settle();
+    expect(app.did).toEqual(['save one v1 https://films.test/one over Wi-Fi']);
+    app.says('one', { state: 'failed', why: 'no-space' });
+    expect(films.films.get()).toMatchObject([
+      { key: 'one', state: 'failed', why: 'full', kept: true },
+      { key: 'missing', state: 'failed', why: 'gone', kept: true },
+    ]);
+  });
+
+  it('get another address when theirs ran out, once', async () => {
+    const films = open();
+    await watch(films, 'one');
+    app.says('one', { state: 'failed', why: 'expired' });
+    await settle();
+    expect(app.did.at(-1)).toBe('save one v1 https://films.test/one/again');
+    app.says('one', { state: 'failed', why: 'expired' });
+    await settle();
+    expect(asked).toEqual(['address one']);
+    expect(films.films.get()).toMatchObject([{ state: 'failed', why: 'refused' }]);
+  });
+
+  it('make place for a new version of themselves', async () => {
+    const films = open();
+    await watch(films, 'one');
+    await watch(films, 'one', 'v2');
+    expect(app.did).toEqual([
+      'save one v1 https://films.test/one',
+      'remove one v1',
+      'save one v2 https://films.test/one',
+    ]);
+    expect(films.films.get()).toMatchObject([{ key: 'one', version: 'v2' }]);
+  });
+
+  it('are known again after the app was closed, by whose they are', async () => {
+    await watch(open(), 'one');
+    app.says('one', { state: 'done', ranges: [[0, 100]], have: 100 });
+    const films = open();
+    films.start();
+    await settle();
+    expect(films.films.get()).toMatchObject([
+      { key: 'one', state: 'done', who: ['maya'], film: { title: 'About one' } },
+    ]);
+    films.keep({ key: 'one', film: null, room: null, who: 'ravi' });
+    await films.remove('one', 'maya');
+    expect(films.films.get()).toMatchObject([{ key: 'one', who: ['ravi'] }]);
+    await films.remove('one', 'ravi');
+    expect([films.films.get(), app.films.size]).toEqual([[], 0]);
+  });
+
+  it('go after 7 days without a look, unless someone downloaded them [Q-398]', async () => {
+    const films = open();
+    (await watch(films, 'one'))?.leave();
+    films.keep({ key: 'two', film: null, room: null, who: 'maya' });
+    await settle();
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 8 * DAY);
+    const later = open();
+    later.start();
+    await settle();
+    expect(states(later)).toEqual({ two: 'saving' });
+    vi.restoreAllMocks();
+  });
+});

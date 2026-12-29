@@ -98,7 +98,7 @@ test('goes on in the corner of another page, and stops there [Q-392]', async ({ 
 });
 
 test('a slow film never replaces one picked after it [Q-391]', async ({ world, person }) => {
-  const asha = await person('asha');
+  const asha = await person('asha', { keeps: false });
   const { page } = asha;
   const [slow] = await has(asha, world, ['Harbour', 'Lighthouse']);
   const answer = Promise.withResolvers<void>();

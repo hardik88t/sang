@@ -8,7 +8,17 @@
       "code": 2026122901,
       "webview": "143.0.7499.52",
       "sdk": 36,
-      "can": ["pip-room", "background", "media-buttons", "cast", "save-films", "export-films", "share", "update"]
+      "can": [
+        "pip-room",
+        "background",
+        "media-buttons",
+        "cast",
+        "save-films",
+        "export-films",
+        "share",
+        "update",
+        "player"
+      ]
     }
   },
   { "call": "system.immersive", "args": { "on": true }, "value": {} },
@@ -159,6 +169,68 @@
     }
   },
   { "call": "cast.control", "args": { "do": "seek", "to": 61.5 }, "value": {} },
+  {
+    "call": "player.look",
+    "args": { "url": "https://films.example/one.mkv", "mime": "video/x-matroska", "referer": "https://sang.example/" },
+    "value": {
+      "length": 5400.5,
+      "picture": { "codec": "video/hevc", "w": 1920, "h": 804, "hdr": true, "plays": true },
+      "sounds": [
+        {
+          "n": 1,
+          "codec": "audio/vnd.dts",
+          "language": "en",
+          "title": "Surround",
+          "channels": 6,
+          "plays": true,
+          "usual": true
+        },
+        { "n": 2, "codec": "audio/ac3", "language": "hi", "channels": 2, "plays": true, "usual": false }
+      ],
+      "captions": [
+        {
+          "n": 1,
+          "codec": "application/x-subrip",
+          "language": "en",
+          "kind": "words",
+          "plays": true,
+          "usual": false,
+          "forced": false
+        },
+        {
+          "n": 2,
+          "codec": "application/pgs",
+          "language": "en",
+          "kind": "pictures",
+          "plays": true,
+          "usual": false,
+          "forced": true
+        }
+      ]
+    }
+  },
+  {
+    "call": "player.open",
+    "args": { "turn": 3, "url": "http://127.0.0.1:4000/x/one", "at": 61.5, "rate": 1.25 },
+    "value": {}
+  },
+  { "call": "player.play", "args": {}, "value": {} },
+  { "call": "player.pause", "args": {}, "value": {} },
+  { "call": "player.seek", "args": { "to": 90.25 }, "value": {} },
+  { "call": "player.rate", "args": { "rate": 1.015 }, "value": {} },
+  { "call": "player.sound", "args": { "volume": 0.5, "muted": false, "track": 2 }, "value": {} },
+  { "call": "player.captions", "args": { "track": 1, "delay": -0.5 }, "value": {} },
+  { "call": "player.captions", "args": { "delay": 0.5 }, "value": {} },
+  {
+    "call": "player.place",
+    "args": {
+      "stage": { "x": 0, "y": 24, "w": 360, "h": 202.5 },
+      "picture": { "x": 0, "y": 50, "w": 360, "h": 150.5 }
+    },
+    "value": {}
+  },
+  { "call": "player.place", "args": {}, "value": {} },
+  { "call": "player.close", "args": {}, "value": {} },
   { "call": "update.check", "args": {}, "value": { "state": "found", "version": "2026.12.30", "required": false } },
   {
     "call": "update.install",

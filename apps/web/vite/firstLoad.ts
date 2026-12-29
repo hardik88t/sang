@@ -51,7 +51,12 @@ const FIRST: First[] = [
     modules: ['features/room/RoomPage.tsx', 'features/room/RoomHost.tsx'],
     asks: ['/api/rooms/$1'],
   },
-  { at: /^\/watch\//, modules: ['features/alone/WatchPage.tsx', 'features/alone/AloneHost.tsx'], asks: [] },
+  {
+    at: /^\/watch\//,
+    // The film may be on this device.
+    modules: ['features/alone/WatchPage.tsx', 'features/alone/AloneHost.tsx', 'features/downloads/films.ts'],
+    asks: [],
+  },
   { at: /^\/signin$/, modules: ['features/auth/SignInPage.tsx'], asks: [] },
   { at: /^\/invite$/, modules: ['features/auth/InvitePage.tsx'], asks: [] },
 ];

@@ -5,7 +5,7 @@ import { userEvents } from '@/app/events.ts';
 import { queryClient } from '@/app/queries.ts';
 import type { LibraryView } from '@/screens/library/Library.tsx';
 
-const { library, playlists } = routes;
+const { kept, library, playlists } = routes;
 
 export const homeQuery = ask(library.home, {});
 export const playlistsQuery = ask(playlists.list, {});
@@ -35,7 +35,9 @@ export const inLibrary = ({ tab, sort, level, loose, q }: LibraryView): Asked =>
   ...(tab === 'videos' && loose ? { loose: 'yes' as const } : {}),
 });
 
-const OURS = [library.home, library.videos, library.video, playlists.list, playlists.get].map((route) => route.path);
+const OURS = [library.home, library.videos, library.video, playlists.list, playlists.get, kept.get].map(
+  (route) => route.path,
+);
 const isOurs = ({ queryKey }: { queryKey: readonly unknown[] }) => OURS.includes(queryKey[0] as (typeof OURS)[number]);
 
 let waiting = 0;

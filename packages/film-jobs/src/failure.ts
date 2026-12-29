@@ -12,6 +12,7 @@ export const FAILURES = [
   'link_whole_only', // it won't send part of a file, which a zip needs
   'not_https',
   'not_video',
+  'film_too_big', // whatever space there is
   'empty',
   'drive_limited', // Google: too many downloads of this file today
   'drive_closed', // Google: it isn't there, or isn't shared
@@ -70,4 +71,6 @@ export const lasting: Record<TroubleWith, FailureCode> = {
   converter: 'converter_down',
 };
 
-export const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err)).slice(0, 300);
+/** For the log and the admin. A link in it may hold the key to someone's film, so it's left out. */
+export const messageOf = (err: unknown): string =>
+  (err instanceof Error ? err.message : String(err)).replace(/\bhttps?:\/\/\S+/gi, 'the link').slice(0, 300);

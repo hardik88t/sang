@@ -191,7 +191,7 @@ test('while the admin lets anyone in, a stranger makes an account and lands wher
 });
 
 test('what someone had on the old Sang arrives by itself, and they are told what couldn’t come', async ({ person }) => {
-  const ravi = await person('ravi');
+  const ravi = await person('ravi', { keeps: false });
   const { page } = ravi;
   // This Sang has no other one before it, so its answer about that is made here. The server's own tests have the rest.
   let came: 'waiting' | 'failed' | 'done' = 'waiting';

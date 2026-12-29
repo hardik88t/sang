@@ -38,8 +38,9 @@ for (const name of ['MKV with AC-3', 'MKV with DTS', 'MP4 with AC-3', 'TS file']
     await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
   });
 
+// Without a device that saves the film, the player asks its site itself.
 test('no part of such a film is fetched twice', async ({ world, person }) => {
-  const asha = await person('asha');
+  const asha = await person('asha', { keeps: false });
   const asked: number[][] = [];
   asha.page.on('request', (request) => {
     const range = /bytes=(\d+)-(\d+)/.exec(request.headers().range ?? '');
@@ -53,7 +54,7 @@ test('no part of such a film is fetched twice', async ({ world, person }) => {
 });
 
 test('its site hangs up halfway: the film goes on', async ({ world, person }) => {
-  const asha = await person('asha');
+  const asha = await person('asha', { keeps: false });
   const address = link(world, 'MKV with AC-3');
   let cuts = 0;
   world.films.trouble = ({ from }) => (from > 200_000 && cuts++ < 2 ? { kind: 'breaks', after: 50_000 } : undefined);

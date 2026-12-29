@@ -6,12 +6,20 @@ import http from 'node:http';
 import http2 from 'node:http2';
 import type { Socket } from 'node:net';
 import { type Duplex, duplexPair, Readable } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import { constants, createZstdCompress } from 'node:zlib';
 import { certificate } from './certificate.ts';
 
 export type Site = (request: Request) => Response | Promise<Response>;
+
+/** What a test makes of a server's files on their way: see deploy.ts. */
+export interface Edit {
+  /** Which file is meant by this path. */
+  path(asked: string): string;
+  text(answered: string): string;
+}
 
 /** Chrome itself asks here about the boxes on a page, now and then. No page of Sang does. */
 const CHROMES_OWN = ['content-autofill.googleapis.com'];
@@ -20,7 +28,7 @@ export class Internet {
   /** Addresses somebody asked for that no test expected. A test that ends with one fails: `person` in test.ts. */
   readonly strangers = new Set<string>();
   readonly #sites = new Map<string, Site>();
-  readonly #servers = new Map<string, URL>();
+  readonly #servers = new Map<string, { to: URL; edit?: Edit | undefined; down?: boolean }>();
   readonly #sockets = new Set<Socket>();
   readonly #server: http2.Http2SecureServer;
 
@@ -60,7 +68,19 @@ export class Internet {
 
   /** Passes an address on to a server on this computer, WebSockets too. */
   server(host: string, to: URL): void {
-    this.#servers.set(host, to);
+    this.#servers.set(host, { to });
+  }
+
+  /** Until it's called with nothing. */
+  edit(host: string, edit?: Edit): void {
+    const server = this.#servers.get(host);
+    if (server) server.edit = edit;
+  }
+
+  /** The server fails. Its address is still answered, by whatever stands before it. */
+  down(host: string, isDown: boolean): void {
+    const server = this.#servers.get(host);
+    if (server) server.down = isDown;
   }
 
   /** In place of the server's own `fetch`. */
@@ -86,8 +106,12 @@ export class Internet {
   async #answer(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const host = hostOf(req);
     const server = this.#servers.get(host);
+    if (server?.down) {
+      res.writeHead(503, { 'content-type': 'text/html' }).end('Try again later');
+      return;
+    }
     if (server) {
-      this.#pass(req, res, host, server);
+      this.#pass(req, res, host, server.to, server.edit);
       return;
     }
     const gone = new AbortController();
@@ -111,17 +135,29 @@ export class Internet {
     await pipeline(Readable.fromWeb(answer.body as ReadableStream), res).catch(() => res.destroy());
   }
 
-  #pass(req: http.IncomingMessage, res: http.ServerResponse, host: string, to: URL): void {
+  #pass(req: http.IncomingMessage, res: http.ServerResponse, host: string, to: URL, edit?: Edit): void {
+    const asked = headersOf(req);
+    // Its tags are those of the files as they were.
+    if (edit) delete asked['if-none-match'];
     const onward = http.request(
-      new URL(req.url ?? '/', to),
+      new URL(edit?.path(req.url ?? '/') ?? req.url ?? '/', to),
       {
         method: req.method,
-        headers: { ...headersOf(req), ...asHttps(host), 'accept-encoding': 'identity' },
+        headers: { ...asked, ...asHttps(host), 'accept-encoding': 'identity' },
         agent: false,
       },
       (answer) => {
         const { connection: _, 'transfer-encoding': __, 'keep-alive': ___, ...headers } = answer.headers;
         const status = answer.statusCode ?? 502;
+        if (edit && /javascript|css|html/.test(headers['content-type'] ?? '')) {
+          delete headers['content-length'];
+          delete headers.etag;
+          text(answer).then(
+            (whole) => res.writeHead(status, headers).end(edit.text(whole)),
+            () => res.destroy(),
+          );
+          return;
+        }
         const zip = status === 200 && ZIPPED.test(headers['content-type'] ?? '') && takesZstd(req);
         if (zip) {
           delete headers['content-length'];
@@ -139,7 +175,7 @@ export class Internet {
 
   #upgrade(req: http.IncomingMessage, socket: Socket, head: Buffer): void {
     const host = hostOf(req);
-    const to = this.#servers.get(host);
+    const to = this.#servers.get(host)?.to;
     if (!to) {
       this.strangers.add(host);
       socket.destroy();

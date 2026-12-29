@@ -1,0 +1,308 @@
+package app.sang.watch.player
+
+import android.content.Context
+import android.webkit.WebSettings
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import app.sang.core.bridge.BridgeFailure
+import app.sang.core.bridge.ErrorCode
+import app.sang.core.bridge.PlayerCaptions
+import app.sang.core.bridge.PlayerFilm
+import app.sang.core.bridge.PlayerLook
+import app.sang.core.bridge.PlayerOpen
+import app.sang.core.bridge.PlayerPhase
+import app.sang.core.bridge.PlayerSound
+import app.sang.core.bridge.PlayerState
+import app.sang.core.bridge.PlayerWords
+import app.sang.core.films.mayAsk
+import app.sang.watch.BuildConfig
+import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
+import kotlin.math.abs
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Android's own player, for films the page can't play. The page decides everything: when it plays, where, how fast.
+ * Here is only the doing, and saying at which moment the picture is where. One film at a time.
+ */
+@OptIn(UnstableApi::class)
+class FilmPlayer(
+    private val context: Context,
+    private val under: Under,
+    private val scope: CoroutineScope,
+    private val tell: (PlayerState) -> Unit,
+    private val words: (PlayerWords) -> Unit,
+) {
+    /** One film in the phone's player, from the moment it's asked for until it's let go. */
+    private inner class Loaded(val film: PlayerFilm, at: Double, val byItself: Boolean, val tracks: CompletableDeferred<Unit>) : Player.Listener {
+        val captions = CaptionRenderer(
+            words = { track, from, to, text -> scope.launch { heard(this@Loaded, track, from, to, text) } },
+            draw = { cues -> scope.launch { if (loaded === this@Loaded) under.draw(cues) } },
+        )
+        val player: ExoPlayer = ExoPlayer.Builder(context, Renderers(context, byItself, captions), DefaultMediaSourceFactory(source(film), KINDS))
+            // Or the comments in stereo would win from the film's own sound in 5.1.
+            .setTrackSelector(DefaultTrackSelector(context, DefaultTrackSelector.Parameters.Builder().setConstrainAudioChannelCountToDeviceCapabilities(false).build()))
+            // Who else makes a sound is the page's business: it hears of it from MediaControls.
+            .setAudioAttributes(MOVIE, false)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+        var seeking = true
+        private var drawn = false
+        var failed: ErrorCode? = null
+
+        init {
+            player.addListener(this)
+            player.setVideoSurfaceView(under.picture)
+            player.setMediaItem(MediaItem.fromUri(film.url), at.ms)
+            player.prepare()
+        }
+
+        fun seek(to: Double) {
+            // Less than a picture away is where it is already, and no other picture would come.
+            if (abs(to.ms - player.currentPosition) < 20) return
+            seeking = true
+            drawn = false
+            player.seekTo(to.ms)
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            if (loaded !== this || tracks.isEmpty) return
+            this.tracks.complete(Unit)
+            // What was asked for before the file was read.
+            setUp()
+        }
+
+        override fun onRenderedFirstFrame() {
+            drawn = true
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (loaded !== this) return
+            // What this phone's own decoder can't take, the one that came with the app often can.
+            if (error.errorCode in DECODER_ERRORS && !byItself) return again(this)
+            failed = whyOf(error)
+            tracks.completeExceptionally(BridgeFailure(whyOf(error), error.errorCodeName))
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (loaded !== this) return
+            val still = player.playbackState == Player.STATE_READY && (drawn || !shows)
+            if (still || player.playbackState == Player.STATE_ENDED) seeking = false
+            say()
+        }
+
+        /** With the screen off there's no picture to wait for. */
+        private val shows get() = player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO) && under.picture.holder.surface.isValid
+    }
+
+    private var loaded: Loaded? = null
+    private var turn: Int? = null
+    private var rate = 1.0
+    private var sound = PlayerSound(volume = 1.0, muted = false)
+    private var captions = PlayerCaptions(delay = 0.0)
+    private var clock: Job? = null
+
+    /** For tests, which look at what it really decodes and shows. */
+    internal val inside: ExoPlayer? get() = loaded?.player
+
+    suspend fun look(film: PlayerFilm): PlayerLook {
+        val here = load(film, 0.0)
+        here.tracks.await()
+        val length = here.player.duration
+        return lookOf(here.player.currentTracks, if (length == C.TIME_UNSET) null else length / 1000.0)
+    }
+
+    fun open(ask: PlayerOpen) {
+        val here = loaded
+        // `look` has it half open.
+        if (here != null && turn == null && here.film == ask.film && here.failed == null) here.seek(ask.at) else load(ask.film, ask.at)
+        turn = ask.turn
+        rate = ask.rate
+        sound = PlayerSound(volume = 1.0, muted = false)
+        captions = PlayerCaptions(delay = 0.0)
+        setUp()
+        // The place moves by itself while it plays. Said once a second, and at once when anything changes.
+        clock?.cancel()
+        clock = scope.launch {
+            while (true) {
+                delay(1_000)
+                if (loaded?.player?.run { isPlaying || isLoading } == true) say()
+            }
+        }
+        say()
+    }
+
+    fun play() = with { play() }
+
+    fun pause() = with { pause() }
+
+    fun seek(to: Double) {
+        loaded?.seek(to)
+        say()
+    }
+
+    fun rate(to: Double) {
+        rate = to
+        setUp()
+    }
+
+    fun sound(to: PlayerSound) {
+        sound = to
+        setUp()
+    }
+
+    fun captions(to: PlayerCaptions) {
+        captions = to
+        setUp()
+    }
+
+    fun close() {
+        // Whoever still waits to hear what's in it.
+        loaded?.tracks?.completeExceptionally(BridgeFailure(ErrorCode.FAILED, "closed"))
+        clock?.cancel()
+        turn = null
+        letGo()
+    }
+
+    private fun letGo() {
+        loaded?.player?.release()
+        loaded = null
+        under.draw(emptyList())
+    }
+
+    private fun with(what: ExoPlayer.() -> Unit) {
+        loaded?.player?.what()
+    }
+
+    private fun load(film: PlayerFilm, at: Double): Loaded {
+        close()
+        return Loaded(film, at, byItself = false, CompletableDeferred()).also { loaded = it }
+    }
+
+    /** The same film at the same place, decoded by the app itself. */
+    private fun again(old: Loaded) {
+        val (playing, at) = old.player.playWhenReady to old.player.currentPosition / 1000.0
+        letGo()
+        val next = Loaded(old.film, at, byItself = true, old.tracks).also { loaded = it }
+        setUp()
+        next.player.playWhenReady = playing
+    }
+
+    /** Everything that was asked for, on whichever player is on now. */
+    private fun setUp() = with {
+        setPlaybackSpeed(rate.toFloat())
+        volume = if (sound.muted) 0f else sound.volume.toFloat()
+        loaded?.captions?.delay = captions.delay
+        val wanted = trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, captions.track == null)
+        for ((kind, n) in listOf(C.TRACK_TYPE_AUDIO to sound.track, C.TRACK_TYPE_TEXT to captions.track)) {
+            val track = n?.let { currentTracks.of(kind).getOrNull(it - 1) } ?: continue
+            wanted.setOverrideForType(TrackSelectionOverride(track.mediaTrackGroup, 0))
+        }
+        trackSelectionParameters = wanted.build()
+    }
+
+    /** `track`: its name in the file. The one that's asked for can be another by now. */
+    private fun heard(from: Loaded, track: String?, start: Double, end: Double?, text: String) {
+        if (loaded !== from) return
+        val n = from.player.currentTracks.of(C.TRACK_TYPE_TEXT).indexOfFirst { it.getTrackFormat(0).id == track } + 1
+        words(PlayerWords(turn ?: return, n, start, end, text))
+    }
+
+    private fun say() {
+        val here = loaded ?: return
+        val now = here.player
+        // Read together: the page counts on from here by itself.
+        val (at, wall) = now.currentPosition / 1000.0 to System.currentTimeMillis()
+        tell(
+            PlayerState(
+                turn = turn ?: return,
+                state = when {
+                    here.failed != null -> PlayerPhase.FAILED
+                    now.playbackState == Player.STATE_ENDED -> PlayerPhase.ENDED
+                    now.playbackState == Player.STATE_READY -> PlayerPhase.READY
+                    else -> PlayerPhase.LOADING
+                },
+                playing = now.isPlaying,
+                seeking = here.seeking && here.failed == null,
+                at = at,
+                atWall = wall,
+                rate = now.playbackParameters.speed.toDouble(),
+                length = now.duration.takeIf { it != C.TIME_UNSET }?.let { it / 1000.0 },
+                loaded = listOf(listOf(at, maxOf(at, now.bufferedPosition / 1000.0))),
+                w = now.videoSize.width,
+                h = now.videoSize.height,
+                why = here.failed,
+            ),
+        )
+    }
+
+    private fun source(film: PlayerFilm): DefaultHttpDataSource.Factory {
+        // A saved film comes from the app itself.
+        if (!film.url.startsWith("http://127.0.0.1:") && !mayAsk(film.url, BuildConfig.ORIGIN)) throw BridgeFailure(ErrorCode.BAD_REQUEST, "url")
+        return DefaultHttpDataSource.Factory()
+            .setUserAgent(WebSettings.getDefaultUserAgent(context))
+            .setDefaultRequestProperties(film.referer?.let { mapOf("Referer" to it) }.orEmpty())
+    }
+
+    private companion object {
+        /** In .ts files DTS and some captions of broadcasts have the same mark. Films have DTS. */
+        val KINDS = DefaultExtractorsFactory().setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
+        val MOVIE: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+        val DECODER_ERRORS = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
+
+        val Double.ms get() = (this * 1000).toLong().coerceAtLeast(0)
+
+        fun whyOf(error: PlaybackException): ErrorCode = when (error.errorCode) {
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> when ((error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode) {
+                401, 403 -> ErrorCode.EXPIRED
+                404, 410 -> ErrorCode.GONE
+                else -> ErrorCode.NETWORK
+            }
+            in PlaybackException.ERROR_CODE_IO_UNSPECIFIED..<PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> ErrorCode.NETWORK
+            in PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED..<PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED -> ErrorCode.UNSUPPORTED
+            else -> ErrorCode.FAILED
+        }
+    }
+}
+
+/** The phone's own decoders first, then those that came with the app: AC-3, DTS and TrueHD aren't on every phone. */
+@OptIn(UnstableApi::class)
+private class Renderers(context: Context, byItself: Boolean, private val captions: Renderer) : NextRenderersFactory(context) {
+    init {
+        setExtensionRendererMode(if (byItself) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        setEnableDecoderFallback(true)
+        // The page changes the speed a little all the time to stay with the room: that has to work at once.
+        setEnableAudioOutputPlaybackParameters(true)
+    }
+
+    /** Always as plain sound: what a TV or a headset decodes by itself can't change its speed or be turned down. */
+    @Suppress("DEPRECATION") // Only without a context does it leave those out.
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParameters: Boolean): AudioSink =
+        DefaultAudioSink.Builder().setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters).build()
+
+    override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper, extensionRendererMode: Int, out: ArrayList<Renderer>) {
+        out += captions
+    }
+}

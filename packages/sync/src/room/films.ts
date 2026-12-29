@@ -218,10 +218,16 @@ export function unshare(d: Step, id: string) {
   if (d.s.film?.host === id) takeOff(d);
 }
 
+/** What the server learned of a film. `until`: null when all of it is there now. */
+export type FilmNews = Pick<Film, 'key' | 'version' | 'length'> & { until?: number | null };
 /** What is known about a film has changed: a copy is ready, say. With another version, players load it anew. */
-export function renew(d: Step, film: Film) {
+export function renew(d: Step, news: FilmNews) {
   const { s } = d;
-  if (s.film?.key !== film.key || s.film.kind === 'shared') return;
+  if (s.film?.key !== news.key || s.film.kind === 'shared') return;
+  const { until, ...more } = news;
+  const { until: before, ...rest } = s.film;
+  const end = until === undefined ? before : until;
+  const film: Film = { ...rest, ...more, ...(end ? { until: end } : {}) };
   const other = s.film.version !== film.version;
   s.film = film;
   if (film.length) s.length = film.length;

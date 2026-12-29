@@ -1,4 +1,6 @@
-// Runs before the first paint, so a light page never starts dark. The rest is in src/app/prefs.ts.
+// Written into the page itself (vite/early.ts), so it runs before the first paint and when no other file comes.
+
+// A light page never starts dark. The rest is in prefs.ts.
 (() => {
   let theme;
   try {
@@ -18,7 +20,8 @@ addEventListener(
   'error',
   async ({ target: part }) => {
     const file = part instanceof HTMLScriptElement ? part.src : part instanceof HTMLLinkElement ? part.href : '';
-    if (!file.includes('/assets/') || document.getElementById('app')?.childElementCount) return;
+    const isUp = () => document.getElementById('app')?.childElementCount;
+    if (!file.includes('/assets/') || isUp()) return;
     const again = 'sang:again';
     try {
       const since = Number(sessionStorage.getItem(again)) || Date.now();
@@ -26,7 +29,7 @@ addEventListener(
       if (ago > 60_000 && ago < 600_000) return;
       sessionStorage.setItem(again, `${ago < 600_000 ? since : Date.now()}`);
       const { status } = await fetch(file, { method: 'HEAD', cache: 'no-store' });
-      if (status === 404 || status === 200) setTimeout(() => location.reload(), 1500);
+      if (status === 404 || status === 200) setTimeout(() => isUp() || location.reload(), 1500);
     } catch {}
   },
   true,

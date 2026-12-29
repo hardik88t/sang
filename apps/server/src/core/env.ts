@@ -1,3 +1,4 @@
+import type { FilmJob } from '../kept/FilmJob.ts';
 import type { RoomObject } from '../rooms/RoomObject.ts';
 import type { UserChannel } from '../users/UserChannel.ts';
 
@@ -6,6 +7,7 @@ export interface Env {
   DB: D1Database;
   ROOMS: DurableObjectNamespace<RoomObject>;
   USERS: DurableObjectNamespace<UserChannel>;
+  JOBS: DurableObjectNamespace<FilmJob>;
   ASSETS: Fetcher;
   VERSION: string;
   /** Counted by Cloudflare: limits/index.ts. */
@@ -25,7 +27,7 @@ export interface Env {
   DRIVE_KEY?: string;
   /** The Android app: its newest version and what the site says about it. */
   APP?: KVNamespace;
-  /** Films kept in this Cloudflare account. */
+  /** The bucket for films kept in Sang. */
   FILMS?: R2Bucket;
   /** "yes" on a developer's own machine and in tests: sign in by name only. */
   DEV_SIGN_IN?: string;

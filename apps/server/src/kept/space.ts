@@ -1,0 +1,133 @@
+import { type KeptFilm, makeRoom, mostFor, staysUntil } from '@sang/film-jobs';
+import { type SQL, sql } from 'drizzle-orm';
+import { batch, change, read } from '../core/batch.ts';
+import { database } from '../core/db.ts';
+import type { Env } from '../core/env.ts';
+import { inList } from '../library/rows.ts';
+import { jobOf, report } from './jobs.ts';
+import { nudgeNext } from './line.ts';
+import { ownersOf, tellOf, videosOf } from './tell.ts';
+
+/** The most the bucket may ever hold, in bytes. It costs money, so more than this is for the owner to say, not for code. */
+export const SPACE = { most: 50e9 };
+
+/** A file that was replaced is still there this long, for whoever is in the middle of a part of it. */
+export const REPLACED_MS = 10 * 60_000;
+
+/** Everything there is and everything that was promised: films that are still coming count in full. */
+const taken = sql`((SELECT COALESCE(SUM(bytes), 0) FROM kept) + (SELECT COALESCE(SUM(bytes), 0) FROM leaving))`;
+/**
+ * Whether `more` fits for someone the admin trusts, or doesn't. Counted in the statement that takes the space, so
+ * two films can never be promised the same.
+ */
+export const fits = (more: SQL | number, trusted: boolean): SQL =>
+  sql`(${taken} + ${more} <= ${mostFor(SPACE.most, trusted)})`;
+
+/** Takes space for a film, until it may be `need` bytes in all. False: there isn't that much, or the film is gone. */
+export async function takeSpace(env: Env, film: string, need: number): Promise<boolean> {
+  const db = database(env);
+  const [owner] = await db.all<{ trusted: number }>(
+    sql`SELECT ${isTrusted} AS trusted FROM kept c LEFT JOIN users u ON u.id = c.owner_id WHERE c.id = ${film}`,
+  );
+  if (!owner) return false;
+  const trusted = Boolean(owner.trusted);
+  const take = async () => {
+    const [, [row]] = await batch(db, [
+      change(sql`UPDATE kept SET bytes = ${need} WHERE id = ${film} AND bytes < ${need}
+        AND ${fits(sql`${need} - bytes`, trusted)}`),
+      read<{ bytes: number }>(sql`SELECT bytes FROM kept WHERE id = ${film}`),
+    ]);
+    return row ? row.bytes >= need : null;
+  };
+  const has = await take();
+  if (has !== false) return has === true;
+  return (await makeWay(env, need, trusted, film)) && (await take()) === true;
+}
+
+export interface Staying {
+  keep: 'auto' | 'week' | 'month' | 'forever';
+  until: number | null;
+  since: number | null;
+  trusted: number;
+}
+/** When a film goes by itself. Trusting someone counts at once, for the films they have already. */
+export function goesAt({ keep, until, since, trusted }: Staying): number | null {
+  if (keep === 'auto') return since === null ? null : staysUntil(since, Boolean(trusted));
+  return keep === 'forever' ? null : until;
+}
+/** For a query with the row of `kept` as `c` and its owner as `u`. */
+export const isTrusted = sql`COALESCE(u.trusted OR u.role = 'admin', 0)`;
+
+/**
+ * Deletes what may go: films whose time is over, and from half full on the oldest too (`makeRoom` has the rules).
+ * False when `need` more bytes don't fit even so. `trusted`: whose film it's for. `film`: itself, which stays.
+ */
+export async function makeWay(env: Env, need = 0, trusted = true, film = ''): Promise<boolean> {
+  const db = database(env);
+  await eraseLeft(env);
+  const [rows, [left]] = await batch(db, [
+    read<Staying & { id: string; size: number; createdAt: number; usedAt: number; busy: number }>(sql`
+      SELECT c.id, c.bytes AS size, c.keep, c.until, c.since, c.created_at AS createdAt, c.used_at AS usedAt,
+        ${isTrusted} AS trusted, EXISTS (SELECT 1 FROM film_jobs j WHERE j.film = c.id AND j.ended_at IS NULL)
+        OR EXISTS (SELECT 1 FROM film_jobs j WHERE j.of = c.id AND j.ended_at IS NULL) AS busy
+      FROM kept c LEFT JOIN users u ON u.id = c.owner_id WHERE c.id <> ${film}`),
+    read<{ bytes: number }>(sql`SELECT COALESCE(SUM(bytes), 0) AS bytes FROM leaving`),
+  ]);
+  const films = rows.map(
+    (row): KeptFilm => ({
+      id: row.id,
+      size: row.size,
+      trusted: Boolean(row.trusted),
+      pinned: row.keep === 'month' || row.keep === 'forever',
+      until: goesAt(row),
+      since: row.since ?? row.createdAt,
+      usedAt: row.usedAt,
+      busy: Boolean(row.busy),
+    }),
+  );
+  const limit = SPACE.most - (left?.bytes ?? 0);
+  const { go, fits: fit } = makeRoom(films, { limit, need, now: Date.now(), trusted });
+  await deleteKept(env, go);
+  return fit;
+}
+
+/** Deletes kept films and all they are made of. Their videos stay, and play from their own links again. */
+export async function deleteKept(env: Env, ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  const db = database(env);
+  const which = inList(ids);
+  const [videos, jobs, owners] = await batch(db, [
+    videosOf(ids),
+    read<{ id: string }>(sql`SELECT id FROM film_jobs WHERE film IN ${which} OR of IN ${which}`),
+    ownersOf(ids),
+  ]);
+  // One that can't be reached finds out by itself that its film is gone, and clears up.
+  await Promise.all(jobs.map(({ id }) => jobOf(env, id).drop().catch(report('drop'))));
+  await batch(db, [
+    change(sql`DELETE FROM kept WHERE id IN ${which}`),
+    change(sql`DELETE FROM film_jobs WHERE film IN ${which} OR of IN ${which}`),
+  ]);
+  await eraseLeft(env);
+  if (jobs.length) await nudgeNext(env);
+  await tellOf(env, videos, owners);
+}
+
+/** Erases the files nobody needs any more. Their space counts as taken until then. */
+export async function eraseLeft(env: Env): Promise<void> {
+  const db = database(env);
+  const due = await db.all<{ name: string }>(sql`SELECT name FROM leaving WHERE at <= ${Date.now()} LIMIT 100`);
+  for (const { name } of due) {
+    if (env.FILMS) await erase(env.FILMS, name);
+    await db.run(sql`DELETE FROM leaving WHERE name = ${name}`);
+  }
+}
+
+/** An object, and all that is in the folder of that name. */
+async function erase(bucket: R2Bucket, name: string): Promise<void> {
+  await bucket.delete(name);
+  for (;;) {
+    const { objects } = await bucket.list({ prefix: `${name}/` });
+    if (!objects.length) return;
+    await bucket.delete(objects.map(({ key }) => key));
+  }
+}

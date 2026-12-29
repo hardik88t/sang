@@ -47,6 +47,8 @@ export function Screen({
     wired: false,
     bluetooth: true,
     noise: 'clear',
+    tidy: true,
+    wifiOnly: false,
   });
   const [kept, setKept] = useState(true);
   const [rules, setRules] = useState<RoomRulesOwn>({});

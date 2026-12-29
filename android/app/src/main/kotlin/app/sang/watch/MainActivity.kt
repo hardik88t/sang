@@ -24,6 +24,7 @@ import app.sang.core.bridge.CallButton
 import app.sang.core.bridge.Empty
 import app.sang.core.bridge.Open
 import app.sang.core.bridge.PipState
+import app.sang.core.bridge.PlayerPlace
 import app.sang.core.bridge.Resumed
 import app.sang.core.bridge.Signals
 import app.sang.watch.call.KeepAliveService
@@ -40,6 +41,8 @@ import app.sang.watch.page.Screen
 import app.sang.watch.page.isOurs
 import app.sang.watch.page.newPage
 import app.sang.watch.page.webViewVersion
+import app.sang.watch.player.FilmPlayer
+import app.sang.watch.player.Under
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,6 +66,8 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     lateinit var sound: Sound private set
     lateinit var tv: Tv private set
     lateinit var bridge: PageBridge private set
+    lateinit var under: Under private set
+    lateinit var player: FilmPlayer private set
 
     private var notice: View? = null
     private var over: View? = null
@@ -110,6 +115,8 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         sound = Sound(this) { bridge.tell(Signals.audio, it) }
         tv = Tv(this) { bridge.tell(Signals.cast, it) }
         bridge = PageBridge(origin, scope)
+        under = Under(this, root)
+        player = FilmPlayer(this, under, scope, tell = { bridge.tell(Signals.player, it) }, words = { bridge.tell(Signals.playerWords, it) })
         handlers = Handlers(this, app)
         handlers.register(bridge.calls)
         makePage()
@@ -127,7 +134,8 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         web.webViewClient = PageClient(origin, this)
         web.webChromeClient = chrome
         bridge.attach(web)
-        root.addView(web, 0, FrameLayout.LayoutParams(-1, -1))
+        // Over the app's own picture, under everything else.
+        root.addView(web, 1, FrameLayout.LayoutParams(-1, -1))
     }
 
     private fun listen() {
@@ -202,6 +210,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         if (::bridge.isInitialized) {
             sound.stop()
             tv.stop()
+            player.close()
             media.clear()
             Session.clear()
             KeepAliveService.stop(this)
@@ -241,9 +250,16 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
 
     override fun onPageStarted() {
         bridge.lost()
+        letGoOfFilm()
         pageHasBack = false
         screen.immersive(false)
         refreshBack()
+    }
+
+    /** The page that asked for it is gone. */
+    private fun letGoOfFilm() {
+        player.close()
+        under.place(PlayerPlace())
     }
 
     override fun onPageShown() {
@@ -272,6 +288,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         bridge.lost()
         media.clear()
         Session.clear()
+        letGoOfFilm()
         root.removeView(web)
         // Not inside the old page's own call: it's destroyed there.
         root.post { newPageAfterCrash(address, ask = again) }

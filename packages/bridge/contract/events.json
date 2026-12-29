@@ -40,5 +40,41 @@
       "failed": false
     }
   },
+  {
+    "event": "player",
+    "data": {
+      "turn": 3,
+      "state": "ready",
+      "playing": true,
+      "seeking": false,
+      "at": 61.5,
+      "atWall": 1798560000000,
+      "rate": 1.015,
+      "length": 5400.5,
+      "loaded": [[60.5, 95.5]],
+      "w": 1920,
+      "h": 804
+    }
+  },
+  {
+    "event": "player",
+    "data": {
+      "turn": 4,
+      "state": "failed",
+      "playing": false,
+      "seeking": false,
+      "at": 0,
+      "atWall": 1798560000000,
+      "rate": 0.75,
+      "loaded": [],
+      "w": 0,
+      "h": 0,
+      "why": "expired"
+    }
+  },
+  {
+    "event": "player.words",
+    "data": { "turn": 3, "track": 1, "from": 62.5, "to": 64, "text": "Hello.\nWho's there?" }
+  },
   { "event": "update", "data": { "state": "loading", "version": "2026.12.30", "required": false } }
 ]

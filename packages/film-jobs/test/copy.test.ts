@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { messageOf } from '../src/failure.ts';
 import { siteOf } from '../src/site.ts';
 import { sure } from '../src/sure.ts';
 import { Taker } from '../src/taker.ts';
@@ -126,6 +127,21 @@ describe('copying a film', () => {
     // Its start, and the few places that tell whether it's here already.
     expect(site.asked.length).toBe(5);
     nothingLeft();
+  });
+
+  it('stops at a film that’s too big, also when its link never said so', async () => {
+    fresh({ limits: { biggest: SIZE - 1 } });
+    const why = 'film_too_big';
+    expect(await w.over(await w.start(copy()))).toMatchObject({ state: 'failed', why });
+    expect(site.asked.length).toBe(5);
+    site.films.set('/film', { bytes: mp4, noRanges: true, noLength: true });
+    expect(await w.over(await w.start(copy()))).toMatchObject({ state: 'failed', why });
+    nothingLeft();
+  });
+
+  it('keeps links out of what it says went wrong', () => {
+    const error = new TypeError('fetch failed: https://films.example/a.mp4?key=secret (reset)');
+    expect(messageOf(error)).toBe('fetch failed: the link (reset)');
   });
 
   it('tries for a while when the site is down, and says it’s waiting', async () => {

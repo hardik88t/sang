@@ -51,7 +51,8 @@ test('without a connection a menu says why it stays closed, and opens the next t
 });
 
 test.describe('once a newer Sang has taken its place', () => {
-  /** As after a deploy: the parts this page knows of are gone, until the page itself is loaded again. */
+  /** As after a deploy, for a browser that kept none of them: the parts this page knows of are gone, until the page
+      itself is loaded again. */
   async function replace(page: Page) {
     let old = true;
     page.on('request', (request) => {
@@ -61,7 +62,7 @@ test.describe('once a newer Sang has taken its place', () => {
   }
 
   test('a page loads itself again when nothing is lost by it', async ({ person }) => {
-    const asha = await person('asha');
+    const asha = await person('asha', { keeps: false });
     const { page } = asha;
     await asha.open('/');
     await expect(title(page, 'Home')).toBeAttached();
@@ -73,7 +74,7 @@ test.describe('once a newer Sang has taken its place', () => {
   });
 
   test('a page leaves it to someone who is in a room', async ({ person }) => {
-    const asha = await person('asha');
+    const asha = await person('asha', { keeps: false });
     const { page } = asha;
     await inRoomInCorner(asha);
     await replace(page);

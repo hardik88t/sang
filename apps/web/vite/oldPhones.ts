@@ -20,13 +20,17 @@ export function oldPhones(): Plugin {
   return {
     name: 'old-phones',
     apply: 'build',
-    generateBundle(_options, bundle) {
-      const found = Object.values(bundle).flatMap((file) =>
-        file.type === 'chunk'
-          ? TOO_NEW.flatMap((name) => file.code.match(name)?.[0] ?? []).map((name) => `${name}…) in ${file.fileName}`)
-          : [],
-      );
-      if (found.length) throw new Error(`Older Android phones don't have ${found.join(', ')}: see vite/oldPhones.ts`);
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const found = Object.values(bundle).flatMap((file) => {
+          // Workers are built by themselves, and arrive here as they are.
+          const code = file.type === 'chunk' ? file.code : file.fileName.endsWith('.js') ? String(file.source) : '';
+          const names = TOO_NEW.flatMap((name) => code.match(name)?.[0] ?? []);
+          return names.map((name) => `${name}…) in ${file.fileName}`);
+        });
+        if (found.length) throw new Error(`Older Android phones don't have ${found.join(', ')}: see vite/oldPhones.ts`);
+      },
     },
   };
 }

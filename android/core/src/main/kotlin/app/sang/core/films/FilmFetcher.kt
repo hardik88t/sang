@@ -4,7 +4,6 @@ import app.sang.core.bridge.ErrorCode
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URISyntaxException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -129,7 +128,7 @@ class FilmFetcher(private val film: FilmFile, private val host: FetchHost, priva
 
     private suspend fun load(gap: LongRange): Result {
         val connection = try {
-            URI(film.record.url).toURL().openConnection() as HttpURLConnection
+            address(film.record.url).openConnection() as HttpURLConnection
         } catch (_: URISyntaxException) {
             return Result.Stop(ErrorCode.FAILED)
         } catch (_: IOException) {

@@ -1,5 +1,20 @@
 package app.sang.core.films
 
+import java.net.MalformedURLException
+import java.net.URL
+
+/** May a film be fetched from there? Only over https. An app made for the site on this computer may ask this computer too. */
+fun mayAsk(url: String, origin: String): Boolean = try {
+    val (from, site) = address(url) to address(origin)
+    from.protocol == "https" || (site.protocol == "http" && from.protocol == "http" && from.host == site.host)
+} catch (_: MalformedURLException) {
+    false
+}
+
+/** Not through URI, as Java would have it: that refuses signs like | and [ that browsers leave in an address. */
+@Suppress("DEPRECATION")
+internal fun address(url: String) = URL(url)
+
 /** `Content-Range: bytes 0-99/1000`. */
 data class ContentRange(val first: Long, val last: Long, val size: Long?) {
     companion object {

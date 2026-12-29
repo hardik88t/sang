@@ -25,11 +25,24 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Films kept in Sang, 50 GB at most: src/kept/space.ts. scripts/deploy.ts makes the bucket.
+  "r2_buckets": [{ "binding": "FILMS", "bucket_name": "sang-beta-films" }],
   "kv_namespaces": [{ "binding": "APP", "id": "00000000000000000000000000000000" }],
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }, { "name": "USERS", "class_name": "UserChannel" }]
+    "bindings": [
+      { "name": "ROOMS", "class_name": "RoomObject" },
+      { "name": "USERS", "class_name": "UserChannel" },
+      { "name": "JOBS", "class_name": "FilmJob" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject", "UserChannel"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RoomObject", "UserChannel"] },
+    { "tag": "v2", "new_sqlite_classes": ["FilmJob"] }
+  ],
+  // Copying a big film may take more than the usual 30 seconds of thinking between two alarms.
+  "limits": { "cpu_ms": 300000 },
+  // src/kept/chores.ts
+  "triggers": { "crons": ["*/10 * * * *"] },
   // Per minute, counted by Cloudflare: src/limits/index.ts says what each is for.
   "ratelimits": [
     { "name": "LIMIT_SIGN_IN", "namespace_id": "7201", "simple": { "limit": 20, "period": 60 } },

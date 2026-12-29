@@ -3,7 +3,7 @@
 // Each picture shows its own time and number, so a screenshot says where the film was. There is a
 // short click at each full second.
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CACHE } from './cache.ts';
@@ -59,6 +59,16 @@ export function makeFilm(name: FilmName): Shape & { file: string } {
     fs.renameSync(part, file);
   }
   return { ...shape, file };
+}
+
+/** The same to look at, but of a length nobody else's has: Sang keeps the same film only once. */
+export function ownFilm(name: FilmName, into: string): string {
+  // A box that every player skips.
+  const free = Buffer.alloc(randomInt(8, 100_000));
+  free.writeUInt32BE(free.length);
+  free.write('free', 4);
+  fs.writeFileSync(into, Buffer.concat([fs.readFileSync(makeFilm(name).file), free]));
+  return into;
 }
 
 // `pnpm --filter @sang/e2e films`

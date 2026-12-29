@@ -4,7 +4,11 @@ import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -19,7 +23,14 @@ class BridgeTest {
         Json.parseToJsonElement(File(System.getProperty("sang.contract"), "$name.json").readText()).jsonArray.map { it.jsonObject }
 
     private fun <T> roundTrip(serializer: KSerializer<T>, value: JsonElement, what: String) =
-        assertEquals(what, value, strict.encodeToJsonElement(serializer, strict.decodeFromJsonElement(serializer, value)))
+        assertEquals(what, plain(value), plain(strict.encodeToJsonElement(serializer, strict.decodeFromJsonElement(serializer, value))))
+
+    /** The page writes 60 where Kotlin writes 60.0: the same number. */
+    private fun plain(value: JsonElement): Any? = when (value) {
+        is JsonObject -> value.mapValues { plain(it.value) }
+        is JsonArray -> value.map(::plain)
+        is JsonPrimitive -> if (value.isString) value.content else value.doubleOrNull ?: value.content
+    }
 
     @Test fun `every call has an example that reads the same here as on the page`() {
         val examples = examples("calls")

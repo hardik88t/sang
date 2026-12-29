@@ -1,6 +1,7 @@
-import { type PlaylistDetails, routes } from '@sang/protocol';
+import { type PartialWhy, type PlaylistDetails, routes } from '@sang/protocol';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
+import type * as z from 'zod/mini';
 import { api, sentence } from '@/app/api.ts';
 import { orNone, shown } from '@/app/loaded.ts';
 import { queryClient } from '@/app/queries.ts';
@@ -11,11 +12,20 @@ import { libraryAt, sharedAt, watchAt } from '@/features/library/places.ts';
 import { playlistQuery, refresh } from '@/features/library/queries.ts';
 import { useAround } from '@/features/library/useAround.ts';
 import { useVideos, type Videos } from '@/features/library/useVideos.ts';
-import { FOLLOWS, filmView, PARTLY, playlistView } from '@/features/library/view.ts';
+import { FOLLOWS, filmView, playlistView } from '@/features/library/view.ts';
 import { count, type Loaded, say } from '@/ui';
 import { Playlist, type PlaylistData } from './Playlist.tsx';
 
 const { playlists } = routes;
+/** Why some of what a playlist follows is missing. */
+const PARTLY: Record<z.infer<typeof PartialWhy>, string> = {
+  nokey: 'These are the newest ones: YouTube shows no more without a key. Whoever runs this Sang can add one.',
+  off: 'These are the newest ones: the YouTube Data API isn’t turned on for this Sang’s key.',
+  blocked: 'These are the newest ones: this Sang’s Google key isn’t allowed to ask YouTube.',
+  limit: 'These are the newest ones: Sang asked YouTube too much today. The rest come tomorrow.',
+  refused: 'These are the newest ones: YouTube didn’t give the rest.',
+  long: 'These are the first ones: it holds more than a playlist can.',
+};
 
 export function PlaylistPage() {
   const { id } = useParams({ from: '/inside/framed/playlist/$id' });

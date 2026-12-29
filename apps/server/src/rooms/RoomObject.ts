@@ -1,8 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { randomId } from '@sang/kit';
-import { CLOSE, type Film, PING, PONG } from '@sang/protocol';
+import { CLOSE, PING, PONG } from '@sang/protocol';
 import { type Caller, type RoomConfig, RoomCore } from '@sang/room';
-import type { PlaybackRoom } from '@sang/sync/room';
+import type { FilmNews, PlaybackRoom } from '@sang/sync/room';
 import type { Env } from '../core/env.ts';
 import { forLog } from '../core/errors.ts';
 import type { RoomNow } from '../db/schema/index.ts';
@@ -225,8 +225,8 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   /** A film has a new version, such as a finished copy: if it is on here, everyone goes on with that one. */
-  renewFilm(film: Film) {
-    this.#with((core) => core.part<PlaybackRoom>('playback').renew(film));
+  renewFilm(news: FilmNews) {
+    this.#with((core) => core.part<PlaybackRoom>('playback').renew(news));
   }
 
   /** The room is no more. */

@@ -1,5 +1,6 @@
 import { routes } from '@sang/protocol';
 import { QueryClient } from '@tanstack/react-query';
+import { ANSWERS } from '@/sw/names.ts';
 import { ApiError, ask } from './api.ts';
 import { leaveRoom } from './room.ts';
 
@@ -26,4 +27,6 @@ export const roomsQuery = { ...ask(routes.rooms.list, {}), staleTime: 2_000, ref
 export function forgetEverything() {
   leaveRoom();
   queryClient.clear();
+  // What the service worker kept to show without a connection.
+  if ('caches' in globalThis) void caches.delete(ANSWERS);
 }

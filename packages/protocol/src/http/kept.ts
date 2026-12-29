@@ -1,0 +1,43 @@
+import * as z from 'zod/mini';
+import { route } from './route.ts';
+
+// Owner: the storage thread. Films Sang keeps itself, so they play when their link doesn't.
+
+/** What is being done to a film now. */
+export const FilmWork = z.object({
+  /** queued: it waits for its turn. waiting: something was busy, and it's tried again by itself. */
+  state: z.enum(['queued', 'running', 'waiting']),
+  doing: z.enum(['copy', 'convert', 'shrink', 'unpack']),
+  pct: z.number(),
+  /** Its place in line, from 1. */
+  place: z.nullable(z.number()),
+});
+export type FilmWork = z.infer<typeof FilmWork>;
+
+export const KeptFilm = z.object({
+  /**
+   * off: this Sang keeps no films. never: it can't keep this one, and `why` says so. none: nobody asked for it.
+   * coming: it isn't there yet. part: its link stopped, and it plays up to there. failed: `why` says what happened.
+   */
+  state: z.enum(['off', 'never', 'none', 'coming', 'ready', 'part', 'failed']),
+  why: z.nullable(z.string()),
+  /** What it takes. */
+  bytes: z.nullable(z.number()),
+  /** When it's deleted by itself; null: it stays. */
+  goesAt: z.nullable(z.number()),
+  /** Theirs to stop and to delete. */
+  mine: z.boolean(),
+  work: z.nullable(FilmWork),
+});
+export type KeptFilm = z.infer<typeof KeptFilm>;
+
+/** The room the film is on or next in: that's enough to see it there. */
+const room = z.optional(z.string());
+
+export const kept = {
+  get: route('GET', '/api/films/:key/kept', { in: z.object({ room }), out: KeptFilm }),
+  /** Asks Sang to keep it. Asked twice, or after somebody else, it's the same film. */
+  keep: route('POST', '/api/films/:key/kept', { limit: 'lookup', in: z.object({ room }), out: KeptFilm }),
+  /** Stops it, or deletes it. The video stays where it is, and plays from its own link again. */
+  remove: route('DELETE', '/api/films/:key/kept', { in: z.object({ room }), out: KeptFilm }),
+};

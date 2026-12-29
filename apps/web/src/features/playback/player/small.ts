@@ -16,14 +16,16 @@ type SafariVideo = HTMLVideoElement & {
   webkitPresentationMode?: string;
 };
 
+/**
+ * `changed`: the film left the page for the small window, or came back. Never so in the Android app (`app`): there the
+ * whole page becomes the small window, with the film in it (features/phone/useSmallWindow.ts).
+ */
 export function createSmallWindow(el: HTMLVideoElement, app: Native['pip'], changed: (on: boolean) => void) {
   const v = el as SafariVideo;
-  const isOn = () =>
-    app?.state.get().on || document.pictureInPictureElement === el || v.webkitPresentationMode === 'picture-in-picture';
+  const isOn = () => document.pictureInPictureElement === el || v.webkitPresentationMode === 'picture-in-picture';
   const tell = () => changed(isOn());
   const names = ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'];
   for (const n of names) el.addEventListener(n, tell);
-  const off = app?.state.subscribe(tell);
 
   /** null: done. Otherwise why not. */
   async function toggle(): Promise<SmallRefused | null> {
@@ -50,8 +52,7 @@ export function createSmallWindow(el: HTMLVideoElement, app: Native['pip'], chan
     toggle,
     stop() {
       for (const n of names) el.removeEventListener(n, tell);
-      off?.();
-      if (!app && isOn()) void toggle();
+      if (isOn()) void toggle();
     },
   };
 }

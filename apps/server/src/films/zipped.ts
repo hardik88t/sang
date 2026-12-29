@@ -1,29 +1,26 @@
 import { Fail, replyFor, siteOf, startOf, type ZipFilm } from '@sang/film-jobs';
 import { Problem, problemOf } from '@sang/library';
 import { sql } from 'drizzle-orm';
+import { read } from '../core/batch.ts';
 import type { Db } from '../core/db.ts';
-import { refuse } from '../core/errors.ts';
 import type { VideoInfo } from '../db/schema/library.ts';
 import { tell } from '../library/sites.ts';
-import { mimeOf } from './mime.ts';
+import { mimeOf, versionOf } from './mime.ts';
 
 export interface Zipped {
   sourceId: string;
   /** The zip's own link. It never leaves the server. */
   link: string;
-  film: ZipFilm & { start?: number };
-  info: VideoInfo;
+  /** Where in the zip it is, as JSON: `ZipFilm`, and once that's known `start`. */
+  entry: string;
+  info: string;
 }
 
 /** Where a film from a zip is. */
-export async function zipOf(db: Db, key: string): Promise<Zipped | null> {
-  const [row] = await db.all<{ sourceId: string; link: string; entry: string; info: string }>(sql`
+export const zipRow = (key: string) =>
+  read<Zipped>(sql`
     SELECT s.id AS sourceId, s.ref AS link, sv.entry, v.info FROM source_videos sv JOIN sources s ON s.id = sv.source_id
     JOIN videos v ON v.id = sv.video_id WHERE sv.video_id = ${key} AND s.kind = 'zip' LIMIT 1`);
-  return row
-    ? { ...row, film: JSON.parse(row.entry) as Zipped['film'], info: JSON.parse(row.info) as VideoInfo }
-    : null;
-}
 
 const HEADERS = {
   'access-control-allow-origin': '*',
@@ -37,15 +34,13 @@ const HEADERS = {
  */
 export async function sendZipped(
   db: Db,
-  { key, version }: { key: string; version: string },
+  key: string,
+  { sourceId, link, entry, info }: Zipped,
   request: Request,
   later: (work: Promise<unknown>) => void,
 ): Promise<Response> {
-  const zip = await zipOf(db, key);
-  if (!zip) return refuse('gone', 'That film isn’t there any more');
-  if (zip.info.version !== version) return refuse('gone', 'This film’s file has changed. Open it again');
-  const { link, film } = zip;
-  const type = mimeOf(zip.info) ?? 'application/octet-stream';
+  const film = JSON.parse(entry) as ZipFilm & { start?: number };
+  const about = JSON.parse(info) as VideoInfo;
   const options = { fetch: (url: string, init?: RequestInit) => fetch(url, init) };
   const headers = (name: string) => request.headers.get(name);
   const reply = replyFor(
@@ -55,7 +50,7 @@ export async function sendZipped(
       ifRange: headers('if-range'),
       ifNoneMatch: headers('if-none-match'),
     },
-    { size: film.size, type, tag: version },
+    { size: film.size, type: mimeOf(about) ?? 'application/octet-stream', tag: versionOf({ info }) },
   );
   const answer = (body: ReadableStream<Uint8Array> | null) =>
     new Response(body, {
@@ -69,7 +64,7 @@ export async function sendZipped(
     if (film.start === undefined)
       later(
         db.run(sql`UPDATE source_videos SET entry = json_set(entry, '$.start', ${start})
-          WHERE source_id = ${zip.sourceId} AND video_id = ${key}`),
+          WHERE source_id = ${sourceId} AND video_id = ${key}`),
       );
     const site = siteOf({ kind: 'entry', url: link, film, start }, options);
     const { body } = film.squeezed

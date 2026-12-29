@@ -27,7 +27,7 @@ export function Frame({ mini, children, ...side }: FrameProps) {
         <main
           id="main"
           tabIndex={-1}
-          className="ml-(--side-w) min-h-dvh pb-[calc(var(--tabs-h)+var(--safe-b)+var(--mini-h,0px))] outline-none"
+          className="ml-(--side-w) min-h-dvh pb-[calc(var(--bar-h)+var(--safe-b)+var(--mini-h))] outline-none"
         >
           {children}
         </main>

@@ -125,6 +125,10 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   a film alone, never both: starting one ends the other. The page asks first when that would take someone out of a room.
   It goes on at the same second after a reload (`kept.ts`), and after the computer slept (`livingTimers`, `packages/kit`).
   A slow answer about a film never replaces one picked later. "Watch together" takes the film, its second and the queue along.
+- **Films a browser can't play by itself.** It plays an MKV with AC-3 or DTS sound mute, an HEVC picture black, and says nothing.
+  So a film the server marks `ready: 'check'`, or one that plays without its picture or sound, is looked into (`player/inside`).
+  What can be helped is handed to the `<video>` in pieces (`player/pieces`): the picture as it is, the sound made into AAC on the
+  device, all from one reading of the file. What can't be helped is said. The picture is never encoded again on a device.
 - A film comes from a `FilmSource` (`source.ts`: the server). A made-up player and room for tests: `@sang/sync/testing`.
 
 ## On the device
@@ -142,9 +146,11 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   rest by way of a page's worker, and what neither has from the film's site. So a film never stops because saving did.
 - **On a shared device** a film belongs to the accounts that watched or downloaded it. Pages show `mine(films, name)`. Signing
   out leaves them there.
-- **The app**: `src/sw` keeps each build as a whole and opens Sang from it at once. The service worker is built after the app
-  (`vite/serviceWorker.ts`), since it has to know every file's name. The last answers of the server are kept for a slow
-  connection, and who is signed in also for none. `forgetEverything()` clears them. There is no service worker in `pnpm dev`.
+- **The app**: `src/sw` keeps each build as a whole. The server's page opens when it comes within 400 ms, so a new Sang is
+  there right after a deploy; else the kept one does. "A new version is ready" is for a tab that's of an older build than
+  the one kept. The service worker is built after the app (`vite/serviceWorker.ts`), since it has to know every file's
+  name. The last answers of the server are kept for a slow connection, and who is signed in also for none.
+  `forgetEverything()` clears them. There is no service worker in `pnpm dev`.
 
 ## HTTP
 

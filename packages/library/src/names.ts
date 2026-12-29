@@ -30,7 +30,7 @@ export function nameOfLink(link: string): string {
     } catch {
       // as it is, then
     }
-    const name = tidy(withoutKind(last).replace(/[._]+/g, ' '), 120);
+    const name = tidy(filmName(last), 120);
     return name && !/^(index|master|playlist|video|stream)$/i.test(name) ? name : u.host;
   } catch {
     return 'Video link';

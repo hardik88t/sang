@@ -1,7 +1,9 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { early } from './vite/early.ts';
 import { firstLoad } from './vite/firstLoad.ts';
+import { oldPhones } from './vite/oldPhones.ts';
 import { serviceWorker } from './vite/serviceWorker.ts';
 
 // The Worker runs beside Vite in development (scripts/dev.ts). It sees the page's own address, so the
@@ -9,7 +11,8 @@ import { serviceWorker } from './vite/serviceWorker.ts';
 const worker = `http://127.0.0.1:${process.env.WORKER_PORT ?? 8787}`;
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), firstLoad(), serviceWorker()],
+  // The service worker names every file, so it comes after those that make one. Then all of it is looked at.
+  plugins: [react(), tailwindcss(), early(), firstLoad(), serviceWorker(), oldPhones()],
   resolve: { alias: { '@': `${import.meta.dirname}/src` } },
   build: {
     target: 'es2023',

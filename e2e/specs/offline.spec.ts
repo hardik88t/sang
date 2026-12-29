@@ -1,10 +1,13 @@
 // What stays on a person's own device: the app, and the films they watched or downloaded.
 import type { Page } from '@playwright/test';
 import { routes } from '@sang/protocol';
-import { makeFilm } from '../kit/film.ts';
+import { SANG } from '../kit/beta.ts';
+import { deploy, NEWER } from '../kit/deploy.ts';
+import { type FilmName, makeFilm } from '../kit/film.ts';
+import { GOOD } from '../kit/line.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test, type World } from '../kit/test.ts';
-import { plays, second, wake } from '../kit/watching.ts';
+import { film, plays, second, wake } from '../kit/watching.ts';
 
 /** What this device wrote down about its films: how many bytes of each are here, and of how many. */
 const saved = (page: Page) =>
@@ -38,8 +41,9 @@ async function settles({ page }: Person) {
   await expect.poll(isHere).toBe(true);
 }
 
-async function hasFilm(who: Person, world: World, name: string, film: Parameters<typeof makeFilm>[0] = 'one minute') {
-  const link = world.films.add(`${who.name}/${name}.mp4`, makeFilm(film).file);
+async function hasFilm(who: Person, world: World, name: string, which: FilmName = 'one minute') {
+  const { file, box = 'mp4' } = makeFilm(which);
+  const link = world.films.add(`${who.name}/${name}.${box}`, file, box === 'mkv' ? 'video/x-matroska' : 'video/mp4');
   const { videos } = await who.call(routes.library.add, { links: [link] });
   return { key: videos[0]?.key ?? '', path: new URL(link).pathname };
 }
@@ -69,6 +73,26 @@ test('a film that was watched plays again with no connection, from any place in 
   await expect.poll(() => plays(page)).toBe(true);
 });
 
+test('a film no browser plays by itself has its sound without a connection too', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { key } = await hasFilm(asha, world, 'Ferry', 'MKV with AC-3');
+  const heard = async () => (await film(page)).sound;
+  await asha.open('/library');
+  await settles(asha);
+  await asha.open(`/watch/${key}`);
+  await expect.poll(heard).toBeGreaterThan(0);
+  await expect.poll(() => isWhole(page), { timeout: 20_000 }).toBe(true);
+
+  asha.line.set('cut');
+  await page.goto('about:blank');
+  await asha.open(`/watch/${key}`);
+  await expect.poll(() => plays(page)).toBe(true);
+  await expect.poll(heard).toBeGreaterThan(0);
+  const before = await second(page);
+  await expect.poll(() => second(page)).toBeGreaterThan(before + 1);
+});
+
 for (const state of ['cut', 'silent'] as const)
   test(`opens after one visit with a connection that is ${state}`, async ({ person }) => {
     const asha = await person('asha');
@@ -82,6 +106,65 @@ for (const state of ['cut', 'silent'] as const)
     await expect(page.getByText(asha.name).filter({ visible: true }).first()).toBeVisible();
     expect(Date.now() - began).toBeLessThan(4000);
   });
+
+test.describe('after a deploy', () => {
+  let undo: () => void = () => {};
+  test.afterEach(() => undo());
+
+  /** Someone who has all of the Sang from before. */
+  async function hadTheOld(person: (name: string) => Promise<Person>, world: World) {
+    const asha = await person('asha');
+    await asha.open('/');
+    await settles(asha);
+    await expect(asha.page.locator(NEWER)).toHaveCount(0);
+    undo = deploy(world.internet);
+    return asha;
+  }
+  const isReady = (page: Page) => page.getByText('A new version of Sang is ready');
+  const isMade = (page: Page) => expect(page.getByRole('button', { name: 'New room' })).toBeVisible();
+
+  test('the new Sang opens at once, and says nothing of it', async ({ world, person }) => {
+    const asha = await hadTheOld(person, world);
+    const { page } = asha;
+    await asha.open('/');
+    await expect(page.locator(NEWER)).toHaveCount(1);
+    await isMade(page);
+    // It's kept whole as well, and takes over by itself.
+    const build = () =>
+      page.evaluate(async () => {
+        const found = await navigator.serviceWorker.getRegistration();
+        return found?.waiting || found?.installing ? 'on its way' : (await caches.keys()).join();
+      });
+    await expect.poll(build, { timeout: 15_000 }).toContain('sang:shell:abcabcabcabc');
+    await expect(isReady(page)).toBeHidden();
+  });
+
+  test('over a slow connection the kept Sang opens first, and says that there’s a new one', async ({
+    world,
+    person,
+  }) => {
+    const { page, line } = await hadTheOld(person, world);
+    line.shape = { up: { delay: 400, jitter: 0 }, down: { delay: 400, jitter: 0 } };
+    await page.reload();
+    await isMade(page);
+    await expect(page.locator(NEWER)).toHaveCount(0);
+    line.shape = GOOD;
+    await expect(isReady(page)).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Reload' }).click();
+    await expect(page.locator(NEWER)).toHaveCount(1);
+    await isMade(page);
+  });
+
+  test('while the server is down the kept Sang opens', async ({ world, person }) => {
+    const { page } = await hadTheOld(person, world);
+    undo();
+    undo = () => world.internet.down(SANG, false);
+    world.internet.down(SANG, true);
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeAttached();
+    await expect(page.locator(NEWER)).toHaveCount(0);
+  });
+});
 
 const heavy = 'two heavy minutes';
 

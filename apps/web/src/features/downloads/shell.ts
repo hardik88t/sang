@@ -1,9 +1,9 @@
 // The service worker (src/sw), as a page sees it: started once the page is up, and asked to keep the app here.
 import { createStore, type Readable } from '@sang/kit';
-import type { Tell } from '@/sw/names.ts';
+import { SHELLS, type Tell } from '@/sw/names.ts';
 
 const fresh = createStore(false);
-/** Another version of Sang is here whole. The next time this page loads, it's that one. */
+/** A newer version of Sang than this page is here whole. */
 export const newVersion: Readable<boolean> = fresh;
 
 /** A tab can stay open for weeks. */
@@ -29,21 +29,34 @@ export async function controlled(): Promise<boolean> {
 
 const tell = (worker: ServiceWorker | null, what: Tell) => worker?.postMessage(what);
 
+/** The page and its main script are of one build. */
+const MAIN = () => document.querySelector<HTMLScriptElement>('script[type=module]')?.getAttribute('src') ?? '';
+
+/** A worker's own build is here whole before it waits. Most pages come from the server, and are of that build already. */
+async function isOfNewest(): Promise<boolean> {
+  const newest = (await caches.keys()).filter((name) => name.startsWith(SHELLS)).at(-1);
+  const page = newest && (await (await caches.open(newest)).match('/'));
+  return !page || (await page.text()).includes(MAIN());
+}
+
 /** Call it when the page has nothing better to do: the first time, the whole app is fetched. */
 export async function keepShell(): Promise<void> {
   const found = await register();
   if (!found) return;
-  // This page came from the newest one that's here, so the one that waits for it can go ahead.
-  tell(found.waiting, 'take over');
+  const settle = async (worker: ServiceWorker) => {
+    if (await isOfNewest()) tell(worker, 'take over');
+    else fresh.set(true);
+  };
+  const follow = (worker: ServiceWorker | null) =>
+    worker?.addEventListener('statechange', () => {
+      if (worker.state === 'installed') void settle(worker);
+    });
+  found.addEventListener('updatefound', () => follow(found.installing));
+  follow(found.installing);
+  if (found.waiting) await settle(found.waiting);
   await controlled();
   tell(navigator.serviceWorker.controller, 'fill');
 
-  found.addEventListener('updatefound', () => {
-    const { installing } = found;
-    installing?.addEventListener('statechange', () => {
-      if (installing.state === 'installed') fresh.set(true);
-    });
-  });
   let looked = Date.now();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || Date.now() - looked < LOOK_MS) return;

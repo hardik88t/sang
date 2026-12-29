@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2024", "WebWorker", "WebWorker.AsyncIterable"],
+    "lib": ["ES2023", "WebWorker", "WebWorker.AsyncIterable"],
     "types": [],
     "paths": { "@/*": ["./src/*"] }
   },

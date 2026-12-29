@@ -4,7 +4,7 @@ import { answer, isKept, keepMe } from './answers.ts';
 import { orKept } from './extras.ts';
 import { film } from './film.ts';
 import type { Tell } from './names.ts';
-import { fill, forgetOld, freshenPage, isPart, keptPage, part } from './shell.ts';
+import { fill, forgetOld, isPart, page, part } from './shell.ts';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -13,7 +13,9 @@ self.addEventListener('install', (event) => {
   if (self.registration.active) event.waitUntil(fill());
 });
 self.addEventListener('activate', (event) => {
-  event.waitUntil(forgetOld().then(() => self.clients.claim()));
+  // The browser then asks for a page while this worker starts, so it costs no time.
+  const ahead = self.registration.navigationPreload?.enable();
+  event.waitUntil(Promise.allSettled([forgetOld(), ahead]).then(() => self.clients.claim()));
 });
 self.addEventListener('message', (event) => {
   const told = event.data as Tell;
@@ -24,24 +26,18 @@ self.addEventListener('message', (event) => {
 /** Not pages of the app, though a person can open them. */
 const NOT_PAGES = /^\/(api|app|ws|media|film|version\.json|\.well-known)(\/|$)/;
 
-async function page(event: FetchEvent): Promise<Response> {
-  const kept = await keptPage();
-  if (!kept) return fetch(event.request);
-  event.waitUntil(freshenPage().catch(() => {}));
-  return kept;
-}
-
 /** What to do with a request, or nothing: then the browser goes on as if this weren't here. */
 function answerTo(event: FetchEvent): Promise<Response> | null {
   const { request } = event;
   if (request.method !== 'GET') return null;
   const { origin, pathname } = new URL(request.url);
+  const wait = (work: Promise<unknown>) => event.waitUntil(work);
   const isMedia = ['image', 'track', 'audio'].includes(request.destination);
   if (origin !== self.location.origin) return request.destination === 'image' ? orKept(request) : null;
   if (pathname.startsWith('/film/')) return film(request);
-  if (request.mode === 'navigate') return NOT_PAGES.test(pathname) ? null : page(event);
+  if (request.mode === 'navigate') return NOT_PAGES.test(pathname) ? null : page(event, wait);
   if (isPart(pathname)) return part(pathname);
-  if (isKept(pathname)) return answer(request, (work) => event.waitUntil(work));
+  if (isKept(pathname)) return answer(request, wait);
   return isMedia || pathname.startsWith('/api/') || pathname.startsWith('/media/') ? orKept(request) : null;
 }
 

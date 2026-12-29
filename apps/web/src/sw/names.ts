@@ -1,3 +1,5 @@
+/** Each build of the app has a cache of its own, with this before its name. */
+export const SHELLS = 'sang:shell:';
 /** The last answers of the server. The page deletes them when someone signs out (app/queries.ts). */
 export const ANSWERS = 'sang:answers';
 /** What the page tells the service worker. */

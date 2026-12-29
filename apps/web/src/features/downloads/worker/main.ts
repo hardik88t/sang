@@ -15,14 +15,18 @@ declare const self: DedicatedWorkerGlobalScope;
 const channel = new BroadcastChannel(CHANNEL);
 const post = (message: Post) => channel.postMessage(message);
 
-const rules = Promise.withResolvers<Rules>();
 let last: Rules | null = null;
+let ruled: () => void = () => {};
+/** The page says them first thing. */
+const hasRules = new Promise<void>((resolve) => {
+  ruled = resolve;
+});
 let shelf: Shelf<KnownFilm> | null = null;
 
 /** Every tab's worker hears what people choose, since any of them may be next. */
 function rule(to: Rules) {
   last = to;
-  rules.resolve(to);
+  ruled();
 }
 
 self.onmessage = ({ data, ports: [port] }: MessageEvent<ReadAsk | { rules: Rules }>) => {
@@ -79,7 +83,7 @@ channel.onmessage = async ({ data }: MessageEvent<Post>) => {
 };
 
 void navigator.locks.request(OWNER, async () => {
-  const first = await rules.promise;
+  await hasRules;
   shelf = await Shelf.open<KnownFilm>(
     {
       timers: realTimers,
@@ -93,7 +97,7 @@ void navigator.locks.request(OWNER, async () => {
       known: (row) => void keepExtras(row).catch(() => {}),
       news: (news) => post({ news }),
     },
-    last ?? first,
+    last ?? { tidy: false, sparing: false },
   );
   post({ owner: true });
   // Until this tab closes.

@@ -6,8 +6,8 @@ import { build, type Plugin } from 'vite';
 const ROOT = path.dirname(import.meta.dirname);
 /** Parts larger than this are for films few people have. They're kept on the device once someone needed them. */
 const LARGE = 300_000;
-/** For servers and robots, not for the app. */
-const NOT_NEEDED = new Set(['_headers', 'robots.txt']);
+/** For servers and robots, and what the page has under another name (early.ts). */
+const NOT_NEEDED = new Set(['_headers', 'robots.txt', 'early.js']);
 
 /**
  * Builds the service worker after the app, since it has to know the names of all the app's files: `/sw.js`, which

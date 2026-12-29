@@ -63,10 +63,7 @@ export class TestRoom {
   }
 
   #start(): RoomCore {
-    // One that was put to sleep is gone: an answer it still waited for changes nothing any more.
-    const gone = () => made !== undefined && this.#core !== made;
-    let made: RoomCore | undefined;
-    made = new RoomCore({
+    return new RoomCore({
       config: this.#config,
       parts: this.#options.parts ?? [],
       saved: (key) => structuredClone(this.#store.get(key)),
@@ -74,7 +71,6 @@ export class TestRoom {
       ports: {
         now: this.timers.now,
         send: (socket, frame) => {
-          if (gone()) return;
           const read = JSON.parse(frame) as RoomOut | RoomOut[];
           this.#open.get(socket)?.page.hear(Array.isArray(read) ? read : [read]);
         },
@@ -84,11 +80,9 @@ export class TestRoom {
           open?.page.ended(socket, code);
         },
         lastHeard: (socket) => this.#open.get(socket)?.heardAt ?? null,
-        save: (key, value) => {
-          if (!gone()) this.#store.set(key, structuredClone(value));
-        },
+        save: (key, value) => void this.#store.set(key, structuredClone(value)),
         wakeAt: (time) => {
-          if (!gone()) this.#wakeAt = time;
+          this.#wakeAt = time;
         },
         ask: async (kind, input) => {
           const answer = this.#options.asks?.[kind];
@@ -99,11 +93,11 @@ export class TestRoom {
         id: () => `id${++this.#ids}`,
       },
     });
-    return made;
   }
 
   /** The object is thrown away and made again from what it stored. The connections stay. */
   sleep() {
+    this.#core.stop();
     this.#core = this.#start();
   }
 

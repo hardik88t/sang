@@ -22,7 +22,7 @@ const TOGETHER_MS = 1_000;
 /** "It ended" from a device counts this near the end: a file can be shorter than the film. */
 const NEAR_END_S = 5;
 
-const many = (n: number) => `${n} ${n === 1 ? 'video' : 'videos'}`;
+const many = (n: number, from?: string) => `${n} ${n === 1 ? 'video' : 'videos'}${from ? ` from ${from}` : ''}`;
 
 export function putOn(d: Step, film: Film | null, { pos = 0, play = false }: { pos?: Secs; play?: boolean } = {}) {
   const { s } = d;
@@ -125,8 +125,7 @@ export function opened(d: Step, id: number, got: Extract<OpenedFilm, { ok: true 
       o.queue.items.slice(0, QUEUE_MAX).map(make),
       o.queue.earlier.slice(-QUEUE_MAX).map(make),
     );
-    if (s.queue.items.length && o.by)
-      d.say(`${o.by.name} queued ${many(s.queue.items.length)} from ${o.queue.name || 'a playlist'}`);
+    if (s.queue.items.length && o.by) d.say(`${o.by.name} queued ${many(s.queue.items.length, o.queue.name)}`);
   }
   d.say(o.by ? `${o.by.name} put on ${item.title}` : `Next: ${item.title}`);
 }
@@ -178,7 +177,7 @@ export function changeQueue(d: Step, cmd: QueueCommand, p: Watcher): string | un
       if (n <= 0) return `The queue is full (${QUEUE_MAX} videos at most).`;
       const items = cmd.items.slice(0, n).map((x) => newItem(d, x, own));
       s.queue = line.add(s.queue, items, cmd.first);
-      const what = n === 1 && !cmd.name ? items[0]?.title : `${many(n)} from ${cmd.name || 'a playlist'}`;
+      const what = n === 1 && !cmd.name ? items[0]?.title : many(n, cmd.name);
       d.say(`${p.name} added ${what} to the queue`);
       return n < cmd.items.length ? `Only ${many(n)} fit in the queue (${QUEUE_MAX} at most).` : undefined;
     }

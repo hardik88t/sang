@@ -83,9 +83,26 @@ export const makePlayback: MakePart = (ctx) => {
   went away): the parts hear `away`, then `back` or `leave(…, 'gone' | 'left')`. `CLOSE` names the codes.
 - **Everything said in one step arrives as one frame**, after the state was stored.
 - **Slow work** goes through `ctx.ask`, whose questions are in `packages/protocol/src/room/asks.ts` and answers in
-  `apps/server/src/rooms/asks.ts`. When the answer comes, look again whether the room still wants it.
+  `apps/server/src/rooms/asks.ts`. When the answer comes, look again whether the room still wants it. A room put to sleep
+  while it waited never hears the answer: ask again in `restore` if you still need it.
 - **Time.** `ctx.now()`, and `nextWake()`/`wake()` instead of timers.
-- **Solo** is the same room inside the page: `localRoom` in `@sang/room-client/local`.
+- **Solo** is the same room inside the page: `localRoom` in `@sang/room-client/local`. Give it `saved` and `save` and it goes
+  on where it was after a reload.
+
+### Playback
+
+`packages/sync` holds both sides of staying together, without a browser. The room (`src/room`, the part `playback`, with the
+queue) decides which film is on, where it is and whether it moves. A page (`src/page`) says when it is ready and keeps its
+player on the room's line.
+
+- A film moves while someone pressed play, nobody asked to hold on, and every device that plays it is ready. `turn` counts
+  films, `cue` counts places to be ready at: a new film or a jump is a new cue, and what is said about an older one is void.
+- `pb.state` holds a place (`pos` at the room's time `at`), not a stream of times. It goes out only when it changed.
+- Nobody waits for ever: after `TIMES` (`src/room/waiting.ts`) the room goes on without a device, which catches up.
+- `connectPlayback(room, client, timers)` joins the page's side to a `RoomClient`; `createEngine` drives a `Driver`, the few
+  things a player must be able to do.
+- Other parts: `ctx.part<PlaybackRoom>('playback').onNow()` tells the film and the place. The server: `renew(film)` when a
+  copy is ready. How far people got is kept by the room, through `progress.save`.
 
 In the page, `RoomClient` (`packages/room-client`) connects and comes back by itself. `send` is now or never (play, seek);
 `deliver` arrives once, also after a break (a chat line). Features listen with `client.on('pb.state', …)` before `join()`.

@@ -1,7 +1,8 @@
 import { SPEEDS } from '@sang/protocol';
 import { describe, expect, it } from 'vitest';
 import { YOUTUBE } from '../src/index.ts';
-import { apart, Device, FAR, FakePlayer, House, NEAR, World } from './world.ts';
+import { FakePlayer } from './player.ts';
+import { apart, Device, FAR, House, NEAR, World } from './world.ts';
 
 /** Says its place only now and then, takes a while to jump and to start, and knows few speeds. */
 class FakeYouTube extends FakePlayer {

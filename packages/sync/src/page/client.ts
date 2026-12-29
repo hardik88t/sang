@@ -4,6 +4,7 @@
 // and what's pressed counts for this device alone until the room is back.
 import type {
   Film,
+  Item,
   PlaybackIn,
   PlaybackOut,
   PlaybackState,
@@ -214,6 +215,21 @@ export function createPlaybackClient(hooks: ClientHooks) {
       if (sent) asked.set(id, hooks.local());
       else hooks.refused('');
       return sent;
+    },
+
+    /** What is on here, as a command that puts it on in another room. null when there is nothing to take along. */
+    takeAlong(): QueueCommand | null {
+      const on = self.film();
+      if (!on || on.kind === 'shared') return null;
+      const bare = ({ key, title }: Item): Item => ({ key, title });
+      const { items = [], earlier = [] } = queue ?? {};
+      return {
+        do: 'put',
+        item: bare(on),
+        pos: self.position(),
+        play: shown?.playing ?? false,
+        ...(items.length || earlier.length ? { queue: { items: items.map(bare), earlier: earlier.map(bare) } } : {}),
+      };
     },
 
     /** Something this device noticed: it's ready, the film is over. false when there's no connection. */

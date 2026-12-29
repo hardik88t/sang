@@ -5,17 +5,8 @@ import { FakeTimers, type Timers } from '@sang/kit';
 import type { Asks, Item, OpenedFilm, PlaybackOut, PlaybackState, QueueOut } from '@sang/protocol';
 import { type Caller, type MakePart, type Member, RoomCore, SITE_RULES } from '@sang/room';
 import { type ConnectionEvents, RoomClient } from '@sang/room-client';
-import {
-  connectPlayback,
-  createEngine,
-  createPlaybackClient,
-  type Driver,
-  type DriverState,
-  type FollowLimits,
-  makePlayback,
-  type PlaybackRoom,
-  VIDEO,
-} from '../src/index.ts';
+import { connectPlayback, createEngine, createPlaybackClient, makePlayback, type PlaybackRoom } from '../src/index.ts';
+import { FakePlayer } from './player.ts';
 
 declare const structuredClone: <T>(v: T) => T;
 
@@ -49,103 +40,6 @@ export interface Net {
 }
 export const NEAR: Net = { up: 15, down: 15, jitter: 5 };
 export const FAR: Net = { up: 140, down: 90, jitter: 40 };
-
-/** A player with film in it. */
-export class FakePlayer implements Driver {
-  limits: FollowLimits = VIDEO;
-  length: number | null = null;
-  jumps = 0;
-  stops = 0;
-  why?: DriverState['why'];
-  readonly world: World;
-  readonly #jumpMs: number;
-  readonly #startMs: number;
-  /** Loaded up to here. A stall is a small number. */
-  #loaded = -1;
-  #at = 0;
-  #since: number;
-  #wants = false;
-  #speed = 1;
-  #seekEnds: number | null = null;
-  #startsAt = 0;
-
-  constructor(world: World, jumpMs = 120, startMs = 40, readyIn = 300) {
-    this.world = world;
-    this.#jumpMs = jumpMs;
-    this.#startMs = startMs;
-    this.#since = world.now;
-    world.in(readyIn, () => {
-      this.#catchUp();
-      this.#loaded = Number.POSITIVE_INFINITY;
-    });
-  }
-  #catchUp() {
-    const { now } = this.world;
-    if (this.#seekEnds !== null && now >= this.#seekEnds) {
-      this.#since = Math.max(this.#seekEnds, this.#startsAt);
-      this.#seekEnds = null;
-    }
-    if (this.#wants && this.#seekEnds === null && this.#loaded > this.#at) {
-      const from = Math.max(this.#since, this.#startsAt);
-      const end = Math.min(this.length ?? Number.POSITIVE_INFINITY, this.#loaded);
-      if (now > from) this.#at = Math.min(end, this.#at + ((now - from) / 1000) * this.#speed);
-    }
-    if (this.#seekEnds === null) this.#since = now;
-  }
-  get time() {
-    this.#catchUp();
-    return this.#at;
-  }
-  get paused() {
-    return !this.#wants;
-  }
-  read(): DriverState {
-    this.#catchUp();
-    return {
-      time: this.#at,
-      paused: !this.#wants,
-      seeking: this.#seekEnds !== null,
-      ready: this.#loaded > this.#at + 0.05 && this.#seekEnds === null,
-      rate: this.#speed,
-      ended: this.length !== null && this.#at >= this.length,
-      length: this.length,
-      loadedAt: (at) => this.#loaded > at + 0.5,
-      ...(this.why ? { why: this.why } : {}),
-    };
-  }
-  play() {
-    this.#catchUp();
-    if (this.#wants || this.why === 'tap') return;
-    this.#wants = true;
-    this.#startsAt = this.world.now + this.#startMs;
-  }
-  pause() {
-    this.#catchUp();
-    if (this.#wants) this.stops++;
-    this.#wants = false;
-  }
-  seek(to: number) {
-    this.#catchUp();
-    this.jumps++;
-    this.#at = to;
-    this.#seekEnds = this.world.now + this.#jumpMs;
-  }
-  setRate(rate: number) {
-    this.#catchUp();
-    this.#speed = rate;
-  }
-  /** Nothing to show for a while. */
-  stall(ms: number, moreLoaded = false) {
-    this.#catchUp();
-    if (moreLoaded) this.#startsAt = this.world.now + ms;
-    else this.#loaded = this.#at;
-    this.world.in(ms, () => {
-      this.#catchUp();
-      this.#loaded = Number.POSITIVE_INFINITY;
-      this.#since = this.world.now;
-    });
-  }
-}
 
 /** An answer that comes when the made-up clock says so. A real promise would need the test to wait. */
 const later = <T>(world: World, ms: number, value: T) =>
@@ -192,19 +86,15 @@ export class House {
   }
 
   #start(): RoomCore {
-    const mine = () => made === undefined || this.#core === made;
     const chat: MakePart = () => ({
       name: 'chat',
       accepts: {},
       restore() {},
       snapshot: () => null,
       message() {},
-      said: (text) => {
-        if (mine()) this.said.push(text);
-      },
+      said: (text) => void this.said.push(text),
     });
-    let made: RoomCore | undefined;
-    made = new RoomCore({
+    return new RoomCore({
       config: { id: 'test', name: 'Test', site: SITE_RULES, own: {}, maxPeople: null },
       parts: [makePlayback, chat],
       saved: (key) => structuredClone(this.#store.get(key)),
@@ -213,7 +103,7 @@ export class House {
         now: () => this.world.now,
         send: (socket, frame) => {
           const line = this.lines.get(socket);
-          if (mine()) line?.device.arrive(socket, () => line.events.heard(frame));
+          line?.device.arrive(socket, () => line.events.heard(frame));
         },
         close: (socket, code) => {
           const line = this.lines.get(socket);
@@ -221,11 +111,8 @@ export class House {
           line?.device.arrive(socket, () => line.events.closed(code));
         },
         lastHeard: () => null,
-        save: (key, value) => {
-          if (mine()) this.#store.set(key, structuredClone(value));
-        },
+        save: (key, value) => void this.#store.set(key, structuredClone(value)),
         wakeAt: (time) => {
-          if (!mine()) return;
           this.#stopWake?.();
           this.#stopWake =
             time === null ? null : this.world.in(time - this.world.now, () => this.step((c) => c.wake()));
@@ -235,7 +122,6 @@ export class House {
         id: () => `id${++this.#ids}`,
       },
     });
-    return made;
   }
   #answer(kind: keyof Asks, input: unknown) {
     if (kind === 'progress.save') {
@@ -258,6 +144,7 @@ export class House {
 
   /** The room is put away and made again from what it stored. */
   sleep() {
+    this.#core.stop();
     this.#core = this.#start();
   }
   step(act: (core: RoomCore) => void) {

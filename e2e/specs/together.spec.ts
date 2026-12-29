@@ -13,7 +13,17 @@ const write = async (page: Page, text: string) => {
   await page.getByRole('textbox', { name: 'Chat message' }).fill(text);
   await page.getByRole('textbox', { name: 'Chat message' }).press('Enter');
 };
-const comeIn = (id: string, ...people: Person[]) => Promise.all(people.map((one) => one.open(`/r/${id}`)));
+/** Everybody is in, and sees that the others are: before that a reaction would reach nobody. */
+const comeIn = (id: string, ...people: Person[]) =>
+  Promise.all(
+    people.map(async (one) => {
+      await one.open(`/r/${id}`);
+      await one.page
+        .getByRole('main')
+        .getByText(new RegExp(`^${people.length} here`))
+        .waitFor();
+    }),
+  );
 
 test('a call: who is muted for everyone comes back by their own press only [Q-100, Q-101]', async ({ person }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
@@ -106,9 +116,14 @@ test('a reaction flies over everyone’s film, with the name of who sent it', as
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   await comeIn((await asha.makeRoom()).id, asha, ravi);
   await asha.page.getByRole('button', { name: 'Reactions', exact: true }).click();
+  // It's gone in a few seconds, so both are watched from before it starts.
+  const seen = Promise.all(
+    [asha, ravi].map(({ page }) =>
+      page.locator('[data-stage]').getByText(asha.name, { exact: true }).waitFor({ state: 'visible' }),
+    ),
+  );
   await asha.page.getByRole('button', { name: '😱', exact: true }).click();
-  for (const { page } of [asha, ravi])
-    await expect(page.locator('[data-stage]').getByText(asha.name, { exact: true })).toBeVisible();
+  await seen;
 });
 
 test('everybody can use the room in the middle of a call and a chat', async ({ person }) => {

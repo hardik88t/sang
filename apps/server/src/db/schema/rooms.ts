@@ -15,7 +15,7 @@ export interface RoomNow {
 export const rooms = sqliteTable(
   'rooms',
   {
-    /** Never shown and never changes: names the room's Durable Object. */
+    /** Never changes: names the room's Durable Object. Only the admin's page has it, to close a room without its link. */
     id: text('id').primaryKey(),
     /** What its address ends with: its name and 8 random letters. */
     link: text('link').notNull().unique(),

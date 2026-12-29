@@ -8,7 +8,6 @@ export interface Prefs {
   /** Emoji that float over the film. */
   reactions: boolean;
   effects: boolean;
-  cinema: boolean;
   /** Lower the film while people talk. */
   duck: boolean;
   /** Wired headphones: no echo cancelling. */
@@ -24,7 +23,6 @@ const FIRST: Prefs = {
   toasts: true,
   reactions: true,
   effects: true,
-  cinema: false,
   duck: false,
   wired: false,
   bluetooth: false,

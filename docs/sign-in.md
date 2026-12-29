@@ -93,3 +93,5 @@ converter), also connect only to one of `publicAddresses(found)`.
 
 `LIVE` (a service binding) and `LIVE_SITE` (its address) aren't secrets, but aren't in the repository either: the deploy
 looks them up and adds them. Nothing here logs a password, a word, an address or a query's values: use `forLog(error)` from `core/errors.ts`.
+Cloudflare's own log has each request's address without what's after the `?` (`redact_query_string`), and the page never
+sends its whole address along (`referrer-policy` in `core/headers.ts`): other apps share links into `/share?text=…`.

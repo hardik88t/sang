@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { clashes } from './clashes.ts';
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const LAPTOP = { viewport: { width: 1366, height: 768 } };
+
+// Whatever a test left open: menus, sheets, messages.
+test.afterEach(async ({ page }) => expect(await clashes(page), 'no class against another').toEqual([]));
 
 for (const [name, use] of [
   ['phone', PHONE],

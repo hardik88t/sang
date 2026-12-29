@@ -46,6 +46,10 @@ device's own font. Sizes: `display title heading body label small micro`. Nothin
 Widths: `tablet` 600, `side` 768 (the sidebar appears, as icons), `laptop` 1024, `wide` 1200 (with names), `huge` 1600.
 Mouse and finger differ by variant, not by width: `mouse:`, `touch:`. `calm:` is reduced motion.
 
+`cx` only joins class names, so two that say the same thing (`h-10` and `h-12`) may not meet on one element: which of
+them counts would be chance. `className` on a piece is for where it lies (margins, place, width); for how it looks it has
+a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
+
 ## The pieces
 
 | Piece | Use it for |

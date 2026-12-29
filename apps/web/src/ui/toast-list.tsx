@@ -27,9 +27,7 @@ function List() {
       <Toast.Content className="flex min-h-12 items-center gap-2 py-1 pr-1 pl-4">
         <Toast.Title className="min-w-0 flex-1 font-medium text-label" />
         <Toast.Action className="tap h-9 rounded-full px-3 font-semibold text-label underline underline-offset-3" />
-        <Toast.Close
-          render={<IconButton label="Close" icon={X} className="text-bg mouse:hover:bg-bg/15 active:bg-bg/15" />}
-        />
+        <Toast.Close render={<IconButton label="Close" icon={X} look="toast" />} />
       </Toast.Content>
     </Toast.Root>
   ));

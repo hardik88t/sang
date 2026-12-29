@@ -72,7 +72,7 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
         ) : query.get('notice') ? (
           <>
             Waiting for leo…
-            <Button small className="h-8 bg-white/20 text-on-film">
+            <Button small look="glass">
               Play anyway
             </Button>
           </>

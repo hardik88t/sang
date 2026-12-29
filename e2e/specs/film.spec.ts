@@ -171,13 +171,11 @@ test('a film from this device reaches a friend', async ({ person }) => {
   const { id } = await asha.makeRoom();
   await Promise.all([asha, ravi].map((who) => who.open(`/r/${id}`)));
   await openAdd(asha.page);
-  await asha.page
-    .getByLabel('A film from this device')
-    .setInputFiles({
-      name: 'Holiday.mp4',
-      mimeType: 'video/mp4',
-      buffer: await readFile(makeFilm('half a minute').file),
-    });
+  await asha.page.getByLabel('A film from this device').setInputFiles({
+    name: 'Holiday.mp4',
+    mimeType: 'video/mp4',
+    buffer: await readFile(makeFilm('half a minute').file),
+  });
   await expect.poll(async () => (await film(ravi.page)).width, { timeout: 15_000 }).toBeGreaterThan(100);
   await expect(ravi.page.getByText('Holiday').first()).toBeVisible();
   await wake(ravi.page);

@@ -30,6 +30,8 @@ interface Request extends Loading {
   heard: number;
   since: number;
   silent: boolean;
+  /** It began before someone asked to try again, so what its site says to it is old news. */
+  old: boolean;
   /** Its site said yes, and looks for the place: in a film that's squeezed into a zip that takes a while. */
   seeks: boolean;
   /** For its speed. */
@@ -100,6 +102,7 @@ export class Loader {
   poke() {
     this.#tries = 0;
     this.#why = null;
+    for (const request of this.#requests) request.old = true;
     this.#endRest();
     this.#turn();
   }
@@ -200,6 +203,7 @@ export class Loader {
       heard: timers.now(),
       since: 0,
       silent: false,
+      old: false,
       seeks: false,
       began: 0,
       brought: 0,
@@ -233,7 +237,8 @@ export class Loader {
     if (request.stop.signal.aborted && !request.silent) wrong = null;
     request.stop.abort();
     const trouble = wrong === null || wrong instanceof Trouble ? wrong : new Trouble('network');
-    if (trouble && !(trouble.why === 'full' && this.#shrink(request.at))) this.#fail(trouble, request.silent);
+    if (trouble && !request.old && !(trouble.why === 'full' && this.#shrink(request.at)))
+      this.#fail(trouble, request.silent);
     else this.#turn();
   }
 

@@ -156,7 +156,11 @@ test('on a device two people share, each hears without a connection what was the
 }) => {
   const [asha, ravi] = [await person('asha', { signedOut: true }), await person('ravi', { signedOut: true })];
   const { page } = asha;
-  const become = ({ name, password }: typeof asha) => asha.call(routes.auth.signIn, { username: name, password });
+  const become = async ({ name, password }: typeof asha) => {
+    // An open page begins anew when its person goes, and that would come between the test and the next page it opens.
+    await page.goto('about:blank');
+    await asha.call(routes.auth.signIn, { username: name, password });
+  };
   const watch = async () => {
     await page.goto('about:blank');
     await asha.open(`/watch/${key}`);

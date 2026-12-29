@@ -10,8 +10,8 @@ const KB = 1024;
 const HELPING = 256 * KB;
 /** A connection that brings less than this counts as silent. */
 const SIGN_OF_LIFE = 16 * KB;
-/** How long one may be silent: while the player waits, and while nobody does. */
-const SILENT_MS = { hungry: 6000, ahead: 15_000 };
+/** How long one may be silent: while the player waits, and while nobody does or it's still on its way to the place. */
+const SILENT_MS = { hungry: 6000, patient: 15_000 };
 /** Then the player is told, instead of waiting for ever. */
 const HUNGRY_MS = 60_000;
 const LIMITED_MS = [60_000, 5 * 60_000, 60 * 60_000];
@@ -30,6 +30,8 @@ interface Request extends Loading {
   heard: number;
   since: number;
   silent: boolean;
+  /** Its site said yes, and looks for the place: in a film that's squeezed into a zip that takes a while. */
+  seeks: boolean;
   /** For its speed. */
   began: number;
   brought: number;
@@ -198,6 +200,7 @@ export class Loader {
       heard: timers.now(),
       since: 0,
       silent: false,
+      seeks: false,
       began: 0,
       brought: 0,
     };
@@ -213,6 +216,7 @@ export class Loader {
       const now = look(answer, asked);
       this.#known = { ...this.#known, ...now, site };
       request.to = Math.min(request.to, now.size);
+      Object.assign(request, { seeks: true, heard: timers.now() });
       for await (const bytes of answer.body) {
         if (request.stop.signal.aborted) break;
         this.#hear(request, bytes.length);
@@ -309,8 +313,8 @@ export class Loader {
   #watch(request: Request): () => void {
     const { timers } = this.#ports;
     const tick = () => {
-      const feeds = this.#readers.some((reader) => reader.wake);
-      if (timers.now() - request.heard >= SILENT_MS[feeds ? 'hungry' : 'ahead']) {
+      const isHungry = !request.seeks && this.#readers.some((reader) => reader.wake);
+      if (timers.now() - request.heard >= SILENT_MS[isHungry ? 'hungry' : 'patient']) {
         request.silent = true;
         request.stop.abort();
       } else cancel = timers.after(1000, tick);
@@ -321,6 +325,7 @@ export class Loader {
 
   #hear(request: Request, bytes: number) {
     const now = this.#ports.timers.now();
+    request.seeks = false;
     // From its first bytes on: how long a site takes to answer says nothing about its speed.
     if (!request.began) request.began = now;
     request.brought += bytes;

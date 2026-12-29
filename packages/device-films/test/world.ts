@@ -67,6 +67,8 @@ export type Fault =
   | 'whole'
   /** Another file, of this size or the same one. */
   | { changed: number }
+  /** Says yes at once, and sends the first byte so many ms later. */
+  | { seeks: number }
   /** So many bytes, then the connection breaks or goes silent. */
   | { breaks: number }
   | { stops: number };
@@ -171,7 +173,7 @@ export class World {
     if (fault === 'silent') return this.#never(signal);
     await this.#wait(this.delay, signal);
     if (fault === 'no-answer') throw new TypeError('Failed to fetch');
-    const kind: { changed?: number; status?: number; retryAfter?: number; breaks?: number; stops?: number } =
+    const kind: Partial<Record<'changed' | 'status' | 'retryAfter' | 'breaks' | 'stops' | 'seeks', number>> =
       typeof fault === 'object' ? fault : {};
     const version = kind.changed ? 2 : 1;
     const size = kind.changed ?? this.#size;
@@ -188,7 +190,11 @@ export class World {
     return {
       status,
       header: (name) => headers[name] ?? null,
-      body: this.#body(asked, { start, end, most, version, silent: kind.stops !== undefined }, signal),
+      body: this.#body(
+        asked,
+        { start, end, most, version, silent: kind.stops !== undefined, seeks: kind.seeks },
+        signal,
+      ),
     };
   };
 
@@ -200,9 +206,11 @@ export class World {
       most,
       version,
       silent,
-    }: { start: number; end: number; most: number; version: number; silent: boolean },
+      seeks = 0,
+    }: { start: number; end: number; most: number; version: number; silent: boolean; seeks: number | undefined },
     signal: AbortSignal,
   ) {
+    await this.#wait(seeks, signal);
     for (let at = start; at < end; ) {
       if (at - start >= most) {
         if (silent) await this.#never(signal);

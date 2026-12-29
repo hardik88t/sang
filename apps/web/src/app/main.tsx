@@ -10,10 +10,12 @@ import { watchPage } from './lifecycle.ts';
 import { watchTheme } from './prefs.ts';
 import { queryClient } from './queries.ts';
 import { router } from './router.tsx';
+import { watchOtherTabs } from './whoIsHere.ts';
 
 watchTheme();
 installTouchHold();
 watchPage();
+watchOtherTabs();
 watchInstall();
 function draw() {
   // This device keeps the app and its films, once there's nothing better to do.

@@ -47,7 +47,7 @@ class App implements NativeFilms {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 const infoOf = (key: string, own: FilmInfo['own'] = {}) =>
-  ({ key, title: `About ${key}`, size: 100, mime: 'video/mp4', own }) as FilmInfo;
+  ({ key, title: `About ${key}`, size: 100, mime: 'video/mp4', captions: [], own }) as unknown as FilmInfo;
 const DAY = 24 * 3600_000;
 let app: App;
 let versions: Record<string, string>;
@@ -132,16 +132,21 @@ describe('films the app keeps', () => {
   it('stay each person’s own on a shared phone, and playable when a list asks to keep them', async () => {
     const films = open();
     const url = 'https://films.test/one';
-    const own = (at: number) => ({ title: `Left at ${at}`, at, audio: [] });
+    const own = (at: number, title = `Left at ${at}`) => ({ title, at, audio: [] });
     const play = (who: string, at: number) =>
       films.play({ key: 'one', version: 'v1', film: infoOf('one', { [who]: own(at) }), url, room: null, who }, 3000);
     await play('maya', 5);
     await play('leo', 9);
     await play('maya', 7);
     app.says('one', { state: 'done' });
-    films.keep({ key: 'one', film: { title: 'One', length: 60, poster: null }, room: null, who: 'leo' });
+    const list = { length: 60, poster: null, own: { leo: { title: 'Leo’s own' } } };
+    films.keep({ key: 'one', film: list, room: null, who: 'leo' });
     await settle();
-    expect(films.films.get()).toMatchObject([{ kept: true, film: { own: { maya: own(7), leo: own(9) } } }]);
+    expect(films.films.get()).toMatchObject([
+      { kept: true, film: { own: { maya: own(7), leo: own(9, 'Leo’s own') } } },
+    ]);
+    await films.remove('one', 'maya');
+    expect(films.films.get()?.[0]?.film?.own).toEqual({ leo: own(9, 'Leo’s own') });
   });
 
   it('make place for a new version of themselves', async () => {

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Outlet, useLocation, useRouteContext } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
+import { watchSession } from '@/app/whoIsHere.ts';
 import { comingHere } from '@/features/downloads/coming.ts';
 import { followLibrary, playlistsQuery } from '@/features/library/queries.ts';
 import { playlistView } from '@/features/library/view.ts';
@@ -51,6 +52,7 @@ export function Shell() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a sheet belongs to the page it was opened on
   useEffect(close, [path]);
   useEffect(followLibrary, []);
+  useEffect(watchSession, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       const typing = (event.target as HTMLElement).closest('input,textarea,select,[contenteditable]');

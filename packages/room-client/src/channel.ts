@@ -4,6 +4,9 @@ import type { Connect, Connection } from './transport.ts';
 
 const PING_EVERY_MS = 25_000;
 
+/** What it says by itself. `again`: after a break, ask for the current state once more. `signedOut`: that was the last. */
+export type ChannelNews = { t: 'again' } | { t: 'signedOut' };
+
 /**
  * A connection that only listens: it opens when someone listens, comes back by itself, and closes
  * when nobody does. After a break `again` listeners hear of it, for what they may have missed.
@@ -12,7 +15,7 @@ export class EventChannel<E extends { t: string }> {
   readonly #connect: Connect;
   readonly #timers: Timers;
   readonly #random: () => number;
-  readonly #listeners = new Set<(event: E | { t: 'again' }) => void>();
+  readonly #listeners = new Set<(event: E | ChannelNews) => void>();
   #connection: Connection | null = null;
   #stopTimer: (() => void) | null = null;
   #heardAt = 0;
@@ -25,8 +28,7 @@ export class EventChannel<E extends { t: string }> {
     this.#random = options.random ?? Math.random;
   }
 
-  /** `{ t: 'again' }` comes after a break: ask for the current state once more. */
-  listen(listener: (event: E | { t: 'again' }) => void): () => void {
+  listen(listener: (event: E | ChannelNews) => void): () => void {
     this.#listeners.add(listener);
     if (!this.#connection && !this.#stopTimer) this.#open();
     return () => {
@@ -75,8 +77,9 @@ export class EventChannel<E extends { t: string }> {
       closed: (code) => {
         if (!isMine()) return;
         this.#connection = null;
-        if (code === CLOSE.signedOut) this.stop();
-        else this.#later();
+        if (code !== CLOSE.signedOut) return this.#later();
+        this.stop();
+        this.#tell({ t: 'signedOut' });
       },
     });
     this.#connection = mine;
@@ -101,7 +104,7 @@ export class EventChannel<E extends { t: string }> {
     this.#after(backoff(this.#tries++, { first: 1_000, most: 60_000, random: this.#random }), () => this.#open());
   }
 
-  #tell(event: E | { t: 'again' }) {
+  #tell(event: E | ChannelNews) {
     for (const listener of [...this.#listeners]) listener(event);
   }
 }

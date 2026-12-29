@@ -52,7 +52,7 @@ describe.each([false, true])('the call (the room sleeps in between: %s)', (sleep
     expect(ben.last('call.off')).toEqual({ t: 'call.off', what: 'mic', by: 'asha' });
   });
 
-  it('passes the setup between two devices, in order, and to nobody else', () => {
+  it('passes the setup between two devices, in order, and to nobody else [Q-521, Q-522]', () => {
     const { room, asha, ben } = night();
     const cy = room.join('cy');
     asha.say(
@@ -94,7 +94,7 @@ describe.each([false, true])('the call (the room sleeps in between: %s)', (sleep
     expect(room.errors).toEqual([]);
   });
 
-  it('the room’s rules hold: how many, and whether at all [Q-122, Q-124]', () => {
+  it('the room’s rules hold: how many, and whether at all [Q-122, Q-124, Q-522]', () => {
     const { room, seats } = night({ own: { callMax: 2 } });
     const cy = room.join('cy');
     cy.say(join);

@@ -44,32 +44,35 @@ describe.each([
   ['a playlist of her own', own],
   ['a playlist that follows a folder', follow],
 ])('%s', (_, make) => {
-  it.each(LEVELS)('that’s %s is open to whoever may see it, and to nobody else in any way', async (level) => {
-    const { id, key } = await make(level);
-    for (const [who, sees] of each(level)) {
-      const person = people[who];
-      const name = `${who}, ${level}`;
-      const ok = sees ? 200 : 404;
-      expect(await status(person, playlists.get, { id }), name).toBe(ok);
-      expect(await status(person, library.videos, { in: id }), name).toBe(ok);
-      expect(await status(person, library.video, { key }), name).toBe(ok);
-      expect(await status(person, films.address, { key, version: '1' }), name).toBe(404);
-      expect(await status(person, films.open, { key }), name).toBe(ok);
-      const { playlists: listed } = await person.call(playlists.list, {});
-      expect(
-        listed.some((p) => p.id === id),
-        name,
-      ).toBe(sees);
-      expect(
-        (await person.call(library.videos, { in: 'all' })).videos.some((v) => v.key === key),
-        name,
-      ).toBe(sees);
-      const asked = await answerRoom(env, 'film.open', { key, account: person.name });
-      expect(asked.ok, name).toBe(sees);
-    }
-  });
+  it.each(LEVELS)(
+    'that’s %s is open to whoever may see it, and to nobody else in any way [Q-243, Q-245, Q-250]',
+    async (level) => {
+      const { id, key } = await make(level);
+      for (const [who, sees] of each(level)) {
+        const person = people[who];
+        const name = `${who}, ${level}`;
+        const ok = sees ? 200 : 404;
+        expect(await status(person, playlists.get, { id }), name).toBe(ok);
+        expect(await status(person, library.videos, { in: id }), name).toBe(ok);
+        expect(await status(person, library.video, { key }), name).toBe(ok);
+        expect(await status(person, films.address, { key, version: '1' }), name).toBe(404);
+        expect(await status(person, films.open, { key }), name).toBe(ok);
+        const { playlists: listed } = await person.call(playlists.list, {});
+        expect(
+          listed.some((p) => p.id === id),
+          name,
+        ).toBe(sees);
+        expect(
+          (await person.call(library.videos, { in: 'all' })).videos.some((v) => v.key === key),
+          name,
+        ).toBe(sees);
+        const asked = await answerRoom(env, 'film.open', { key, account: person.name });
+        expect(asked.ok, name).toBe(sees);
+      }
+    },
+  );
 
-  it.each(LEVELS)('that’s %s is changed by her, and by the admin when they see it', async (level) => {
+  it.each(LEVELS)('that’s %s is changed by her, and by the admin when they see it [Q-241]', async (level) => {
     const { id, key } = await make(level);
     for (const [who, sees] of each(level)) {
       if (who === 'owner') continue;
@@ -196,17 +199,20 @@ describe('a video by itself', () => {
   });
 
   it.each(['stranger', 'admin'] as const)(
-    'can’t be had by the %s who names it: not in a playlist, and not under a name [Q-249]',
+    'can’t be had by the %s who names it: not in a playlist, nor with one, nor under a name [Q-203, Q-216, Q-249]',
     async (who) => {
       const key = await addOne();
+      const theirs = await ann.call(playlists.create, { name: 'Own', keys: [key] });
       const other = people[who];
       expect(await status(other, library.change, { key, title: 'Mine now' })).toBe(404);
       const { id } = await other.call(playlists.create, { name: 'Taken', keys: [key] });
       expect(await other.call(playlists.get, { id })).toMatchObject({ videos: 0 });
       expect(await status(other, playlists.put, { id, keys: [key] })).toBe(404);
+      expect(await status(other, playlists.put, { id, playlist: theirs.id })).toBe(404);
       expect(await status(other, films.open, { key })).toBe(404);
       // One she shares can be saved. That's their own entry for the same film, and hers stays as it is.
-      await ann.call(library.change, { key, title: 'Ann’s name', visibility: 'public' });
+      await ann.call(library.change, { key, title: 'Ann’s name' });
+      await ann.call(playlists.change, { id: theirs.id, visibility: 'public' });
       expect(await other.call(playlists.put, { id, keys: [key] })).toMatchObject({ added: 1 });
       await other.call(library.change, { key, title: 'Mine now' });
       expect(await ann.call(library.video, { key })).toMatchObject({ title: 'Ann’s name', visibility: 'public' });
@@ -256,7 +262,7 @@ describe('links', () => {
   });
 });
 
-it('a film from a zip stays with whoever has the zip', async () => {
+it('a film from a zip stays with whoever has the zip [Q-164, Q-263]', async () => {
   // Ann follows a zip; cat saves one of its films to a playlist while it's public.
   const { id, key } = await follow('public');
   await env.DB.prepare("UPDATE videos SET kind = 'zip', ref = 'a-zip/' || id WHERE id = ?").bind(key).run();

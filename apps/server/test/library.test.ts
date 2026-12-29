@@ -51,7 +51,7 @@ describe('adding', () => {
     expect(await titles(ann, 'mine')).toEqual(['a', 'one', 'Video song_______', 'My Film']);
   });
 
-  it('gives a video once, and the second time its new name', async () => {
+  it('gives a video once, and the second time its new name [Q-375]', async () => {
     await add(ann, ['one']);
     const again = await add(ann, ['one'], { title: '  Our   film ' });
     expect(again).toMatchObject({ added: 0, left: 0, videos: [{ title: 'Our film' }] });
@@ -60,7 +60,7 @@ describe('adding', () => {
     expect((await add(ben, ['one'])).videos[0]).toMatchObject({ title: 'one' });
   });
 
-  it('names a video its owner’s way until they take the name off', async () => {
+  it('names a video its owner’s way until they take the name off [Q-209]', async () => {
     const [video] = (await add(ann, ['one'])).videos;
     const key = video?.key ?? '';
     expect(await ann.call(library.change, { key, title: 'Mine' })).toMatchObject({ title: 'Mine' });
@@ -68,7 +68,7 @@ describe('adding', () => {
     expect(await ann.no(library.change, { key, title: '  ' })).toMatchObject({ status: 400 });
   });
 
-  it('removes many at once, from playlists too', async () => {
+  it('removes many at once, from playlists too [Q-209, Q-216]', async () => {
     const { videos } = await add(ann, ['one', 'two', 'three']);
     const keys = videos.map((v) => v.key);
     const list = await ann.call(playlists.create, { name: 'Night', keys });
@@ -79,7 +79,7 @@ describe('adding', () => {
 });
 
 describe('lists', () => {
-  it('come 100 at a time, in any order, without one twice or missing', async () => {
+  it('come 100 at a time, in any order, without one twice or missing [Q-359]', async () => {
     const names = Array.from({ length: 230 }, (_, i) => `film ${String((i * 7) % 230).padStart(3, '0')}`);
     net.folders.set('big', names);
     const { playlists: made } = await ann.call(library.add, { links: [folderLink('big')] });
@@ -150,7 +150,20 @@ describe('a playlist of their own', () => {
     expect(await ann.no(playlists.move, { id, key: four, after: null })).toMatchObject({ status: 404 });
   });
 
-  it('holds 500 videos and says how many didn’t fit', async () => {
+  it('mixes videos from anywhere, and copies them out of a playlist once each [Q-201, Q-202, Q-208]', async () => {
+    net.links.set('https://films.example/a.mp4', 200);
+    net.folders.set('show', ['a', 'b']);
+    const links = [driveLink('one'), youTubeLink('song'), 'https://films.example/a.mp4', folderLink('show')];
+    const { videos, playlists: made } = await ann.call(library.add, { links });
+    const { id } = await ann.call(playlists.create, { name: 'Night', keys: videos.map((v) => v.key) });
+    const put = { id, playlist: made[0]?.id ?? '' };
+    expect(await ann.call(playlists.put, put)).toEqual({ added: 2, already: 0, left: 0 });
+    expect(await ann.call(playlists.put, put)).toEqual({ added: 0, already: 2, left: 0 });
+    expect(await titles(ann, id)).toEqual(['one', 'Video song_______', 'a', 'a', 'b']);
+    expect((await titles(ann, 'mine')).sort()).toEqual(['Video song_______', 'a', 'a', 'b', 'one']);
+  });
+
+  it('holds 500 videos and says how many didn’t fit [Q-202]', async () => {
     const names = Array.from({ length: 510 }, (_, i) => `film ${i}`);
     net.folders.set('big', names);
     const { playlists: made } = await ann.call(library.add, { links: [folderLink('big')] });
@@ -179,7 +192,7 @@ describe('a playlist of their own', () => {
 });
 
 describe('a playlist that follows a folder', () => {
-  it('shows what’s in it, and can’t be changed here', async () => {
+  it('shows what’s in it, and can’t be changed here [Q-357]', async () => {
     net.folders.set('show', ['Episode 10', 'Episode 2', 'Episode 1']);
     const got = await ann.call(library.add, { links: [folderLink('show')] });
     expect(got).toMatchObject({
@@ -199,7 +212,7 @@ describe('a playlist that follows a folder', () => {
     expect(await titles(ann, id)).toEqual(['Pilot', 'Episode 2', 'Episode 10']);
   });
 
-  it('follows it: new ones come, old ones go, and a folder that closes leaves the list as it was', async () => {
+  it('follows it: new ones come, old ones go, and a folder that closes leaves the list as it was [Q-251]', async () => {
     net.folders.set('show', ['a', 'b']);
     const id = (await ann.call(library.add, { links: [folderLink('show')] })).playlists[0]?.id ?? '';
     net.folders.set('show', ['b', 'c']);

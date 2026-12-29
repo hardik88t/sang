@@ -61,7 +61,7 @@ const only = (which = w) => {
 };
 
 describe('making a film smaller', () => {
-  it('works in pieces, and puts the small one in its place', async () => {
+  it('works in pieces, and puts the small one in its place [Q-168]', async () => {
     const id = await w.start(shrink(), { setUp: usual });
     expect(await w.over(id)).toMatchObject({ state: 'done' });
     const film = sure(w.films.get('film'));
@@ -227,7 +227,7 @@ describe('making a film smaller', () => {
     );
   }, 30_000);
 
-  it('leaves the film as it was, whenever it’s called off', async () => {
+  it('leaves the film as it was, whenever it’s called off [Q-169]', async () => {
     await w.over(await w.start(shrink(), { setUp: usual }));
     const { writes } = job('job1');
     await Promise.all(

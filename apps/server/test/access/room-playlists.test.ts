@@ -19,7 +19,7 @@ const own = (level: Visibility) => ownPlaylist(people, level);
 const addOne = async (name: string) => (await ann.call(library.add, { links: [driveLink(name)] })).videos[0]?.key ?? '';
 
 describe('a playlist in a room', () => {
-  it('is open to whoever has been let in, for as long as they are', async () => {
+  it('is open to whoever has been let in, for as long as they are [Q-242, Q-246]', async () => {
     const { id, key } = await own('private');
     const cat = people.stranger;
     const room = await ann.room('Film night', { playlists: [id] });

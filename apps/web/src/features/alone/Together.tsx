@@ -21,7 +21,7 @@ export function Together({ open, onClose, session }: { open: boolean; onClose: (
       let id = room?.id;
       if (!id) {
         const title = session.playback.player.room.get().film?.title ?? '';
-        ({ id } = await api(routes.rooms.create, { name: nameAfter(title) }));
+        ({ id } = await api(routes.rooms.create, { name: nameAfter(title), kept: false }));
         void queryClient.invalidateQueries({ queryKey: roomsQuery.queryKey });
       }
       await moveTo(id, session, () => navigate({ to: '/r/$id', params: { id }, replace: true }));
@@ -32,7 +32,7 @@ export function Together({ open, onClose, session }: { open: boolean; onClose: (
       open={open}
       onClose={onClose}
       title={TOGETHER}
-      note="The film goes on in the room from the same second, and your queue comes along."
+      note="The film goes on in the room from the same second, and your queue comes along. A new room is gone soon after everyone has left, unless you keep it on its page."
     >
       <Button
         look="main"

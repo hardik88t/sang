@@ -23,7 +23,7 @@ describe('the way in', () => {
   // Every route of the contract is asked for by nobody, so a new one can't be forgotten.
   const all = Object.values(routes).flatMap((area) => Object.values(area));
   it.each(all.filter((r) => r.auth !== 'none').map((r) => [r.method, r.path] as const))(
-    '%s %s needs a sign-in',
+    '%s %s needs a sign-in [Q-155]',
     async (method, path) => {
       const page = new Visitor();
       const answer = await page.fetch(

@@ -13,8 +13,11 @@ import { certificate } from './certificate.ts';
 
 export type Site = (request: Request) => Response | Promise<Response>;
 
+/** Chrome itself asks here about the boxes on a page, now and then. No page of Sang does. */
+const CHROMES_OWN = ['content-autofill.googleapis.com'];
+
 export class Internet {
-  /** Addresses somebody asked for that no test expected. A test should end with none. */
+  /** Addresses somebody asked for that no test expected. A test that ends with one fails: `person` in test.ts. */
   readonly strangers = new Set<string>();
   readonly #sites = new Map<string, Site>();
   readonly #servers = new Map<string, URL>();
@@ -22,6 +25,7 @@ export class Internet {
   readonly #server: http2.Http2SecureServer;
 
   constructor() {
+    for (const host of CHROMES_OWN) this.site(host, () => new Response(null, { status: 404 }));
     const { key, cert } = certificate();
     this.#server = http2.createSecureServer({ key, cert, allowHTTP1: true });
     // Node's HTTP/2 requests are made to be used as HTTP/1 ones; only their types differ.

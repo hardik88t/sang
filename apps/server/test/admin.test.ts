@@ -202,7 +202,7 @@ describe('the site’s switches', () => {
     });
   });
 
-  it('hold in every room at once, whatever a room says [Q-159] [Q-218]', async () => {
+  it('hold in every room at once, whatever a room says [Q-123, Q-159, Q-218]', async () => {
     const room = await ana.room();
     await olga.call(admin.changeSettings, { callMax: 8 });
     await ana.call(r.change, { id: room.id, rules: { calls: true, callMax: 6 } });

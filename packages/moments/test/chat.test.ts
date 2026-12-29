@@ -12,7 +12,7 @@ let keys = 0;
 const write = (page: TestPage, text: string, key = `k${++keys}`) => page.say({ t: 'chat.say', key, text });
 
 describe.each([false, true])('chat (the room sleeps in between: %s)', (sleepy) => {
-  it('passes a line on to everyone, and gives it to whoever comes later', () => {
+  it('passes a line on to everyone, and gives it to whoever comes later [Q-517]', () => {
     const room = filmNight({ sleepy });
     const [asha, ben] = [room.join('asha'), room.join('ben')];
     asha.clear();

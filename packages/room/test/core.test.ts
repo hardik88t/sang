@@ -3,7 +3,8 @@ import { CLOSE, HOLD_MS, RELOAD_HOLD_MS } from '@sang/protocol';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
 import type { MakePart } from '../src/index.ts';
-import { TestRoom, type TestRoomOptions } from '../src/testing.ts';
+import { SITE_RULES } from '../src/rules.ts';
+import { TestPage, TestRoom, type TestRoomOptions } from '../src/testing.ts';
 
 // A part with one number everybody can raise. It also writes down what it was told.
 type Said = { t: 'n.add'; by: number };
@@ -71,7 +72,7 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
     expect(log).toEqual(['join ann', 'join bob', 'away bob', 'back bob']);
   });
 
-  it('gives a seat up after the hold, and not before', () => {
+  it('gives a seat up after the hold, and not before [Q-131]', () => {
     const room = make({ sleepy });
     const ann = room.join('ann');
     room.join('bob').drop();
@@ -103,6 +104,21 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
     expect(other.last('welcome')?.people).toHaveLength(1);
   });
 
+  it('keeps a page on its newest connection when an older one, given up on, comes through late', () => {
+    const room = make({ sleepy });
+    const ann = room.join('ann');
+    const hello = JSON.stringify({ t: 'hello', resume: ann.last('welcome')?.resume });
+    const late = new TestPage(room, 'ann');
+    const held = room.connect(late, 'ann');
+    room.advance(1_000);
+    const now = room.join('ann', { resume: ann.last('welcome')?.resume });
+    room.from(held, { say: hello });
+    expect(late.closed).toBe(CLOSE.silent);
+    expect(now.closed).toBeNull();
+    room.join('bob');
+    expect(now.last('room.people')?.people.map((p) => p.away)).toEqual([false, false]);
+  });
+
   it("gives nobody else's seat to someone who knows its secret", () => {
     const room = make({ sleepy });
     const ann = room.join('ann');
@@ -125,7 +141,7 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
     ]);
   });
 
-  it('counts people, not devices, when it is full [Q-129] [Q-130]', () => {
+  it('counts people, not devices, when it is full [Q-129, Q-130]', () => {
     const room = make({ sleepy, config: { maxPeople: 2 } });
     room.join('ann', { device: 'phone' });
     room.join('ann', { device: 'laptop' });
@@ -186,19 +202,19 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
     expect(ann.all('room.info')).toHaveLength(1);
   });
 
-  it('sends nobody out when it gets smaller, and everyone sees its new name and size [Q-134]', () => {
-    const room = make({ sleepy });
-    const [ann, bob, eve] = [room.join('ann'), room.join('bob'), room.join('eve')];
-    room.configure({ name: 'Small', maxPeople: 2 });
-    for (const page of [ann, bob, eve]) {
+  it('a lower limit sends nobody out, and everyone sees the new name and limit at once [Q-133, Q-134]', () => {
+    const room = make({ sleepy, config: { maxPeople: 3 } });
+    const all = ['ann', 'bob', 'eve'].map((name) => room.join(name));
+    room.configure({ name: 'For two', maxPeople: 2 });
+    for (const page of all) {
+      expect(page.last('room.info')?.room).toMatchObject({ name: 'For two', rules: { maxPeople: 2 } });
       expect(page.closed).toBeNull();
-      expect(page.last('room.info')?.room).toMatchObject({ name: 'Small', rules: { maxPeople: 2 } });
     }
-    eve.drop();
-    eve.connect();
-    expect(eve.closed).toBeNull();
-    eve.leave();
-    expect(room.join('eve').closed).toBe(CLOSE.full);
+    all[2]?.leave();
+    expect(room.join('kim').closed).toBe(CLOSE.full);
+    // Whatever the room says, the site's own limit counts.
+    room.configure({ maxPeople: 9, site: { ...SITE_RULES, maxPeople: 2 } });
+    expect(room.join('kim').closed).toBe(CLOSE.full);
   });
 
   it('closes a connection that never says hello', () => {
@@ -212,7 +228,7 @@ describe.each([false, true])('a room (asleep between steps: %s)', (sleepy) => {
 });
 
 describe('what a page may say', () => {
-  it('refuses what it does not know, and goes on [Q-142] [Q-143]', () => {
+  it('refuses what it does not know, and goes on [Q-143]', () => {
     const room = make();
     const ann = room.join('ann');
     for (const frame of ['{', '3', '{"t":"nope"}', '{"t":"n.add","by":"x"}', JSON.stringify('x'.repeat(70_000))]) {

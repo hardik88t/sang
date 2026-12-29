@@ -179,7 +179,7 @@ describe('YouTube', () => {
     expect((await problem(say(json({}, 500)))).kind).toBe('busy');
   });
 
-  it('lists a playlist with the key, without what nobody can play', async () => {
+  it('lists a playlist with the key, without what nobody can play [Q-196, Q-358]', async () => {
     const item = (n: number, level = 'public') => ({
       snippet: { title: `No. ${n}`, resourceId: { videoId: video(n) } },
       status: { privacyStatus: level },
@@ -196,7 +196,7 @@ describe('YouTube', () => {
     expect(await youTubePlaylist('PLsongs', g, { most: 1 })).toMatchObject({ more: true, partial: 'long' });
   });
 
-  it('falls back on the newest 15, and says why', async () => {
+  it('falls back on the newest 15, and says why [Q-197]', async () => {
     const answer = (status: number, error: unknown) =>
       google((url) => (url.pathname.includes('/youtube/v3/') ? json({ error }, status) : new Response(feed(15))));
     const why = async (g: Google) => (await youTubePlaylist('PLsongs', g)).partial;
@@ -215,7 +215,7 @@ describe('YouTube', () => {
     expect(short).toMatchObject({ more: false, partial: null });
   });
 
-  it('knows the lists nobody else can see', async () => {
+  it('knows the lists nobody else can see [Q-198]', async () => {
     const g = google(() => json({ items: [] }));
     for (const list of ['WL', 'LL', 'RDabc']) expect((await problem(youTubePlaylist(list, g))).kind).toBe('wrong');
     expect(g.asked).toEqual([]);
@@ -241,7 +241,7 @@ describe('a plain link', () => {
     expect(await answer(new Uint8Array(64).fill(7), { 'content-type': 'video/mp4' })).toMatchObject({ format: null });
   });
 
-  it('may still play in a browser when it turned Sang away', async () => {
+  it('may still play in a browser when it turned Sang away [Q-193]', async () => {
     expect(await problem(answer(null, {}, 403))).toMatchObject({ kind: 'gone', maybe: true });
     expect(await problem(answer(null, {}, 429))).toMatchObject({ kind: 'busy', maybe: true });
     expect(await problem(answer(null, {}, 500))).toMatchObject({ message: 'That link answered 500.' });

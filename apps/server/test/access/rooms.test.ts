@@ -40,7 +40,7 @@ describe('every route of a room', () => {
       ...(person === 'owner' ? [] : [[level, person, true] as const]),
     ]),
   );
-  it.each(cases)('%s, asked by the %s (admin: %s)', async (level, person, admin) => {
+  it.each(cases)('%s, asked by the %s (admin: %s) [Q-233, Q-241]', async (level, person, admin) => {
     const { id, who } = await roomWith(person, level, admin);
     const other = await new Visitor().signIn();
     const opens = person !== 'blocked' && (level !== 'private' || person === 'owner' || person === 'added');
@@ -191,7 +191,7 @@ describe('playlists chosen for a room', () => {
   const list = (id: string, ownerId: number, visibility: Visibility) =>
     db.insert(playlists).values({ id, ownerId, visibility, name: id, shareKey: `key-${id}`, createdAt: T });
 
-  it('are only those its owner may open, for as long as they may [Q-246]', async () => {
+  it('are only those its owner may open, for as long as they may [Q-207, Q-246]', async () => {
     const [olga, ana] = [await new Visitor().signIn('olga'), await new Visitor().signIn('ana')];
     const idOf = async (who: Visitor) => (await who.call(routes.auth.me, {})).viewer?.id ?? 0;
     const [olgaId, anaId] = [await idOf(olga), await idOf(ana)];

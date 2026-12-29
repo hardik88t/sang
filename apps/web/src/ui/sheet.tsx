@@ -19,6 +19,8 @@ export interface SheetProps {
   actions?: ReactNode;
   /** Always as tall as it may be, so a list that loads or filters doesn't make it jump. */
   tall?: boolean;
+  /** Pictures side by side: it takes the width there is, and the height of a phone on its side. */
+  broad?: boolean;
   /** For what changes the picture behind it: nothing is darkened, and a laptop shows it above this button. */
   by?: RefObject<HTMLElement | null>;
   children?: ReactNode;
@@ -48,7 +50,7 @@ function useAbove(button: RefObject<HTMLElement | null> | undefined, open: boole
 
 /** From the bottom of a phone, pulled down to close; a window in the middle of anything wider.
     Focus goes in, stays in and comes back. Escape closes the top one only. */
-export function Sheet({ open, onClose, title, note, onBack, actions, tall, by, children }: SheetProps) {
+export function Sheet({ open, onClose, title, note, onBack, actions, tall, broad, by, children }: SheetProps) {
   const wide = useWide();
   const above = useAbove(by, open && wide);
   useBackLayer(open, onClose);
@@ -86,11 +88,10 @@ export function Sheet({ open, onClose, title, note, onBack, actions, tall, by, c
             className={cx(
               FACE,
               'fixed z-40 rounded-sheet',
-              above
-                ? 'w-90 origin-bottom-right'
-                : '-translate-x-1/2 -translate-y-1/2 top-1/2 left-1/2 w-[min(560px,calc(100vw-48px))]',
+              above ? 'w-90 origin-bottom-right' : '-translate-x-1/2 -translate-y-1/2 top-1/2 left-1/2',
+              !above && (broad ? 'w-[min(860px,calc(100vw-16px))]' : 'w-[min(560px,calc(100vw-48px))]'),
               'transition-[opacity,scale] duration-(--enter) ease-out data-starting-style:scale-[0.97] data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--leave)',
-              tall ? 'h-[min(720px,86dvh)]' : !above && 'max-h-[86dvh]',
+              tall ? 'h-[min(720px,86dvh)]' : !above && (broad ? 'max-h-[calc(100dvh-16px)]' : 'max-h-[86dvh]'),
             )}
           >
             {inside(Dialog.Title, Dialog.Description)}
@@ -113,7 +114,7 @@ export function Sheet({ open, onClose, title, note, onBack, actions, tall, by, c
               FACE,
               'w-full rounded-t-sheet pb-(--safe-b) [transform:translateY(var(--drawer-swipe-movement-y,0px))]',
               'transition-transform duration-(--enter) ease-out data-swiping:duration-0 data-starting-style:[transform:translateY(100%)] data-ending-style:[transform:translateY(100%)] data-ending-style:duration-(--leave)',
-              tall ? 'h-[88dvh]' : 'max-h-[88dvh]',
+              tall ? 'h-[88dvh]' : broad ? 'max-h-[calc(100dvh-16px)]' : 'max-h-[88dvh]',
             )}
           >
             <span aria-hidden className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-edge" />

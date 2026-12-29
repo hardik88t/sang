@@ -62,7 +62,7 @@ describe('opening a film', () => {
     });
   });
 
-  it('asks the site when a player couldn’t, and says what’s wrong or what’s new', async () => {
+  it('asks the site when a player couldn’t, and says what’s wrong or what’s new [Q-191, Q-192, Q-194]', async () => {
     const key = await add(driveLink('one'));
     net.files.set('one', 7000);
     const { version } = await ann.call(films.open, { key });
@@ -88,7 +88,27 @@ describe('opening a film', () => {
     expect(await failing()).toBe(false);
   });
 
-  it('puts what someone plays in their Library, once, unless they have it in something they follow', async () => {
+  it('counts against a link only when it’s the link: not a busy site, and for all who have it [Q-191, Q-193]', async () => {
+    const link = 'https://films.example/a.mp4';
+    const key = await add(link);
+    const ben = await new Visitor().signIn('ben');
+    await add(link, ben);
+    const failing = async (who: Visitor) => (await who.call(library.video, { key })).failing;
+    const twice = async () => {
+      for (let i = 0; i < 2; i++) {
+        await ben.raw(films.open, { key, again: true });
+        await env.DB.prepare('UPDATE videos SET failed_at = 1').run();
+      }
+    };
+    net.links.set(link, 429);
+    await twice();
+    expect([await failing(ann), await failing(ben)]).toEqual([false, false]);
+    net.links.set(link, 410);
+    await twice();
+    expect([await failing(ann), await failing(ben)]).toEqual([true, true]);
+  });
+
+  it('puts what someone plays in their Library, once, unless they have it in something they follow [Q-205, Q-213]', async () => {
     const key = await add(driveLink('one'));
     await ann.call(library.change, { key, visibility: 'public' });
     const ben = await new Visitor().signIn('ben');
@@ -106,7 +126,7 @@ describe('opening a film', () => {
 });
 
 describe('where someone is', () => {
-  it('is kept, newest last, and shows to them only, in the history and what they were in the middle of [Q-158] [Q-252]', async () => {
+  it('is kept, newest last, and shows to them only, in the history and what they were in the middle of [Q-158, Q-252, Q-413, Q-414, Q-415]', async () => {
     const [one, song] = [await add(driveLink('one')), await add(youTubeLink('song'))];
     const now = Date.now();
     await ann.call(films.progress, { key: one, at: 20.7, length: 60.2, when: now - 5000 });
@@ -132,6 +152,20 @@ describe('where someone is', () => {
     expect((await ann.call(library.videos, { in: 'mine' })).videos).toHaveLength(2);
   });
 
+  it('is each person’s own, and goes when they take the video out of their Library [Q-214, Q-252]', async () => {
+    const key = await add(driveLink('one'));
+    const ben = await new Visitor().signIn('ben');
+    await add(driveLink('one'), ben);
+    await ben.call(playlists.create, { name: 'Night', keys: [key] });
+    await ann.call(films.progress, { key, at: 20, length: 60 });
+    expect(await history(ben)).toEqual([]);
+    await ben.call(films.progress, { key, at: 40, length: 60 });
+    await ann.call(library.remove, { keys: [key] });
+    expect([await history(ann, 'going'), (await ann.call(library.videos, { in: 'mine' })).videos]).toEqual([[], []]);
+    expect(await history(ben, 'going')).toMatchObject([{ key, at: 40 }]);
+    expect((await ben.call(playlists.list, {})).playlists).toMatchObject([{ name: 'Night', videos: 1 }]);
+  });
+
   it('can be marked by hand, and taking the mark off keeps their place', async () => {
     const [one, song] = [await add(driveLink('one')), await add(youTubeLink('song'))];
     await ann.call(films.progress, { key: one, at: 20, length: 60 });
@@ -151,7 +185,7 @@ describe('where someone is', () => {
     ]);
   });
 
-  it('comes from the room for everyone in it, also for a film that was never theirs', async () => {
+  it('comes from the room for everyone in it, also for a film that was never theirs [Q-211]', async () => {
     const key = await add(driveLink('one'));
     const ben = await new Visitor().signIn('ben');
     await answerRoom(env, 'progress.save', { accounts: ['ann', 'ben', 'nobody'], key, at: 30, length: 60 });

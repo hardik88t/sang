@@ -1,10 +1,12 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { useStage } from '@/screens/room/stage.ts';
-import { clock as clockText, cx } from '@/ui';
+import { clock as clockText, cx, later } from '@/ui';
 import { filmsHere } from '../../downloads/device.ts';
 import { barKey, barParts, barText, chapterAt, placeAt } from '../hands/bar.ts';
 import type { Playback } from '../playback.ts';
+
+const SeekPicture = later(async () => (await import('./SeekPicture.tsx')).SeekPicture);
 
 const PULLED_PX = 8;
 
@@ -18,12 +20,12 @@ export function SeekBar({ playback, seam, marks }: { playback: Playback; seam?: 
   const length = useSelect(player.clock, (c) => c.length);
   const loaded = useSelect(player.clock, (c) => c.loaded);
   const live = useSelect(player.movie, (m) => m.live);
-  const key = useSelect(player.room, ({ film }) => film?.key);
+  const film = useSelect(player.movie, (m) => m.opened);
+  const chapters = film?.chapters;
   // On this device, so it plays without a connection. In bytes, which is near enough to where it is in the film.
-  const saved = useSelect(filmsHere, (films) => films?.find((film) => film.key === key && film.size));
-  const chapters = useSelect(player.movie, (m) => m.opened?.chapters);
+  const saved = useSelect(filmsHere, (films) => films?.find((one) => one.key === film?.key && one.size));
   const { finding } = useStore(look);
-  const [hover, setHover] = useState<number | null>(null);
+  const [hover, setHover] = useState<number | null>(null); // a mouse's
   const bar = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const down = useRef<number | null>(null); // where a finger came down that hasn't said yet what it wants
@@ -139,9 +141,10 @@ export function SeekBar({ playback, seam, marks }: { playback: Playback; seam?: 
       {shown !== null && (
         <span
           aria-hidden
-          className="words-on-film -translate-x-1/2 numbers pointer-events-none absolute bottom-full whitespace-nowrap text-center font-semibold text-label"
-          style={{ left: `clamp(28px, ${(shown / length) * 100}%, 100% - 28px)` }}
+          className="words-on-film -translate-x-1/2 numbers pointer-events-none absolute bottom-full whitespace-nowrap text-center font-semibold text-label [--edge:28px] has-[video]:[--edge:80px]"
+          style={{ left: `clamp(var(--edge), ${(shown / length) * 100}%, 100% - var(--edge))` }}
         >
+          {film?.kind === 'file' && <SeekPicture open={hover !== null} film={film} saved={saved} at={shown} />}
           {chapter && <span className="block font-normal text-small">{chapter}</span>}
           {clockText(shown)}
         </span>

@@ -246,6 +246,17 @@ export function createPlaybackClient(hooks: ClientHooks) {
       shown = view;
     },
 
+    /**
+     * The connection has been gone for so long that the room paused for `me`, `ago` ms before now. It stands still here
+     * as well, or this device would run ahead of the others and be thrown back to them later.
+     */
+    waitedFor(me: string, ago: Ms) {
+      if (online || !view || !shown?.playing || shown.over) return;
+      self.aloneAt(self.position(clock.now() - ago));
+      view = { ...view, playing: false, running: false, pausedFor: me };
+      update();
+    },
+
     /** Call every second or so, and right after connecting: asks the time, and notices what got no answer. */
     tick() {
       const now = hooks.local();

@@ -1,5 +1,5 @@
 import { pageOf } from '@sang/library';
-import type { RouteChecked, routes, Site, VideoDetails, Viewer, Visibility } from '@sang/protocol';
+import type { Followed, RouteChecked, routes, Site, VideoDetails, Viewer, Visibility } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
 import { openPlaylist, playlistsAs } from '../access/playlists.ts';
 import { listedItem, notHidden } from '../access/videos.ts';
@@ -18,8 +18,9 @@ export async function videoDetails(db: Db, me: Viewer, key: string): Promise<Vid
   if (!card) return gone('video');
   const [about, lists, items] = await batch(db, [
     read<{ kind: Site; ref: string }>(sql`SELECT kind, ref FROM videos WHERE id = ${key}`),
-    read<{ id: string; name: string; mine: number }>(sql`SELECT p.id, p.name, p.owner_id = ${me.id} AS mine
-      FROM playlists p WHERE (p.id IN (SELECT playlist_id FROM playlist_videos WHERE video_id = ${key})
+    read<{ id: string; name: string; mine: number; follows: Followed | null }>(sql`
+      SELECT p.id, p.name, p.owner_id = ${me.id} AS mine, s.kind AS follows
+      FROM playlists p LEFT JOIN sources s ON s.id = p.source_id WHERE (p.id IN (SELECT playlist_id FROM playlist_videos WHERE video_id = ${key})
         OR p.source_id IN (SELECT source_id FROM source_videos WHERE video_id = ${key})) AND ${openPlaylist(me)}
         AND ${notHidden(me, playlistsAs('p'), { id: sql`${key}` })}
       ORDER BY mine DESC, p.name LIMIT 50`),
@@ -36,7 +37,7 @@ export async function videoDetails(db: Db, me: Viewer, key: string): Promise<Vid
     visibility: item && !item.mine ? item.level : card.visibility,
     page: video ? pageOf(video.kind, video.ref) : null,
     share: item && !inList_ ? item.share : null,
-    playlists: lists.map(({ id, name, mine }) => ({ id, name, mine: Boolean(mine) })),
+    playlists: lists.map(({ mine, ...list }) => ({ ...list, mine: Boolean(mine) })),
     levelFrom: inList_,
   };
 }

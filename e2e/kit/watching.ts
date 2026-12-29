@@ -102,11 +102,19 @@ export async function apart(a: Page, b: Page, ms = 1_000) {
 
 /** The film's line, which is where in it they are. */
 export const line = (page: Page) => page.getByRole('slider', { name: 'Place in the film' });
-/** At a place on the film's line, from 0 to 1. */
-export async function pressLine(page: Page, part: number) {
+async function onLine(page: Page, part: number) {
   const box = await line(page).boundingBox();
   if (!box) throw new Error('No line');
-  const at = { x: box.x + box.width * part, y: box.y + box.height / 2 };
+  return { x: box.x + box.width * part, y: box.y + box.height / 2 };
+}
+/** With a mouse, at a place on the film's line, from 0 to 1. */
+export async function pointAtLine(page: Page, part: number) {
+  const at = await onLine(page, part);
+  await page.mouse.move(at.x, at.y);
+}
+/** At a place on the film's line, from 0 to 1. */
+export async function pressLine(page: Page, part: number) {
+  const at = await onLine(page, part);
   if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) await page.touchscreen.tap(at.x, at.y);
   else await page.mouse.click(at.x, at.y);
 }

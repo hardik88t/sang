@@ -2,18 +2,9 @@
 // The film's usual sound, another track inside its file, a file that goes with
 // it, or one from this device.
 import type { DriverState, Secs } from '@sang/sync';
-import { browserCan, soundPieces } from '../inside/plan.ts';
 import { followFilm } from './follow.ts';
-import { type FileSource, type MediaTools, webTools } from './tools.ts';
-import {
-  canPlaySound,
-  type FileTrack,
-  isSameLanguage,
-  listTracks,
-  switchNative,
-  trackIn,
-  usualTrack,
-} from './tracks.ts';
+import type { FileSource } from './tools.ts';
+import { canPlaySound, type FileTrack, isSameLanguage, switchNative, trackIn, usualTrack } from './tracks.ts';
 
 export interface SoundChoice {
   id: string;
@@ -49,14 +40,12 @@ export interface StreamSounds {
   pick(n: number): void;
 }
 
+/** Large, and most films have one sound. */
+const inFile = () => import('./inFile.ts');
+
 type Source = SoundChoice & ({ url: string } | { track: FileTrack } | { stream: number });
 
-export function createSounds(
-  film: HTMLVideoElement,
-  alt: HTMLAudioElement,
-  hooks: SoundHooks,
-  tools: MediaTools = webTools,
-) {
+export function createSounds(film: HTMLVideoElement, alt: HTMLAudioElement, hooks: SoundHooks) {
   let state: SoundState = { list: [], on: null, usual: null, tracks: 'none', delay: 0 };
   let extra: Source[] = []; // files that go with the film, and this person's own
   let inside: Source[] = []; // tracks in the film's file, but for the usual one
@@ -140,11 +129,6 @@ export function createSounds(
       void pick(null);
       hooks.failed(track.label);
     };
-    const sound = soundPieces({ number: track.number, exact: track.codec }, browserCan());
-    if (!sound) {
-      failed('This browser takes no sound in pieces');
-      return;
-    }
     alt.currentTime = Math.max(0, film.currentTime - state.delay);
     let stop: (() => void) | null = null;
     let over = false;
@@ -153,18 +137,17 @@ export function createSounds(
       stop?.();
     };
     const from = file;
-    tools.pieces().then(({ feedPieces }) => {
-      if (over) return;
-      stop = feedPieces(alt, {
-        source: from,
-        tools,
-        picture: null,
-        sound,
-        length: Number.isFinite(film.duration) ? film.duration : null,
-        ready: () => setSeparate(true), // until now the usual sound went on
-        failed,
-      });
-    }, failed);
+    inFile()
+      .then(({ playAlone }) => {
+        if (over) return;
+        stop = playAlone(alt, track, {
+          source: from,
+          length: Number.isFinite(film.duration) ? film.duration : null,
+          ready: () => setSeparate(true), // until now the usual sound went on
+          failed,
+        });
+      })
+      .catch(failed);
   }
 
   function pick(id: string | null, byHand = false) {
@@ -220,9 +203,11 @@ export function createSounds(
     /** Reads which tracks the film's file has, once. Needs the film to have loaded. */
     async look(): Promise<void> {
       if (!file || state.tracks !== 'unknown' || !film.readyState) return;
-      const me = run;
+      const [me, from] = [run, file];
       set({ tracks: 'looking' });
-      const found = await listTracks(file, tools).catch(() => null);
+      const found = await inFile()
+        .then(({ listTracks }) => listTracks(from))
+        .catch(() => null);
       if (me !== run) return;
       if (!found) {
         set({ tracks: 'failed' });

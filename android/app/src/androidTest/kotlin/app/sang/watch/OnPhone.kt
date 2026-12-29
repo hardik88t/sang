@@ -1,0 +1,121 @@
+package app.sang.watch
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.SystemClock
+import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
+import androidx.test.uiautomator.UiDevice
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+/** The app on a phone, with a test page in it, and ways to look at both. */
+abstract class OnPhone {
+    protected val instrumentation = getInstrumentation()
+    protected val context: Context = instrumentation.targetContext
+    protected val device: UiDevice = UiDevice.getInstance(instrumentation)
+    protected lateinit var site: TestSite
+    protected lateinit var activity: MainActivity
+    private var results = 0
+
+    @get:Rule val picture = object : TestWatcher() {
+        override fun failed(e: Throwable, description: Description) = picture("failed-${description.methodName}")
+    }
+
+    @Before fun open() {
+        shell("input keyevent KEYCODE_WAKEUP")
+        shell("wm dismiss-keyguard")
+        site = TestSite(instrumentation.context.assets)
+        activity = start(Intent(context, MainActivity::class.java))
+        page()
+    }
+
+    @After fun close() {
+        instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
+        until("the app is closed") { activity.isDestroyed }
+        site.close()
+    }
+
+    protected fun start(intent: Intent) =
+        instrumentation.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+
+    protected fun send(url: String) = context.startActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
+    /** The test page is loaded and has said hello. */
+    protected fun page() {
+        until("the page is there") { js("typeof run") == "function" }
+        ask("call('app.hello')")
+    }
+
+    protected fun shell(command: String): String = device.executeShellCommand(command)
+
+    /** What the page's script says, read back from JSON. */
+    protected fun js(script: String): Any? {
+        val latch = CountDownLatch(1)
+        var text: String? = null
+        instrumentation.runOnMainSync {
+            activity.web.evaluateJavascript(script) {
+                text = it
+                latch.countDown()
+            }
+        }
+        check(latch.await(10, TimeUnit.SECONDS)) { "The page doesn't answer: $script" }
+        return text?.let { JSONTokener(it).nextValue() }.takeUnless { it == JSONObject.NULL }
+    }
+
+    /** Waits for a promise in the page. */
+    protected fun ask(script: String): Any? {
+        val key = "r${results++}"
+        js("run('$key', async () => ($script))")
+        until("an answer to $script") { js("'$key' in results") == true }
+        val result = js("results.$key") as JSONObject
+        check(!result.has("error")) { "$script: ${result.getString("error")}" }
+        return result.get("value").takeUnless { it == JSONObject.NULL }
+    }
+
+    protected fun heard(event: String): List<JSONObject> {
+        val all = js("heard.filter((m) => m.event === '$event').map((m) => m.data)") as JSONArray
+        return List(all.length()) { all.getJSONObject(it) }
+    }
+
+    protected fun number(script: String): Double = (js(script) as Number).toDouble()
+
+    protected fun until(what: String, seconds: Long = 20, ready: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + seconds * 1000
+        while (!ready()) {
+            if (SystemClock.elapsedRealtime() > end) throw AssertionError("Waited $seconds s until $what")
+            SystemClock.sleep(100)
+        }
+    }
+
+    protected fun playFilm(background: Boolean) {
+        ask("film.play()")
+        until("the film plays") { number("film.currentTime") > 0.5 }
+        ask("call('media.set', { title: 'Test film', room: 'Friday', canSeek: true, duration: 120.5, background: $background })")
+        ask("call('media.state', { playing: true, at: film.currentTime, rate: 1, atWall: Date.now() })")
+    }
+
+    /** Kept with the test's results, to be looked at by a person. */
+    protected fun picture(name: String) {
+        val folder = File(context.getExternalFilesDir(null), "pictures").apply { mkdirs() }
+        val shot: Bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
+        File(folder, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    /** Facts worth knowing that aren't right or wrong; the workflow shows them. */
+    protected fun note(text: String) {
+        File(context.getExternalFilesDir(null), "notes.txt").appendText("$text\n")
+    }
+}

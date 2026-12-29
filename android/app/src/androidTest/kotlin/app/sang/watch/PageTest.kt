@@ -1,0 +1,82 @@
+package app.sang.watch
+
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.os.Build
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The page in its window: hello, links, back, bars, crashes. */
+class PageTest : OnPhone() {
+    @Test fun saysHello() {
+        val hello = ask("call('app.hello')") as JSONObject
+        assertEquals(1, hello.getInt("bridge"))
+        assertTrue(hello.getJSONArray("can").toString().contains("save-films"))
+        assertTrue(site.agent, Regex("""SangApp/\d+""").containsMatchIn(site.agent))
+        until("the insets come") { heard("insets").isNotEmpty() }
+        val top = heard("insets").last().getInt("top")
+        assertTrue("$top", top in 16..80)
+        note("Android ${Build.VERSION.SDK_INT}, WebView ${hello.getString("webview")}, can ${hello.getJSONArray("can")}")
+        note("env(safe-area-inset-top): " + js("(() => { const d = document.createElement('div'); d.style.paddingTop = 'env(safe-area-inset-top)'; document.body.append(d); return getComputedStyle(d).paddingTop })()") + ", insets: $top")
+        picture("page")
+    }
+
+    @Test fun framesNeverSeeTheApp() {
+        val seen = ask(
+            "new Promise((r) => { onmessage = (e) => r(e.data); const f = document.createElement('iframe'); " +
+                "f.src = 'http://127.0.0.1:5173/frame'; document.body.append(f); })",
+        )
+        assertEquals("undefined", seen)
+    }
+
+    @Test fun aLinkOpensWithoutLoadingThePageAgain() {
+        js("window.mark = 1")
+        send("http://localhost:5173/r/friday?x=1")
+        until("the link arrives") { heard("open").isNotEmpty() }
+        assertEquals("/r/friday?x=1", heard("open").single().getString("path"))
+        assertEquals(1, js("window.mark"))
+    }
+
+    @Test fun aSharedLinkGoesToTheSharePage() {
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "See https://example.com/a?b=1&c=2")
+        context.startActivity(share.setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        until("it arrives") { heard("open").isNotEmpty() }
+        assertEquals(
+            "See https://example.com/a?b=1&c=2",
+            js("new URL(heard.find((m) => m.event === 'open').data.path, location.href).searchParams.get('text')"),
+        )
+    }
+
+    @Test fun backAsksThePageFirst() {
+        ask("call('system.backAvailable', { on: true })")
+        device.pressBack()
+        until("the page hears it") { heard("back").size == 1 }
+        assertFalse(activity.isFinishing)
+        ask("call('system.backAvailable', { on: false })")
+        device.pressBack()
+        until("the app is left") { device.currentPackageName != context.packageName }
+    }
+
+    @Test fun hidesTheBarsAndTurns() {
+        ask("call('system.immersive', { on: true })")
+        ask("call('system.orientation', { to: 'landscape' })")
+        until("it turned") { js("innerWidth > innerHeight") == true }
+        until("the bars are gone") { heard("insets").last().run { getInt("bottom") == 0 } }
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
+        picture("full-screen")
+        ask("call('system.immersive', { on: false })")
+        ask("call('system.orientation', { to: 'any' })")
+        until("it turned back") { js("innerWidth < innerHeight") == true }
+    }
+
+    @Test fun aCrashedPageComesBack() {
+        val before = activity.web
+        instrumentation.runOnMainSync { activity.web.loadUrl("chrome://crash") }
+        until("there is a new page") { activity.web !== before }
+        page()
+        assertEquals("/", js("location.pathname"))
+    }
+}

@@ -138,6 +138,50 @@
   }
 }
 
+/* index.html, before the app: the mark if it takes a moment, a sentence if it takes long. */
+.hello {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 24px;
+  padding: 32px;
+  text-align: center;
+  & > * {
+    visibility: hidden;
+    animation: hello 240ms ease-out 200ms both;
+  }
+  & > p,
+  & > button {
+    animation-delay: 12s;
+  }
+  & > p {
+    max-width: 18rem;
+    color: var(--muted);
+  }
+  & > button {
+    height: var(--control);
+    padding: 0 20px;
+    border-radius: 99px;
+    background: var(--raised);
+    font-weight: 600;
+  }
+}
+#app:not(:empty) + .hello {
+  display: none;
+}
+@keyframes hello {
+  from {
+    visibility: hidden;
+    opacity: 0;
+  }
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
 @utility tap {
   /* The hit area reaches 44 px on touch, whatever the thing looks like. */
   position: relative;

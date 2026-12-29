@@ -2,9 +2,8 @@ import { routes } from '@sang/protocol';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate, useRouteContext } from '@tanstack/react-router';
 import { api, sentence } from '@/app/api.ts';
-import { queryClient } from '@/app/queries.ts';
+import { queryClient, roomsQuery } from '@/app/queries.ts';
 import { NewRoom, type NewRoomProps } from '@/screens/rooms/NewRoom.tsx';
-import { roomsQuery } from '@/screens/rooms/useRooms.ts';
 
 /** Makes the room and goes straight into it. */
 export function NewRoomHost({ open, onClose }: { open: boolean; onClose: () => void }) {

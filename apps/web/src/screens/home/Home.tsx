@@ -232,7 +232,7 @@ function Offline({ films, menuOf }: { films: readonly FilmView[]; menuOf: HomePr
 
 const HomeBones = () => (
   <>
-    <Bone className="mb-9 aspect-video max-w-3xl rounded-film" />
+    <Bone round="film" className="mb-9 aspect-video max-w-3xl" />
     <Bone className="mb-4 h-5 w-32" />
     <div className="-mx-(--edge-x) mb-8 grid auto-cols-[min(58vw,232px)] grid-flow-col gap-3 overflow-hidden px-(--edge-x) tablet:gap-4">
       <CardBones n={6} />

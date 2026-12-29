@@ -57,7 +57,14 @@ export function RoomDetails({ of, ...act }: RoomDetailsProps) {
   );
 }
 
-function Details({ room, me, onShare, onBlock, onDelete, ...act }: Omit<RoomDetailsProps, 'of'> & { room: Room }) {
+function Details({
+  room,
+  me,
+  onShare,
+  onBlock,
+  onDelete,
+  ...act
+}: Omit<RoomDetailsProps, 'of'> & { room: Room & { inside?: boolean } }) {
   const [asking, setAsking] = useState(false);
   const { role, site, rules, people: inside } = room;
   const r = roomView(room, me);
@@ -77,10 +84,10 @@ function Details({ room, me, onShare, onBlock, onDelete, ...act }: Omit<RoomDeta
         </div>
       </div>
       <div className="mb-8 flex gap-3">
-        <ButtonLink look="main" href={r.href} className="flex-1 side:flex-none">
+        <ButtonLink look="main" href={r.href} grow="phone">
           {r.here.length ? 'Join' : 'Open the room'}
         </ButtonLink>
-        <Button icon={Share2} onClick={onShare} className="flex-1 side:flex-none">
+        <Button icon={Share2} onClick={onShare} grow="phone">
           Share link
         </Button>
       </div>

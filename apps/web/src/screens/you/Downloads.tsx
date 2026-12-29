@@ -133,7 +133,7 @@ function Going({ title, items }: { title: string; items: DownloadsData['running'
       <ul className="space-y-4">
         {items.map(({ film: f, job }) => (
           <li key={f.id} className="flex items-center gap-3">
-            <Still title={f.title} src={f.poster} bare className="w-28 shrink-0 rounded-field tablet:w-36" />
+            <Still title={f.title} src={f.poster} bare size="row" />
             <div className="min-w-0 flex-1">
               <p className="mb-1 truncate font-semibold text-label tablet:text-body">{f.title}</p>
               <JobLine job={job} />

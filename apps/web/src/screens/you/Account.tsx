@@ -1,45 +1,35 @@
+import type { OwnSession } from '@sang/protocol';
 import { KeyRound, Laptop, Smartphone, Trash2, Tv } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
-import {
-  ago,
-  Button,
-  Empty,
-  LinkRow,
-  type Loaded,
-  Page,
-  PageState,
-  PasswordField,
-  RowBones,
-  Rows,
-  RowText,
-  Sheet,
-  Tag,
-} from '@/ui';
+import { lazy, Suspense, useState } from 'react';
+import { ago, Button, Empty, LinkRow, type Loaded, Page, PageState, RowBones, Rows, RowText, Tag } from '@/ui';
 
-export interface SessionView {
-  id: string;
-  /** "Chrome on Android". */
-  device: string;
-  seenAt: number;
-  here: boolean;
-}
 export interface AccountProps {
   me: { name: string };
-  of: Loaded<{ sessions: readonly SessionView[] }>;
+  of: Loaded<{ sessions: readonly OwnSession[] }>;
   now: number;
   /** They came by a sign-in link: a new password needs no old one for a while. */
   freshLink: boolean;
   busy?: 'password' | 'delete' | null;
-  error?: string | null;
+  error?: { on: 'now' | 'next'; text: string } | null;
   /** Resolves true when it's done, so the sheet can close. */
   onPassword: (now: string | null, next: string) => Promise<boolean>;
   onEnd: (session: string | 'others') => void;
   onDelete: (password: string) => Promise<boolean>;
+  /** A sheet opens: what went wrong in the last one is over. */
+  onSheet: () => void;
 }
+// Few people open these, and a sheet is a fifth of what this page loads.
+const PasswordSheet = lazy(async () => ({ default: (await import('./account-sheets.tsx')).PasswordSheet }));
+const DeleteSheet = lazy(async () => ({ default: (await import('./account-sheets.tsx')).DeleteSheet }));
+
 const deviceIcon = (d: string) => (/tv/i.test(d) ? Tv : /android|iphone|ipad|phone/i.test(d) ? Smartphone : Laptop);
 
 export function Account(p: AccountProps) {
   const [sheet, setSheet] = useState<'password' | 'delete' | null>(null);
+  const open = (which: typeof sheet) => {
+    p.onSheet();
+    setSheet(which);
+  };
   const close = () => setSheet(null);
   return (
     <Page title="Account" back={{ href: '/you', label: 'You' }} note={`Signed in as ${p.me.name}.`} width="list">
@@ -48,7 +38,7 @@ export function Account(p: AccountProps) {
           icon={KeyRound}
           label="Change password"
           note="Signs you out everywhere else"
-          onClick={() => setSheet('password')}
+          onClick={() => open('password')}
         />
       </Rows>
       <PageState of={p.of} skeleton={<RowBones n={2} />}>
@@ -86,94 +76,13 @@ export function Account(p: AccountProps) {
           </Rows>
         )}
       </PageState>
-      <Button look="danger" icon={Trash2} onClick={() => setSheet('delete')}>
+      <Button look="danger" icon={Trash2} onClick={() => open('delete')}>
         Delete your account
       </Button>
-      {sheet === 'password' && <PasswordSheet {...p} onClose={close} />}
-      {sheet === 'delete' && <DeleteSheet {...p} onClose={close} />}
+      <Suspense fallback={null}>
+        {sheet === 'password' && <PasswordSheet {...p} onClose={close} />}
+        {sheet === 'delete' && <DeleteSheet {...p} onClose={close} />}
+      </Suspense>
     </Page>
-  );
-}
-
-function PasswordSheet({ freshLink, busy, error, onPassword, onClose }: AccountProps & { onClose: () => void }) {
-  const form = useId();
-  const [now, setNow] = useState('');
-  const [next, setNext] = useState('');
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (await onPassword(freshLink ? null : now, next)) onClose();
-  };
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Change password"
-      actions={
-        <Button
-          look="main"
-          type="submit"
-          form={form}
-          busy={busy === 'password'}
-          disabled={next.length < 8 || (!freshLink && !now)}
-        >
-          Change it
-        </Button>
-      }
-    >
-      <form id={form} onSubmit={submit} className="space-y-4">
-        {!freshLink && (
-          <PasswordField
-            label="Password now"
-            autoComplete="current-password"
-            value={now}
-            onChange={(e) => setNow(e.target.value)}
-            error={error}
-          />
-        )}
-        <PasswordField
-          label="New password"
-          autoComplete="new-password"
-          hint="At least 8 characters. A few words are easier to remember than signs."
-          value={next}
-          onChange={(e) => setNext(e.target.value)}
-          error={freshLink ? error : null}
-        />
-      </form>
-    </Sheet>
-  );
-}
-
-function DeleteSheet({ busy, error, onDelete, onClose }: AccountProps & { onClose: () => void }) {
-  const form = useId();
-  const [password, setPassword] = useState('');
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (await onDelete(password)) onClose();
-  };
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Delete your account?"
-      note="Your Library, playlists, rooms and history go with it, for everyone. This can’t be undone."
-      actions={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button look="danger" type="submit" form={form} busy={busy === 'delete'} disabled={!password}>
-            Delete account
-          </Button>
-        </>
-      }
-    >
-      <form id={form} onSubmit={submit}>
-        <PasswordField
-          label="Your password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={error}
-        />
-      </form>
-    </Sheet>
   );
 }

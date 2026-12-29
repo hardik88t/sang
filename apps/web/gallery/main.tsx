@@ -6,7 +6,7 @@ import { AddSheet, type LinkKind } from '@/screens/library/AddSheet.tsx';
 import { NewRoom } from '@/screens/rooms/NewRoom.tsx';
 import { type Found, Search } from '@/screens/search/Search.tsx';
 import { Frame } from '@/shell/Frame.tsx';
-import { LinkProvider, say, Toasts } from '@/ui';
+import { LinkProvider, pageIsUp, say, Toasts } from '@/ui';
 import { FILMS, PLAYLISTS, ROOMS } from './data.ts';
 import { EntryScreen } from './entry.tsx';
 import { RoomScreen } from './room.tsx';
@@ -151,3 +151,4 @@ createRoot(document.getElementById('app') as HTMLElement).render(
     </LinkProvider>
   </StrictMode>,
 );
+pageIsUp(); // everything here is made up, so there is nothing to wait for

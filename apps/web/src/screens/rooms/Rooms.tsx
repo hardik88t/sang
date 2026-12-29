@@ -28,7 +28,7 @@ export function Rooms({ of, menuOf, onNewRoom }: RoomsProps) {
       title="Rooms"
       actions={
         <>
-          <Button look="main" icon={Plus} onClick={onNewRoom} className="hidden side:inline-flex">
+          <Button look="main" icon={Plus} onClick={onNewRoom} className="max-side:hidden">
             New room
           </Button>
           <IconButton label="New room" icon={Plus} onClick={onNewRoom} className="side:hidden" />

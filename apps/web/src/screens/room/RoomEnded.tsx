@@ -22,7 +22,7 @@ export function RoomEnded({ why, onAgain }: { why: Ending; onAgain: () => void }
   const { title, text, again } = WORDS[why];
   return (
     <main>
-      <Page title={title} hero>
+      <Page title="The room" hero>
         <Empty
           icon={DoorClosed}
           title={title}

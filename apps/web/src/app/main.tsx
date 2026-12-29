@@ -4,15 +4,18 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/ui/theme.css';
 import { installTouchHold, Toasts } from '@/ui';
-import { watchFirstPage } from './firstPage.ts';
+import { fetchFirstPage, watchFirstPage } from './firstPage.ts';
+import { watchInstall } from './install.ts';
 import { watchPage } from './lifecycle.ts';
 import { watchTheme } from './prefs.ts';
 import { queryClient } from './queries.ts';
 import { router } from './router.tsx';
 
+fetchFirstPage();
 watchTheme();
 installTouchHold();
 watchPage();
+watchInstall();
 watchFirstPage();
 function draw() {
   const root = document.getElementById('app');

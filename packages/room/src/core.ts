@@ -175,12 +175,12 @@ export class RoomCore {
     return { people: [...this.#members.accounts()], film: film ?? null };
   }
 
-  /** Is this person here, and is this film part of what happens here? */
-  holds(account: string, film: string): boolean {
-    return (
-      this.#members.accounts().has(account) &&
-      this.#parts.list.some((p) => this.#parts.guard(p, 'holds', () => p.holds?.(film)))
-    );
+  /** Who brought this film here, each once. Nobody, to someone who isn't here themselves. */
+  broughtBy(account: string, film: string): string[] {
+    if (!this.#members.accounts().has(account)) return [];
+    return [
+      ...new Set(this.#parts.list.flatMap((p) => this.#parts.guard(p, 'broughtBy', () => p.broughtBy?.(film)) ?? [])),
+    ];
   }
 
   isEmpty = () => this.#members.all().length === 0;

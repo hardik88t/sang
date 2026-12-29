@@ -27,15 +27,18 @@ export class FakePlayer implements Driver {
   /** It was sent somewhere, and has shown nothing from there yet. */
   #sent = false;
 
-  constructor(world: Clock, jumpMs = 120, startMs = 40, readyIn = 300) {
+  /** `restMs`: after its first picture, until film from further on is there too. */
+  constructor(world: Clock, jumpMs = 120, startMs = 40, readyIn = 300, restMs = 0) {
     this.world = world;
     this.#jumpMs = jumpMs;
     this.#startMs = startMs;
     this.#since = world.now;
-    world.in(readyIn, () => {
+    const load = (to: number) => {
       this.#catchUp();
-      this.#loaded = Number.POSITIVE_INFINITY;
-    });
+      this.#loaded = to;
+    };
+    if (restMs) world.in(readyIn, () => load(this.#at + 0.6));
+    world.in(readyIn + restMs, () => load(Number.POSITIVE_INFINITY));
   }
   #catchUp() {
     const { now } = this.world;

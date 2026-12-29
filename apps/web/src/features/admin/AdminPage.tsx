@@ -1,0 +1,204 @@
+import { type Account, type AdminRoom, type RouteInput, routes } from '@sang/protocol';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { useRouteContext } from '@tanstack/react-router';
+import { lazy, Suspense, useDeferredValue, useState } from 'react';
+import { type ApiError, api, ask, sentence } from '@/app/api.ts';
+import { loaded } from '@/app/loaded.ts';
+import { meQuery, queryClient } from '@/app/queries.ts';
+import { Admin, type AdminData, type PersonDo } from '@/screens/admin/Admin.tsx';
+import { type Loaded, say } from '@/ui';
+import type { MadeLink } from './sheets.tsx';
+
+// The list comes first; these are fetched when one is opened.
+const sheets = () => import('./sheets.tsx');
+const LinkSheet = lazy(async () => ({ default: (await sheets()).LinkSheet }));
+const NewPersonSheet = lazy(async () => ({ default: (await sheets()).NewPersonSheet }));
+const DeletePerson = lazy(async () => ({ default: (await sheets()).DeletePerson }));
+const CloseRoom = lazy(async () => ({ default: (await sheets()).CloseRoom }));
+
+const a = routes.admin;
+const settingsQuery = ask(a.settings, {});
+const again = (route: { path: string }) => queryClient.invalidateQueries({ queryKey: [route.path] });
+const complain = (error: unknown) => say(sentence(error), { bad: true });
+
+/** Does something to someone, and gives back what to say about it. */
+async function doTo({ id, username }: Account, what: Exclude<PersonDo, 'link'>): Promise<string> {
+  const who = { id: String(id) };
+  switch (what) {
+    case 'trust':
+      await api(a.changePerson, { ...who, trusted: true });
+      return `${username} is trusted`;
+    case 'untrust':
+      await api(a.changePerson, { ...who, trusted: false });
+      return `${username} isn’t trusted any more`;
+    case 'admin':
+      await api(a.changePerson, { ...who, role: 'admin' });
+      return `${username} is an admin`;
+    case 'unadmin':
+      await api(a.changePerson, { ...who, role: 'user' });
+      return `${username} isn’t an admin any more`;
+    case 'signOut':
+      await api(a.signOutPerson, who);
+      return `${username} is signed out everywhere`;
+    case 'delete':
+      await api(a.removePerson, who);
+      return `The account of ${username} is deleted`;
+  }
+}
+
+type Asking = { what: 'delete'; person: Account } | { what: 'close'; room: AdminRoom };
+
+/** /admin. Owner: the sign-in thread. */
+export function AdminPage() {
+  const { viewer } = useRouteContext({ from: '/inside' });
+  const [q, setQ] = useState('');
+  const [making, setMaking] = useState(false);
+  const [link, setLink] = useState<MadeLink | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const of = useAdminData(useDeferredValue(q.trim()));
+
+  const person = useMutation({
+    mutationFn: ({ who, what }: { who: Account; what: Exclude<PersonDo, 'link'> }) => doTo(who, what),
+    onSuccess: (done) => {
+      setAsking(null);
+      say(done);
+    },
+    onError: complain,
+    onSettled: () => Promise.all([again(a.people), again(a.rooms)]),
+  });
+  const makeLink = useMutation({
+    mutationFn: async (who: Account | null): Promise<MadeLink> =>
+      who ? { ...(await api(a.signInLink, { id: String(who.id) })), whose: who.username } : await api(a.invite, {}),
+    onSuccess: (made) => {
+      setLink(made);
+      void again(a.invites);
+    },
+    onError: complain,
+  });
+  const endInvite = useMutation({
+    mutationFn: (id: string) => api(a.endInvite, { id }),
+    onError: complain,
+    onSettled: () => again(a.invites),
+  });
+  const add = useMutation<unknown, ApiError, RouteInput<typeof a.addPerson>>({
+    mutationFn: (who) => api(a.addPerson, who),
+    onSuccess: (_made, { username }) => {
+      setMaking(false);
+      say(`${username} has an account now`);
+      void again(a.people);
+    },
+  });
+  const close = useMutation({
+    mutationFn: (room: AdminRoom) => api(a.closeRoom, { id: room.id }),
+    onSuccess: () => setAsking(null),
+    onError: complain,
+    onSettled: () => again(a.rooms),
+  });
+  const settings = useChangeSettings();
+
+  return (
+    <>
+      <Admin
+        of={of}
+        me={viewer.username}
+        now={Date.now()}
+        q={q}
+        onQ={setQ}
+        onInvite={() => makeLink.mutate(null)}
+        onEndInvite={(id) => endInvite.mutate(id)}
+        onNewPerson={() => setMaking(true)}
+        onPerson={(who, what) => {
+          if (what === 'link') makeLink.mutate(who);
+          else if (what === 'delete') setAsking({ what, person: who });
+          else person.mutate({ who, what });
+        }}
+        onCloseRoom={(room) => setAsking({ what: 'close', room })}
+        onSettings={(change) => settings.mutate(change)}
+      />
+      <Suspense fallback={null}>
+        {link && <LinkSheet link={link} onClose={() => setLink(null)} />}
+        {making && (
+          <NewPersonSheet
+            busy={add.isPending}
+            error={add.error}
+            onMake={(username, password) => add.mutate({ username, password })}
+            onClose={() => {
+              setMaking(false);
+              add.reset();
+            }}
+          />
+        )}
+        {asking?.what === 'delete' && (
+          <DeletePerson
+            person={asking.person}
+            busy={person.isPending}
+            onConfirm={() => person.mutate({ who: asking.person, what: 'delete' })}
+            onClose={() => setAsking(null)}
+          />
+        )}
+        {asking?.what === 'close' && (
+          <CloseRoom
+            room={asking.room}
+            busy={close.isPending}
+            onConfirm={() => close.mutate(asking.room)}
+            onClose={() => setAsking(null)}
+          />
+        )}
+      </Suspense>
+    </>
+  );
+}
+
+/** Everything the page shows, once all of it is there. */
+function useAdminData(q: string): Loaded<AdminData> {
+  const people = useInfiniteQuery({
+    queryKey: [a.people.path, q],
+    queryFn: ({ pageParam, signal }) =>
+      api(a.people, { ...(q ? { q } : {}), ...(pageParam === null ? {} : { after: pageParam }) }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next,
+    placeholderData: keepPreviousData,
+  });
+  const invites = useQuery(ask(a.invites, {}));
+  const settings = useQuery(settingsQuery);
+  const rooms = useQuery({ ...ask(a.rooms, {}), refetchInterval: 15_000 });
+  const [p, i, s, r] = [loaded(people), loaded(invites), loaded(settings), loaded(rooms)];
+  if (p.state !== 'ready') return p;
+  if (i.state !== 'ready') return i;
+  if (s.state !== 'ready') return s;
+  if (r.state !== 'ready') return r;
+  return {
+    state: 'ready',
+    data: {
+      people: p.data.pages.flatMap((page) => page.people),
+      peopleTotal: p.data.pages[0]?.total ?? 0,
+      ...(people.hasNextPage ? { morePeople: () => void people.fetchNextPage() } : {}),
+      loadingMore: people.isFetchingNextPage,
+      invites: i.data.invites,
+      rooms: r.data.rooms,
+      settings: s.data,
+    },
+  };
+}
+
+/** The switch moves at once, and goes back if the server says no. */
+function useChangeSettings() {
+  const { queryKey } = settingsQuery;
+  return useMutation({
+    mutationFn: (change: RouteInput<typeof a.changeSettings>) => api(a.changeSettings, change),
+    onMutate: async (change) => {
+      await queryClient.cancelQueries({ queryKey });
+      const before = queryClient.getQueryData(queryKey);
+      queryClient.setQueryData(queryKey, (now) => now && { ...now, ...change });
+      return before;
+    },
+    onSuccess: (now) => {
+      queryClient.setQueryData(queryKey, now);
+      void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
+    },
+    onError: (error, _change, before) => {
+      if (before) queryClient.setQueryData(queryKey, before);
+      complain(error);
+    },
+  });
+}

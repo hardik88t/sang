@@ -142,13 +142,7 @@ export function Storage({ of, view, onView, now, ...act }: StorageProps) {
                     Clean up
                   </Button>
                 </div>
-                <Meter
-                  value={d.used}
-                  max={d.limit}
-                  label="Storage used"
-                  tone={part > 0.8 ? 'warn' : undefined}
-                  className="h-2"
-                />
+                <Meter value={d.used} max={d.limit} label="Storage used" tone={part > 0.8 ? 'warn' : undefined} big />
                 {part > 0.8 && (
                   <p className="mt-2.5 text-small text-warn">
                     {part >= 1 ? 'It’s full, so no new copies are made.' : 'Nearly full. The oldest copies go first.'}{' '}
@@ -184,7 +178,7 @@ export function Storage({ of, view, onView, now, ...act }: StorageProps) {
                   icon={Pin}
                   aria-pressed={view.pinned}
                   onClick={() => onView({ pinned: !view.pinned })}
-                  className={view.pinned ? 'bg-text text-bg mouse:hover:bg-text' : undefined}
+                  look={view.pinned ? 'chosen' : 'plain'}
                 >
                   Pinned
                 </Button>
@@ -202,13 +196,7 @@ export function Storage({ of, view, onView, now, ...act }: StorageProps) {
                 <ul className="divide-y divide-line">
                   {d.copies.map((c) => (
                     <li key={c.id} className="flex items-start gap-3 py-3 tablet:gap-4">
-                      <Still
-                        title={c.title}
-                        src={c.poster}
-                        length={c.length}
-                        bare
-                        className="w-28 shrink-0 rounded-field tablet:w-36"
-                      />
+                      <Still title={c.title} src={c.poster} length={c.length} bare size="row" />
                       <div className="min-w-0 flex-1">
                         <p className="line-clamp-2 font-semibold text-label tablet:text-body">
                           {c.hidden ? `Private to ${c.by}` : c.title}

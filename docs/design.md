@@ -33,6 +33,10 @@ A new page: draw the view in the gallery in all its states, then write the `…P
 What Home doesn't show at first isn't in its first download: sheets, menus and messages arrive when the page is quiet
 (`whenQuiet`). Keep it so: `lazy` for anything behind a tap that brings a library with it.
 
+Until the app's code is there, `index.html` shows the mark, and after twelve seconds a sentence and Try again. A page's code
+and who is signed in are fetched side by side (`app/firstPage.ts`); what a page needs at once is asked for in its route's
+`loader`, not first when it is drawn.
+
 ## Tokens
 
 `tokens.css` holds every colour, time and size; `theme.css` gives Tailwind their names (`bg-surface`, `text-muted`,
@@ -45,6 +49,10 @@ device's own font. Sizes: `display title heading body label small micro`. Nothin
 
 Widths: `tablet` 600, `side` 768 (the sidebar appears, as icons), `laptop` 1024, `wide` 1200 (with names), `huge` 1600.
 Mouse and finger differ by variant, not by width: `mouse:`, `touch:`. `calm:` is reduced motion.
+
+`cx` only joins class names, so two that say the same thing (`h-10` and `h-12`) may not meet on one element: which of
+them counts would be chance. `className` on a piece is for where it lies (margins, place, width); for how it looks it has
+a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 
 ## The pieces
 

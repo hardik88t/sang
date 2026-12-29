@@ -108,9 +108,26 @@ describe.each([
     s.ask(bob, { do: 'jump', item: bob.last('q.state')?.items[0]?.id ?? '' });
     await answers();
     expect(bob.last('pb.film')?.film?.title).toBe('url:y');
-    expect(s.room.core.holds('bob', 'url:y')).toBe(true);
-    expect(s.room.core.holds('eve', 'url:y')).toBe(false);
-    expect(s.room.core.holds('bob', 'url:z')).toBe(false);
+  });
+
+  it('says who brought a film, to someone who is here: naming one doesn’t make it theirs to open', async () => {
+    const s = setup(sleepy);
+    const [ann, bob] = [s.room.join('ann'), s.room.join('bob')];
+    const brought = (film: string, account = 'bob') => s.room.core.broughtBy(account, film);
+    s.ask(ann, { do: 'add', items: [{ key: 'url:y', title: '' }] });
+    expect(brought('url:y')).toEqual(['ann']);
+    s.ask(bob, { do: 'jump', item: bob.last('q.state')?.items[0]?.id ?? '' });
+    expect(brought('url:y')).toEqual(['ann']); // while it opens
+    await answers();
+    expect(brought('url:y')).toEqual(['ann']); // while it's on
+    s.ask(bob, { do: 'add', items: [{ key: 'url:y', title: '' }] });
+    expect(brought('url:y')).toEqual(['ann', 'bob']);
+    s.ask(bob, { do: 'put', item: { key: 'url:w', title: '' } });
+    expect(brought('url:w')).toEqual(['bob']);
+    await answers();
+    expect(brought('url:y')).toEqual(['bob', 'ann']); // it was on before
+    expect(brought('url:y', 'eve')).toEqual([]);
+    expect(brought('url:z')).toEqual([]);
   });
 
   it('keeps how far everyone got: now and then, on a pause, at a new film, and when someone leaves', async () => {

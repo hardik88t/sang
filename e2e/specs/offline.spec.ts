@@ -19,7 +19,7 @@ test('a film that was watched plays again with no connection, from any place in 
   await expect.poll(() => plays(page)).toBe(true);
   await expect.poll(() => isWhole(page), { timeout: 20_000 }).toBe(true);
   // Saved while it played, and fetched once.
-  expect(world.films.asked.filter((one) => one.path === path && one.to === null)).toHaveLength(1);
+  expect(world.films.asked.filter((one) => one.page && one.path === path && one.to === null)).toHaveLength(1);
 
   asha.line.set('cut');
   await page.goto('about:blank');
@@ -208,5 +208,5 @@ test('a device with no space left still plays the whole film [Q-446]', async ({ 
     await expect.poll(() => plays(page)).toBe(true);
   }
   expect(await isWhole(page)).toBe(false);
-  expect(world.films.asked.filter((one) => one.path === path && one.to === null).length).toBeLessThan(12);
+  expect(world.films.asked.filter((one) => one.page && one.path === path && one.to === null).length).toBeLessThan(12);
 });

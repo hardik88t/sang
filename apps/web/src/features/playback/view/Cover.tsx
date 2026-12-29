@@ -1,10 +1,11 @@
 import { Bookmark, CirclePlay, Library, LoaderCircle, PictureInPicture2, RotateCcw, Tv, VolumeX } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
 import { useStage } from '@/screens/room/stage.ts';
-import { Button, cx } from '@/ui';
-import { useCopy } from '../../kept/useCopy.ts';
+import { Button } from '@/ui';
+import type { Copy } from '../../kept/followCopy.ts';
 import type { Playback } from '../playback.ts';
+import type { Reason } from '../player/reasons.ts';
 import type { Movie } from '../player/state.ts';
 
 /** Shows itself only when it lasts: most waits are over before anyone would read about them. */
@@ -72,14 +73,33 @@ function Card({ children, title }: { children?: ReactNode; title: string }) {
       <p className="words-on-film line-clamp-3 max-w-md text-balance font-semibold text-label side:text-body">
         {title}
       </p>
-      <div className="pointer-events-auto flex flex-wrap justify-center gap-2">{children}</div>
+      {/* Three of them fit beside each other on an upright phone when they're only words. */}
+      <div className="pointer-events-auto flex flex-wrap justify-center gap-2 [@container_(max-width:480px)]:[&:has(>:nth-child(3))_svg]:hidden">
+        {children}
+      </div>
     </section>
   );
 }
 
+/** The code for it comes with the first film that doesn't play: most do. */
+function useCopy(key: string | undefined, broken: Reason | undefined, here: () => void): Copy {
+  const [copy, tell] = useState<Copy>({});
+  const isHere = useEffectEvent(here);
+  useEffect(() => {
+    if (!key || !broken) return undefined;
+    const gone = new AbortController();
+    import('../../kept/followCopy.ts').then(
+      ({ followCopy }) => followCopy({ key, broken }, { tell, here: () => isHere(), signal: gone.signal }),
+      () => {}, // no connection, so no copy either
+    );
+    return () => gone.abort();
+  }, [key, broken]);
+  return copy;
+}
+
 /** It doesn't play here. Sang's own copy may: that is one tap, and when the copy is here the film goes on by itself. */
 function Failed({ movie: { film, failed }, again, onPick }: { movie: Movie; again: () => void; onPick: () => void }) {
-  const copy = useCopy(film, failed?.why, again);
+  const copy = useCopy(film?.key, failed?.why, again);
   return (
     <Card title={copy.coming ?? [failed?.text ?? 'This film didn’t load.', copy.why].filter(Boolean).join(' ')}>
       {!copy.coming && failed?.why !== 'picture' && (
@@ -89,17 +109,12 @@ function Failed({ movie: { film, failed }, again, onPick }: { movie: Movie; agai
       )}
       {copy.keep && (
         <Button look="film" small icon={Bookmark} onClick={copy.keep}>
-          Keep a copy in Sang
+          <span>
+            Keep a copy<span className="[@container_(max-width:480px)]:sr-only"> in Sang</span>
+          </span>
         </Button>
       )}
-      {/* No room for three on an upright phone, and the queue is right there. */}
-      <Button
-        look="film"
-        small
-        icon={Library}
-        onClick={onPick}
-        className={cx(copy.keep && '[@container_(max-width:480px)]:hidden')}
-      >
+      <Button look="film" small icon={Library} onClick={onPick}>
         Pick another
       </Button>
     </Card>

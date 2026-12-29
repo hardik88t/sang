@@ -57,7 +57,7 @@ of its films is copied straight out of it, and nothing copies the zip itself. Fr
   little of it now and then so the site doesn't hang up. The copy then comes from that connection. When nobody taps, Sang
   lets go of it, and nothing was kept.
 - **When a film doesn't play on a device**, because of its kind or because its site turns pages away, the player itself
-  offers the copy (`features/kept/useCopy.ts` in the web app). Whoever sees the film may ask for it, and it goes on by
+  offers the copy (`features/kept/followCopy.ts` in the web app). Whoever sees the film may ask for it, and it goes on by
   itself for all who waited.
 - An address that is out of date gets 410, and the page asks for a new one.
 

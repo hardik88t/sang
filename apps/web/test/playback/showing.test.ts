@@ -7,6 +7,7 @@ import { expect, it } from 'vitest';
 import type { Suited } from '../../src/features/playback/player/inside/suit.ts';
 import { createShowing, type ShowingParts } from '../../src/features/playback/player/showing.ts';
 import { CannotOpen, type Opened, type Screen } from '../../src/features/playback/player/types.ts';
+import { Unfetched } from '../../src/ui/index.ts';
 
 const settled = () => new Promise((done) => setTimeout(done));
 const AS_IT_IS: Suited = { feed: null, sound: null, mute: null };
@@ -195,4 +196,41 @@ it('says why a YouTube video and a film from someone’s device don’t go to th
   put({ key: 'share:1', host: 'ravi' }, 2);
   expect(said[1]).toBe('Shared films can’t go to the TV from here. It plays on this device');
   expect(did).not.toContain('tv loads');
+});
+
+it('without the part of Sang that looks into it, a film plays as it is, and says why its sound is missing', async () => {
+  let tries = 0;
+  const { did, said, showing, put, opens } = setup({
+    check: true,
+    suit: async () => {
+      tries += 1;
+      throw new Unfetched(true, null);
+    },
+  });
+  put({});
+  await opens('a');
+  expect(showing.get()).toMatchObject({ stage: 'on', on: 'video' });
+  expect([did, said]).toEqual([['video loads'], []]);
+  for (let i = 0; i < 3; i++) {
+    showing.lacks();
+    await settled();
+  }
+  expect(said).toEqual([
+    'This film’s sound or picture can’t play yet. There’s a new Sang. Load the page again to go on',
+  ]);
+  expect(tries).toBe(2);
+});
+
+it('a film that can’t play without that part says so, and not that this browser can’t', async () => {
+  const { showing, put, opens } = setup({
+    check: true,
+    suit: async () => {
+      throw new Unfetched(true, null);
+    },
+  });
+  put({});
+  await opens('a');
+  showing.broke('format');
+  await settled();
+  expect(showing.get()).toMatchObject({ stage: 'failed', failed: { why: 'update' } });
 });

@@ -6,5 +6,7 @@ export const ANSWERS = 'sang:answers';
 export type Tell =
   /** Keep the whole app now, there's nothing better to do. */
   | 'fill'
+  /** Films are kept on this device: what plays the difficult ones has to be here too. */
+  | 'films'
   /** The page is of the build that waits, so that one may take over. */
   | 'take over';

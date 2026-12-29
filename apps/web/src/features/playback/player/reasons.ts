@@ -10,6 +10,7 @@ export type Reason =
   | 'drive-network' // Google turned this whole network away
   | 'server' // the other side has trouble
   | 'offline'
+  | 'update' // a newer Sang took this one's place, with what this film needs
   | 'unknown' // the link or the file: the browser doesn't say
   | 'yt-gone'
   | 'yt-owner'
@@ -29,6 +30,7 @@ export const WORDS: Record<Reason, string> = {
   'drive-network': 'Google has stopped Drive videos on this network for a while. Try mobile data, or wait a few hours.',
   server: 'The site this video is on has trouble right now.',
   offline: 'This device is offline.',
+  update: 'There’s a new Sang. Load the page again to play this video.',
   unknown: 'This video didn’t load. The link may not work any more, or this browser can’t play it.',
   'yt-gone': 'This YouTube video was removed, or it’s private.',
   'yt-owner': 'This YouTube video’s owner only lets it play on YouTube.',

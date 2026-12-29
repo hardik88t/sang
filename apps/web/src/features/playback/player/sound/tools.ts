@@ -1,8 +1,10 @@
 // The media tools, fetched only when a film's sound tracks are asked for: they're large.
 import type * as Mediabunny from 'mediabunny';
+import { fetched } from '@/ui';
 import { readFile } from '../pieces/blocks.ts';
 
 export type Media = typeof Mediabunny;
+/** Each throws `Unfetched` when it can't be had just now. */
 export interface MediaTools {
   media(): Promise<Media>;
   /** A decoder the browser may lack, or an encoder for one that has none. */
@@ -18,12 +20,12 @@ const added = (name: string, add: () => Promise<void>): Promise<void> => {
 };
 
 export const webTools: MediaTools = {
-  media: () => import('mediabunny'),
+  media: () => fetched(() => import('mediabunny')),
   codec: (name) =>
     added(name, async () => {
-      if (name === 'ac3') (await import('@mediabunny/ac3')).registerAc3Decoder();
-      else if (name === 'dts') (await import('@mediabunny/dts')).registerDtsDecoder();
-      else (await import('@mediabunny/aac-encoder')).registerAacEncoder();
+      if (name === 'ac3') (await fetched(() => import('@mediabunny/ac3'))).registerAc3Decoder();
+      else if (name === 'dts') (await fetched(() => import('@mediabunny/dts'))).registerDtsDecoder();
+      else (await fetched(() => import('@mediabunny/aac-encoder'))).registerAacEncoder();
     }),
 };
 

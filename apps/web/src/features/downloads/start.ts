@@ -5,7 +5,8 @@ import { comingHere } from './coming.ts';
 import { filmsHere } from './device.ts';
 import { deviceFilms } from './films.ts';
 import { type Here, hereOf, isComing } from './here.ts';
-import { keepShell, newVersion } from './shell.ts';
+import { keepForFilms, keepShell, newVersion } from './shell.ts';
+import { isOpened, type KnownFilm } from './wire.ts';
 
 /** Nobody wants to hear of a new version, or of another film, in the middle of one. */
 const isWatching = () => /^\/(r|watch)\//.test(router.state.location.pathname);
@@ -23,7 +24,21 @@ export function start() {
   router.subscribe('onResolved', tell);
   tell();
   tellOfDownloads();
+  bringWhatPlaysThem();
 }
+
+/** Without a connection, a film that this browser can't play by itself needs what plays it here too. */
+function bringWhatPlaysThem() {
+  let has = false;
+  const look = () => {
+    if (has || !filmsHere.get()?.some(({ state, kept, film }) => state === 'done' && (kept || mayNeedIt(film)))) return;
+    has = true;
+    void keepForFilms();
+  };
+  filmsHere.subscribe(look);
+  look();
+}
+const mayNeedIt = (film: KnownFilm | null) => isOpened(film) && film.ready === 'check';
 
 /** The Downloads page shows how each of them goes. */
 const isListed = () => router.state.location.pathname === '/you/downloads';

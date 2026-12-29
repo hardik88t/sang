@@ -7,6 +7,8 @@ import { contract } from './contract.ts';
 const ROOT = path.dirname(import.meta.dirname);
 /** Parts larger than this are for films few people have. They're kept on the device once someone needed them. */
 const LARGE = 300_000;
+/** Of those, what plays streams. A stream can't be kept on a device. */
+const FOR_STREAMS = /^assets\/hls-/;
 /** What clears the noise from voices. Without a connection there are no calls, so it comes with the first one. */
 const FOR_CALLS = /^assets\/rnnoise-/;
 /** For servers and robots, not for the app. */
@@ -28,13 +30,14 @@ export function serviceWorker(): Plugin {
         const page = bundle['index.html'];
         if (entry?.type !== 'chunk' || page?.type !== 'asset') throw new Error('The app has no page or no main script');
         const first = new Set([entry.fileName, ...entry.imports]);
-        const parts = files
-          .filter(({ fileName: name }) => name.startsWith('assets/') && !name.endsWith('.map') && !FOR_CALLS.test(name))
-          .filter((file) => {
-            const size = file.type === 'chunk' ? file.code.length : file.source.length;
-            return size <= LARGE || first.has(file.fileName);
-          })
-          .map(({ fileName }) => fileName);
+        const [parts, films]: [string[], string[]] = [[], []];
+        for (const file of files) {
+          const name = file.fileName;
+          if (!name.startsWith('assets/') || name.endsWith('.map') || FOR_CALLS.test(name)) continue;
+          const size = file.type === 'chunk' ? file.code.length : file.source.length;
+          if (size <= LARGE || first.has(name)) parts.push(name);
+          else if (!FOR_STREAMS.test(name)) films.push(name);
+        }
         const given = fs
           .readdirSync(path.join(ROOT, 'public'), { recursive: true, withFileTypes: true })
           .filter((file) => file.isFile() && !NOT_NEEDED.has(file.name))
@@ -44,6 +47,7 @@ export function serviceWorker(): Plugin {
         const SHELL = {
           build: hash.digest('hex').slice(0, 12),
           needed: [...parts, ...given].map((file) => `/${file}`),
+          films: films.map((file) => `/${file}`),
           main: `/${entry.fileName}`,
         };
         this.emitFile({ type: 'asset', fileName: 'sw.js', source: await compile(SHELL) });

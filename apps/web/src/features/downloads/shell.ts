@@ -44,6 +44,14 @@ async function isOfNewest(): Promise<boolean> {
   return !page || (await page.text()).includes(MAIN());
 }
 
+/** What plays a film that a browser can't play by itself, for every build that takes over while this page is open. */
+export async function keepForFilms(): Promise<void> {
+  if (!(await controlled())) return;
+  const ask = () => tell(navigator.serviceWorker.controller, 'films');
+  navigator.serviceWorker.addEventListener('controllerchange', ask);
+  ask();
+}
+
 /** Call it when the page has nothing better to do: the first time, the whole app is fetched. */
 export async function keepShell(): Promise<void> {
   const found = await register();

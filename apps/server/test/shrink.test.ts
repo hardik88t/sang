@@ -154,6 +154,39 @@ it('leaves nothing of a second film that’s stopped on its way', async () => {
   expect(await rows("SELECT id FROM videos WHERE kind = 'sang'")).toEqual([]);
 });
 
+it('leaves nothing of a second film either when the one it’s made of is deleted', async () => {
+  const { id } = await finished();
+  const slow = stuck();
+  await boss.call(storage.shrink, { id, to: SMALL, both: true });
+  await cut(slow);
+  await boss.call(storage.remove, { id });
+  expect(await rows('SELECT id, state, bytes FROM kept')).toEqual([]);
+  expect((await boss.call(library.videos, { in: 'mine' })).videos).toEqual([]);
+});
+
+it('gives the space back when the month runs out halfway', async () => {
+  net.zips.set(LINK, filmOf(40 * MB, 3));
+  look = aLook({ seconds: 600, audio: [audio('aac')] });
+  const { id } = await finished();
+  const space = () => rows('SELECT bytes FROM kept');
+  const before = await space();
+  withConverter((box) => {
+    box.look = look;
+    box.perSecond = 30_000;
+    box.behave = (task) => {
+      if (task.do === 'piece' && task.from > 0) HOURS.month = -1;
+      return undefined;
+    };
+  });
+  await boss.call(storage.shrink, { id, to: SMALL, both: false });
+  await isQuiet();
+  expect(await rows("SELECT state, why FROM film_jobs WHERE kind = 'shrink'")).toEqual([
+    { state: 'failed', why: 'budget_spent' },
+  ]);
+  expect(await space()).toEqual(before);
+  await eventually(async () => !(await files()).some((name) => name.startsWith('work/')), 'its pieces gone');
+});
+
 it('offers what suits the film: lower, as small as it goes or for every device [Q-171]', async () => {
   const { id } = await finished();
   const { ways, both, left } = await boss.call(storage.ways, { id });

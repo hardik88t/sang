@@ -56,7 +56,6 @@ export const filmJobs = sqliteTable(
     detail: text('detail'), // for the log and the admin, never for a page
     wakeAt: at('wake_at'),
     placed: integer('placed', { mode: 'boolean' }).notNull().default(false), // it has one of the places there are
-    canGoOn: integer('can_go_on', { mode: 'boolean' }).notNull().default(false),
     createdAt: at('created_at').notNull(),
     startedAt: at('started_at'),
     endedAt: at('ended_at'),

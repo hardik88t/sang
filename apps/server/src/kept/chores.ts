@@ -60,7 +60,6 @@ async function askSilentJobs(env: Env, at: number): Promise<void> {
         createdAt,
         startedAt: null,
         endedAt: at,
-        canGoOn: false,
       };
       await book.ended(note ?? lost);
     }),

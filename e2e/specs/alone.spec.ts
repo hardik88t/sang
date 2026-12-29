@@ -7,11 +7,10 @@ import { expect, test, type World } from '../kit/test.ts';
 import { choose, filmProblems, plays, second, shows, wake } from '../kit/watching.ts';
 
 const { library, playlists, films } = routes;
-const FILM_S = 60;
 
 /** Their Library with these films in it. */
-async function has(who: Person, world: World, names: string[], film?: FilmName) {
-  const links = names.map((name) => world.films.add(`${who.name}/${name}.mp4`, makeFilm(film ?? 'one minute').file));
+async function has(who: Person, world: World, names: string[], film: FilmName = 'one minute') {
+  const links = names.map((name) => world.films.add(`${who.name}/${name}.mp4`, makeFilm(film).file));
   return (await who.call(library.add, { links })).videos;
 }
 async function playlistOf(who: Person, world: World, name: string, names: string[], film?: FilmName) {
@@ -36,7 +35,7 @@ test('plays from where they left it, and a page that loads again goes on at the 
   const asha = await person('asha');
   const { page } = asha;
   const [film] = await has(asha, world, ['Harbour']);
-  await asha.call(films.progress, { key: film?.key ?? '', at: 20, length: FILM_S });
+  await asha.call(films.progress, { key: film?.key ?? '', at: 20, length: 60 });
   await asha.open('/library?tab=videos');
   await page.getByRole('link', { name: 'Harbour' }).first().click();
   await expect.poll(() => second(page)).toBeGreaterThan(20);

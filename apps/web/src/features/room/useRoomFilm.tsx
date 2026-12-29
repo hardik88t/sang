@@ -8,7 +8,7 @@ import type { RoomChat } from '../chat/RoomChat.tsx';
 import { CompanionStage } from '../companion/CompanionStage.tsx';
 import { FilmSoundButton, type SoundButton } from '../playback/view/Sound.tsx';
 import { useFilm } from '../playback/view/useFilm.tsx';
-import { playLink, queueLink } from '../queue/bring.ts';
+import { bringing } from '../queue/bringing.ts';
 import { SeekMarks } from '../reactions/SeekMarks.tsx';
 import { NoFilmControls, RoomButtons } from '../together/RoomButtons.tsx';
 
@@ -41,8 +41,8 @@ export function useRoomFilm(session: RoomSession, o: { me: string; name: string;
     (): ChatFilm => ({
       film: key ? { id: key, position: player.time } : null,
       onSeek: player.seek,
-      onQueue: (link) => void queueLink(player, link),
-      onPlay: (link) => void playLink(player, link),
+      onQueue: (link) => void bringing((it) => it.queueLink(player, link)),
+      onPlay: (link) => void bringing((it) => it.playLink(player, link)),
     }),
     [key, player],
   );

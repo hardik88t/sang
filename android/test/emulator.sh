@@ -51,6 +51,8 @@ update=yes
 if [ $real = yes ] && [ -s build/update/latest.json ]; then test/update.sh || update=no; fi
 
 "$adb" logcat -d > "$out/logcat.txt" || true
+# Android 11 shows an app's own files to nobody else.
+if [ "$api" -lt 31 ]; then "$adb" root > /dev/null && "$adb" wait-for-device; fi
 "$adb" pull /sdcard/Android/data/app.sang.watch.debug/files "$out/files" > /dev/null 2>&1 || true
 echo "--- notes"; cat "$out/files/notes.txt" 2> /dev/null || true
 echo "--- result"

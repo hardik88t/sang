@@ -273,12 +273,16 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         web.destroy()
         makePage()
         pip = PipWindow(this, web)
-        val load = { web.loadUrl(address?.takeIf { it.toUri().isOurs(origin) } ?: origin) }
-        if (!again) return load()
+        val load = Runnable { web.loadUrl(address?.takeIf { it.toUri().isOurs(origin) } ?: origin) }
+        if (!again) {
+            // Not at once: an older WebView is still clearing away the one before, and would lose this.
+            root.post(load)
+            return
+        }
         show(
             Notice(this, R.string.crashed_title, R.string.crashed_text, R.string.try_again) {
                 hideNotice()
-                load()
+                load.run()
             },
         )
     }

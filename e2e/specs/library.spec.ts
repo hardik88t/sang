@@ -167,6 +167,43 @@ test('a private playlist is opened for a friend by its link, and by nothing else
   await expect(ravi.page.getByText('Nothing shared with you')).toBeVisible();
 });
 
+test('the Library says who can see each thing, or whose it is [Q-428] [Q-430]', async ({ world, person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const { page } = asha;
+  const [family, trips] = [
+    await makePlaylist(asha, world, 'Family', ['Goa', 'Diu']),
+    await makePlaylist(ravi, world, 'Ravi’s trips', ['Trek']),
+  ];
+  const [loose] = await has(asha, world, ['Kutch']);
+  await asha.call(library.change, { key: loose?.key ?? '', visibility: 'unlisted' });
+  const { share } = await ravi.call(playlists.change, { id: trips.id, visibility: 'unlisted' });
+  await asha.call(library.open, { share: share ?? '' });
+
+  const card = (name: string) => page.getByRole('main').getByRole('article').filter({ hasText: name });
+  await asha.open('/library?tab=playlists');
+  await expect(card('Family')).toContainText('Private');
+  await asha.open('/library?tab=shared');
+  await expect(card('Ravi’s trips')).toContainText(`by ${ravi.name}`);
+  // A video says it only when others can see it: by itself, or through a playlist it's in.
+  const video = (name: string) => videos(page).filter({ hasText: name });
+  await asha.open('/library?tab=videos');
+  await expect(video('Kutch')).toContainText('Unlisted');
+  await expect(video('Goa')).not.toContainText(/Unlisted|Public/);
+  await asha.call(playlists.change, { id: family.id, visibility: 'unlisted' });
+  await expect(video('Goa')).toContainText('Unlisted');
+
+  // What it says on a playlist of one's own is also how to change it. On a friend's there's nothing to change.
+  const level = page.getByRole('main').getByRole('button', { name: /^(Private|Unlisted|Public)$/ });
+  const add = page.getByRole('button', { name: 'Add videos' });
+  await asha.open(`/playlist/${family.id}`);
+  await expect(level).toHaveText('Unlisted');
+  await expect(add).toBeVisible();
+  await asha.open(`/playlist/${trips.id}`);
+  await expect(page.getByText(`by ${ravi.name}`)).toBeVisible();
+  await expect(videos(page)).toHaveCount(1);
+  for (const change of [level, add, page.getByRole('button', { name: 'Reorder' })]) await expect(change).toHaveCount(0);
+});
+
 test('a video a friend shared goes off the list, and Undo brings it back', async ({ world, person }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   const [video] = await has(asha, world, ['For Ravi']);
@@ -181,7 +218,10 @@ test('a video a friend shared goes off the list, and Undo brings it back', async
   await expect(videos(page).getByRole('link', { name: 'For Ravi' })).toBeVisible();
 });
 
-test('from a video into a room that is made for it', async ({ world, person }) => {
+test('from a video into a room that is made for it, and goes when the evening is over [Q-232]', async ({
+  world,
+  person,
+}) => {
   const asha = await person('asha');
   const { page } = asha;
   const [video] = await has(asha, world, ['Together']);
@@ -191,6 +231,8 @@ test('from a video into a room that is made for it', async ({ world, person }) =
   await expect(page.getByText('It opens with Together.')).toBeVisible();
   await page.getByRole('button', { name: 'Make the room' }).click();
   await expect(page).toHaveURL(/\/r\//);
+  const id = new URL(page.url()).pathname.split('/').at(-1) ?? '';
+  expect(await asha.call(routes.rooms.get, { id })).toMatchObject({ kept: false, visibility: 'unlisted' });
 });
 
 test('search finds what is typed, and plays a link', async ({ world, person }) => {

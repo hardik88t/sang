@@ -7,7 +7,7 @@ import { refuse } from '../core/errors.ts';
 import { type App, implement } from '../core/implement.ts';
 import { playlists } from '../db/schema/index.ts';
 import { findRoom } from '../rooms/repo.ts';
-import { libraryChanged } from './changed.ts';
+import { libraryChanged, playlistChanged, whoShows } from './changed.ts';
 import { keysIn } from './lists.ts';
 import {
   deletePlaylist,
@@ -68,14 +68,15 @@ export function playlistRoutes(app: App) {
       ...(input.visibility === undefined ? {} : { visibility: input.visibility }),
     };
     if (Object.keys(change).length) await db.update(playlists).set(change).where(eq(playlists.id, row.id));
-    libraryChanged(ctx, row.ownerId);
+    playlistChanged(ctx, row);
     return playlistDetails(viewer, await findPlaylist(db, viewer, input.id));
   });
 
   implement(app, r.remove, async (ctx) => {
     const { row } = await managePlaylist(ctx.db, ctx.viewer, ctx.input.id);
+    const shownTo = await whoShows(ctx.db, row); // asked before it's gone from their rooms too
     await deletePlaylist(ctx.db, row);
-    libraryChanged(ctx, row.ownerId);
+    libraryChanged(ctx, ...shownTo);
     return undefined;
   });
 
@@ -93,28 +94,28 @@ export function playlistRoutes(app: App) {
       if (put.left) refuse('full', `A playlist holds up to ${MOST_IN_PLAYLIST} videos`);
       if (!put.already) refuse('gone', 'Those videos aren’t there any more, or they’re private');
     }
-    if (put.added) libraryChanged(ctx, row.ownerId);
+    if (put.added) playlistChanged(ctx, row);
     return put;
   });
 
   implement(app, r.takeOut, async (ctx) => {
     const { row } = await ownList(ctx.db, ctx.viewer, ctx.input.id);
     const removed = await takeOut(ctx.db, row.id, ctx.input.keys);
-    libraryChanged(ctx, row.ownerId);
+    playlistChanged(ctx, row);
     return { removed };
   });
 
   implement(app, r.move, async (ctx) => {
     const { row } = await ownList(ctx.db, ctx.viewer, ctx.input.id);
     await moveVideo(ctx.db, row.id, ctx.input.key, ctx.input.after);
-    libraryChanged(ctx, row.ownerId);
+    playlistChanged(ctx, row);
     return undefined;
   });
 
   implement(app, r.hide, async (ctx) => {
     const { row } = await managePlaylist(ctx.db, ctx.viewer, ctx.input.id);
     await ctx.db.run(hideVideos(row.id, ctx.input.keys, ctx.input.hidden));
-    libraryChanged(ctx, row.ownerId);
+    playlistChanged(ctx, row);
     return undefined;
   });
 
@@ -124,7 +125,7 @@ export function playlistRoutes(app: App) {
     const { sourceId, follows, ref } = row;
     if (!sourceId || !follows || !ref) return refuse('bad_input', 'This playlist doesn’t follow anything');
     const problem = await refreshSource(db, { id: sourceId, kind: follows, ref }, googleOf(env, request));
-    libraryChanged(ctx, row.ownerId);
+    playlistChanged(ctx, row);
     if (problem) tell(problem);
     return playlistDetails(viewer, await findPlaylist(db, viewer, input.id));
   });

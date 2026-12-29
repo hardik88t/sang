@@ -106,7 +106,7 @@ describe('opening a film', () => {
 });
 
 describe('where someone is', () => {
-  it('is kept, newest last, and shows in the history and what they were in the middle of', async () => {
+  it('is kept, newest last, and shows to them only, in the history and what they were in the middle of [Q-158] [Q-252]', async () => {
     const [one, song] = [await add(driveLink('one')), await add(youTubeLink('song'))];
     const now = Date.now();
     await ann.call(films.progress, { key: one, at: 20.7, length: 60.2, when: now - 5000 });
@@ -122,6 +122,10 @@ describe('where someone is', () => {
     expect((await history(ann))[0]).toMatchObject({ key: one, at: 55, watched: true });
     expect((await history(ann))[0]?.when).toBeLessThanOrEqual(Date.now());
     expect((await history(ann, 'going')).map((v) => v.key)).toEqual([song]);
+    for (const role of ['user', 'admin'] as const) {
+      const other = await new Visitor().signIn(`${role}-ben`, role);
+      expect([await history(other), await history(other, 'going')]).toEqual([[], []]);
+    }
     expect((await ann.call(films.open, { key: one })).at).toBe(0);
     await ann.call(library.forgetPlayed, { keys: [one] });
     expect((await history(ann)).map((v) => v.key)).toEqual([song]);

@@ -1,35 +1,24 @@
 import { env } from 'cloudflare:workers';
-import { type Route, routes } from '@sang/protocol';
+import { routes } from '@sang/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answerRoom } from '../src/rooms/asks.ts';
-import { eventually, reset, Visitor } from './helpers.ts';
-import { driveLink, folderLink, Internet } from './internet.ts';
+import { type Four, four, ownPlaylist, status } from './access/four.ts';
+import { reset, type Visitor } from './helpers.ts';
+import { driveLink, folderLink, type Internet } from './internet.ts';
 
-const { films, library, playlists, rooms } = routes;
+const { films, library, playlists } = routes;
 type Level = 'public' | 'unlisted' | 'private';
 let net: Internet;
 let ann: Visitor;
-/** ben opened Ann's links while they worked, cat never did, and dan is the admin. */
-let people: Record<'owner' | 'opened' | 'stranger' | 'admin', Visitor>;
+let people: Four['people'];
 beforeEach(async () => {
-  net = new Internet();
-  for (const name of ['one', 'two']) net.files.set(name, 5000);
-  net.folders.set('show', ['a', 'b']);
-  ann = await new Visitor().signIn('ann');
-  people = {
-    owner: ann,
-    opened: await new Visitor().signIn('ben'),
-    stranger: await new Visitor().signIn('cat'),
-    admin: await new Visitor().signIn('dan', 'admin'),
-  };
+  ({ net, ann, people } = await four());
 });
 afterEach(async () => {
   vi.restoreAllMocks();
   await reset();
 });
 
-const status = async <R extends Route>(who: Visitor, route: R, input: Parameters<Visitor['raw']>[1]) =>
-  (await who.raw(route, input as never)).status;
 const addOne = async (name = 'one') => (await ann.call(library.add, { links: [driveLink(name)] })).videos[0]?.key ?? '';
 const SEES = {
   public: { owner: true, opened: true, stranger: true, admin: true },
@@ -49,13 +38,7 @@ async function follow(level: Level) {
   const key = (await ann.call(library.videos, { in: id as 'mine' })).videos[0]?.key ?? '';
   return { id, key, share };
 }
-async function own(level: Level) {
-  const key = await addOne();
-  const { id, share } = await ann.call(playlists.create, { name: 'Own', visibility: 'unlisted', keys: [key] });
-  await people.opened.call(library.open, { share: share ?? '' });
-  await ann.call(playlists.change, { id, visibility: level });
-  return { id, key, share: share ?? '' };
-}
+const own = (level: Level) => ownPlaylist(people, level);
 
 describe.each([
   ['a playlist of her own', own],
@@ -104,7 +87,7 @@ describe.each([
     if (level === 'public') expect(await status(people.admin, playlists.remove, { id })).toBe(204);
   });
 
-  it('leaves out what’s hidden, for all but those who manage it', async () => {
+  it('leaves out what’s hidden, for all but those who manage it [Q-245]', async () => {
     const { id, key } = await make('public');
     await ann.call(playlists.hide, { id, keys: [key], hidden: true });
     const seen = async (who: Visitor) =>
@@ -114,6 +97,25 @@ describe.each([
     await ann.call(playlists.hide, { id, keys: [key], hidden: false });
     expect(await seen(people.stranger)).toEqual([false]);
   });
+});
+
+it.each([
+  [
+    'a playlist of her own',
+    async () => (await ann.call(playlists.create, { name: 'Family', keys: [await addOne()] })).id,
+  ],
+  ['a folder she follows', async () => (await ann.call(library.add, { links: [folderLink('show')] })).playlists[0]?.id],
+])('%s is private until she says otherwise, for the admin as for anyone [Q-243]', async (_, make) => {
+  const id = (await make()) ?? '';
+  const { visibility, share } = await ann.call(playlists.get, { id });
+  expect(visibility).toBe('private');
+  for (const who of [people.stranger, people.admin]) {
+    expect((await who.call(playlists.list, {})).playlists).toEqual([]);
+    expect((await who.call(library.videos, { in: 'all' })).videos).toEqual([]);
+    expect(await status(who, library.videos, { in: id as 'mine' })).toBe(404);
+    expect(await status(who, playlists.refresh, { id })).toBe(404);
+    expect(await status(who, library.open, { share: share ?? '' })).toBe(404);
+  }
 });
 
 describe('a video by itself', () => {
@@ -149,8 +151,37 @@ describe('a video by itself', () => {
     expect(removed).toBe(level === 'public' ? 1 : 0);
   });
 
-  it('follows the playlist it’s in: its own level and link stop counting', async () => {
+  it('is as open as the most open of her playlists it’s in [Q-429]', async () => {
     const key = await addOne();
+    const level = async () => (await ann.call(library.videos, { in: 'mine' })).videos[0]?.visibility;
+    await ann.call(library.change, { key, visibility: 'public' });
+    expect(await level()).toBe('public');
+    await ann.call(playlists.create, { name: 'Private', keys: [key] });
+    expect([await level(), await status(people.stranger, library.video, { key })]).toEqual(['private', 404]);
+    const { id } = await ann.call(playlists.create, { name: 'Unlisted', visibility: 'unlisted', keys: [key] });
+    expect(await level()).toBe('unlisted');
+    await ann.call(playlists.change, { id, visibility: 'public' });
+    expect([await level(), await status(people.stranger, library.video, { key })]).toEqual(['public', 200]);
+    // Someone else's playlist has no say in it.
+    const cat = people.stranger;
+    await cat.call(playlists.create, { name: 'Cat’s', visibility: 'public', keys: [key] });
+    await ann.call(playlists.change, { id, visibility: 'private' });
+    expect(await level()).toBe('private');
+  });
+
+  it('is asked about at its site only for someone who may see it [Q-250]', async () => {
+    const key = await addOne();
+    const before = net.asked.length;
+    for (const who of [people.stranger, people.admin])
+      for (const again of [true, false]) expect(await status(who, films.open, { key, again })).toBe(404);
+    expect(net.asked.length).toBe(before);
+    await ann.call(films.open, { key, again: true });
+    expect(net.asked.length).toBe(before + 1);
+  });
+
+  it('follows the playlist it’s in: its own level and link stop counting [Q-248]', async () => {
+    const key = await addOne();
+    expect((await ann.call(library.video, { key })).visibility).toBe('private');
     const { share } = await ann.call(library.change, { key, visibility: 'unlisted' });
     await people.opened.call(library.open, { share: share ?? '' });
     const { id } = await ann.call(playlists.create, { name: 'Private', keys: [key] });
@@ -164,14 +195,32 @@ describe('a video by itself', () => {
     expect(await status(people.opened, library.video, { key })).toBe(404);
   });
 
-  it('can’t be had by naming it: not in a playlist, and not under a name', async () => {
-    const key = await addOne();
-    const cat = people.stranger;
-    expect(await status(cat, library.change, { key, title: 'Mine now' })).toBe(404);
-    const { id } = await cat.call(playlists.create, { name: 'Taken', keys: [key] });
-    expect(await cat.call(playlists.get, { id })).toMatchObject({ videos: 0 });
-    expect(await status(cat, playlists.put, { id, keys: [key] })).toBe(404);
-    expect(await status(cat, films.open, { key })).toBe(404);
+  it.each(['stranger', 'admin'] as const)(
+    'can’t be had by the %s who names it: not in a playlist, and not under a name [Q-249]',
+    async (who) => {
+      const key = await addOne();
+      const other = people[who];
+      expect(await status(other, library.change, { key, title: 'Mine now' })).toBe(404);
+      const { id } = await other.call(playlists.create, { name: 'Taken', keys: [key] });
+      expect(await other.call(playlists.get, { id })).toMatchObject({ videos: 0 });
+      expect(await status(other, playlists.put, { id, keys: [key] })).toBe(404);
+      expect(await status(other, films.open, { key })).toBe(404);
+      // One she shares can be saved. That's their own entry for the same film, and hers stays as it is.
+      await ann.call(library.change, { key, title: 'Ann’s name', visibility: 'public' });
+      expect(await other.call(playlists.put, { id, keys: [key] })).toMatchObject({ added: 1 });
+      await other.call(library.change, { key, title: 'Mine now' });
+      expect(await ann.call(library.video, { key })).toMatchObject({ title: 'Ann’s name', visibility: 'public' });
+    },
+  );
+
+  it('in a folder that is no longer shared isn’t given to someone new from what Sang knows [Q-251]', async () => {
+    const { id } = await follow('private');
+    net.folders.set('show', false);
+    const { playlists: got, problems } = await people.stranger.call(library.add, { links: [folderLink('show')] });
+    expect([got, problems]).toEqual([[], [expect.objectContaining({ text: expect.stringMatching(/shared/) })]]);
+    // Whoever had it keeps the list, also when it's asked for again.
+    await ann.raw(playlists.refresh, { id });
+    expect((await ann.call(library.videos, { in: id as 'mine' })).videos).toHaveLength(2);
   });
 });
 
@@ -204,57 +253,6 @@ describe('links', () => {
     expect(await cat.call(library.open, { share: fresh })).toMatchObject({ kind: 'playlist', id });
     await cat.call(library.forget, { kind: 'playlist', id });
     expect(await status(cat, playlists.get, { id })).toBe(404);
-  });
-});
-
-describe('a playlist in a room', () => {
-  it('is open to whoever has been let in, for as long as they are', async () => {
-    const { id, key } = await own('private');
-    const cat = people.stranger;
-    const room = await ann.room('Film night', { playlists: [id] });
-    expect(await status(cat, films.open, { key })).toBe(404);
-    const seat = await cat.enter(room.id);
-    await seat.wait('welcome');
-    await eventually(async () => (await status(cat, films.open, { key })) === 200);
-    expect((await cat.call(playlists.list, { room: room.id })).playlists.map((p) => p.id)).toEqual([id]);
-    // It's shown in the room only, not on their own pages.
-    expect((await cat.call(playlists.list, {})).playlists).toEqual([]);
-    await env.DB.prepare('DELETE FROM items WHERE owner_id <> (SELECT id FROM users WHERE username = ?)')
-      .bind('ann')
-      .run();
-    await ann.call(rooms.block, { id: room.id, name: 'cat' });
-    expect(await status(cat, films.open, { key })).toBe(404);
-    await ann.call(rooms.unblock, { id: room.id, name: 'cat' });
-    expect(await status(cat, films.open, { key })).toBe(404);
-  });
-
-  it.each(['stranger', 'admin'] as const)('gives the %s no more than the room does', async (who) => {
-    const me = people[who];
-    const keys = [await addOne('one'), await addOne('two')] as const;
-    const { id } = await ann.call(playlists.create, { name: 'Own', visibility: 'unlisted', keys: [...keys] });
-    await ann.call(playlists.hide, { id, keys: [keys[1]], hidden: true });
-    const room = await ann.room('Film night', { playlists: [id] });
-    const seat = await me.enter(room.id);
-    await seat.wait('welcome');
-    await eventually(async () => (await status(me, playlists.get, { id })) === 200);
-    // Its link would let them keep it after the room lets go of it.
-    expect(await me.call(playlists.get, { id })).toMatchObject({ role: 'guest', share: null, hidden: 0, videos: 1 });
-    expect((await me.call(library.videos, { in: id as 'mine' })).videos.map((v) => v.key)).toEqual([keys[0]]);
-    expect(await status(me, playlists.change, { id, name: 'Mine now' })).toBe(403);
-    expect(await status(me, playlists.remove, { id })).toBe(403);
-    expect(await status(me, films.open, { key: keys[1] })).toBe(404);
-  });
-
-  it('that isn’t the room owner’s counts only while they may open it themselves', async () => {
-    const { id } = await own('unlisted');
-    const { opened: ben, stranger: cat } = people;
-    const room = await ben.room('Ben’s', { playlists: [id] });
-    const seat = await cat.enter(room.id);
-    await seat.wait('welcome');
-    await eventually(async () => (await status(cat, playlists.get, { id })) === 200);
-    await ann.call(playlists.change, { id, visibility: 'private' });
-    expect(await status(cat, playlists.get, { id })).toBe(404);
-    expect((await cat.call(playlists.list, { room: room.id })).playlists).toEqual([]);
   });
 });
 

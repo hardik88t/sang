@@ -50,7 +50,10 @@ async function pressLine(page: Page, part: number) {
   else await page.mouse.click(at.x, at.y);
 }
 
-test('a pasted link plays for both, and pause and seek move both [Q-512] [Q-516]', async ({ world, person }) => {
+test('a pasted link plays for both, and pause and seek move both [Q-440] [Q-512] [Q-516]', async ({
+  world,
+  person,
+}) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi', { line: FAR })]);
   await together(world, asha, ravi, 'Evening-train.mp4');
   await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);

@@ -148,7 +148,8 @@
   {
     "id": "Q-160",
     "area": "sign-in",
-    "does": "call relay: only signed-in people get servers, with the relay when it is set up"
+    "does": "call relay: only signed-in people get servers, with the relay when it is set up",
+    "dropped": "There is no relay to set up any more. When two devices can’t reach each other, their voices go through the room itself, which only the people in it can use. Pictures need a direct way."
   },
   {
     "id": "Q-161",
@@ -475,7 +476,8 @@
   {
     "id": "Q-255",
     "area": "access",
-    "does": "migration 0006: everything that exists comes through, owned by who made it"
+    "does": "migration 0006: everything that exists comes through, owned by who made it",
+    "dropped": "The new Sang has a database of its own, so nothing is changed in place. Someone’s videos, playlists and places come along with their first sign-in; rooms are made anew."
   },
   {
     "id": "Q-256",
@@ -552,12 +554,14 @@
   {
     "id": "Q-272",
     "area": "sign-in",
-    "does": "passwords: PBKDF2 with a salt per user, checked in constant time (100,000 rounds, SHA-256)"
+    "does": "passwords: PBKDF2 with a salt per user, checked in constant time (100,000 rounds, SHA-256)",
+    "dropped": "Passwords are kept with scrypt instead, which costs a guesser far more. Each one still has a salt of its own, and a wrong one still takes as long as a right one."
   },
   {
     "id": "Q-273",
     "area": "sign-in",
-    "does": "the site's switches: defaults, overrides, never uploads (calls, voice, chat, guests on; `maxPeople` 8, `callMax` 4; `uploads` can't be turned on)"
+    "does": "the site's switches: defaults, overrides, never uploads (calls, voice, chat, guests on; `maxPeople` 8, `callMax` 4; `uploads` can't be turned on)",
+    "dropped": "The admin still decides on calls, chat, and how many people fit in a room and in a call, but it starts at 20 and 8 instead of 8 and 4. Voice goes with calls. There are no guests and no uploads to switch."
   },
   {
     "id": "Q-274",

@@ -5,6 +5,7 @@
 import type {
   Film,
   Item,
+  PeerWord,
   PlaybackIn,
   PlaybackOut,
   PlaybackState,
@@ -34,7 +35,7 @@ export interface ClientHooks {
   /** Something pressed here didn't happen, and why. '' when the connection was lost. */
   refused(why: string): void;
   /** Word from the other end of a shared film. */
-  peer?(from: string, data: Record<string, unknown>): void;
+  peer?(from: string, data: PeerWord): void;
 }
 
 interface Pending {

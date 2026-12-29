@@ -15,6 +15,8 @@ export interface Ports {
   book: Book;
   clock: Clock;
   site: SiteOptions;
+  /** Something only this Sang knows. */
+  secret: string;
   /** Null where there's no converter. */
   box: Box | null;
   /** Something nobody expected: for the log. */

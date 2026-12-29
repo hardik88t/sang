@@ -1,3 +1,4 @@
+import type { Deed } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { at } from './columns.ts';
@@ -74,4 +75,14 @@ export const attempts = sqliteTable(
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value', { mode: 'json' }).notNull(),
+});
+/** What admins did, for 90 days. Never the name of a private room or film. */
+export const adminLog = sqliteTable('admin_log', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  at: at('at').notNull(),
+  // Names, not accounts: what someone did stays readable after they are gone.
+  by: text('by').notNull(),
+  what: text('what').$type<Deed>().notNull(),
+  whom: text('whom'),
+  detail: text('detail'),
 });

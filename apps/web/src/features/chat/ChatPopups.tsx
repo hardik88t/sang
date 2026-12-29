@@ -1,6 +1,5 @@
 import type { ChatClient } from '@sang/moments/web';
 import { useEffect, useState } from 'react';
-import { useStore } from '@/app/useStore.ts';
 import { Face } from '@/ui';
 import './popups.css';
 
@@ -50,10 +49,4 @@ export function ChatPopups({ chat, show, onOpen }: { chat: ChatClient; show: boo
       ))}
     </div>
   );
-}
-
-/** On the chat's button: there's something you haven't read. */
-export function UnreadDot({ chat }: { chat: ChatClient }) {
-  const unread = useStore(chat.unread);
-  return unread ? <span className="sang-chat-unread" role="status" aria-label={`${unread} unread`} /> : null;
 }

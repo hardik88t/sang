@@ -24,8 +24,8 @@ function remember(left: Switches) {
   }
 }
 
-/** This page's side of the room's call, made before the room is joined. It ends with the room. */
-export function openCall(room: RoomClient): CallSession {
+/** This page's side of the room's call, made before the room is joined. `close` it with the room. */
+export function openCall(room: RoomClient): { call: CallSession; close: () => void } {
   const call = new CallSession(room, {
     iceServers,
     sound: () => {
@@ -54,12 +54,13 @@ export function openCall(room: RoomClient): CallSession {
       say('Tap anywhere to hear the call');
       addEventListener('pointerdown', hear, { once: true, capture: true });
     }),
-    room.status.subscribe(() => {
-      if (room.status.get().is !== 'ended') return;
+  ];
+  return {
+    call,
+    close() {
       for (const stop of stops) stop();
       removeEventListener('pointerdown', hear, { capture: true });
       call.dispose();
-    }),
-  ];
-  return call;
+    },
+  };
 }

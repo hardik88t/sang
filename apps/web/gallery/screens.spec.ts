@@ -25,6 +25,10 @@ const SCREENS = [
   '/invite/plain',
   '/invite/used',
   '/nowhere',
+  '/r/friday?paused=1&notice=wait',
+  '/r/friday?film=none',
+  '/r/friday?ended=full',
+  '/library?mini=1',
 ];
 const WITH_STATES = ['/', '/rooms', '/library', '/playlist/fri', '/you/downloads', '/admin'];
 const PHONE = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };

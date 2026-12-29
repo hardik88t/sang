@@ -44,9 +44,15 @@ importers:
       '@sang/call':
         specifier: workspace:*
         version: link:../../packages/call
+      '@sang/film-jobs':
+        specifier: workspace:*
+        version: link:../../packages/film-jobs
       '@sang/kit':
         specifier: workspace:*
         version: link:../../packages/kit
+      '@sang/library':
+        specifier: workspace:*
+        version: link:../../packages/library
       '@sang/moments':
         specifier: workspace:*
         version: link:../../packages/moments
@@ -238,6 +244,10 @@ importers:
         version: 8.23.1
 
   packages/film-jobs:
+    dependencies:
+      '@sang/safe-url':
+        specifier: workspace:*
+        version: link:../safe-url
     devDependencies:
       '@types/node':
         specifier: ^24.0.0

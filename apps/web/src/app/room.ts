@@ -1,13 +1,13 @@
 import type { CallSession } from '@sang/call/web';
-import { createStore, type Store } from '@sang/kit';
+import { createStore, type Readable } from '@sang/kit';
 import type { ChatClient, ReactionsClient } from '@sang/moments/web';
 import type { RoomClient } from '@sang/room-client';
 import type { Companion } from '@/features/companion/companion.ts';
 
 /**
  * The room this page is in. It lives outside the pages, so the film and the call go on while someone
- * looks through the Library. Every feature's side of it is made in enterRoom.ts, which only a room's
- * page loads: here are the types alone.
+ * looks through the Library. Made in features/room/enter.ts, which loads with the room: this file is in
+ * everybody's first download, so it holds no more than what the rest of the app has to know.
  */
 export interface RoomSession {
   readonly id: string;
@@ -16,11 +16,20 @@ export interface RoomSession {
   readonly chat: ChatClient;
   readonly reactions: ReactionsClient;
   readonly companion: Companion;
+  /** Leaves the room, and stops everything that belongs to it. */
+  end(): void;
 }
 
-export const currentRoom: Store<RoomSession | null> = createStore<RoomSession | null>(null);
+const current = createStore<RoomSession | null>(null);
+export const currentRoom: Readable<RoomSession | null> = current;
+
+/** The room before it, if there was one, is left. */
+export function setRoom(session: RoomSession) {
+  current.get()?.end();
+  current.set(session);
+}
 
 export function leaveRoom() {
-  currentRoom.get()?.client.leave();
-  currentRoom.set(null);
+  current.get()?.end();
+  current.set(null);
 }

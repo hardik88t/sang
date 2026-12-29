@@ -65,7 +65,7 @@ export class CallSession {
   readonly #peers: Peers;
   readonly #easing = new Easing(() => this.#eased());
   readonly #self = createStore(NOBODY_IN, shallowEqual);
-  readonly #size = createStore(0);
+  readonly #seated = createStore<readonly CallSeat[]>([]);
   readonly #stops: (() => void)[];
 
   #me: string | null = null;
@@ -124,9 +124,9 @@ export class CallSession {
   get self(): Readable<Self> {
     return this.#self;
   }
-  /** How many are in the room's call, you in it or not. */
-  get size(): Readable<number> {
-    return this.#size;
+  /** Everyone in the room's call, you in it or not. */
+  get seats(): Readable<readonly CallSeat[]> {
+    return this.#seated;
   }
   /** Everyone else in the call, in the order they joined, the same on every device. */
   get others(): Readable<readonly Other[]> {
@@ -259,7 +259,7 @@ export class CallSession {
   }
 
   #seats(seats: readonly CallSeat[]) {
-    this.#size.set(seats.length);
+    this.#seated.set(seats);
     const first = this.#catchingUp;
     this.#catchingUp = false;
     const mine = seats.find((s) => s.id === this.#me);

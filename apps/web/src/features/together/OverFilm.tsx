@@ -1,33 +1,34 @@
-import type { Readable } from '@sang/kit';
+import { createStore, type Readable } from '@sang/kit';
 import type { RoomSession } from '@/app/room.ts';
+import { useStage } from '@/screens/room/stage.ts';
 import type { Picture } from '../lights/bars.ts';
 import { Lights } from '../lights/Lights.tsx';
 import { FilmReactions } from '../reactions/FilmReactions.tsx';
+import { useStageBox } from './useStageBox.ts';
 
-/** Between the film and its controls: the soft light beside it and everyone's reactions. It takes no presses. */
+const UNSEEN = createStore<Picture | null>(null);
+const NEVER = createStore(false);
+
+/** The frame's `floating`, between the film and its controls: the soft light beside it and everyone's reactions. */
 export function OverFilm({
-  session,
-  frame,
-  picture,
-  strain,
-  lit,
-  mini,
+  session: { client, reactions },
+  lit = false,
+  picture = UNSEEN,
+  strain = NEVER,
 }: {
   session: RoomSession;
-  /** The box the film is in. This is placed inside it. */
-  frame: HTMLElement | null;
-  /** Where the film's own picture is in it; null when that can't be seen from here (YouTube). */
-  picture: Readable<Picture | null>;
-  /** True while this device drops the film's frames. */
-  strain: Readable<boolean>;
   /** There is a film to light: not on a companion, nor while a TV plays it. */
-  lit: boolean;
-  mini: boolean;
+  lit?: boolean;
+  /** Where the film's own picture is in its box; null when that can't be seen from here (YouTube). */
+  picture?: Readable<Picture | null>;
+  /** True while this device drops the film's frames. */
+  strain?: Readable<boolean>;
 }) {
+  const { mini } = useStage();
   return (
     <>
-      <Lights player={frame} picture={picture} on={lit && !mini} />
-      <FilmReactions room={session.client} reactions={session.reactions} mini={mini} strain={strain} />
+      <Lights player={useStageBox()} picture={picture} on={lit && !mini} />
+      <FilmReactions room={client} reactions={reactions} mini={mini} strain={strain} />
     </>
   );
 }

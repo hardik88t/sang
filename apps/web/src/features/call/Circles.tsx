@@ -152,12 +152,16 @@ function useScene(el: HTMLElement | null): Scene {
     window.addEventListener('resize', soon);
     window.addEventListener('scroll', soon, { passive: true, capture: true });
     document.addEventListener('fullscreenchange', soon);
+    // It slides when the chat comes up under it, and nothing says so before it has arrived.
+    const slid = (e: Event) => el && (e.target as Element).contains(el) && soon();
+    document.addEventListener('transitionend', slid);
     return () => {
       cancelAnimationFrame(frame);
       sizes.disconnect();
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', soon, true);
       document.removeEventListener('fullscreenchange', soon);
+      document.removeEventListener('transitionend', slid);
     };
   }, [el]);
   return scene;

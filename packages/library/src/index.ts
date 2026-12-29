@@ -5,3 +5,4 @@ export * from './names.ts';
 export * from './order.ts';
 export * from './weblink.ts';
 export * from './youtube.ts';
+export * from './zip.ts';

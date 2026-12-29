@@ -256,6 +256,32 @@ describe('a stream', () => {
     expect(w.bucket.rows()).toEqual([]);
   });
 
+  it('can have its pieces in one file, also when the site always sends all of it', async () => {
+    const ask = stream();
+    let at = 0;
+    const list = PIECES.map((p) => {
+      const line = `#EXTINF:6,\n#EXT-X-BYTERANGE:${p.length}@${at}\nall.ts\n`;
+      at += p.length;
+      return line;
+    });
+    site.films.set('/s/hd.m3u8', { bytes: new TextEncoder().encode(`#EXTM3U\n${list.join('')}#EXT-X-ENDLIST\n`) });
+    for (const noRanges of [false, true]) {
+      site.films.set('/s/all.ts', { bytes: join(PIECES), noRanges });
+      const film = noRanges ? 'b' : 'film';
+      expect((await w.over(await w.start(ask, { film, setUp: hls }))).state).toBe('done');
+      expect(sum(w.bucket.whole(sure(sure(w.films.get(film)).file)))).toBe(wanted);
+    }
+  });
+
+  it('isn’t held in memory when its key or list never ends', async () => {
+    const ask = stream({ key: randomBytes(16) });
+    site.films.set('/s/key', { bytes: new Uint8Array(2000) });
+    expect(await w.over(await w.start(ask, { setUp: hls }))).toMatchObject({ state: 'failed', why: 'not_video' });
+    site.films.set('/s/list.m3u8', { bytes: new TextEncoder().encode(`#EXTM3U\n${'#'.repeat(9 * 1024 * 1024)}`) });
+    const again = await w.over(await w.start(ask, { film: 'b', setUp: hls }));
+    expect(again).toMatchObject({ state: 'failed', why: 'not_video' });
+  });
+
   it('loses nothing to a restart, and has nothing twice', async () => {
     const ask = stream();
     await w.over(await w.start(ask, { setUp: hls }));

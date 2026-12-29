@@ -177,6 +177,7 @@ export function world({ times = 2000, limits = {} }: { times?: number; limits?: 
         book: guard(book),
         clock: guard(clock),
         box: hasBox ? guard(box) : null,
+        secret: 'only for tests',
         site: {
           fetch: (url, init) => (life.gone ? new Promise(() => {}) : fetch(url, init as RequestInit)),
           anywhere: true,

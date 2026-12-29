@@ -1,26 +1,25 @@
 import type { CallSession } from '@sang/call/web';
 import { EarOff, Phone, PhoneOff } from 'lucide-react';
-import type { ComponentProps, MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
 import { useStore } from '@/app/useStore.ts';
-import { IconButton, say, useHold } from '@/ui';
+import { FilmButton } from '@/screens/room/Controls.tsx';
+import { say, useHold } from '@/ui';
 import { lastSwitches } from './open.ts';
 import './buttons.css';
 
 /** Into the call with the mic and camera as they were last left, and out of it. */
-export function CallButton({
-  call,
-  ...rest
-}: { call: CallSession } & Omit<ComponentProps<typeof IconButton>, 'label' | 'icon' | 'dot' | 'onClick'>) {
+export function CallButton({ call }: { call: CallSession }) {
   const { inCall, busy } = useStore(call.self);
-  const size = useStore(call.size);
+  const size = useStore(call.seats).length;
   return (
-    <IconButton
-      {...rest}
+    <FilmButton
       label={inCall ? 'Leave the call' : size ? `Join the call (${size} in it)` : 'Start a call'}
       icon={inCall ? PhoneOff : Phone}
-      disabled={busy && !inCall}
+      onClick={() => {
+        if (inCall) call.leave();
+        else if (!busy) void call.join(lastSwitches());
+      }}
       dot={!inCall && size > 0 && <span className="sang-call-count">{size}</span>}
-      onClick={() => (inCall ? call.leave() : void call.join(lastSwitches()))}
     />
   );
 }

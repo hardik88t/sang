@@ -1,0 +1,246 @@
+import { type CSSProperties, type ReactNode, useEffect, useMemo } from 'react';
+import { cx, EDGE, type MenuGroups, useSideSwipe } from '@/ui';
+import { type RoomLayout, useAppHeight, useRoomLayout } from './layout.ts';
+import { MiniFilm, useCorner } from './MiniFilm.tsx';
+import { FilmBar, type FilmHead, FilmLine, RoomBar, type RoomHead, RoomLine } from './RoomBar.tsx';
+import { SidePanel } from './SidePanel.tsx';
+import { type Side, type Stage, StageContext, useAwake, useSide } from './stage.ts';
+
+export interface RoomFrameProps {
+  room: RoomHead;
+  film: FilmHead | null;
+  /** The film moves: only then do the controls go away by themselves. */
+  running: boolean;
+  /** Somebody is seeking, or a menu of the player is open: the controls stay. */
+  busy?: boolean;
+  /** In a corner of another page. Everything on the stage stays the same element, so the film never starts anew. */
+  mini: boolean;
+  menu: MenuGroups;
+  queued: number;
+
+  /** The player, or `NoFilm`. Fills the box it gets. */
+  stage: ReactNode;
+  /** Reactions and effects: over the film, under the controls. Can't be touched. */
+  floating?: ReactNode;
+  /** `Controls`. In sight while `awake`. */
+  controls?: ReactNode;
+  /** Over the controls, and there while they are gone: the emoji bar, the chat's pop-ups. `--foot` is how much of
+      the picture's lower edge the controls take just now. */
+  over?: ReactNode;
+  /** One line on the film: "Waiting for leo", "Coming back". */
+  notice?: ReactNode;
+  /** The call. Lies over the whole window, on every page. */
+  circles?: ReactNode;
+  side: Record<Side, ReactNode>;
+  /** On the film's line under it, on a laptop: keep, download, more. */
+  filmActions?: ReactNode;
+  /** Under that, when the window is tall enough: what comes next. */
+  next?: ReactNode;
+
+  onSmall: () => void;
+  onOpen: () => void;
+  onLeave: () => void;
+  onShare: () => void;
+  onToggle: () => void;
+}
+
+const FRAME: Record<RoomLayout | 'mini', string> = {
+  upright: 'fixed inset-x-0 top-0 flex h-[var(--app-h,100dvh)] flex-col bg-bg',
+  tall: 'fixed inset-0 overflow-hidden bg-black [--cut:max(28px,var(--safe-t))] [--film:min(56.25vw,50dvh)]',
+  side: 'fixed inset-0 flex bg-black',
+  wide: 'fixed inset-0 flex gap-5 bg-bg px-5 pb-4 pt-1.5',
+  mini: 'contents',
+};
+const MAIN: Record<RoomLayout | 'mini', string> = {
+  upright: 'shrink-0 bg-black pt-(--safe-t)',
+  tall: 'absolute inset-x-0 top-(--cut) transition-[translate] duration-(--enter) ease-out',
+  side: 'relative min-w-0 flex-1',
+  // As wide as its height allows: the bar, the film's line and the edges take 136 px.
+  wide: 'mx-auto flex min-w-0 max-w-[calc((100dvh-136px)*16/9)] flex-1 flex-col',
+  mini: 'contents',
+};
+const FILM: Record<RoomLayout | 'mini', string> = {
+  upright: 'h-[min(56.25vw,calc(var(--app-h,100dvh)/2))]',
+  tall: 'h-(--film)',
+  side: 'size-full',
+  wide: 'aspect-video w-full shrink-0 rounded-film',
+  mini: 'fixed z-30 aspect-video w-[min(248px,62vw)] touch-none rounded-film shadow-float ring-1 ring-white/20 laptop:w-80',
+};
+const ASIDE: Record<RoomLayout | 'mini', string> = {
+  upright: 'flex min-h-0 flex-1 flex-col bg-bg',
+  tall: 'absolute inset-x-0 bottom-0 top-[calc(var(--cut)+var(--film))] flex flex-col bg-bg transition-[translate] duration-(--enter) ease-out',
+  side: 'w-[min(340px,38vw)] shrink-0 flex-col border-line border-l bg-bg pr-[env(safe-area-inset-right)]',
+  wide: 'w-95 shrink-0 flex-col overflow-hidden rounded-film bg-surface',
+  mini: 'hidden',
+};
+
+/** The room's window: where the film, the people, the chat and everything one can do lie, however the window is
+    held. It knows nothing of rooms or players; each part comes in through its slot. */
+export function RoomFrame(p: RoomFrameProps) {
+  const layout = useRoomLayout();
+  const look = p.mini ? 'mini' : layout;
+  useAppHeight(layout === 'upright' && !p.mini);
+  const stay = !p.running || p.busy === true;
+  const { awake, wake, rest } = useAwake(stay);
+  const { side, setSide } = useSide(layout);
+  const { corner, pull } = useCorner();
+  const title = p.film ? `${p.film.title} · ${p.room.name}` : p.room.name;
+  useEffect(() => {
+    if (!p.mini) document.title = `${title} · Sang`;
+  }, [title, p.mini]);
+  const stage = useMemo<Stage>(
+    () => ({ layout, mini: p.mini, awake, wake, rest, side, setSide }),
+    [layout, p.mini, awake, wake, rest, side, setSide],
+  );
+  const beside = layout === 'side' || layout === 'wide';
+  const swipe = useSideSwipe(
+    () => layout === 'side',
+    () => setSide(null),
+    side === 'chat' ? EDGE : undefined,
+  );
+  const calm = p.running && !awake;
+  // Alone on an upright screen the film has black above and below it: the controls lie there, not on the picture.
+  const apart = look === 'tall' && !side;
+  const foot = !awake || apart || p.mini || !p.controls ? 0 : look === 'upright' ? 44 : 84;
+  const dark = look === 'side' || look === 'tall' || undefined;
+  const seen = cx(
+    'pointer-events-none transition-opacity duration-(--enter)',
+    awake ? '*:pointer-events-auto' : 'opacity-0',
+  );
+  return (
+    <StageContext value={stage}>
+      {/* The same element either way: another kind of element would start the film anew. */}
+      <section
+        role={p.mini ? 'region' : 'main'}
+        aria-label={p.room.name}
+        data-theme={dark && 'dark'}
+        className={cx('text-text', FRAME[look])}
+      >
+        {!p.mini && <h1 className="sr-only">{p.room.name}</h1>}
+        <div className={cx(MAIN[look], apart && 'translate-y-[calc((100dvh-var(--film))/2-var(--cut))]')}>
+          {look === 'wide' && (
+            <div
+              className={cx(
+                'transition-opacity duration-(--enter)',
+                calm && 'opacity-45 focus-within:opacity-100 hover:opacity-100',
+              )}
+            >
+              <RoomBar room={p.room} menu={p.menu} onSmall={p.onSmall} onShare={p.onShare} />
+            </div>
+          )}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: it only sees that a mouse moves; everything one can do has its own button */}
+          <div
+            data-theme="dark"
+            data-on-film
+            data-stage
+            className={cx(
+              'relative bg-black',
+              !apart && 'overflow-hidden',
+              FILM[look],
+              !awake && !p.mini && 'cursor-none',
+            )}
+            style={
+              p.mini
+                ? {
+                    [corner.x]: 12,
+                    [corner.y]:
+                      corner.y === 'top'
+                        ? 'calc(var(--header-h) + var(--safe-t) + 8px)'
+                        : 'calc(var(--tabs-h) + var(--safe-b) + 12px)',
+                  }
+                : ({ '--foot': `${foot}px` } as CSSProperties)
+            }
+            onPointerMove={(e) => !p.mini && e.pointerType === 'mouse' && wake()}
+            onPointerLeave={(e) => !p.mini && !stay && e.pointerType === 'mouse' && rest()}
+            onFocus={p.mini ? undefined : wake}
+            onPointerDown={p.mini ? pull : undefined}
+          >
+            <div className="absolute inset-0">{p.stage}</div>
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">{p.floating}</div>
+            {!p.mini && (
+              <>
+                {look !== 'wide' && (
+                  <div
+                    className={cx(
+                      'absolute inset-x-0 *:w-fit',
+                      apart ? 'bottom-full pb-1' : 'top-0 bg-linear-to-b from-black/60 to-transparent pb-8',
+                      seen,
+                    )}
+                  >
+                    <FilmBar room={p.room} film={p.film} onSmall={p.onSmall} />
+                  </div>
+                )}
+                {p.controls && (
+                  <div className={cx('absolute inset-0', seen)}>
+                    {!apart && p.film && (
+                      <span
+                        aria-hidden
+                        className="pointer-events-none! absolute inset-x-0 bottom-0 h-28 bg-linear-to-t from-black/75 to-transparent"
+                      />
+                    )}
+                    {p.controls}
+                  </div>
+                )}
+                {p.notice && (
+                  <div
+                    role="status"
+                    className={cx(
+                      'words-on-film absolute left-3 flex max-w-[60%] items-center gap-2 font-medium text-label transition-[top,bottom] duration-(--enter)',
+                      // On an upright phone the circles reach across the top, so it lies above the time instead.
+                      look === 'upright'
+                        ? 'bottom-[calc(var(--foot)+4px)]'
+                        : look !== 'wide' && awake && !apart
+                          ? 'top-14'
+                          : 'top-3',
+                    )}
+                  >
+                    {p.notice}
+                  </div>
+                )}
+                {p.over}
+              </>
+            )}
+            {p.mini && (
+              <MiniFilm
+                name={p.room.name}
+                playing={p.film ? p.running : null}
+                onToggle={p.onToggle}
+                onOpen={p.onOpen}
+                onLeave={p.onLeave}
+              />
+            )}
+          </div>
+          {look === 'upright' && <RoomLine room={p.room} film={p.film} queued={p.queued} menu={p.menu} />}
+          {look === 'wide' && (
+            <div
+              className={cx(
+                'flex min-h-0 flex-1 flex-col transition-opacity duration-(--enter)',
+                calm && 'opacity-45 focus-within:opacity-100 hover:opacity-100',
+              )}
+            >
+              {p.film && <FilmLine film={p.film} actions={p.filmActions} />}
+              <div className="min-h-0 flex-1 [container-type:size]">
+                <div className="hidden pt-3 [@container_(min-height:104px)]:block">{side !== 'queue' && p.next}</div>
+              </div>
+            </div>
+          )}
+        </div>
+        <aside
+          aria-label="Beside the film"
+          className={cx(
+            ASIDE[look],
+            !p.mini && beside && (side ? 'flex' : 'hidden'),
+            look === 'tall' && !side && 'invisible translate-y-full',
+            look === 'wide' &&
+              calm &&
+              'opacity-80 transition-opacity duration-(--enter) focus-within:opacity-100 hover:opacity-100',
+          )}
+          {...(look === 'side' ? swipe : {})}
+        >
+          <SidePanel parts={p.side} queued={p.queued} here={p.room.here.length} />
+        </aside>
+      </section>
+      {p.circles}
+    </StageContext>
+  );
+}

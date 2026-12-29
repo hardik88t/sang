@@ -19,7 +19,7 @@ const text = (most: number) =>
 export const Item = z.object({
   key: z.string().check(
     z.minLength(1),
-    z.maxLength(2_000),
+    z.maxLength(64),
     z.refine((key) => !key.startsWith(SHARED)),
   ),
   /** What it's called until it is opened. */

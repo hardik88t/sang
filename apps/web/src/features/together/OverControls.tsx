@@ -3,38 +3,35 @@ import { useCallback, useEffect } from 'react';
 import { prefs } from '@/app/prefs.ts';
 import type { RoomSession } from '@/app/room.ts';
 import { useStore } from '@/app/useStore.ts';
+import { useStage } from '@/screens/room/stage.ts';
 import { ChatPopups } from '../chat/ChatPopups.tsx';
 import { EmojiBar } from '../reactions/EmojiBar.tsx';
 import { listenForReactionKeys } from '../reactions/keys.ts';
 import { reactionSettings } from '../reactions/settings.ts';
 
 /**
- * Above the film's controls, with the whole frame to move in. What stands at the bottom keeps clear of them by
- * `--foot`, which the frame sets to the height they take just now: the emoji bar, and new messages while the chat is closed.
+ * The frame's `over`, with the whole film to move in: the emoji bar, and new messages while the chat is
+ * closed. A phone held upright has neither: its chat, with the row of reactions, is always there.
  */
 export function OverControls({
   session: { client, chat, reactions },
-  chatOpen,
-  upright,
-  onChat,
   onCustomize,
 }: {
   session: RoomSession;
-  chatOpen: boolean;
-  /** A phone held upright: the row in the chat is there for that, the bar would cover the film. */
-  upright: boolean;
-  onChat: () => void;
   onCustomize: () => void;
 }) {
+  const { layout, side, setSide } = useStage();
   const { bar } = useStore(reactionSettings);
   const { toasts } = useStore(prefs);
   const room = useStore(client.room);
+  const chatOpen = side === 'chat';
+  const alone = !chatOpen && layout !== 'upright';
   const send = useCallback((emoji: string, size: ReactionSize) => reactions.send(emoji, size), [reactions]);
   useEffect(() => listenForReactionKeys((emoji) => send(emoji, 1), chatOpen), [send, chatOpen]);
   return (
     <>
-      <ChatPopups chat={chat} show={toasts && !chatOpen && room?.rules.chat !== false} onOpen={onChat} />
-      <EmojiBar show={bar && !upright && !chatOpen} onSend={send} onCustomize={onCustomize} />
+      <ChatPopups chat={chat} show={toasts && alone && room?.rules.chat !== false} onOpen={() => setSide('chat')} />
+      <EmojiBar show={bar && alone} onSend={send} onCustomize={onCustomize} />
     </>
   );
 }

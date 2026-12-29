@@ -31,7 +31,7 @@ export function FilmReactions({
     const el = box.current;
     if (!el) return;
     const made = new ReactionLayer(el, {
-      film: () => el.parentElement?.querySelectorAll<HTMLElement>('[data-film]') ?? [],
+      film: () => el.closest('[data-stage]')?.querySelectorAll<HTMLElement>('[data-film]') ?? [],
       circles: () => document.querySelectorAll<HTMLElement>('[data-call-circle]'),
     });
     layer.current = made;

@@ -10,6 +10,7 @@ export default defineConfig({
         bindings: {
           DEV_SIGN_IN: 'yes',
           SITE_SECRET: 'only for tests',
+          DRIVE_KEY: 'a key',
           SETUP_CODE: 'the setup code',
           TEST_MIGRATIONS: await readD1Migrations(`${import.meta.dirname}/migrations`),
         },

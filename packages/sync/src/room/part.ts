@@ -76,10 +76,12 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
       keep: (a) => keep(d, a),
     };
     change(d);
-    settle(d);
-    if (before.ran && !s.line.running) d.keep();
+    // Someone beside the film plays it only while they share it, so a new film can change who does.
+    const after = { ...d, people: people() };
+    settle(after);
+    if (before.ran && !s.line.running) after.keep();
     s.lookedAt = d.now;
-    const said = JSON.stringify({ ...view(d), rev: 0 });
+    const said = JSON.stringify({ ...view(after), rev: 0 });
     const news: (PlaybackOut | QueueOut)[] = [];
     // The film goes ahead of the state that names its turn.
     if (s.film !== before.film) news.push({ t: 'pb.film', turn: s.turn, film: s.film });
@@ -87,7 +89,7 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
     if (said !== s.told) {
       s.told = said;
       s.rev += 1;
-      news.push({ t: 'pb.state', now: d.now, ...view(d) });
+      news.push({ t: 'pb.state', now: d.now, ...view(after) });
     }
     if (s.queue !== before.queue) news.push({ t: 'q.state', ...s.queue });
     ctx.changed();

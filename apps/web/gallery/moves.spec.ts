@@ -101,6 +101,13 @@ for (const [name, use] of [
   });
 }
 
+test('faces are drawn, not left at a letter, and what is said can be read', async ({ page }) => {
+  await page.goto('/rooms/friday');
+  await expect(page.locator('main img[src^="data:image/svg"]').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Share link' }).click();
+  await expect(page.getByText('Room link copied')).toBeVisible();
+});
+
 test('a keyboard reaches every film once, and its menu', async ({ page }) => {
   await page.setViewportSize(LAPTOP.viewport);
   await page.goto('/library?tab=videos');

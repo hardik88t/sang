@@ -1,5 +1,5 @@
 import { randomId } from '@sang/kit';
-import { driveFolder, type Google, Problem, type SourceKind, youTubePlaylist } from '@sang/library';
+import { driveFolder, type Google, Problem, type SourceKind, youTubePlaylist, zipFilms } from '@sang/library';
 import type { PartialWhy } from '@sang/protocol';
 import { type SQL, sql } from 'drizzle-orm';
 import type * as z from 'zod/mini';
@@ -32,12 +32,28 @@ async function listIt(kind: SourceKind, ref: string, google: Google): Promise<Li
     }));
     return { name, size: films.reduce((sum, film) => sum + film.size, 0), partial: more ? 'long' : null, videos };
   }
-  if (kind === 'youtube_playlist') {
-    const { name, films, partial } = await youTubePlaylist(ref, google);
-    const videos = films.map(({ id, title }) => ({ kind: 'youtube' as const, ref: id, title, path: '', info: {} }));
-    return { name, size: 0, partial, videos };
+  if (kind === 'zip') {
+    const { name, films, size } = await zipFilms(ref, google.fetch);
+    const zip = await shortHash(ref);
+    const videos = films.map(({ title, path, version, entry }) => ({
+      kind: 'zip' as const,
+      ref: `${zip}/${entry.n}`,
+      title,
+      path,
+      entry,
+      info: { size: entry.size, version, file: path.split('/').at(-1) ?? path },
+    }));
+    return { name, size, partial: null, videos };
   }
-  throw new Problem('off', 'Zips can’t be added on this Sang yet');
+  const { name, films, partial } = await youTubePlaylist(ref, google);
+  const videos = films.map(({ id, title }) => ({ kind: 'youtube' as const, ref: id, title, path: '', info: {} }));
+  return { name, size: 0, partial, videos };
+}
+
+/** Names a zip in its films' refs without giving its link away. */
+async function shortHash(text: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  return Array.from(hash.subarray(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 const sourceId = (kind: SourceKind, ref: string): SQL =>

@@ -7,7 +7,7 @@ export const tidy = (text: string, most: number): string =>
     .slice(0, most)
     .trim();
 
-const KIND = /\.(mp4|m4v|webm|mov|mkv|avi|ogv|ts|m2ts|mpg|mpeg|wmv|flv|m3u8?)$/i;
+const KIND = /\.(zip|mp4|m4v|webm|mov|mkv|avi|ogv|ts|m2ts|mpg|mpeg|wmv|flv|m3u8?)$/i;
 /** A file's name without what kind of file it is. */
 export const withoutKind = (name: string): string => name.replace(KIND, '');
 

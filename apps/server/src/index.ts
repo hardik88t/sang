@@ -35,7 +35,7 @@ app.get('/version.json', (c) =>
   Response.json({ version: c.env.VERSION }, { headers: { 'cache-control': 'no-store' } }),
 );
 
-for (const path of ['/api/*', '/ws/*', '/app/*', '/.well-known/*'])
+for (const path of ['/api/*', '/ws/*', '/app/*', '/media/*', '/.well-known/*'])
   app.all(path, () => errorResponse(new Refused('gone', 'There is nothing at this address'), path));
 
 // Everything else is the web app: its own files, or the page for any other address.

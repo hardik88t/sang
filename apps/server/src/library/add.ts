@@ -1,4 +1,4 @@
-import { inTurns, type Pasted, Problem, readLink, tidy } from '@sang/library';
+import { IsZip, inTurns, type Pasted, Problem, readLink, tidy } from '@sang/library';
 import type { RouteChecked, RouteOutput, routes, Viewer } from '@sang/protocol';
 import { sql } from 'drizzle-orm';
 import { batch, change, read } from '../core/batch.ts';
@@ -41,9 +41,16 @@ export async function addLinks({ env, db, viewer, input, request }: Context<Add>
     const pasted = readLink(link);
     try {
       if (!pasted) throw new Problem('wrong', NOT_A_LINK);
-      if (pasted.is === 'film') return { video: await film(pasted) };
+      if (pasted.is === 'film') {
+        try {
+          return { video: await film(pasted) };
+        } catch (error) {
+          if (!(error instanceof IsZip)) throw error;
+        }
+      }
       if (list) throw new Problem('wrong', NOT_INSIDE);
-      return { playlist: await follow(db, viewer, pasted, google, { ...input, title }) };
+      const source = pasted.is === 'source' ? pasted : ({ is: 'source', kind: 'zip', ref: pasted.ref } as const);
+      return { playlist: await follow(db, viewer, source, google, { ...input, title }) };
     } catch (error) {
       if (!(error instanceof Problem)) throw error;
       return { problem: { link, text: error.message, maybe: error.maybe } };

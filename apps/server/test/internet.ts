@@ -18,6 +18,8 @@ export class Internet {
   folders = new Map<string, string[] | false>();
   lists = new Map<string, string[]>();
   links = new Map<string, number>();
+  /** Whole files at a link, which any part can be asked of. */
+  zips = new Map<string, Uint8Array<ArrayBuffer>>();
   asked: string[] = [];
 
   constructor() {
@@ -45,6 +47,8 @@ export class Internet {
       const entry = (v: string) => `<entry><yt:videoId>${youTubeId(v)}</yt:videoId><title>${v}</title></entry>`;
       return new Response(`<feed><title>A list</title>${videos.map(entry).join('')}</feed>`);
     }
+    const zip = this.zips.get(url.href);
+    if (zip) return part(zip, headers.get('range'));
     const status = this.links.get(url.href);
     if (status === undefined) throw new TypeError('no such host');
     return new Response(status < 400 ? mp4 : null, {
@@ -74,4 +78,62 @@ export class Internet {
       if (driveId(name) === id && size !== false) return Response.json(film(name, size));
     return Response.json({ error: { errors: [{ reason: 'notFound' }] } }, { status: 404 });
   }
+}
+
+function part(file: Uint8Array<ArrayBuffer>, range: string | null): Response {
+  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(range ?? '') ?? [];
+  if (from === undefined) return new Response(file);
+  const end = Math.min(file.length - 1, to ? Number(to) : file.length - 1);
+  return new Response(file.slice(Number(from), end + 1), {
+    status: 206,
+    headers: { 'content-range': `bytes ${from}-${end}/${file.length}` },
+  });
+}
+
+/** A zip as other programs make them. `squeezed` ones are packed, the rest are stored as they are. */
+export async function zipOf(files: { name: string; bytes: Uint8Array<ArrayBuffer>; squeezed?: boolean }[]) {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  const list: Uint8Array<ArrayBuffer>[] = [];
+  let at = 0;
+  const add = (to: Uint8Array<ArrayBuffer>[], ...more: Uint8Array<ArrayBuffer>[]) => {
+    to.push(...more);
+    if (to === parts) for (const one of more) at += one.length;
+  };
+  const numbers = (...values: [size: 2 | 4, value: number][]) => {
+    const view = new DataView(new ArrayBuffer(values.reduce((sum, [size]) => sum + size, 0)));
+    let i = 0;
+    for (const [size, value] of values) {
+      if (size === 2) view.setUint16(i, value, true);
+      else view.setUint32(i, value, true);
+      i += size;
+    }
+    return new Uint8Array(view.buffer);
+  };
+  for (const { name, bytes, squeezed } of files) {
+    const title = new TextEncoder().encode(name);
+    const packed = squeezed
+      ? new Uint8Array(
+          await new Response(
+            new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw')),
+          ).arrayBuffer(),
+        )
+      : bytes;
+    const about: [2 | 4, number][] = [
+      [2, 0],
+      [2, squeezed ? 8 : 0],
+      [4, 0],
+      [4, 0],
+      [4, packed.length],
+      [4, bytes.length],
+      [2, title.length],
+      [2, 0],
+    ];
+    const start = at;
+    add(list, numbers([4, 0x02014b50], [2, 20], [2, 20], ...about, [2, 0], [2, 0], [2, 0], [4, 0], [4, start]), title);
+    add(parts, numbers([4, 0x04034b50], [2, 20], ...about), title, packed);
+  }
+  const size = list.reduce((sum, one) => sum + one.length, 0);
+  const n = files.length;
+  const end = numbers([4, 0x06054b50], [2, 0], [2, 0], [2, n], [2, n], [4, size], [4, at], [2, 0]);
+  return new Uint8Array(await new Blob([...parts, ...list, end]).arrayBuffer());
 }

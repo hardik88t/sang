@@ -7,7 +7,7 @@ import type { Env } from '../core/env.ts';
 import { each, inList } from '../library/rows.ts';
 
 /** From here on it counts as watched: what's left are the credits. */
-const WATCHED = 0.9;
+export const WATCHED = 0.9;
 
 interface Place {
   key: string;

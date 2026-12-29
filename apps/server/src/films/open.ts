@@ -4,11 +4,23 @@ import { sql } from 'drizzle-orm';
 import { openVideo } from '../access/videos.ts';
 import type { Db } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
-import { gone, refuse } from '../core/errors.ts';
+import { gone, Refused, refuse } from '../core/errors.ts';
+import { sign } from '../core/sign.ts';
 import type { VideoInfo } from '../db/schema/library.ts';
 import { googleOf, lookUp, tell } from '../library/sites.ts';
+import { refreshSource } from '../library/sources.ts';
 import { saveVideos } from '../library/videos.ts';
 import { findRoom } from '../rooms/repo.ts';
+import { mimeOf, playsAsIs } from './mime.ts';
+import { zipOf } from './zipped.ts';
+
+/** Signed addresses: what they're for, and how long they last. Longer than a film, shorter than a day. */
+export const MEDIA = 'media';
+const ADDRESS_SECONDS = 6 * 3600;
+export interface MediaToken {
+  key: string;
+  version: string;
+}
 
 /** A failure counts once in this time, however many devices report it. */
 const ONE_FAILURE_MS = 30_000;
@@ -46,13 +58,31 @@ export async function filmFor(env: Env, db: Db, me: Viewer, key: string, room?: 
   return gone('video');
 }
 
+/**
+ * What Sang knows of it so far, asked of its site when that's nothing yet: a video brought from somewhere else
+ * comes with only its name. When the site doesn't answer the player may still try.
+ */
+export async function lookOnce(env: Env, db: Db, film: FilmRow, request: Request): Promise<FilmRow> {
+  if (film.info !== '{}' || film.kind === 'youtube') return film;
+  try {
+    return await lookAgain(env, db, film, request);
+  } catch (error) {
+    if (error instanceof Refused && (error.code === 'unreachable' || film.kind === 'link')) return film;
+    throw error;
+  }
+}
+
 /** Asks its site again, after a player couldn't open it, and counts it when the film is what's wrong. */
 export async function lookAgain(env: Env, db: Db, film: FilmRow, request: Request): Promise<FilmRow> {
-  if (film.kind === 'zip') return film;
+  const google = googleOf(env, request);
   try {
-    const found = await lookUp(film.kind, film.ref, googleOf(env, request));
-    await db.run(saveVideos([found], Date.now()));
-    return { ...film, info: JSON.stringify({ ...(JSON.parse(film.info) as VideoInfo), ...found.info }), fails: 0 };
+    if (film.kind === 'zip') {
+      const zip = await zipOf(db, film.key);
+      const problem = zip && (await refreshSource(db, { id: zip.sourceId, kind: 'zip', ref: zip.link }, google));
+      if (problem) throw problem;
+    } else await db.run(saveVideos([await lookUp(film.kind, film.ref, google)], Date.now()));
+    const [now] = await db.all<{ info: string }>(sql`SELECT info FROM videos WHERE id = ${film.key}`);
+    return { ...film, info: now?.info ?? film.info, fails: 0 };
   } catch (error) {
     if (error instanceof Problem && error.kind === 'gone') {
       const now = Date.now();
@@ -63,34 +93,35 @@ export async function lookAgain(env: Env, db: Db, film: FilmRow, request: Reques
   }
 }
 
-const PLAYS_AS_IS = /\.(mp4|m4v|webm)$/i;
-const MIME: Record<string, string> = {
-  mp4: 'video/mp4',
-  webm: 'video/webm',
-  mkv: 'video/x-matroska',
-  ts: 'video/mp2t',
-};
+export interface Address {
+  url: string;
+  expires: number | null;
+}
 
-/** Where its bytes are. Google sends a Drive film itself, with a key that only works on Sang's pages. */
-export function addressOf(env: Env, { kind, ref }: FilmRow): { url: string; expires: number | null } {
+/**
+ * Where its bytes are. Google sends a Drive film itself, with a key that only works on Sang's pages. A film in a
+ * zip comes through Sang, at an address that says which film it's for and needs no cookie.
+ */
+export async function addressOf(env: Env, film: FilmRow, request: Request): Promise<Address> {
+  const { kind, ref } = film;
   if (kind === 'drive') {
     if (!env.DRIVE_KEY) refuse('off', 'Drive links aren’t set up on this Sang (it needs a Drive API key).');
     return { url: driveAddress(ref, env.DRIVE_KEY ?? ''), expires: null };
   }
-  return { url: pageOf(kind, ref) ?? refuse('off', 'Films in a zip can’t be played on this Sang yet'), expires: null };
+  if (kind !== 'zip') return { url: pageOf(kind, ref) ?? '', expires: null };
+  const says: MediaToken = { key: film.key, version: versionOf(film) };
+  const token = await sign(env, MEDIA, says, ADDRESS_SECONDS);
+  return { url: `${new URL(request.url).origin}/media/${token}`, expires: Date.now() + ADDRESS_SECONDS * 1000 };
 }
 
 /** Changes when the file does. A stream and a YouTube video have nothing to go by. */
 export const versionOf = ({ info }: Pick<FilmRow, 'info'>): string => (JSON.parse(info) as VideoInfo).version ?? '1';
 
-export function playable(env: Env, film: FilmRow): PlayableFilm {
+export async function playable(env: Env, film: FilmRow, request: Request): Promise<PlayableFilm> {
   const info = JSON.parse(film.info) as VideoInfo;
-  const { url, expires } = addressOf(env, film);
+  const { url, expires } = await addressOf(env, film, request);
   const isStream = info.format === 'hls';
-  const mime = isStream ? 'application/vnd.apple.mpegurl' : (info.type ?? MIME[info.format ?? ''] ?? null);
-  const plays = info.format
-    ? info.format === 'mp4' || info.format === 'webm'
-    : PLAYS_AS_IS.test(info.file ?? '') || mime === 'video/mp4' || mime === 'video/webm';
+  const mime = isStream ? 'application/vnd.apple.mpegurl' : mimeOf(info);
   return {
     key: film.key,
     version: versionOf(film),
@@ -102,7 +133,7 @@ export function playable(env: Env, film: FilmRow): PlayableFilm {
     expires,
     size: info.size || null,
     mime,
-    ready: plays || isStream || film.kind === 'youtube' ? 'as-is' : 'check',
+    ready: playsAsIs(info) || isStream || film.kind === 'youtube' ? 'as-is' : 'check',
     poster: thumbOf(film.kind, film.ref),
     captions: [],
     audio: [],

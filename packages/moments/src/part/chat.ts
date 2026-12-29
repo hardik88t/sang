@@ -65,11 +65,12 @@ export const makeChat: MakePart = (ctx) => {
     greet: () => [{ t: 'chat.all', lines: [...lines] }],
     said: (text) => add({ text }),
     join: (member) => {
-      if (!elsewhere(member)) add({ text: `${member.name} joined` });
+      if (!elsewhere(member)) add({ text: `${member.name} joined`, moved: { name: member.name, in: true } });
     },
     leave: (member, why) => {
-      const text = goodbye(member.name, why, elsewhere(member), ctx.part<CallPart>('call').endsWith(member.id));
-      if (text) add({ text });
+      const { name } = member;
+      const text = goodbye(name, why, elsewhere(member), ctx.part<CallPart>('call').endsWith(member.id));
+      if (text) add({ text, ...(text === `${name} left` && { moved: { name, in: false } }) });
     },
     message(member, message) {
       if (!ctx.rules.chat) {

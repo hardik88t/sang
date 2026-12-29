@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { type ComponentType, useEffect, useState } from 'react';
 import { prefs, setPref } from '@/app/prefs.ts';
 import { useStore } from '@/app/useStore.ts';
 import { ReactionsSetup } from '@/features/reactions/ReactionsSetup.tsx';
@@ -6,24 +6,32 @@ import { resetReactions } from '@/features/reactions/settings.ts';
 import { whenQuiet } from '@/ui';
 import { Settings } from './Settings.tsx';
 
-/** Fetched after the page itself, and only where the app can be. */
-const AppRows = lazy(async () => {
-  await new Promise<void>((quiet) => whenQuiet(quiet));
-  return { default: (await import('@/features/phone/AppRows.tsx')).AppRows };
-});
-const onAndroid = /Android/.test(navigator.userAgent);
+const appRows = () =>
+  window.sangNative
+    ? import('@/features/phone/AppRows.tsx').then((it) => it.AppRows)
+    : import('@/features/phone/GetTheApp.tsx').then((it) => it.GetTheApp);
+
+/** Fetched after the page itself, which is whole without it. */
+function AboutTheApp() {
+  const [Part, setPart] = useState<ComponentType>();
+  useEffect(
+    () =>
+      whenQuiet(() =>
+        appRows().then(
+          (part) => setPart(() => part),
+          () => {},
+        ),
+      ),
+    [],
+  );
+  return Part && <Part />;
+}
 
 export const SettingsPage = () => (
   <Settings
     prefs={useStore(prefs)}
     set={setPref}
-    app={
-      onAndroid && (
-        <Suspense>
-          <AppRows />
-        </Suspense>
-      )
-    }
+    app={/Android/.test(navigator.userAgent) && <AboutTheApp />}
     reactions={<ReactionsSetup />}
     onResetReactions={resetReactions}
   />

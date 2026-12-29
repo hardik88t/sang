@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.webkit.WebChromeClient.FileChooserParams
+import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -262,7 +263,9 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         )
     }
 
-    override fun onPageCrashed() {
+    override fun onPageCrashed(page: WebView) {
+        // Older phones say it twice.
+        if (page.parent == null) return
         val address = web.url?.takeIf { it.toUri().isOurs(origin) } ?: origin
         val again = SystemClock.elapsedRealtime() - crashedAt < CRASH_PAUSE
         crashedAt = SystemClock.elapsedRealtime()
@@ -270,7 +273,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         media.clear()
         Session.clear()
         root.removeView(web)
-        // Not at once: WebView is still clearing away what the old page ran in, and a new page made now can get lost with it.
+        // Not inside the old page's own call: it's destroyed there.
         root.post { newPageAfterCrash(address, ask = again) }
     }
 

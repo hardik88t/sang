@@ -2,11 +2,14 @@ import type { Native } from '@sang/bridge/web';
 import { type ReactNode, useState } from 'react';
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { filled } from '@/screens/room/layout.ts';
+import type { RoomDoings } from '@/screens/room/menu.ts';
 import type { FilmHead } from '@/screens/room/RoomBar.tsx';
 import type { RoomFrameProps } from '@/screens/room/RoomFrame.tsx';
 import { useStage } from '@/screens/room/stage.ts';
 import { UpNext } from '@/screens/room/UpNext.tsx';
-import { later, span, useBackLayer } from '@/ui';
+import type { Saving } from '@/shell/sheets.ts';
+import { count, later, span, useBackLayer } from '@/ui';
+import { keepable } from '../../queue/order.ts';
 import type { QueuePanelProps } from '../../queue/QueuePanel.tsx';
 import { useCards } from '../../queue/useCards.ts';
 import type { Playback } from '../playback.ts';
@@ -25,6 +28,7 @@ const QueuePanel = later<QueuePanelProps & { open?: true }>(
   async () => (await import('../../queue/QueuePanel.tsx')).QueuePanel,
 );
 const AddVideos = later(async () => (await import('../../queue/AddVideos.tsx')).AddVideos);
+const SaveQueue = later(async () => (await import('../../queue/SaveQueue.tsx')).SaveQueue);
 
 export interface FilmOptions {
   playback: Playback;
@@ -36,7 +40,6 @@ export interface FilmOptions {
   /** What stands there while nothing is on. `add` opens Add videos, `paste` with the cursor in its box. */
   empty: (add: () => void, paste: () => void) => ReactNode;
   onSmall: () => void;
-  onSaveQueue?: (() => void) | undefined;
   /** What a room adds: its buttons, reactions along the line. */
   buttons?: ReactNode;
   soundButton?: SoundButton;
@@ -60,7 +63,8 @@ export function useFilm(o: FilmOptions): {
   over: ReactNode;
   /** Beside the frame: what opens over the page. */
   sheets: ReactNode;
-  addVideos: () => void;
+  /** For the page's menu. What can't be done just now is undefined. */
+  does: { addVideos: () => void } & Pick<RoomDoings, 'playLink' | 'saveQueue' | 'sleep'>;
 } {
   const { playback, native } = o;
   const { player, look, alone } = playback;
@@ -72,6 +76,18 @@ export function useFilm(o: FilmOptions): {
   const cards = useCards(queue, o.room);
   const [adding, setAdding] = useState<'look' | 'paste' | null>(null);
   const add = () => setAdding('look');
+  const paste = () => setAdding('paste');
+  /** As the queue was when they asked: the room goes on meanwhile. `n`: each time is a new one. */
+  const [saving, setSaving] = useState<{ n: number; open: boolean; saving: Saving } | null>(null);
+  const { keys, left } = queue ? keepable(queue) : { keys: [], left: 0 };
+  const save = keys.length
+    ? () =>
+        setSaving((was) => ({
+          n: (was?.n ?? 0) + 1,
+          open: true,
+          saving: { keys, title: count(keys.length, 'video') + (left ? '. The one from a device can’t be saved' : '') },
+        }))
+    : undefined;
   const full = (on: boolean) => {
     const picture = player.picture();
     void setFull(native, on, picture && picture.height > picture.width ? 'portrait' : 'landscape');
@@ -99,7 +115,7 @@ export function useFilm(o: FilmOptions): {
         ) : (
           <FilmStage
             playback={playback}
-            empty={o.empty(add, () => setAdding('paste'))}
+            empty={o.empty(add, paste)}
             said={notice !== null}
             onFull={full}
             onSmall={o.onSmall}
@@ -130,7 +146,7 @@ export function useFilm(o: FilmOptions): {
       ),
       onToggle: () => player.do({ do: 'toggle' }),
     },
-    queue: <QueuePanel player={player} me={o.me} alone={alone} cards={cards} onAdd={add} onSave={o.onSaveQueue} />,
+    queue: <QueuePanel player={player} me={o.me} alone={alone} cards={cards} onAdd={add} onSave={save} />,
     over: film && <Seam playback={playback} marks={o.marks} />,
     sheets: (
       <>
@@ -149,9 +165,22 @@ export function useFilm(o: FilmOptions): {
           room={o.room}
           alone={alone}
         />
+        {saving && (
+          <SaveQueue
+            key={saving.n}
+            open={saving.open}
+            onClose={() => setSaving({ ...saving, open: false })}
+            saving={saving.saving}
+          />
+        )}
       </>
     ),
-    addVideos: add,
+    does: {
+      addVideos: add,
+      playLink: paste,
+      saveQueue: save,
+      sleep: film ? () => look.set({ settings: 'sleep' }) : undefined,
+    },
   };
 }
 

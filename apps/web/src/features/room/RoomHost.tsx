@@ -107,7 +107,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
         // Alone with the faces, they are all there is.
         stage={alone && inCall && !film.slots.film ? null : film.slots.stage}
         menu={roomMenu({
-          addVideos: film.addVideos,
+          ...film.does,
           download,
           share,
           details: () => void navigate({ to: '/rooms/$id', params: { id } }),

@@ -67,6 +67,10 @@ function IntoRoom({ ask: { bring }, open, onClose, onOpen }: Host<'intoRoom'>) {
 const putInto = (id: string, saving: Saving) =>
   api(playlists.put, { id, ...('keys' in saving ? { keys: [...saving.keys] } : { playlist: saving.playlist }) });
 
+/** Of a room's queue, someone may only see what others brought, not keep it. */
+const notKept = (n: number) =>
+  `${count(n, 'video')} couldn’t be saved: only whoever brought ${n > 1 ? 'them' : 'it'} can`;
+
 function Save({ ask: { saving }, open, onClose, onOpen }: Host<'save'>) {
   const keys = 'keys' in saving ? saving.keys : [];
   const lists = useQuery(query(playlists.list, keys.length ? { with: keys.join(',') } : {}));
@@ -75,7 +79,9 @@ function Save({ ask: { saving }, open, onClose, onOpen }: Host<'save'>) {
   const toggle = useMutation({
     mutationFn: async ({ id, on }: { id: string; on: boolean }) => {
       if (!on) return void (await api(playlists.takeOut, { id, keys: [...keys] }));
-      const { left } = await putInto(id, saving);
+      const { added, already, left } = await putInto(id, saving);
+      const closed = keys.length - added - already - left;
+      if (closed > 0) say(notKept(closed));
       if (left) throw new Error(`${count(left, 'video')} didn’t fit: a playlist holds up to ${MOST_IN_PLAYLIST}`);
     },
     onMutate: ({ id, on }) => setTicked((now) => ({ ...now, [id]: on })),
@@ -120,10 +126,14 @@ function NewPlaylist({ ask: { saving }, open, onClose }: Host<'newPlaylist'>) {
       if (saving && 'playlist' in saving) await putInto(made.id, saving);
       return made;
     },
-    onSuccess: ({ id, name }) => {
+    onSuccess: ({ id, name, videos }) => {
       refresh();
       onClose();
-      if (saving) say(`Saved to ${name}`, { action: { label: 'Open', onClick: () => go(playlistAt(id)) } });
+      const closed = saving && 'keys' in saving ? saving.keys.length - videos : 0;
+      if (saving)
+        say(`Saved to ${name}${closed > 0 ? `. ${notKept(closed)}` : ''}`, {
+          action: { label: 'Open', onClick: () => go(playlistAt(id)) },
+        });
       else go(playlistAt(id));
     },
   });

@@ -15,7 +15,7 @@ import type { MenuAction, MenuGroups } from '@/ui';
 export interface RoomDoings {
   addVideos?: () => void;
   playLink?: () => void;
-  saveQueue?: () => void;
+  saveQueue?: (() => void) | undefined;
   /** To have what is on here for later. */
   download?: MenuAction | false;
   share: () => void;
@@ -24,7 +24,7 @@ export interface RoomDoings {
   level?: (() => void) | undefined;
   reactions?: () => void;
   settings?: () => void;
-  sleep?: () => void;
+  sleep?: (() => void) | undefined;
   /** This device only as a second screen, or the film here again. */
   companion?: { on: boolean; set: (on: boolean) => void } | undefined;
   leave: () => void;

@@ -2,12 +2,13 @@ import { LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { Button, people } from '@/ui';
+import { useNextEpisode } from '../../queue/useNextEpisode.ts';
 import type { Playback } from '../playback.ts';
 import { pausedWords } from './paused.ts';
 
 /** On the film, so it can be read on any picture. On an upright phone at the far end, past the pause button. */
 const Do = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
-  <Button small look="film" onClick={onClick} className="pointer-events-auto ml-auto h-8">
+  <Button small look="film" onClick={onClick} className="pointer-events-auto ml-auto h-8 shrink-0">
     {children}
   </Button>
 );
@@ -20,6 +21,7 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
   const away = view?.playing ? null : (view?.pausedFor ?? null);
   const paused = useSelect(here, (list) => (away && me ? pausedWords(away, list, me) : null));
   const pausedHere = useSelect(player.movie, (m) => m.pausedHere);
+  const next = useNextEpisode(player);
   const failed = useSelect(player.movie, (m) => m.stage === 'failed' || m.tap === 'all');
   if (!view || failed) return null;
   if (pausedHere)
@@ -34,6 +36,13 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
       <>
         {view.hold.id === me ? 'You asked to hold on' : `${view.hold.name}: hold on!`}
         <Do onClick={() => player.do({ do: 'release' })}>Go on</Do>
+      </>
+    );
+  if (next && online)
+    return (
+      <>
+        <span className="min-w-0 truncate">Next: {next.title}</span>
+        <Do onClick={() => player.ask({ do: 'put', item: next, play: true })}>Play it</Do>
       </>
     );
   if (alone || !online) return null;

@@ -86,9 +86,11 @@ export function CoverButtons({ playback: { player }, onPick }: { playback: Playb
   if (movie.stage === 'failed')
     return (
       <Card title={movie.failed?.text ?? 'This film didn’t load.'}>
-        <Button look="main" small icon={RotateCcw} onClick={player.again}>
-          Try again
-        </Button>
+        {movie.failed?.why !== 'picture' && (
+          <Button look="main" small icon={RotateCcw} onClick={player.again}>
+            Try again
+          </Button>
+        )}
         <Button look="film" small icon={Library} onClick={onPick}>
           Pick another
         </Button>

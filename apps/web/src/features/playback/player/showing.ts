@@ -5,6 +5,7 @@ import type { Film, NotReady } from '@sang/protocol';
 import { type Driver, type Engine, type PlaybackClient, type Secs, VIDEO } from '@sang/sync';
 import type { TvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
+import type { Suited } from './inside/suit.ts';
 import { type Reason, WORDS } from './reasons.ts';
 import type { Share } from './share.ts';
 import { CannotOpen, type FilmSource, type Opened, type Screen } from './types.ts';
@@ -23,6 +24,8 @@ export interface Showing {
   /** It's being made ready on this device, 0 to 100. */
   pct: number | null;
   failed: { why: Reason; text: string } | null;
+  /** What its sound is, when nothing here can play it. */
+  mute: string | null;
 }
 
 export interface ShowingParts {
@@ -42,10 +45,22 @@ export interface ShowingParts {
   changed(): void;
   /** A film was opened: its captions and sounds are known. */
   opened(film: Opened, inFile: boolean): void;
+  /** Looks inside the film for how this browser can play it. Throws when it can't. */
+  suit(film: Opened): Promise<Suited>;
+  /** It goes on like this. */
+  suited(how: Suited): void;
   said(text: string): void;
 }
 
-const NOTHING: Showing = { stage: 'none', on: 'none', film: null, opened: null, pct: null, failed: null };
+const NOTHING: Showing = {
+  stage: 'none',
+  on: 'none',
+  film: null,
+  opened: null,
+  pct: null,
+  failed: null,
+  mute: null,
+};
 
 /** Stands in while there's no screen: it can't play, and says why. */
 const standIn = (say: () => { why: NotReady; pct?: number }): Driver => ({
@@ -76,6 +91,7 @@ export function createShowing(p: ShowingParts) {
   let now = NOTHING;
   let turn = -1;
   let run = 0;
+  let looked = false; // inside this film
   let opening: AbortController | null = null;
   let objectUrl: string | null = null;
 
@@ -124,14 +140,40 @@ export function createShowing(p: ShowingParts) {
       else if (await toTv(tv, film, me)) return;
       if (me !== run) return;
     }
-    const at = client.position();
     if (film.kind === 'youtube') {
-      youtube.load({ id: film.url, at });
+      youtube.load({ id: film.url, at: client.position() });
       use(youtube, 'youtube');
-    } else {
-      video.load({ url: film.url, hls: film.kind === 'hls', at });
+    } else await onVideo(film);
+  }
+  async function onVideo(film: Opened) {
+    if (film.kind === 'file' && film.check) return suit(film, run);
+    video.load({ url: film.url, hls: film.kind === 'hls', at: client.position() });
+    use(video, 'video');
+  }
+
+  /** On the <video>, the way this browser can play it. `broke`: by itself it didn't play. */
+  async function suit(film: Opened, me: number, broke: Reason | null = null) {
+    looked = true;
+    let how: Suited;
+    try {
+      how = await p.suit(film);
+    } catch (err) {
+      if (me !== run) return;
+      if (err instanceof CannotOpen) fail(err.why, err.message);
+      else fail(broke ?? 'unknown');
+      return;
+    }
+    if (me !== run) return;
+    if (broke && !how.feed) {
+      fail(broke);
+      return;
+    }
+    p.suited(how);
+    if (how.feed || now.stage !== 'on') {
+      video.load({ url: film.url, feed: how.feed, at: client.position() });
       use(video, 'video');
     }
+    set({ mute: how.mute });
   }
   /** true: it's on the TV, or another film came in between. */
   async function toTv(to: { device: Tv; engine: TvEngine }, film: Opened, me: number): Promise<boolean> {
@@ -191,12 +233,15 @@ export function createShowing(p: ShowingParts) {
         return;
       }
       objectUrl = URL.createObjectURL(file);
-      const opened: Opened = { key: film.key, title: film.title, kind: 'file', url: objectUrl };
+      const check = !/mp4|webm/.test(file.type);
+      const opened: Opened = { key: film.key, title: film.title, kind: 'file', url: objectUrl, file, check };
       set({ opened });
       p.opened(opened, true);
-      video.load({ url: objectUrl, at: client.position() });
-      use(video, 'video');
-      if (!share.host(p.el)) p.said('This browser can’t share a film. Try Chrome or Firefox');
+      const me = run;
+      void onVideo(opened).then(() => {
+        if (me === run && now.stage === 'on' && !share.host(p.el))
+          p.said('This browser can’t share a film. Try Chrome or Firefox');
+      });
       return;
     }
     p.opened({ key: film.key, title: film.title, kind: 'file', url: '' }, false);
@@ -225,6 +270,7 @@ export function createShowing(p: ShowingParts) {
     const swap = next === turn && now.stage === 'on' && !film?.host && Boolean(film);
     letGo();
     turn = next;
+    looked = false;
     if (!swap) {
       clearScreens();
       now = { ...NOTHING, film, stage: film ? 'opening' : 'none' };
@@ -265,7 +311,14 @@ export function createShowing(p: ShowingParts) {
     },
     /** What's on now is broken for good: the screen says so. */
     broke(why: Reason) {
-      if (now.stage === 'on' && now.on !== 'tv') fail(why);
+      if (now.stage !== 'on' || now.on === 'tv') return;
+      if (why === 'format' && now.opened?.kind === 'file' && !looked) void suit(now.opened, run, why);
+      else fail(why);
+    },
+    /** It plays without its sound or its picture. Perhaps it only has to be handed over in another way. */
+    lacks() {
+      if (now.stage === 'on' && now.on === 'video' && now.opened?.kind === 'file' && !looked)
+        void suit(now.opened, run);
     },
     again() {
       if (now.film) {

@@ -4,11 +4,15 @@
 
 import { type DriverState, type Secs, VIDEO } from '@sang/sync';
 import type HlsType from 'hls.js';
+import type { Feed } from './inside/suit.ts';
 import { namedTimers } from './named.ts';
+import { NoFile } from './pieces/no-file.ts';
 import { type Asking, NETWORK, newAddressHelps, passes, type Reason, whyItBroke } from './reasons.ts';
 import type { Range, Screen, ScreenHooks } from './types.ts';
 
-export type VideoFilm = { url: string; hls?: boolean; at: Secs } | { stream: MediaStream };
+export type VideoFilm =
+  /** `feed`: hands it over in pieces, for a file the browser can't play by itself. */
+  { url: string; hls?: boolean; feed?: Feed | null; at: Secs } | { stream: MediaStream };
 
 export interface VideoTools {
   loadHls?(): Promise<typeof HlsType>;
@@ -48,6 +52,7 @@ export function createVideoScreen(
   let volume = 1;
   let muted = false;
   let hls: HlsType | null = null;
+  let fed: (() => void) | null = null; // stops the pieces
   let broken: Reason | null = null;
   let mending = false;
   let tries = 0;
@@ -69,6 +74,8 @@ export function createVideoScreen(
     timers.stopAll();
     hls?.destroy();
     hls = null;
+    fed?.();
+    fed = null;
   }
 
   async function start(at: Secs) {
@@ -118,9 +125,19 @@ export function createVideoScreen(
       return;
     }
     el.preload = 'auto';
-    el.src = film.url;
+    if (film.feed) el.removeAttribute('src');
+    else el.src = film.url;
     // Asked for before anything is loaded, so the player starts loading there and not at the beginning.
     if (at > 0) el.currentTime = at;
+    fed =
+      film.feed?.(el, film.url, {
+        failed: (error) => {
+          if (me !== run) return;
+          console.warn('Film:', error);
+          // Its site or the way there, or else what's in the file.
+          void broke(error instanceof NoFile ? NETWORK : undefined);
+        },
+      }) ?? null;
   }
 
   const giveUp = (why: Reason) => {
@@ -222,7 +239,7 @@ export function createVideoScreen(
 
   /** From now on something has to come in, or the connection is taken for dead. */
   function listen() {
-    if (!film || 'stream' in film || hls || broken || mending || el.readyState >= HAVE_FUTURE_DATA) return;
+    if (!film || 'stream' in film || hls || fed || broken || mending || el.readyState >= HAVE_FUTURE_DATA) return;
     if (!/^(https?:|\/)/.test(film.url)) return;
     timers.start('silent', SILENT_MS, () => {
       if (el.readyState < HAVE_FUTURE_DATA && !mending) void broke(NETWORK, 'server');
@@ -281,7 +298,7 @@ export function createVideoScreen(
       // A browser that saves data loads no more until it plays: that's as ready as it gets.
       const enough =
         el.readyState >= HAVE_FUTURE_DATA ||
-        (el.paused && el.readyState > 0 && el.networkState === NETWORK_IDLE && !hls && !free);
+        (el.paused && el.readyState > 0 && el.networkState === NETWORK_IDLE && !hls && !fed && !free);
       return {
         time: mending || broken ? place : el.currentTime,
         paused: el.paused,

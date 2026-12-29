@@ -27,11 +27,15 @@ export interface Opened {
   kind: 'file' | 'hls' | 'youtube';
   /** For YouTube: the video's id. */
   url: string;
+  /** The file itself, when it's on this device. */
+  file?: Blob;
   version?: string;
   length?: Secs | null;
   /** Until when the address works, in ms since 1970. */
   expires?: number;
   mime?: string;
+  /** Browsers may not play it as it is: look inside before it goes on. */
+  check?: boolean;
   captions?: CaptionFile[];
   audio?: SoundFile[];
   chapters?: Chapter[];

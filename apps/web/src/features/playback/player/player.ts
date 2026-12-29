@@ -1,27 +1,21 @@
 import type { Native } from '@sang/bridge/web';
 import { createStore, type Readable, realTimers, type Timers } from '@sang/kit';
 import type { RoomClient } from '@sang/room-client';
-import { ALONE, connectPlayback, createEngine, createPlaybackClient, positionAt, type Secs } from '@sang/sync';
+import { ALONE, connectPlayback, createEngine, createPlaybackClient, type Secs } from '@sang/sync';
 import { createTvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
+import { createAct } from './act.ts';
 import { createBox, pictureOnPage } from './box.ts';
 import { type CaptionState, createCaptions } from './captions/captions.ts';
 import { createFields } from './fields.ts';
+import { isMissing } from './inside/missing.ts';
 import { createLoudness } from './loudness.ts';
 import { createShare } from './share.ts';
 import { createShowing } from './showing.ts';
 import { createSleep } from './sleep.ts';
 import { createSmallWindow, SMALL_WORDS } from './small.ts';
 import { createSounds, type SoundState } from './sound/sounds.ts';
-import {
-  type FilmClock,
-  type Keep,
-  type Movie,
-  NO_MOVIE,
-  NO_QUALITIES,
-  type PlayerCommand,
-  type RoomNow,
-} from './state.ts';
+import { type FilmClock, type Keep, type Movie, NO_MOVIE, NO_QUALITIES, type RoomNow } from './state.ts';
 import { createStrain } from './strain.ts';
 import { commandOf, createSystem } from './system.ts';
 import type { FilmSource, Range } from './types.ts';
@@ -162,9 +156,18 @@ export function createPlayer(options: PlayerOptions) {
     opened(film, inFile) {
       strain.reset();
       captions.reset(film.captions ?? []);
-      sounds.reset(film.audio ?? [], inFile && film.kind === 'file' && film.url ? film.url : null);
+      sounds.reset(film.audio ?? [], inFile && film.kind === 'file' ? (film.file ?? film.url) : null);
+    },
+    async suit(film) {
+      const { suit } = await import('./inside/suit.ts');
+      return suit(film, keep.get('sound-language'));
+    },
+    suited({ sound, mute }) {
+      sounds.usualIs(sound);
+      if (mute) said(`This browser can’t play this film’s sound: it’s ${mute}`);
     },
   });
+  const act = createAct({ client, engine, live: () => movie.get().live });
   const small = createSmallWindow(parts.video, native.pip, (on) => {
     captions.smallWindow(on);
     movie.set({ small: on });
@@ -256,6 +259,7 @@ export function createPlayer(options: PlayerOptions) {
     sleep.look({ running: v.playing, pos: client.position(), length: v.length });
     looks += 1;
     if (looks % 4 || showing.get().on !== 'video' || document.hidden) return;
+    if (isMissing(parts.video)) showing.lacks();
     const streams = video.streamSounds();
     if (streams.list.length > 1) sounds.streamHas({ ...streams, pick: video.setStreamSound });
     const q = clock.get().running ? parts.video.getVideoPlaybackQuality?.() : null;
@@ -278,35 +282,6 @@ export function createPlayer(options: PlayerOptions) {
   });
   const disconnect = connectPlayback(room, client, timers);
   loudness.again();
-
-  // ---- What a person does ----
-
-  function act(cmd: PlayerCommand) {
-    const v = client.view();
-    if (!v || !client.film()) return;
-    switch (cmd.do) {
-      case 'toggle':
-        if (v.hold) return act({ do: 'release' });
-        return act({ do: v.playing && !v.over && !engine.pausedHere() ? 'pause' : 'play' });
-      case 'play':
-        if (engine.pausedHere()) engine.pauseHere(false);
-        if (!v.playing || v.over || v.hold || cmd.from !== undefined) client.press(cmd);
-        break;
-      case 'by':
-        return act({ do: 'seek', to: positionAt(v, client.clock.now(), v.length) + cmd.secs });
-      case 'seek': {
-        if (movie.get().live) return;
-        client.press({ do: 'seek', to: Math.max(0, Math.min(cmd.to, v.length ?? Number.POSITIVE_INFINITY)) });
-        break;
-      }
-      case 'next':
-        client.ask({ do: 'next' });
-        break;
-      default:
-        client.press(cmd);
-    }
-    engine.look();
-  }
 
   return {
     /** Where the film is. Put it on the page, and move it when the page changes. */

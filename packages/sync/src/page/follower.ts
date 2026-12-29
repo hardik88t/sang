@@ -76,6 +76,7 @@ export function createFollower(limits: FollowLimits = VIDEO) {
   let lately: Secs[] = []; // how far off it was the last few times
   let asked: number | null = null; // the speed last asked for
   let stalled = false; // it had nothing to show the last time
+  let onLoaded = false; // where it last went, film was loaded already. Not so when it starts
 
   return {
     /** Another film: what was learnt about jumps stays. */
@@ -104,7 +105,9 @@ export function createFollower(limits: FollowLimits = VIDEO) {
       const jumpTo = (to: Secs) => {
         jumpedAt = now;
         lately = [];
-        measured = !moving;
+        onLoaded = player.loadedAt?.(to) ?? true;
+        // Waiting for film to come says nothing about how long a jump takes.
+        measured = !moving || !onLoaded;
         correcting = false;
         orders.push({ do: 'seek', to: Math.max(0, Math.min(end, to)) });
       };
@@ -150,7 +153,8 @@ export function createFollower(limits: FollowLimits = VIDEO) {
         } else setRate(room.rate);
       }
 
-      if (!player.seeking) stalled = moving && !player.ready;
+      // A player that waits for film where it was sent says it's still jumping.
+      if (!player.seeking || !onLoaded) stalled = moving && !player.ready;
       if (moving && player.paused) orders.push({ do: 'play' });
       else if (!moving && !player.paused) orders.push({ do: 'pause' });
       return orders;

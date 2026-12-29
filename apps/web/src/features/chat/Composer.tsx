@@ -45,29 +45,31 @@ export function Composer({
         <p>Chat is off in this room</p>
       ) : (
         <>
-          <textarea
-            ref={box}
-            rows={1}
-            maxLength={1_000}
-            value={text}
-            placeholder="Chat…"
-            aria-label="Chat message"
-            enterKeyHint="send"
-            onChange={(e) => {
-              write(e.target.value);
-              if (e.target.value.trim()) chat.typed();
-            }}
-            onKeyDown={(e) => {
-              // Enter also picks a word while one is being composed.
-              if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
-              e.preventDefault();
-              send();
-            }}
-          />
+          <label className="sang-chat-box">
+            <textarea
+              ref={box}
+              rows={1}
+              maxLength={1_000}
+              value={text}
+              placeholder="Chat…"
+              aria-label="Chat message"
+              enterKeyHint="send"
+              onChange={(e) => {
+                write(e.target.value);
+                if (e.target.value.trim()) chat.typed();
+              }}
+              onKeyDown={(e) => {
+                // Enter also picks a word while one is being composed.
+                if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                send();
+              }}
+            />
+          </label>
           {/* Pressing it leaves the cursor, and a phone's keyboard, where they are */}
           <button
             type="submit"
-            className="sang-chat-send"
+            className="sang-chat-send tap"
             disabled={!text.trim()}
             title="Send"
             aria-label="Send"

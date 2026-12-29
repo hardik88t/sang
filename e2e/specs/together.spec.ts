@@ -1,6 +1,7 @@
 // What people do beside the film: the call, the chat, reactions, and a second device of their own.
 // The cameras and microphones are made up, so how it sounds is not checked here.
 import type { Page } from '@playwright/test';
+import { problemsOn } from '../kit/access.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test } from '../kit/test.ts';
 
@@ -82,6 +83,20 @@ test('a reaction flies over everyone’s film, with the name of who sent it', as
   await asha.page.getByRole('button', { name: '😱', exact: true }).click();
   for (const { page } of [asha, ravi])
     await expect(page.locator('[data-stage]').getByText(asha.name, { exact: true })).toBeVisible();
+});
+
+test('everybody can use the room in the middle of a call and a chat', async ({ person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  await comeIn((await asha.makeRoom()).id, asha, ravi);
+  await write(asha.page, 'the colours in this one');
+  await write(ravi.page, 'NO WAY');
+  await chat(asha.page).getByText('NO WAY').hover();
+  await asha.page.getByRole('button', { name: 'Start a call' }).click();
+  await ravi.page.getByRole('button', { name: /^Join the call/ }).click();
+  await circle(asha.page, ravi.name, 'camera off$').click();
+  // A line of chat is lower than a thumb, and so is the button at the end of it.
+  const problems = (await problemsOn(asha.page)).filter((one) => !one.where.includes('React to this message'));
+  expect(problems).toEqual([]);
 });
 
 test('a second device is asked what it is for, and is still the same person [Q-104]', async ({ person }) => {

@@ -32,7 +32,7 @@ export function RoomButtons({ session: { client, call, chat } }: { session: Room
 
 /** The same while no film is on, and so no player's controls. */
 export const NoFilmControls = ({ session }: { session: RoomSession }) => (
-  <div className="absolute inset-x-0 bottom-0 flex h-12 items-center justify-end pr-[max(8px,env(safe-area-inset-right))]">
+  <div className="absolute right-0 bottom-0 flex h-12 items-center pr-[max(8px,env(safe-area-inset-right))]">
     <RoomButtons session={session} />
   </div>
 );

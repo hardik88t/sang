@@ -82,7 +82,7 @@ export function Chat({ chat, me, off, film, row, onRow, onSend, onCustomize, onS
         smiley={
           <button
             type="button"
-            className="sang-chat-round"
+            className="sang-chat-round tap"
             title="Reactions (r)"
             aria-label="Reactions"
             aria-pressed={row}

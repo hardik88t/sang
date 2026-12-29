@@ -22,7 +22,7 @@ export function MessageList({
   choices: readonly string[];
   actions: MessageActions;
 }) {
-  const list = useRef<HTMLOListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const last = useRef<string | undefined>(undefined);
   const [more, setMore] = useState(false);
@@ -54,11 +54,13 @@ export function MessageList({
 
   return (
     <div className="sang-chat-lines">
-      <ol ref={list} data-hold-menu role="log" aria-label="Chat" onScroll={(e) => scrolled(e.currentTarget)}>
-        {lines.map((line) => (
-          <Message key={line.key ?? line.id} line={line} me={me} film={film} choices={choices} actions={actions} />
-        ))}
-      </ol>
+      <div ref={list} data-hold-menu role="log" aria-label="Chat" onScroll={(e) => scrolled(e.currentTarget)}>
+        <ol>
+          {lines.map((line) => (
+            <Message key={line.key ?? line.id} line={line} me={me} film={film} choices={choices} actions={actions} />
+          ))}
+        </ol>
+      </div>
       {more && (
         <button
           type="button"

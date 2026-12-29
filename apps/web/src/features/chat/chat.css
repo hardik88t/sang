@@ -12,12 +12,14 @@
   flex: 1;
   min-height: 0;
 }
-.sang-chat-lines > ol {
-  flex: 1;
-  min-width: 0;
+.sang-chat-lines ol {
   margin: 0;
   padding: 7px 0;
   list-style: none;
+}
+.sang-chat-lines > [role="log"] {
+  flex: 1;
+  min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -299,6 +301,14 @@
   margin: 0;
   font-size: 13px;
   color: var(--muted);
+}
+/* Taller than what is seen of it, for a thumb. */
+.sang-chat-box {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: -4px 0;
+  padding: 4px 0;
 }
 .sang-chat-composer textarea {
   flex: 1;

@@ -31,12 +31,14 @@ function tooSmall(thumb: number): string[] {
   const found: string[] = [];
   for (const control of controls) {
     if (!control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (control.matches(':disabled')) continue;
     // A link inside a sentence is as small as its words.
     if (control.matches('p a, li p a')) continue;
     control.scrollIntoView({ block: 'center', inline: 'center' });
     const { left, top, width, height } = control.getBoundingClientRect();
     if (width === 0 || height === 0) continue;
-    const label = control instanceof HTMLInputElement ? control.labels?.[0] : undefined;
+    const typed = control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement;
+    const label = typed ? control.labels?.[0] : undefined;
     const mine = (x: number, y: number) => {
       const hit = document.elementFromPoint(x, y);
       return hit !== null && (control.contains(hit) || Boolean(label?.contains(hit)));

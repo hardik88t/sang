@@ -1,4 +1,5 @@
 // What waits in a room: how it gets there, and what is seen of it.
+import { routes } from '@sang/protocol';
 import { makeFilm } from '../kit/film.ts';
 import { expect, test } from '../kit/test.ts';
 import { plays, pressLine, putOn, wake } from '../kit/watching.ts';
@@ -58,6 +59,37 @@ test('a pasted Drive folder opens in the order of its episodes, and its films wa
   // The first one was watched to its end, and says so where the next film is picked.
   await page.getByRole('button', { name: 'Add videos' }).click();
   await expect(sheet.getByRole('listitem').filter({ hasText: 'Tide 1' }).filter({ hasText: 'Watched' })).toHaveCount(1);
+});
+
+test('while a pasted folder is on its way, “Play all” isn’t there for the videos from before', async ({
+  world,
+  person,
+}) => {
+  const asha = await person('asha', { keeps: false });
+  const { page } = asha;
+  await asha.call(routes.library.add, { links: [world.films.add('Oldboat.mp4', makeFilm('one minute').file)] });
+  const folder = world.drive.folder(`New films ${asha.name}`);
+  world.drive.film('Newboat.mp4', makeFilm('one minute'), folder);
+  await asha.open(`/r/${(await asha.makeRoom()).id}`);
+  await page.getByRole('button', { name: 'Paste a link' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add videos' });
+  await expect(sheet.getByRole('listitem')).toHaveText([/Oldboat/]);
+  const asked = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
+  await page.route(`**${routes.library.videos.path}?*`, async (route) => {
+    asked.resolve();
+    await answer.promise;
+    await route.continue();
+  });
+  await sheet.getByRole('searchbox').fill(world.drive.link(folder));
+  await sheet.getByRole('button', { name: 'See what’s in it' }).click();
+  await asked.promise;
+  await expect(sheet.getByRole('combobox', { name: 'From' })).toHaveValue(/./);
+  await expect(sheet.getByText('Oldboat')).toHaveCount(0);
+  await expect(sheet.getByRole('button', { name: 'Play all for everyone' })).toHaveCount(0);
+  answer.resolve();
+  await expect(sheet.getByRole('listitem')).toHaveText([/Newboat/]);
+  await expect(sheet.getByRole('button', { name: 'Play all for everyone' })).toBeVisible();
 });
 
 test('the room’s menu offers what can be done with the film just now', async ({ world, person }) => {

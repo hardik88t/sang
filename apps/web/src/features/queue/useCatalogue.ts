@@ -1,5 +1,5 @@
 import { routes, type VideoCard } from '@sang/protocol';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ask } from '@/app/api.ts';
 import { loaded } from '@/app/loaded.ts';
 import type { Loaded } from '@/ui';
@@ -26,10 +26,12 @@ export function useCatalogue({
   const mine = useQuery({ ...ask(routes.playlists.list, {}), enabled: open });
   const shared = useQuery({ ...ask(routes.playlists.list, room ? { room } : {}), enabled: open && Boolean(room) });
   const words = q.trim();
+  const from = shelf ?? 'all';
   const videos = useQuery({
-    ...ask(routes.library.videos, { in: shelf ?? 'all', ...(words ? { q: words } : {}) }),
+    ...ask(routes.library.videos, { in: from, ...(words ? { q: words } : {}) }),
     enabled: open,
-    placeholderData: keepPreviousData,
+    // While words are typed the last answer stays. Another playlist's videos never do: "Play all" would play those.
+    placeholderData: (before, query) => (query?.queryKey[1].in === from ? before : undefined),
   });
   const of = room ? [...(shared.data?.playlists ?? []), ...(mine.data?.playlists ?? [])] : (mine.data?.playlists ?? []);
   const shelves = of.filter((p, i) => p.videos > 0 && of.findIndex((other) => other.id === p.id) === i);

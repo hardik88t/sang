@@ -3,7 +3,7 @@ import { createStore, type Store, type Timers } from '@sang/kit';
 import type { RoomClient } from '@sang/room-client';
 import { say } from '@/ui';
 import { createAppTv } from '../cast/app.ts';
-import { createGoogleCast } from '../cast/google.ts';
+import { googleCast } from '../cast/google.ts';
 import { FIT, type Zoom } from './hands/gestures.ts';
 import { createFields, type Fields } from './player/fields.ts';
 import { createPlayer, type Player } from './player/player.ts';
@@ -73,7 +73,7 @@ export function startPlayback(
     keep,
     said: (text) => say(text),
     alone: o.alone ?? false,
-    tv: o.native.cast ? createAppTv(o.native.cast) : createGoogleCast(),
+    tv: o.native.cast ? createAppTv(o.native.cast) : googleCast(),
     ...(o.timers ? { timers: o.timers } : {}),
     ...(o.ice ? { ice: o.ice } : {}),
   });

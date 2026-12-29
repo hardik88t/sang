@@ -43,13 +43,15 @@ apps/
       call/ chat/ reactions/ lights/ companion/ together/      calls
       library/ downloads/                library (data, stores and logic; the look comes from ui/)
       kept/                              storage
+      phone/                             android   the page's side of the app
       auth/ admin/ account/              sign-in
     sw/           library   service worker
   server/src/
     index.ts core/ rooms/ db/            lead (db/schema/<area>.ts belongs to the area)
     auth/ admin/ access/ limits/         sign-in
     bring/                               sign-in   the Sang before this one, asked at the first sign-in
-    library/ films/ cast/                library
+    library/ films/                      library
+    phone/                               android   the app's download, and the note a release is signed with
     kept/                                storage   films kept in Sang: docs/kept-films.md
   converter/      storage   the ffmpeg container
 android/          android

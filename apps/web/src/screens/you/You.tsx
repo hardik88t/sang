@@ -11,13 +11,11 @@ export interface YouProps {
   /** Signing out has its own states: it isn't done until the server has heard it. */
   leaving: 'no' | 'busy' | 'later';
   onSignOut: () => void;
-  /** About the Android app, from features/phone. */
-  app?: ReactNode;
   /** Bringing their Library over from the first Sang, or anything else that waits for them. */
   children?: ReactNode;
 }
 
-export function You({ me, downloads: d, onInstall, version, leaving, onSignOut, app, children }: YouProps) {
+export function You({ me, downloads: d, onInstall, version, leaving, onSignOut, children }: YouProps) {
   return (
     <Page title="You" hero width="list">
       <div className="mb-8 flex items-center gap-4 side:-mt-2">
@@ -52,7 +50,6 @@ export function You({ me, downloads: d, onInstall, version, leaving, onSignOut, 
           />
         )}
       </Rows>
-      {app}
       {me.admin && (
         <Rows title="Sang">
           <LinkRow icon={ShieldCheck} label="Admin" note="People, invites, rooms, what rooms can do" href="/admin" />

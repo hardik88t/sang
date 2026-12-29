@@ -89,11 +89,11 @@ test('an app that is too old says so until its update is pressed', async ({ pers
   await expect(asha.page.getByText('Try again').filter({ visible: true })).toBeVisible();
 });
 
-test('Sang says where to get the app, on an Android phone and once there is one', async ({ person, isMobile }) => {
+test('Settings says where to get the app, on an Android phone and once there is one', async ({ person, isMobile }) => {
   const asha = await person('asha');
   const { page } = asha;
   await page.route('**/app/latest.json', (route) => route.fulfill({ json: { version: '2', bytes: 15_200_000 } }));
-  await asha.open('/you');
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await asha.open('/you/settings');
+  await expect(page.getByRole('link', { name: 'Downloads and space' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Get Sang for Android.*15.2 MB/ })).toHaveCount(isMobile ? 1 : 0);
 });

@@ -21,7 +21,13 @@ function setup(sleepy: boolean, length: number | null = 100) {
       'film.open': ({ key, title, account }) =>
         key === 'url:bad'
           ? { ok: false, text: 'That link refused.' }
-          : { ok: true, key, title: title || `${key} by ${account}`, kind: 'film', ...(length === null ? {} : { length }) },
+          : {
+              ok: true,
+              key,
+              title: title || `${key} by ${account}`,
+              kind: 'film',
+              ...(length === null ? {} : { length }),
+            },
       'progress.save': (place) => void places.push(place),
     },
   });

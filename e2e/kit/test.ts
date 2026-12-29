@@ -6,7 +6,7 @@
 //     const ravi = await person('ravi', { line: FAR });
 //
 // Everybody gets a name of their own in each test, so tests share one server and don't meet.
-import { test as base, devices } from '@playwright/test';
+import { test as base, devices, expect } from '@playwright/test';
 import { type Beta, SANG, startBeta } from './beta.ts';
 import { Drive } from './drive.ts';
 import { FilmSite } from './films.ts';
@@ -16,7 +16,7 @@ import { Person } from './person.ts';
 import { addTv } from './tv.ts';
 import { YouTube } from './youtube.ts';
 
-export { expect } from '@playwright/test';
+export { expect };
 
 export interface World {
   internet: Internet;
@@ -90,6 +90,10 @@ export const test = base.extend<
       await context.close();
       await line.close();
     }
+    const strangers = [...world.internet.strangers];
+    world.internet.strangers.clear();
+    // Something in Sang asks for an address of the real internet, which a test has to answer: `internet.site`.
+    expect(strangers, 'addresses no test answers for').toEqual([]);
   },
 });
 

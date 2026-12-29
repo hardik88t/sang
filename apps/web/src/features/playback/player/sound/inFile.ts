@@ -7,7 +7,7 @@ import { type FileTrack, labelTracks } from './tracks.ts';
 
 /** Reads only the file's header. */
 export async function listTracks(source: FileSource): Promise<FileTrack[]> {
-  const input = openMedia(await webTools.media(), source);
+  const { input } = openMedia(await webTools.media(), source);
   try {
     const found = await Promise.all(
       (await input.getAudioTracks()).map(async (t) => ({
@@ -32,5 +32,5 @@ export function playAlone(
 ): () => void {
   const sound = soundPieces({ number, exact: codec }, browserCan());
   if (!sound) throw new Error('This browser takes no sound in pieces');
-  return feedPieces(el, { ...options, tools: webTools, picture: null, sound });
+  return feedPieces(el, { ...options, tools: webTools, picture: null, sound }).stop;
 }

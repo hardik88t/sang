@@ -16,10 +16,12 @@ function site({
   trouble?: (n: number) => Trouble | undefined;
 } = {}) {
   const asked: [from: number, to: number | null][] = [];
+  const givenUp: number[] = [];
   const get = async (_: string, init: RequestInit) => {
     const [, from = '0', to] = /bytes=(\d+)-(\d*)/.exec(new Headers(init.headers).get('Range') ?? '') ?? [];
     const wrong = trouble(asked.length);
     asked.push([Number(from), to ? Number(to) : null]);
+    init.signal?.addEventListener('abort', () => givenUp.push(Number(from)));
     if (typeof wrong === 'number') return new Response('No', { status: wrong });
     if (wrong === 'whole') return new Response(film);
     const part = film.slice(Number(from), to ? Number(to) + 1 : film.length);
@@ -38,7 +40,7 @@ function site({
     });
     return new Response(body, { status: 206, headers });
   };
-  return { asked, get };
+  return { asked, givenUp, get };
 }
 let nth = 0;
 const open = (at: ReturnType<typeof site>, url = `https://films.example/${nth++}`) => readFile(url, at.get);
@@ -143,5 +145,46 @@ describe('reading a film’s file', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(await read).toBeInstanceOf(NoFile);
     expect(at.asked).toHaveLength(1 + 4);
+  });
+
+  it('asks for what comes next once what it is getting is nearly here, not beside it', async () => {
+    const at = site({ trouble: (n) => (n === 1 ? 'cut' : undefined) });
+    const file = open(at);
+    await file.size();
+    const reads = [4, 5, 6, 7].map((i) => file.read(i * BLOCK, (i + 1) * BLOCK));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(at.asked.slice(1)).toEqual([[4 * BLOCK, 12 * BLOCK - 1]]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await Promise.all(reads);
+    expect(at.asked.at(-1)?.[0]).toBe(12 * BLOCK);
+  });
+
+  describe('when the player goes to another place', () => {
+    it('gives up what it was fetching, and can come back to it', async () => {
+      const at = site({ trouble: (n) => (n === 1 ? 'silent' : undefined) });
+      const file = open(at);
+      await file.size();
+      const old = file.read(4 * BLOCK, 5 * BLOCK).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(0);
+      file.elsewhere();
+      expect(await old).toBeInstanceOf(NoFile);
+      expect(at.givenUp).toEqual([4 * BLOCK]);
+      for (const i of [14, 4])
+        expect(same(await file.read(i * BLOCK, (i + 1) * BLOCK), film.subarray(i * BLOCK, (i + 1) * BLOCK))).toBe(true);
+    });
+
+    it('goes on fetching what someone else waits for', async () => {
+      const at = site();
+      const url = 'https://films.example/elsewhere';
+      const [picture, sound] = [open(at, url), open(at, url)];
+      const size = sound.size();
+      picture.elsewhere();
+      expect(await size).toBe(film.length);
+      const [one, two] = [picture, sound].map((file) => file.read(4 * BLOCK, 5 * BLOCK));
+      picture.elsewhere();
+      await expect(one).rejects.toBeInstanceOf(NoFile);
+      expect(same((await two) as Uint8Array, film.subarray(4 * BLOCK, 5 * BLOCK))).toBe(true);
+      expect(at.givenUp).toEqual([]);
+    });
   });
 });

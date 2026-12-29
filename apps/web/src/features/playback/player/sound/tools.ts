@@ -32,11 +32,12 @@ export const webTools: MediaTools = {
 /** Where a film's file is read from: its address, or the file itself when it's on this device. */
 export type FileSource = string | Blob;
 
-/** Opens a film for reading. */
+/** Opens a film for reading. `elsewhere`: the player went to another place, so what is still on its way isn't needed. */
 export function openMedia(m: Media, source: FileSource) {
-  if (typeof source !== 'string') return new m.Input({ source: new m.BlobSource(source), formats: m.ALL_FORMATS });
+  if (typeof source !== 'string')
+    return { input: new m.Input({ source: new m.BlobSource(source), formats: m.ALL_FORMATS }), elsewhere: () => {} };
   const file = readFile(source);
-  return new m.Input({
+  const input = new m.Input({
     source: new m.CustomSource({
       getSize: file.size,
       read: file.read,
@@ -46,4 +47,5 @@ export function openMedia(m: Media, source: FileSource) {
     }),
     formats: m.ALL_FORMATS,
   });
+  return { input, elsewhere: file.elsewhere };
 }

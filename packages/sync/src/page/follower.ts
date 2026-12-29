@@ -60,7 +60,8 @@ const END_S = 0.5;
 /** Its picture stood still anyway, so from here a jump shows less than catching up. */
 const AFTER_STALL_S = 0.3;
 
-/** A busy device starts late. Until this long after a start nobody has settled into the sound yet: it may catch up sooner. */
+/** A busy device starts late. Until this long after a start nobody has settled into the sound yet: it may catch up sooner,
+    and gets as near as it can. */
 const STARTING_MS = 5_000;
 
 /** How much faster or slower, by how far off: too small to hear at first. */
@@ -162,7 +163,8 @@ export function createFollower(limits: FollowLimits = VIDEO) {
           const { from, calm, steps, over = 1 } = limits.nudge;
           lately = [...lately, off].slice(-over);
           const was = correcting;
-          correcting = was ? far > calm : lately.length === over && Math.abs(middle(lately)) > from;
+          const most = starting && !steps ? Math.min(from, calm * 2) : from;
+          correcting = was ? far > calm : lately.length === over && Math.abs(middle(lately)) > most;
           if (was && !correcting) lately = [];
           setRate(correcting ? towards(off, room.rate, starting, steps) : room.rate);
         } else setRate(room.rate);

@@ -11,8 +11,10 @@ export interface Seat {
   done: boolean;
   /** How long a message to it and back takes. */
   rtt: number | null;
+  /** How long its player takes to start. null: it hasn't said. */
+  starts: number | null;
   /** What it last said about being ready: for which cue, and when. */
-  said: { cue: number; ready: boolean; why: NotReady; pct?: number; at: Ms } | null;
+  said: { cue: number; ready: boolean; why: NotReady; pct?: number; away?: Ms; at: Ms } | null;
   /** It came in while the film ran: the room doesn't wait for it until then, or until it is in step. */
   lateUntil: Ms | null;
   /** The room went on without it, until it is ready again. */
@@ -114,6 +116,7 @@ export const newSeat = (now: Ms, running: boolean, late: Ms, before?: Seat): Sea
   joined: now,
   done: false,
   rtt: before?.rtt ?? null,
+  starts: before?.starts ?? null,
   said: null,
   lateUntil: running ? now + late : null,
   skipped: false,

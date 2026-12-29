@@ -24,6 +24,9 @@ export const ANSWER_MS = 5_000;
 /** A new connection asks for the time this often at first, then now and then. */
 const ASK_FAST = { times: 5, every: 250 };
 const ASK_SLOW_MS = 20_000;
+/** While a film is waited for: its bytes are in the way of the room's words then, and a start has to come through. */
+const ASK_WAITING_MS = 1_000;
+const LATELY_MS = 5_000;
 
 /** What is on in one place, as what puts it on in another: with its second and its queue. */
 export type Along = Extract<QueueCommand, { do: 'put' }>;
@@ -65,7 +68,19 @@ export function createPlaybackClient(hooks: ClientHooks) {
   const asked = new Map<number, Ms>(); // queue changes on their way
   let shown: PlaybackState | null = null;
   let askedTime = 0;
-  let nextAsk: Ms = Number.NEGATIVE_INFINITY;
+  let askedAt: Ms = Number.NEGATIVE_INFINITY;
+  let words: { at: Ms; took: Ms }[] = []; // how long what the room said lately was on its way
+
+  const nextAsk = () => {
+    const waits = shown?.playing && !shown.running && !shown.over && !shown.hold;
+    return askedAt + (askedTime < ASK_FAST.times ? ASK_FAST.every : waits ? ASK_WAITING_MS : ASK_SLOW_MS);
+  };
+  const lately = () => words.filter((w) => hooks.local() - w.at < LATELY_MS);
+  /** The room said something, at `b` by its own clock. */
+  function heard(b: Ms) {
+    clock.heard(b);
+    if (clock.rtt() !== null) words = [...lately(), { at: hooks.local(), took: clock.now() - b }];
+  }
 
   /** What was pressed, on top of what the room said: the same as the room will make of it. */
   function guess(): PlaybackState | null {
@@ -133,6 +148,8 @@ export function createPlaybackClient(hooks: ClientHooks) {
     /** Where the film should be now, in seconds. */
     position: (now: Ms = clock.now()): Secs => (shown ? positionAt(shown, now, shown.length) : 0),
     timeline: (): Timeline | null => shown,
+    /** How long the room's words take to get here at the moment, in ms. */
+    away: (): Ms => Math.max(0, ...lately().map((w) => w.took)),
 
     // ---------- The connection ----------
 
@@ -141,7 +158,7 @@ export function createPlaybackClient(hooks: ClientHooks) {
       online = true;
       fresh = true;
       askedTime = 0;
-      nextAsk = Number.NEGATIVE_INFINITY;
+      askedAt = Number.NEGATIVE_INFINITY;
       // What was pressed alone was for this device alone.
       pending = [];
       asked.clear();
@@ -163,8 +180,9 @@ export function createPlaybackClient(hooks: ClientHooks) {
     /** This device slept, or its clock jumped: ask the room for the time again. */
     woke() {
       clock.reset();
+      words = [];
       askedTime = 0;
-      nextAsk = Number.NEGATIVE_INFINITY;
+      askedAt = Number.NEGATIVE_INFINITY;
       self.tick();
     },
 
@@ -175,6 +193,7 @@ export function createPlaybackClient(hooks: ClientHooks) {
           return;
         case 'pb.time':
           clock.answered(msg.a, msg.b);
+          heard(msg.b);
           return;
         case 'pb.film':
           film = msg.film;
@@ -182,7 +201,7 @@ export function createPlaybackClient(hooks: ClientHooks) {
           break;
         case 'pb.state': {
           const { t: _, now, ...v } = msg;
-          clock.heard(now);
+          heard(now);
           if (view && !fresh && v.rev < view.rev) return; // older than what's known
           fresh = false;
           view = v;
@@ -260,10 +279,10 @@ export function createPlaybackClient(hooks: ClientHooks) {
     /** Call every second or so, and right after connecting: asks the time, and notices what got no answer. */
     tick() {
       const now = hooks.local();
-      if (online && now >= nextAsk) {
+      if (online && now >= nextAsk()) {
         const rtt = clock.rtt();
         if (hooks.send({ t: 'pb.time', a: now, ...(rtt === null ? {} : { rtt }) })) askedTime += 1;
-        nextAsk = now + (askedTime < ASK_FAST.times ? ASK_FAST.every : ASK_SLOW_MS);
+        askedAt = now;
       }
       const lost = pending.filter((p) => !p.alone && now - p.sentAt > ANSWER_MS);
       const late = [...asked].filter(([, at]) => now - at > ANSWER_MS);
@@ -274,7 +293,7 @@ export function createPlaybackClient(hooks: ClientHooks) {
       update();
     },
     /** In how many ms tick() has something to do. */
-    nextTick: (): Ms => (online ? Math.max(0, nextAsk - hooks.local()) : Number.POSITIVE_INFINITY),
+    nextTick: (): Ms => (online ? Math.max(0, nextAsk() - hooks.local()) : Number.POSITIVE_INFINITY),
   };
   return self;
 }

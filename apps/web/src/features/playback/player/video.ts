@@ -9,6 +9,7 @@ import { fetched, Unfetched } from '@/ui';
 import type { Feed } from './inside/suit.ts';
 import { createMending } from './mend.ts';
 import { namedTimers } from './named.ts';
+import type { Feeding } from './pieces/feed.ts';
 import { NoFile } from './pieces/no-file.ts';
 import { type Asking, NETWORK, type Reason, webAsk, whyItBroke } from './reasons.ts';
 import type { Range, Screen, ScreenHooks } from './types.ts';
@@ -48,7 +49,7 @@ export function createVideoScreen(
   let volume = 1;
   let muted = false;
   let hls: HlsType | null = null;
-  let fed: (() => void) | null = null; // stops the pieces
+  let fed: Feeding | null = null; // when it gets the film in pieces
   let broken: Reason | null = null;
   let place = 0; // where it was, for a load that has to carry on there
   const timers = namedTimers<'silent'>();
@@ -76,7 +77,7 @@ export function createVideoScreen(
     timers.stopAll();
     hls?.destroy();
     hls = null;
-    fed?.();
+    fed?.stop();
     fed = null;
   }
 
@@ -277,7 +278,7 @@ export function createVideoScreen(
       if (!mending.on() && !broken && el.readyState > 0) place = el.currentTime;
       // A browser that saves data loads no more until it plays: that's as ready as it gets.
       const enough =
-        el.readyState >= HAVE_FUTURE_DATA ||
+        (el.readyState >= HAVE_FUTURE_DATA && !(el.paused && fed && !fed.enough())) ||
         (el.paused && el.readyState > 0 && el.networkState === NETWORK_IDLE && !hls && !fed && !free);
       return {
         time: mending.on() || broken ? place : el.currentTime,

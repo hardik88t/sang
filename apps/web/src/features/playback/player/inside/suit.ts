@@ -1,14 +1,14 @@
 // Finds how a film can be played by this browser. Fetched only for a film that needs it: it brings the media tools.
 import type { PlayerLook } from '@sang/bridge';
 import { Unfetched } from '@/ui';
-import { type FeedOptions, feedPieces } from '../pieces/feed.ts';
+import { type Feeding, type FeedOptions, feedPieces } from '../pieces/feed.ts';
 import { type MediaTools, webTools } from '../sound/tools.ts';
 import { CannotOpen, type Opened } from '../types.ts';
 import { type Inside, lookInside } from './look.ts';
 import { browserCan, type Can, type Plan, planFor } from './plan.ts';
 
 /** Hands the film to the <video> in pieces, until it's told to stop. `url`: where it is now, for addresses run out. */
-export type Feed = (el: HTMLVideoElement, url: string, hears: Pick<FeedOptions, 'failed'>) => () => void;
+export type Feed = (el: HTMLVideoElement, url: string, hears: Pick<FeedOptions, 'failed'>) => Feeding;
 
 /** How a film is played here. */
 export interface Suited {

@@ -101,6 +101,28 @@ test('starts with the first seconds of its sound, on a slow connection too', asy
   expect(await heard(asha)).toBeGreaterThan(0);
 });
 
+test('a jump gives up what is still on its way from the old place', async ({ world, person }) => {
+  const asha = await person('asha', { keeps: false });
+  const { page } = asha;
+  const { file, seconds } = makeFilm('heavy MKV with five channels');
+  const { size } = await stat(file);
+  const come = size / 5;
+  world.films.trouble = ({ from }) =>
+    from < size / 3 ? { kind: 'stops', after: Math.max(0, Math.round(come - from)) } : undefined;
+  await roomWith([asha], link(world, 'heavy MKV with five channels'));
+  await expect.poll(() => second(page)).toBeGreaterThan(1);
+  await wake(page);
+  // Sooner than a silent connection is given up by itself.
+  const givenUp = page.waitForEvent('requestfailed', {
+    predicate: (request) => /Night-ferry/.test(request.url()),
+    timeout: 3_000,
+  });
+  await pressLine(page, 0.6);
+  await givenUp;
+  await expect.poll(() => second(page)).toBeGreaterThan(seconds * 0.6);
+  expect(await heard(asha)).toBeGreaterThan(0);
+});
+
 test('a picture nothing here can show: says what it is, and lets them pick another', async ({ world, person }) => {
   const asha = await person('asha');
   await roomWith([asha], link(world, 'MKV with HEVC'));

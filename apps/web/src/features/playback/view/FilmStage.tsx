@@ -71,7 +71,7 @@ export function FilmStage({ playback, empty, onFull, onSmall, onPick, keys }: Fi
       {!mini && <Captions playback={playback} />}
       {/* Every touch on the film lands here. YouTube's own frame gets none. */}
       <div ref={hands} className={cx('absolute inset-0 touch-none select-none', (nothing || mini) && 'hidden')} />
-      {nothing && !opening && !mini && <div className="absolute inset-0">{empty}</div>}
+      {nothing && !opening && <div className="absolute inset-0">{empty}</div>}
       <CoverButtons playback={playback} onPick={onPick} />
       {keys}
 

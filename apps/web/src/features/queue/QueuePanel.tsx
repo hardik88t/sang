@@ -62,7 +62,7 @@ export function QueuePanel({ player, me, alone, cards, onAdd, onSave }: QueuePan
   const does = alone ? 'Play it now' : 'Play it now for everyone';
   return (
     <div className="flex flex-col gap-1 pt-3">
-      <Button look="main" wide icon={Plus} onClick={onAdd}>
+      <Button look={now ? 'plain' : 'main'} wide icon={Plus} onClick={onAdd}>
         Add videos
       </Button>
       {earlier.length > 0 && (

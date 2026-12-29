@@ -31,6 +31,7 @@ export class RoomCore {
 
   // What an entry point collects and `#finish` carries out.
   #depth = 0;
+  #stopped = false;
   #out = new Outgoing();
   #dirty = new Set<string>();
   /** Being let in: hears nothing until its greeting, which holds it all. */
@@ -98,6 +99,11 @@ export class RoomCore {
       else if (code === 1001) this.#hold(seat, RELOAD_HOLD_MS, 'left');
       else this.#hold(seat);
     });
+  }
+
+  /** Put away for good. An answer a part still waited for changes nothing any more, and nothing is stored or sent. */
+  stop() {
+    this.#stopped = true;
   }
 
   /** The time asked for with `wakeAt` has come. Being early or late does no harm. */
@@ -178,11 +184,7 @@ export class RoomCore {
   }
 
   isEmpty = () => this.#members.all().length === 0;
-  part = <T>(name: string): T => {
-    const part = this.#parts.find(name);
-    if (!part) throw new Error(`This room has no part "${name}"`);
-    return part as unknown as T;
-  };
+  part = <T>(name: string): T => this.#parts.get(name) as unknown as T;
 
   // ---- Messages ----
 
@@ -217,6 +219,7 @@ export class RoomCore {
   #own(seat: Seat, message: RoomHostIn) {
     if (message.t === 'room.companion' && seat.companion !== message.on) {
       seat.companion = message.on;
+      this.#parts.each('companion', (p) => p.companion?.(asMember(seat)));
       this.#peopleChanged();
     } else if (message.t === 'room.hidden') {
       seat.hidden = message.on;
@@ -337,7 +340,7 @@ export class RoomCore {
       no: (to, code, text) => core.#run(() => core.#send(to.id, { t: 'room.no', code, text })),
       say: (text) => core.#run(() => core.#parts.each('said', (p) => p.said?.(text))),
       part: (other) => core.part(other),
-      ask: (kind, input) => core.#ports.ask(kind, input),
+      ask: (kind, input) => (core.#stopped ? new Promise(() => {}) : core.#ports.ask(kind, input)),
     };
   }
 
@@ -361,6 +364,7 @@ export class RoomCore {
 
   /** Everything that touches the room goes through here: state is stored first, then the messages go out. */
   #run(act: () => void) {
+    if (this.#stopped && this.#depth === 0) return;
     this.#depth += 1;
     try {
       act();

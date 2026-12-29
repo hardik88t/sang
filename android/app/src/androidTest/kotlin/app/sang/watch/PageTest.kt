@@ -34,9 +34,9 @@ class PageTest : OnPhone() {
 
     @Test fun aLinkOpensWithoutLoadingThePageAgain() {
         js("window.mark = 1")
-        send("http://localhost:5173/r/friday?x=1")
+        send("http://localhost:5173/invite?x=1#secret-word")
         until("the link arrives") { heard("open").isNotEmpty() }
-        assertEquals("/r/friday?x=1", heard("open").single().getString("path"))
+        assertEquals("/invite?x=1#secret-word", heard("open").single().getString("path"))
         assertEquals(1, js("window.mark"))
     }
 

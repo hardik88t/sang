@@ -1,0 +1,16 @@
+{
+  "name": "@sang/call",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./part": "./src/part.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@sang/protocol": "workspace:*",
+    "@sang/room": "workspace:*"
+  }
+}

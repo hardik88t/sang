@@ -1,0 +1,21 @@
+{
+  "name": "@sang/moments",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./emojis": "./src/emojis.ts",
+    "./marks": "./src/marks.ts",
+    "./part": "./src/part/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@sang/protocol": "workspace:*",
+    "@sang/room": "workspace:*"
+  },
+  "devDependencies": {
+    "@sang/call": "workspace:*"
+  }
+}

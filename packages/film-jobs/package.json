@@ -1,0 +1,16 @@
+{
+  "name": "@sang/film-jobs",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./converter": "./src/converter-contract.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}

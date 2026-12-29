@@ -1,4 +1,5 @@
 import { ERROR_STATUS, type ErrorBody, type ErrorCode } from '@sang/protocol';
+import { DrizzleQueryError } from 'drizzle-orm';
 
 /** Something the person can be told. Anything else that is thrown is a bug, and they get "broken". */
 export class Refused extends Error {
@@ -19,15 +20,21 @@ export const refuse = (code: ErrorCode, text: string, more?: { field?: string; w
 /** Never says whether it isn't there or isn't for you. */
 export const gone = (what: string): never => refuse('gone', `This ${what} isn't there, or isn't shared with you`);
 
+/** What went wrong and where in the code: never an address, a body, or what somebody typed. */
+export function forLog(error: unknown): string {
+  if (!(error instanceof Error)) return typeof error;
+  // A failed query repeats itself with its values: password hashes, names, links. The database's own words don't.
+  const said = error instanceof DrizzleQueryError ? (error.cause?.message ?? 'The query failed') : error.message;
+  const lines = (error.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line));
+  return [`${error.name}: ${said}`, ...lines].join('\n');
+}
+
 export function errorResponse(error: unknown, where: string): Response {
   let body: ErrorBody['error'];
   if (error instanceof Refused) body = { code: error.code, text: error.message, ...error.more };
   else {
     const id = crypto.randomUUID().slice(0, 8);
-    // The route's pattern and the stack, never the address, the body or a name.
-    console.error(
-      JSON.stringify({ id, where, error: error instanceof Error ? (error.stack ?? error.message) : String(error) }),
-    );
+    console.error(JSON.stringify({ id, where, error: forLog(error) }));
     body = { code: 'broken', text: `Something went wrong on our side (${id})`, id };
   }
   const headers = new Headers({ 'cache-control': 'no-store' });

@@ -17,7 +17,7 @@ describe('the Android app', () => {
 
   it('gives the newest to anyone, and to an app the one it read about', async () => {
     const latest = { code: 2026123102, version: '2026.12.31.2', minCode: 0, url: '/app/2026123102.apk' };
-    await env.APP?.put('2026123101.apk', 'the first');
+    await env.APP?.put('2026123101.apk', 'the first', { metadata: { bytes: 9 } });
     await env.APP?.put('2026123102.apk', 'the second');
     await env.APP?.put('latest.json', JSON.stringify(latest));
 
@@ -36,7 +36,7 @@ describe('the Android app', () => {
     expect(phone.headers.get('cache-control')).toContain('immutable');
   });
 
-  it('gives nothing else from the bucket', async () => {
+  it('gives nothing else that is kept there', async () => {
     await env.APP?.put('notes.txt', 'not for you');
     expect((await get('/app/notes.txt')).status).toBe(404);
     expect((await get('/app/..%2Fnotes.txt')).status).toBe(404);

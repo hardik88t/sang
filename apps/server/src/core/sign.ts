@@ -1,3 +1,4 @@
+import { toBytes, toText } from './bytes.ts';
 import type { Env } from './env.ts';
 import { refuse } from './errors.ts';
 
@@ -16,14 +17,6 @@ function keyFor(secret: string, purpose: string): Promise<CryptoKey> {
   }
   return key;
 }
-
-const toText = (bytes: Uint8Array) =>
-  btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replace(/=+$/, '');
-const toBytes = (text: string) =>
-  Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
 
 /**
  * A short text that proves this server wrote it, for an address that works without a cookie:

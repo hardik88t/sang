@@ -2,7 +2,7 @@
 // If it doesn't, the version before goes back. Used by .github/workflows/deploy-beta.yml.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { APP_BUCKET, betaDomain, writeConfig } from './config.ts';
+import { APP_STORE, betaDomain, writeConfig } from './config.ts';
 
 const NAME = 'sang-beta';
 const folder = `${import.meta.dirname}/..`;
@@ -28,20 +28,31 @@ function databaseId(): string {
   return made;
 }
 
-/** Makes the bucket the first time. Without it the site works, only the Android app can't be had from it. */
-function hasBucket(name: string): boolean {
+/** Where the Android app's file is kept, made the first time. Without it the site works, only the app isn't on it. */
+function appStore(): string | null {
+  const find = () =>
+    wranglerJson<{ id: string; title: string }[]>(['kv', 'namespace', 'list']).find((s) => s.title === APP_STORE)?.id;
   try {
-    wrangler(['r2', 'bucket', 'info', name, '--json']);
-    return true;
+    const found = find();
+    if (found) return found;
+    wrangler(['kv', 'namespace', 'create', APP_STORE]);
+    return find() ?? null;
   } catch {
-    try {
-      wrangler(['r2', 'bucket', 'create', name, '--location', 'apac']);
-      return true;
-    } catch {
-      console.warn(`::warning::There is no bucket ${name}, and it could not be made. May the token use R2?`);
-      return false;
-    }
+    console.warn('::warning::There is no place for the Android app. May the token use Workers KV?');
+    return null;
   }
+}
+
+/** The Worker behind an address; null when Cloudflare doesn't say. */
+async function workerAt(hostname: string): Promise<string | null> {
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const answer = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${account}/workers/domains?${new URLSearchParams({ hostname })}`,
+    { headers: { authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` }, signal: AbortSignal.timeout(20_000) },
+  );
+  if (!answer.ok) return null;
+  const { result } = (await answer.json()) as { result: { hostname: string; service: string }[] };
+  return result.find((d) => d.hostname === hostname)?.service ?? null;
 }
 
 /** The version that is live now; null on the very first deploy. */
@@ -60,22 +71,35 @@ function liveVersion(config: string): string | null {
   }
 }
 
-async function answers(domain: string, version: string, seconds: number): Promise<boolean> {
-  const end = Date.now() + seconds * 1000;
-  let said = '';
-  while (Date.now() < end) {
-    try {
-      const answer = await fetch(`https://${domain}/api/health`, { signal: AbortSignal.timeout(10_000) });
-      said = `${answer.status}`;
-      const body = (await answer.json()) as { ok?: boolean; version?: string };
-      if (body.ok && body.version === version) return true;
-      said += ` ${JSON.stringify(body)}`;
-    } catch (error) {
-      said = error instanceof Error ? error.message : String(error);
-    }
-    await new Promise((done) => setTimeout(done, 1500));
+/** What the site says is wrong with it; null: nothing. It asks for the database, a page and one of its files. */
+async function trouble(domain: string, version: string): Promise<string | null> {
+  const get = (path: string) => fetch(`https://${domain}${path}`, { signal: AbortSignal.timeout(10_000) });
+  try {
+    const health = await get('/api/health');
+    const said = await health.text();
+    if (!health.ok || (JSON.parse(said) as { version?: string }).version !== version)
+      return `health: ${health.status} ${said.slice(0, 200)}`;
+    const page = await get('/');
+    const script = /src="(\/assets\/[^"]+)"/.exec(await page.text())?.[1];
+    if (!page.ok || !script) return `page: ${page.status}`;
+    const file = await get(script);
+    return file.ok ? null : `${script}: ${file.status}`;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
   }
-  console.error(`It does not answer as version ${version}. Last: ${said}`);
+}
+
+/** Well five times in a row: a new version reaches Cloudflare's machines one after the other. */
+async function works(domain: string, version: string, seconds: number): Promise<boolean> {
+  const end = Date.now() + seconds * 1000;
+  let wrong: string | null = null;
+  for (let well = 0; Date.now() < end; ) {
+    wrong = await trouble(domain, version);
+    well = wrong ? 0 : well + 1;
+    if (well === 5) return true;
+    await new Promise((done) => setTimeout(done, wrong ? 1500 : 200));
+  }
+  console.error(`Version ${version} does not work. Last: ${wrong}`);
   return false;
 }
 
@@ -84,7 +108,16 @@ const version = process.env.VERSION;
 if (!live || !version) throw new Error('Set SANG_WORKER_DOMAIN and VERSION');
 
 const domain = betaDomain(live);
-const config = writeConfig({ domain, databaseId: databaseId(), version, app: hasBucket(APP_BUCKET) });
+const worker = await workerAt(live).catch(() => null);
+if (!worker)
+  console.warn('::warning::The Worker of today’s Sang was not found, so its accounts can’t sign in here yet.');
+const config = writeConfig({
+  domain,
+  databaseId: databaseId(),
+  version,
+  live: worker ? { domain: live, worker } : null,
+  app: appStore(),
+});
 const before = liveVersion(config);
 wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', config]);
 wrangler(['deploy', '-c', config]);
@@ -97,9 +130,9 @@ if (
 }
 
 // The first time, Cloudflare still has to make the address and its certificate.
-if (await answers(domain, version, before ? 60 : 300)) console.info(`Version ${version} is live.`);
+if (await works(domain, version, before ? 60 : 300)) console.info(`Version ${version} is live.`);
 else {
-  if (before) wrangler(['rollback', before, '-y', '-m', `Version ${version} did not answer`, '-c', config]);
+  if (before) wrangler(['rollback', before, '-y', '-m', `Version ${version} did not work`, '-c', config]);
   console.error(before ? 'The version before is back.' : 'There was no version before to go back to.');
   process.exit(1);
 }

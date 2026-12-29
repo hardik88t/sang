@@ -3,7 +3,7 @@ import { errorResponse, Refused } from '../core/errors.ts';
 import type { App } from '../core/implement.ts';
 
 // The Android app isn't in a store: it comes from here, and so do its updates.
-// scripts/release-app.ts fills the bucket; nobody signs in for it, a phone without the app has no session yet.
+// scripts/release-app.ts puts it there; nobody signs in for it, a phone without the app has no session yet.
 const NEWEST = 'latest.json';
 const APK = 'application/vnd.android.package-archive';
 
@@ -16,10 +16,9 @@ export function phoneRoutes(app: App) {
 
   // The link for people: always the newest.
   app.get('/app/sang.apk', async (c) => {
-    const newest = await c.env.APP?.get(NEWEST);
+    const newest = await c.env.APP?.get<{ url: string }>(NEWEST, 'json');
     if (!newest) return nothing();
-    const { url } = await newest.json<{ url: string }>();
-    return give(c.env, url.replace('/app/', ''), {
+    return give(c.env, newest.url.replace('/app/', ''), {
       'content-type': APK,
       'content-disposition': 'attachment; filename="Sang.apk"',
     });
@@ -36,15 +35,16 @@ export function phoneRoutes(app: App) {
 const nothing = () => errorResponse(new Refused('gone', 'There is no Android app here yet'), '/app');
 
 async function give(env: Env, key: string, headers: Record<string, string>): Promise<Response> {
-  const file = await env.APP?.get(key);
-  if (!file) return nothing();
-  return new Response(file.body, {
+  const file = await env.APP?.getWithMetadata<{ bytes?: number }>(key, 'stream');
+  if (!file?.value) return nothing();
+  const size = file.metadata?.bytes;
+  return new Response(file.value, {
     headers: {
       'cache-control': 'no-cache',
       'x-content-type-options': 'nosniff',
       ...headers,
-      'content-length': String(file.size),
-      etag: file.httpEtag,
+      // So that the phone can show how far it is.
+      ...(size ? { 'content-length': String(size) } : {}),
     },
   });
 }

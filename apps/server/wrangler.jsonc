@@ -23,10 +23,18 @@
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [{ "binding": "APP", "bucket_name": "sang-beta-app" }],
+  "kv_namespaces": [{ "binding": "APP", "id": "00000000000000000000000000000000" }],
   "durable_objects": {
     "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }, { "name": "USERS", "class_name": "UserChannel" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject", "UserChannel"] }],
+  // Per minute, counted by Cloudflare: src/limits/index.ts says what each is for.
+  "ratelimits": [
+    { "name": "LIMIT_SIGN_IN", "namespace_id": "7201", "simple": { "limit": 20, "period": 60 } },
+    { "name": "LIMIT_DOOR", "namespace_id": "7202", "simple": { "limit": 60, "period": 60 } },
+    { "name": "LIMIT_WRITE", "namespace_id": "7203", "simple": { "limit": 120, "period": 60 } },
+    { "name": "LIMIT_LOOKUP", "namespace_id": "7204", "simple": { "limit": 60, "period": 60 } },
+    { "name": "LIMIT_RELAY", "namespace_id": "7205", "simple": { "limit": 30, "period": 60 } }
+  ],
   "vars": { "VERSION": "dev" }
 }

@@ -9,10 +9,12 @@ Read `docs/architecture.md` before you write code: it says where things go and w
 pnpm install
 pnpm dev           the whole app on http://localhost:5173, sign in with any name
 pnpm check         everything below, as the checks on GitHub do
-pnpm lint          Biome, and the rules in scripts/check-files.ts
+pnpm lint          Biome, and the rules in tools/checks/files.ts
 pnpm typecheck
 pnpm test          rooms, sync, page logic (Node, under a second)
 pnpm test:server   routes, sockets, database (Workers runtime)
+pnpm test:browser  what people do, on phone and laptop sizes, after pnpm build: e2e/README.md
+pnpm behaviours    which promises of the old Sang a test holds, and which none does yet
 pnpm db:generate   the next migration, after a change in apps/server/src/db/schema
 ```
 

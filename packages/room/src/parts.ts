@@ -37,7 +37,11 @@ export class Parts {
   }
 
   taking = (type: string): Entry | undefined => this.#accepts.get(type);
-  find = (name: string): RoomPart | undefined => this.list.find((p) => p.name === name);
+  get(name: string): RoomPart {
+    const part = this.list.find((p) => p.name === name);
+    if (!part) throw new Error(`This room has no part "${name}"`);
+    return part;
+  }
 
   /** Runs something of a part's. One that fails must not take the room with it. */
   guard<T>(part: RoomPart, where: string, act: (part: RoomPart) => T): T | undefined {

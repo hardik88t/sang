@@ -2,9 +2,9 @@
 // Used by .github/workflows/android.yml, which has the key; it is never in this repository.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { assetLinks, fingerprint, type Latest, nextCode, versionOf } from './app-version.ts';
-import { APP_BUCKET, betaDomain } from './config.ts';
+import { APP_STORE, betaDomain } from './config.ts';
 
 /** Raise it only when the site stops working with older apps: they then ask to be updated before anything else. */
 const OLDEST_USABLE = 0;
@@ -32,9 +32,28 @@ async function newest(): Promise<Latest | null> {
   return (await answer.json()) as Latest;
 }
 
-function upload(name: string, file: string, type: string) {
-  const args = ['r2', 'object', 'put', `${APP_BUCKET}/${name}`, '--remote', '--file', file, '--content-type', type];
-  execFileSync('npx', ['wrangler', ...args], { cwd: server, stdio: ['ignore', 'ignore', 'inherit'] });
+const wrangler = (args: string[]) =>
+  execFileSync('npx', ['wrangler', ...args], { cwd: server, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+
+const stores = JSON.parse(wrangler(['kv', 'namespace', 'list'])) as { id: string; title: string }[];
+const store = stores.find((s) => s.title === APP_STORE)?.id;
+if (!store) throw new Error('There is no place for the app yet; a deploy of the beta makes it');
+
+function upload(name: string, file: string) {
+  const metadata = JSON.stringify({ bytes: statSync(file).size });
+  wrangler([
+    'kv',
+    'key',
+    'put',
+    name,
+    '--path',
+    file,
+    '--metadata',
+    metadata,
+    '--namespace-id',
+    store ?? '',
+    '--remote',
+  ]);
 }
 
 const before = await newest();
@@ -73,14 +92,20 @@ const notes = `${android}/build`;
 writeFileSync(`${notes}/latest.json`, JSON.stringify(latest));
 writeFileSync(`${notes}/assetlinks.json`, JSON.stringify(assetLinks(key)));
 
-upload(`${code}.apk`, apk, 'application/vnd.android.package-archive');
-upload('assetlinks.json', `${notes}/assetlinks.json`, 'application/json');
+upload(`${code}.apk`, apk);
+upload('assetlinks.json', `${notes}/assetlinks.json`);
 // Last, because from here on phones ask for the file it names.
-upload('latest.json', `${notes}/latest.json`, 'application/json');
+upload('latest.json', `${notes}/latest.json`);
 
+// Cloudflare may answer with the version before for a minute.
+const end = Date.now() + 180_000;
+while ((await newest())?.code !== code) {
+  if (Date.now() > end) throw new Error('The site still names another version');
+  await new Promise((done) => setTimeout(done, 5000));
+}
 const got = await fetch(`${site}${latest.url}`, { signal: AbortSignal.timeout(60_000) });
 const sum = createHash('sha256')
   .update(Buffer.from(await got.arrayBuffer()))
   .digest('hex');
-if (sum !== latest.sha256 || (await newest())?.code !== code) throw new Error('The site gives out something else');
+if (sum !== latest.sha256) throw new Error('The site gives out another file');
 console.info(`Version ${version} is out: ${(bytes.length / 1e6).toFixed(1)} MB.`);

@@ -1,10 +1,12 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { at } from './columns.ts';
 
 // Owner: the sign-in thread.
 
 export const users = sqliteTable('users', {
-  id: integer('id').primaryKey(),
+  // Never given out twice: addresses signed for an account that is gone must not open for the next one.
+  id: integer('id').primaryKey({ autoIncrement: true }),
   username: text('username').notNull().unique(), // lowercase
   passHash: text('pass_hash').notNull(), // names its own algorithm and cost: scrypt$14$8$5$salt$hash
   role: text('role', { enum: ['admin', 'user'] })
@@ -12,11 +14,15 @@ export const users = sqliteTable('users', {
     .default('user'),
   trusted: integer('trusted', { mode: 'boolean' }).notNull().default(false),
   createdAt: at('created_at').notNull(),
+  /** What became of their things on the Sang before this one. none: they had none there. */
+  bringing: text('bringing', { enum: ['none', 'waiting', 'done', 'failed'] })
+    .notNull()
+    .default('none'),
 });
 export const sessions = sqliteTable(
   'sessions',
   {
-    /** For the person's own list of devices; not a secret. */
+    /** For the person's own list of devices, and what sockets carry; not a secret. */
     id: text('id').primaryKey(),
     tokenHash: text('token_hash').notNull().unique(),
     userId: integer('user_id')
@@ -26,31 +32,45 @@ export const sessions = sqliteTable(
     createdAt: at('created_at').notNull(),
     seenAt: at('seen_at').notNull(),
     expiresAt: at('expires_at').notNull(),
+    /** Until then a new password may be set without the old one: they came in by a sign-in link. */
+    resetUntil: at('reset_until').notNull().default(0),
   },
   (t) => [index('sessions_user').on(t.userId), index('sessions_expires').on(t.expiresAt)],
 );
-// Every link that works by a secret word: an invite, a sign-in link, a TV's film.
+// Links that let someone in, once: an invite to make an account, or a sign-in link for one.
 export const links = sqliteTable(
   'links',
   {
-    tokenHash: text('token_hash').primaryKey(),
-    kind: text('kind', { enum: ['invite', 'signin', 'cast'] }).notNull(),
-    userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }), // whom it signs in or acts for; NULL: an invite
+    tokenHash: text('token_hash').primaryKey(), // the link itself is shown once, when it's made
+    id: text('id').notNull().unique(), // to take it back by
+    kind: text('kind', { enum: ['invite', 'signin'] }).notNull(),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }), // whom it signs in; NULL: an invite
     createdBy: integer('created_by')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    film: text('film'), // cast only
     createdAt: at('created_at').notNull(),
     expiresAt: at('expires_at').notNull(),
+    usedAt: at('used_at'), // a used one stays until it runs out, so its page can say so
+    usedBy: integer('used_by').references(() => users.id, { onDelete: 'set null' }),
   },
-  (t) => [index('links_user').on(t.userId), index('links_expires').on(t.expiresAt), index('links_by').on(t.createdBy)],
+  (t) => [
+    index('links_user').on(t.userId),
+    index('links_expires').on(t.expiresAt),
+    index('links_by').on(t.createdBy),
+    index('links_used_by').on(t.usedBy),
+    check('links_whom', sql`(${t.kind} = 'signin') = (${t.userId} IS NOT NULL)`),
+  ],
 );
-export const attempts = sqliteTable('attempts', {
-  // wrong tries, by account, address and pair
-  key: text('key').primaryKey(),
-  count: integer('count').notNull(),
-  until: at('until').notNull(),
-});
+export const attempts = sqliteTable(
+  'attempts',
+  {
+    key: text('key').primaryKey(), // a name, an address, or the two together: limits/attempts.ts
+    count: integer('count').notNull(),
+    nextAt: at('next_at').notNull(), // when the next try is let through
+    until: at('until').notNull(),
+  },
+  (t) => [index('attempts_until').on(t.until)],
+);
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value', { mode: 'json' }).notNull(),

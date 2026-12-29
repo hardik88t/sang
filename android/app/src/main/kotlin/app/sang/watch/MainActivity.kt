@@ -160,7 +160,8 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     /** Only paths on our own site; whatever else an intent holds is ignored. */
     private fun pathFrom(intent: Intent?): String? = when (intent?.action) {
         Intent.ACTION_VIEW -> intent.data?.takeIf { it.isOurs(origin) }?.let { url ->
-            url.encodedPath.orEmpty().ifEmpty { "/" } + (url.encodedQuery?.let { "?$it" } ?: "")
+            // An invite's secret word is after the "#", where no server and no log sees it.
+            url.encodedPath.orEmpty().ifEmpty { "/" } + (url.encodedQuery?.let { "?$it" } ?: "") + (url.encodedFragment?.let { "#$it" } ?: "")
         }
         Intent.ACTION_SEND -> Uri.Builder().path("/share")
             .appendQueryParameter("title", intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty().take(500))

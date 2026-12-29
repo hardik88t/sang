@@ -1,0 +1,30 @@
+const waiting = new Set<() => void>();
+let up = false;
+
+/** The app says it once, when the first page is there to be used. Until then, nothing else is fetched beside it. */
+export function pageIsUp(): void {
+  if (up) return;
+  up = true;
+  for (const run of waiting) idle(run);
+  waiting.clear();
+}
+
+function idle(run: () => void) {
+  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 3000 });
+  // Safari has no such call: after the next picture is drawn is close enough.
+  else requestAnimationFrame(() => setTimeout(run, 0));
+}
+
+/** Runs once the page is up and has nothing better to do. The answer calls it off. */
+export function whenQuiet(run: () => void): () => void {
+  let off = false;
+  const mine = () => {
+    if (!off) run();
+  };
+  if (up) idle(mine);
+  else waiting.add(mine);
+  return () => {
+    off = true;
+    waiting.delete(mine);
+  };
+}

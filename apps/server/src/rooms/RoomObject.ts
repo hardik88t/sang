@@ -3,6 +3,7 @@ import { randomId } from '@sang/kit';
 import { CLOSE, PING, PONG } from '@sang/protocol';
 import { type Caller, type RoomConfig, RoomCore } from '@sang/room';
 import type { Env } from '../core/env.ts';
+import { forLog } from '../core/errors.ts';
 import type { RoomNow } from '../db/schema/index.ts';
 import { answerRoom } from './asks.ts';
 import { roomParts } from './parts.ts';
@@ -54,7 +55,7 @@ export class RoomObject extends DurableObject<Env> {
     if (this.#core) return this.#core;
     const about = this.#about;
     if (!about) return null;
-    this.#core = new RoomCore({
+    const core = new RoomCore({
       config: about.config,
       parts: roomParts,
       saved: (key) => this.#kv.get(`room:${key}`),
@@ -66,15 +67,18 @@ export class RoomObject extends DurableObject<Env> {
         lastHeard: (socket) => this.#lastHeard(socket),
         save: (key, value) =>
           value === undefined ? void this.#kv.delete(`room:${key}`) : this.#kv.put(`room:${key}`, value),
+        // The last thing of every step, also of one that began with an answer to `ask`.
         wakeAt: (time) => {
           this.#coreWakeAt = time;
+          this.#seeTo();
         },
         ask: (kind, input) => answerRoom(this.env, kind, input),
-        report: (error, where) =>
-          console.error(JSON.stringify({ where, error: error instanceof Error ? error.stack : String(error) })),
+        report: (error, where) => console.error(JSON.stringify({ where, error: forLog(error) })),
       },
     });
-    return this.#core;
+    this.#core = core;
+    this.#seeTo();
+    return core;
   }
 
   #socket(name: string): WebSocket | undefined {
@@ -88,15 +92,18 @@ export class RoomObject extends DurableObject<Env> {
     return Math.max(ping, this.#heardAt.get(name) ?? (ws.deserializeAttachment() as Attached).at);
   }
 
-  /** Runs something on the room, then sees to the lobby, the alarm and an empty room. */
   #with<T>(act: (core: RoomCore) => T): T | undefined {
     const core = this.#room();
-    if (!core) return undefined;
-    const result = act(core);
+    return core ? act(core) : undefined;
+  }
+
+  /** After every step of the room: the lobby, the alarm and an empty room. */
+  #seeTo() {
+    const core = this.#core;
+    if (!core) return; // it is still being made
     const now = Date.now();
     const times = [this.#coreWakeAt, this.#lobby(core, now), this.#emptySince(core, now)].filter((t) => t !== null);
     this.#setAlarm(times.length ? Math.min(...times) : null);
-    return result;
   }
 
   #setAlarm(at: number | null) {
@@ -214,6 +221,7 @@ export class RoomObject extends DurableObject<Env> {
   /** The room is no more. */
   async close() {
     this.#with((core) => core.only(() => false, CLOSE.gone));
+    this.#core?.stop();
     this.#core = null;
     this.#alarmAt = undefined;
     await this.ctx.storage.deleteAlarm();

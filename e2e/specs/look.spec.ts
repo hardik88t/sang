@@ -310,7 +310,7 @@ test('six laughs from more than one person shake the picture', async ({ world, p
   await expect(asha.page.locator('[data-film]')).toHaveCSS('transform', 'none');
 });
 
-test('in the dark theme light fills the bars beside the picture, or lies around the film', async ({
+test('in the dark theme light fills the bars beside the picture, or lies around the film [Q-441, Q-416]', async ({
   world,
   person,
   isMobile,

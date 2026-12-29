@@ -49,7 +49,7 @@ export function settle(d: Step) {
     // It stands still anyway, so it waits for everyone.
     nobodyLate(d);
   } else s.kept = { ...s.kept, at: now };
-  s.line = { ...s.line, running: run, at: run ? now + lead(people) : now };
+  s.line = { ...s.line, running: run, at: run ? now + lead(d) : now };
 }
 
 function setRate(d: Step, rate: number) {

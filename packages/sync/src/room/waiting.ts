@@ -12,7 +12,8 @@ export const TIMES = {
   /** Someone who comes in while the film runs has this long to load before the room waits for them. */
   late: 12_000,
 };
-const LEAD = { least: 80, most: 600, spare: 60, unknown: 250 };
+/** `just`: this long after it got ready its line is still full of film. */
+const LEAD = { least: 80, most: 800, spare: 60, unknown: 190, just: 5_000 };
 
 const saidNow = (s: State, p: Watcher) => (p.seat.said?.cue === s.cue ? p.seat.said : null);
 
@@ -65,10 +66,14 @@ export function nobodyCan({ s, people }: Pick<Step, 's' | 'people'>): boolean {
   return here.length > 0 && here.every((p) => cannot(s, p));
 }
 
-/** A start reaches everyone before it happens: as far ahead as the slowest of them is away. */
-export function lead(people: readonly Watcher[]): Ms {
+/** A start reaches everyone before it happens, by as much as the slowest of them is away and takes to start. */
+export function lead({ people, now }: Pick<Step, 'people' | 'now'>): Ms {
   const here = watching(people);
-  if (here.length < 2) return 0;
-  const far = Math.max(...here.map(({ seat }) => (seat.rtt === null ? LEAD.unknown : seat.rtt / 2 + LEAD.spare)));
-  return Math.min(LEAD.most, Math.max(LEAD.least, Math.round(far)));
+  const alone = here.length < 2;
+  const ahead = ({ seat: { rtt, starts, said } }: Watcher) => {
+    const usual = rtt === null ? (alone ? 0 : LEAD.unknown) : rtt / 2;
+    const away = said && now - said.at < LEAD.just ? Math.max(usual, said.away ?? 0) : usual;
+    return away + (alone ? 0 : LEAD.spare) + (starts ?? 0);
+  };
+  return Math.min(LEAD.most, Math.round(Math.max(alone ? 0 : LEAD.least, ...here.map(ahead))));
 }

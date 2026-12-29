@@ -52,7 +52,11 @@ export const playbackAccepts = {
     ready: z.boolean(),
     why: z.optional(NotReady),
     pct: z.optional(z.number().check(z.gte(0), z.lte(100))),
+    /** How late the room's words got here just now, in ms: behind the film that was fetched. */
+    away: z.optional(z.number().check(z.gte(0))),
   }),
+  /** From "play" until its picture moves, in ms. A start is said that much sooner. */
+  'pb.starts': z.object({ ms: z.number().check(z.gte(0)) }),
   /** This device reached the film's end. */
   'pb.ended': z.object({ turn: Count }),
   /** Its player knows how long the film is. */

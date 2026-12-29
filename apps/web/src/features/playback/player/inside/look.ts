@@ -28,7 +28,7 @@ export interface Inside {
 
 /** Reads only the file's header. */
 export async function lookInside(source: FileSource, tools: MediaTools): Promise<Inside> {
-  const input = openMedia(await tools.media(), source);
+  const { input } = openMedia(await tools.media(), source);
   try {
     const [format, picture, sounds] = await Promise.all([
       input.getFormat(),

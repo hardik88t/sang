@@ -75,7 +75,7 @@ export function createPlayer(options: PlayerOptions) {
     local: timers.now,
     changed: roomSaid,
     refused: (why) => said(why || 'That didn’t get through. Try again'),
-    peer: (from, data) => void share.heard(from, data),
+    peer: (from, data) => share.heard(from, data),
   });
   const engine = createEngine({ client, timers, ahead: () => ahead });
   const share = createShare({

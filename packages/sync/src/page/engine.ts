@@ -36,6 +36,10 @@ export interface EngineHooks {
 }
 
 const STEP_MS = 250;
+/** A start that took longer waited for something else, a film to come for instance. */
+const START_MS = 600;
+/** Said to the room again when it's off by more than this. */
+const NEWS_MS = 30;
 
 export function createEngine({ client, timers, ahead = () => 0 }: EngineHooks) {
   const local = timers.now;
@@ -47,10 +51,24 @@ export function createEngine({ client, timers, ahead = () => 0 }: EngineHooks) {
   let endTold = -1; // the cue whose end was told
   let pausedHere: string | null = null; // what the room was doing when it was
   let wasOnline = false;
+  let starts: Ms = 0; // from "play" until the picture moves on this device
+  let startsTold: Ms = 0;
+  let started: { at: Ms; from: Secs } | null = null; // told to play, and its picture hasn't been seen moving yet
   let stopTimer: (() => void) | null = null;
 
   const doing = (v: { cue: number; playing: boolean }) => `${v.cue} ${v.playing}`;
   const aheadAt = (rate: number) => ahead() * rate;
+
+  /** The picture moves: how long that took is how much sooner it's told the next time. */
+  function learn(p: DriverState) {
+    if (!started) return;
+    if (p.paused || p.seeking || !p.ready) started = null;
+    else if (p.time > started.from) {
+      const took = local() - started.at - ((p.time - started.from) / p.rate) * 1000;
+      if (took < START_MS) starts = Math.max(0, Math.round(starts ? (starts + took) / 2 : took));
+      started = null;
+    }
+  }
 
   function again(ms: Ms) {
     stopTimer?.();
@@ -70,8 +88,11 @@ export function createEngine({ client, timers, ahead = () => 0 }: EngineHooks) {
     if (online && !wasOnline) {
       readiness.again();
       lengthTold = false;
+      startsTold = 0;
     }
     wasOnline = online;
+    learn(p);
+    if (Math.abs(starts - startsTold) > NEWS_MS && client.tell({ t: 'pb.starts', ms: starts })) startsTold = starts;
 
     if (p.length && !p.free && !lengthTold)
       lengthTold = v.length !== null || client.tell({ t: 'pb.length', turn, secs: p.length });
@@ -87,7 +108,7 @@ export function createEngine({ client, timers, ahead = () => 0 }: EngineHooks) {
       }
     } else if (pausedHere === null) {
       const orders = follower.step(
-        { pos, running: v.running, startsIn: v.at - now, rate: v.rate, cue: v.cue },
+        { pos, running: v.running, startsIn: v.at - now - starts, rate: v.rate, cue: v.cue },
         p,
         local(),
       );
@@ -96,8 +117,10 @@ export function createEngine({ client, timers, ahead = () => 0 }: EngineHooks) {
           readiness.ownJump(local());
           driver.seek(o.to);
         } else if (o.do === 'rate') driver.setRate(o.rate);
-        else if (o.do === 'play') driver.play();
-        else driver.pause();
+        else if (o.do === 'play') {
+          driver.play();
+          started = p.ready ? { at: local(), from: p.time } : null;
+        } else driver.pause();
       }
     }
 
@@ -118,13 +141,13 @@ export function createEngine({ client, timers, ahead = () => 0 }: EngineHooks) {
         },
         local(),
       );
-      if (said && !client.tell({ t: 'pb.ready', ...said })) readiness.again();
+      if (said && !client.tell({ t: 'pb.ready', ...said, away: Math.round(client.away()) })) readiness.again();
     } else if (!online && !canPlay && v.running && !p.seeking) {
       client.aloneAt(p.time - aheadAt(v.rate)); // by itself, the film waits for this device
     }
 
-    const startsIn = v.running ? v.at - client.clock.now() : 0;
-    again(startsIn > 0 && startsIn < STEP_MS ? startsIn : STEP_MS);
+    const startsIn = v.running ? v.at - client.clock.now() - starts : 0;
+    again(startsIn > 0 && startsIn < STEP_MS ? Math.ceil(startsIn) : STEP_MS);
   }
 
   return {
@@ -138,6 +161,7 @@ export function createEngine({ client, timers, ahead = () => 0 }: EngineHooks) {
       lengthTold = false;
       endTold = -1;
       pausedHere = null;
+      started = null;
       again(0);
     },
     /** Something changed: look now, not at the next step. */

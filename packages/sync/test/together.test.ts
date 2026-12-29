@@ -50,6 +50,48 @@ describe.each([
       expect(worst(world, 3_000, a, b)).toBeLessThan(0.1);
     });
 
+    /** How far off the room `who` gets in the next four seconds, and the fastest it plays meanwhile. */
+    function follow({ world, room }: ReturnType<typeof setup>, who: Device) {
+      let [off, speed] = [0, 0];
+      for (let t = 0; t < 4_000; t += 50) {
+        world.run(50);
+        off = Math.max(off, Math.abs(who.film.time - room.position()));
+        speed = Math.max(speed, who.film.read().rate);
+      }
+      return { off, speed };
+    }
+    it.each([
+      ['with someone', [NEAR, FAR]],
+      ['alone', [FAR]],
+    ])('a device that takes long to start does so in time once it has seen how long, %s', (_, nets) => {
+      const all = setup(...nets.map((net): [Net, number] => [net, 9_000]));
+      const { world, a, b } = all;
+      b.makePlayer = () => new FakePlayer(world, 120, 280);
+      a.put();
+      world.run(10_000);
+      for (const cmd of [{ do: 'pause' }, { do: 'play' }, { do: 'pause' }] as const) {
+        a.client.press(cmd);
+        world.run(3_000);
+      }
+      a.client.press({ do: 'play' });
+      expect(follow(all, b).off).toBeLessThan(0.08);
+      a.client.press({ do: 'seek', to: 900 });
+      world.run(500);
+      expect(follow(all, b).speed).toBeLessThan(1.04); // not told to hurry by more than anyone can hear
+    });
+
+    it('starts in time when the film’s own bytes hold up what the room says', () => {
+      const all = two();
+      const { world, room, a, b } = all;
+      a.put();
+      world.run(10_000);
+      b.net = { up: 100, down: 500, jitter: 30 };
+      b.makePlayer = () => new FakePlayer(world, 200, 60, 3_000);
+      a.put('yt:next');
+      while (room.on()?.key !== 'yt:next' || !room.view().running) world.run(50);
+      expect(follow(all, b).speed).toBeLessThan(1.04);
+    });
+
     it('pauses on the picture the person saw when they pressed', () => {
       const { world, a, b } = two();
       a.put();

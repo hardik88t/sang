@@ -96,6 +96,8 @@ player on the room's line.
 - A film moves while someone pressed play, nobody asked to hold on, and every device that plays it is ready. `turn` counts
   films, `cue` counts places to be ready at: a new film or a jump is a new cue, and what is said about an older one is void.
 - `pb.state` holds a place (`pos` at the room's time `at`), not a stream of times. It goes out only when it changed.
+- A start is said before it happens (`lead` in `src/room/waiting.ts`), by as much as the slowest device needs: its way to the
+  room, longer while a film fills its line, and the time from "play" until its picture moves, which each device measures.
 - Nobody waits for ever: after `TIMES` (`src/room/waiting.ts`) the room goes on without a device, which catches up.
 - `connectPlayback(room, client, timers)` joins the page's side to a `RoomClient`; `createEngine` drives a `Driver`, the few
   things a player must be able to do.

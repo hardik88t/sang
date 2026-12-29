@@ -12,6 +12,7 @@
     "@sang/kit": "workspace:*",
     "@sang/protocol": "workspace:*",
     "@sang/room": "workspace:*",
+    "@sang/safe-url": "workspace:*",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.6",
     "zod": "catalog:"

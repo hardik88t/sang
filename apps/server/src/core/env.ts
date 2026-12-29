@@ -8,8 +8,19 @@ export interface Env {
   USERS: DurableObjectNamespace<UserChannel>;
   ASSETS: Fetcher;
   VERSION: string;
+  /** Counted by Cloudflare: limits/index.ts. */
+  LIMIT_SIGN_IN: RateLimit;
+  LIMIT_DOOR: RateLimit;
+  LIMIT_WRITE: RateLimit;
+  LIMIT_LOOKUP: RateLimit;
+  LIMIT_RELAY: RateLimit;
   /** Signs addresses and tokens. Made by the first deploy. */
   SITE_SECRET?: string;
+  /** Lets the first account in, on a Sang that has no `LIVE`. */
+  SETUP_CODE?: string;
+  /** The Sang before this one, and its address: who had an account there has one here. bring/live.ts */
+  LIVE?: Fetcher;
+  LIVE_SITE?: string;
   /** Google Drive's API key. */
   DRIVE_KEY?: string;
   /** Films kept in this Cloudflare account. */

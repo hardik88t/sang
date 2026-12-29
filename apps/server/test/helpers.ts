@@ -4,6 +4,7 @@ import { type RoomIn, type RoomOut, type Route, type RouteInput, type RouteOutpu
 
 const SITE = 'https://sang.test';
 let names = 0;
+let homes = 0;
 /** A username nobody else has. */
 export const someone = () => `person${++names}`;
 
@@ -14,27 +15,32 @@ export class Visitor {
   cookie = '';
   name = '';
   origin: string | null = SITE;
+  /** Everybody lives somewhere else, unless a test says not. */
+  address = `198.51.${++homes >> 8}.${homes & 255}`;
 
   async signIn(name = someone(), role: 'admin' | 'user' = 'user'): Promise<this> {
     this.name = name;
-    const answer = await this.fetch('POST', '/api/dev/sign-in', { username: name, role });
-    this.cookie = answer.headers.get('set-cookie')?.split(';')[0] ?? '';
+    await this.fetch('POST', '/api/dev/sign-in', { username: name, role });
     return this;
   }
 
-  fetch(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
-    return exports.default.fetch(
+  async fetch(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+    const answer = await exports.default.fetch(
       new Request(SITE + path, {
         method,
         headers: {
           ...(this.cookie ? { cookie: this.cookie } : {}),
           ...(this.origin ? { origin: this.origin } : {}),
+          'cf-connecting-ip': this.address,
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
           ...headers,
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
     );
+    const [cookie] = answer.headers.getSetCookie();
+    if (cookie) this.cookie = cookie.includes('Max-Age=0') ? '' : (cookie.split(';')[0] ?? '');
+    return answer;
   }
 
   /** Calls a route of the contract, as the page does. */

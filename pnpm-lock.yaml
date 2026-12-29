@@ -50,6 +50,9 @@ importers:
       '@sang/room':
         specifier: workspace:*
         version: link:../../packages/room
+      '@sang/safe-url':
+        specifier: workspace:*
+        version: link:../../packages/safe-url
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261225.1)
@@ -171,6 +174,8 @@ importers:
       '@sang/room':
         specifier: workspace:*
         version: link:../room
+
+  packages/safe-url: {}
 
 packages:
 

@@ -1,63 +1,176 @@
-import { randomId } from '@sang/kit';
-import { type Role, routes, Username } from '@sang/protocol';
+import { type LinkIs, type Me, routes, type Viewer } from '@sang/protocol';
 import { SITE_RULES } from '@sang/room';
-import { count, eq } from 'drizzle-orm';
-import * as z from 'zod/mini';
-import { database } from '../core/db.ts';
-import { errorResponse, refuse } from '../core/errors.ts';
-import { type App, implement } from '../core/implement.ts';
-import { mustBeOurPage, readJson } from '../core/request.ts';
-import { sessions, users } from '../db/schema/index.ts';
-import { COOKIE, hashToken } from './viewer.ts';
+import { liveSang } from '../bring/live.ts';
+import type { Db } from '../core/db.ts';
+import type { Env } from '../core/env.ts';
+import { refuse } from '../core/errors.ts';
+import { type App, type Context, implement } from '../core/implement.ts';
+import { clientAddress } from '../limits/address.ts';
+import { sweepAttempts } from '../limits/attempts.ts';
+import { type Entry, nobodyYet, type Refusal, signUp } from './accounts.ts';
+import { noCookie, readCookie, sessionCookie } from './cookie.ts';
+import { deviceName } from './device.ts';
+import { lookAtLink, sweepLinks } from './links.ts';
+import { nameProblem, passwordProblem } from './names.ts';
+import { isOwnPassword, setPassword } from './own.ts';
+import { endOtherSessions, endSession, listSessions, readOwn, sweepSessions } from './sessions.ts';
+import { signIn, signInByLink } from './signin.ts';
+import { closeSockets } from './sockets.ts';
+import { sameWord } from './words.ts';
 
 // Owner: the sign-in thread.
 
+const AWAY = 'We couldn’t check that name just now. Try again in a minute';
+type NotOpen = Record<LinkIs['is'], string>;
+const NO_INVITE: NotOpen = {
+  invite: '',
+  signin: 'This link signs someone in. It isn’t an invite',
+  used: 'This invite was already used. Ask for a new one',
+  expired: 'This invite has run out. Ask for a new one',
+  unknown: 'This invite doesn’t work. Check that the whole link was copied',
+};
+const NO_LINK: NotOpen = {
+  signin: '',
+  invite: 'This link is an invite. Use it to make an account',
+  used: 'This link was already used. Ask the admin for a new one',
+  expired: 'This link has run out. Ask the admin for a new one',
+  unknown: 'This link doesn’t work. Check that the whole link was copied',
+};
+
+type Asked = Pick<Context, 'env' | 'db' | 'session' | 'request' | 'headers' | 'later'> & { viewer: Viewer | null };
+
 export function authRoutes(app: App) {
-  implement(app, routes.auth.me, async ({ env, db, viewer }) => {
-    const [people] = await db.select({ n: count() }).from(users);
-    return {
-      viewer,
-      first: people?.n === 0,
-      signUps: false,
-      site: SITE_RULES,
-      has: { storage: Boolean(env.FILMS), drive: Boolean(env.DRIVE_KEY), youtube: true },
-      version: env.VERSION,
-    };
+  implement(app, routes.auth.me, ({ env, db, session }) => tellMe(env, db, session));
+
+  implement(app, routes.auth.signIn, async (asked) => {
+    const { env, db, input, request } = asked;
+    const live = env.LIVE && env.LIVE_SITE ? liveSang(env.LIVE_SITE, env.LIVE) : null;
+    const now = Date.now();
+    const got = await signIn(db, input, from(request), now, live);
+    if (!('why' in got)) return welcome(asked, got);
+    if (got.why === 'wrong') return refuse('not_allowed', 'That name and password don’t go together');
+    return got.why === 'wait' ? slowDown(got.ms) : refuse('unreachable', AWAY);
   });
 
-  // A name is enough on a developer's own machine and in tests. The live site never has DEV_SIGN_IN.
-  app.post('/api/dev/sign-in', async (c) => {
-    try {
-      if (c.env.DEV_SIGN_IN !== 'yes') return refuse('gone', 'Not here');
-      mustBeOurPage(c.req.raw);
-      const { username, role } = z.parse(
-        z.object({ username: Username, role: z.optional(z.enum(['admin', 'user'])) }),
-        await readJson(c.req.raw),
-      );
-      const db = database(c.env);
-      const now = Date.now();
-      await db
-        .insert(users)
-        .values({ username, passHash: '-', role: (role ?? 'user') satisfies Role, createdAt: now })
-        .onConflictDoNothing();
-      const [user] = await db.select().from(users).where(eq(users.username, username));
-      if (!user) throw new Error('The account was not made');
-      const token = randomId(32);
-      await db.insert(sessions).values({
-        id: randomId(8),
-        tokenHash: await hashToken(token),
-        userId: user.id,
-        device: 'development',
-        createdAt: now,
-        seenAt: now,
-        expiresAt: now + 30 * 24 * 3600_000,
-      });
-      return Response.json(
-        { ok: true },
-        { headers: { 'set-cookie': `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000` } },
-      );
-    } catch (error) {
-      return errorResponse(error, 'POST /api/dev/sign-in');
-    }
+  implement(app, routes.auth.signOut, async ({ env, db, viewer, session, request, headers, later }) => {
+    headers.set('set-cookie', noCookie(new URL(request.url)));
+    if (!viewer || !session) return undefined;
+    await endSession(db, viewer.id, session);
+    later(closeSockets(env, viewer, session));
+    return undefined;
   });
+
+  implement(app, routes.auth.lookAtLink, ({ db, input }) => lookAtLink(db, input.word, Date.now()));
+
+  implement(app, routes.auth.signInByLink, async (asked) => {
+    const { db, input, request } = asked;
+    const got = await signInByLink(db, input.word, from(request), Date.now());
+    if (got) return welcome(asked, got);
+    return refuse('gone', NO_LINK[(await lookAtLink(db, input.word, Date.now())).is]);
+  });
+
+  implement(app, routes.auth.signUp, async (asked) => {
+    const { env, db, input, request } = asked;
+    const now = Date.now();
+    const entry = await mayMakeAccount(env, db, input, now);
+    const badName = nameProblem(input.username);
+    if (badName) refuse('bad_input', badName, { field: 'username' });
+    mustBeGoodPassword(input.password, input.username, 'password');
+    const { device } = from(request);
+    const got = await signUp(db, { ...input, device }, entry, now);
+    return typeof got === 'string' ? notMade(got) : welcome(asked, got);
+  });
+
+  implement(app, routes.auth.changePassword, async ({ env, db, input, viewer, session, request, later }) => {
+    const here = session ?? '';
+    const own = await readOwn(db, here, Date.now());
+    if (!own?.account.mayReset) {
+      if (input.password === undefined)
+        return refuse('bad_input', 'Type the password you have now', { field: 'password' });
+      const right = await isOwnPassword(db, viewer, input.password, clientAddress(request), Date.now());
+      if (typeof right === 'number') return slowDown(right);
+      if (!right) return refuse('not_allowed', 'That isn’t the password you have now', { field: 'password' });
+    }
+    mustBeGoodPassword(input.next, viewer.username, 'next');
+    const ended = await setPassword(db, viewer.id, input.next, here);
+    later(Promise.all(ended.map(({ id }) => closeSockets(env, viewer, id))));
+    return undefined;
+  });
+
+  implement(app, routes.auth.sessions, async ({ db, viewer, session }) => {
+    const all = await listSessions(db, viewer.id, Date.now());
+    return { sessions: all.map((one) => ({ ...one, here: one.id === session })) };
+  });
+  implement(app, routes.auth.endSession, async ({ env, db, input, viewer, later }) => {
+    // Already over, or never yours: either way it's not open any more.
+    if (await endSession(db, viewer.id, input.id)) later(closeSockets(env, viewer, input.id));
+    return undefined;
+  });
+  implement(app, routes.auth.endOtherSessions, async ({ env, db, viewer, session, later }) => {
+    const ended = await endOtherSessions(db, viewer.id, session ?? '');
+    later(Promise.all(ended.map(({ id }) => closeSockets(env, viewer, id))));
+    return { ended: ended.length };
+  });
+}
+
+const from = (request: Request) => ({
+  address: clientAddress(request),
+  device: deviceName(request.headers.get('user-agent')),
+  before: readCookie(request),
+});
+
+/** The cookie, and who they are now. */
+async function welcome(asked: Asked, { word, session }: { word: string; session: string }): Promise<Me> {
+  const { env, db, viewer, session: before, request, headers, later } = asked;
+  headers.set('set-cookie', sessionCookie(new URL(request.url), word));
+  if (viewer && before) later(closeSockets(env, viewer, before));
+  const now = Date.now();
+  later(db.batch([sweepSessions(db, now), sweepLinks(db, now), sweepAttempts(db, now)]));
+  return tellMe(env, db, session);
+}
+
+async function tellMe(env: Env, db: Db, session: string | null): Promise<Me> {
+  const own = session ? await readOwn(db, session, Date.now()) : null;
+  return {
+    viewer: own?.viewer ?? null,
+    account: own?.account ?? null,
+    first: !own && !env.LIVE && (await nobodyYet(db)),
+    signUps: false,
+    site: SITE_RULES,
+    has: { storage: Boolean(env.FILMS), drive: Boolean(env.DRIVE_KEY), youtube: true },
+    version: env.VERSION,
+  };
+}
+
+/** By an invite that's still good, or as the first one here with the setup code. Asked before the slow hash. */
+async function mayMakeAccount(
+  env: Env,
+  db: Db,
+  { invite, setupCode }: { invite?: string | undefined; setupCode?: string | undefined },
+  now: number,
+): Promise<Entry> {
+  if (invite !== undefined) {
+    const { is } = await lookAtLink(db, invite, now);
+    return is === 'invite' ? { by: 'invite', word: invite } : refuse('gone', NO_INVITE[is]);
+  }
+  if (!(await nobodyYet(db))) return refuse('off', 'Sang is for people who were invited. Ask the admin for an invite');
+  if (!env.SETUP_CODE) return refuse('off', 'This Sang has no setup code yet. Set the secret SETUP_CODE first');
+  const right = await sameWord(setupCode ?? '', env.SETUP_CODE);
+  return right ? { by: 'first' } : refuse('not_allowed', 'That isn’t the setup code', { field: 'setupCode' });
+}
+
+function notMade(why: Refusal): never {
+  if (why === 'name_taken') return refuse('taken', 'Someone already has that name', { field: 'username' });
+  return refuse('gone', why === 'not_first' ? 'Someone else was first. Ask them for an invite' : NO_INVITE.used);
+}
+
+function mustBeGoodPassword(password: string, username: string, field: string) {
+  const bad = passwordProblem(password, username);
+  if (bad) refuse('bad_input', bad, { field });
+}
+
+function slowDown(ms: number): never {
+  const seconds = Math.ceil(ms / 1000);
+  const long = seconds < 90 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`;
+  return refuse('slow_down', `Too many tries. Wait ${long}, then try again`, { wait: seconds });
 }

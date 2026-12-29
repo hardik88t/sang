@@ -16,27 +16,36 @@ export function MiniFilm({
   onOpen,
   onLeave,
 }: {
-  name: string;
+  /** The room's. null: watching alone. */
+  name: string | null;
   playing: boolean | null;
   onToggle: () => void;
   onOpen: () => void;
   onLeave: () => void;
 }) {
+  const back = `Back to ${name ?? 'the film'}`;
+  const all = name === null ? '' : ' for everyone';
   return (
     <div className="group absolute inset-0">
       <button
         type="button"
-        aria-label={`Back to ${name}`}
-        title={`Back to ${name}`}
+        aria-label={back}
+        title={back}
         onClick={onOpen}
         className="absolute inset-0 grid place-items-center"
       >
         <Maximize2 size={24} aria-hidden className="words-on-film opacity-0 mouse:group-hover:opacity-100" />
       </button>
-      <IconButton label={`Leave ${name}`} icon={X} onClick={onLeave} look="film" className="absolute top-1 right-1" />
+      <IconButton
+        label={name === null ? 'Stop watching' : `Leave ${name}`}
+        icon={X}
+        onClick={onLeave}
+        look="film"
+        className="absolute top-1 right-1"
+      />
       {playing !== null && (
         <IconButton
-          label={playing ? 'Pause for everyone' : 'Play for everyone'}
+          label={`${playing ? 'Pause' : 'Play'}${all}`}
           icon={playing ? Pause : Play}
           onClick={onToggle}
           look="film"

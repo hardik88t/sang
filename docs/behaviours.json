@@ -560,8 +560,7 @@
   {
     "id": "Q-273",
     "area": "sign-in",
-    "does": "the site's switches: defaults, overrides, never uploads (calls, voice, chat, guests on; `maxPeople` 8, `callMax` 4; `uploads` can't be turned on)",
-    "dropped": "The admin still decides on calls, chat, and how many people fit in a room and in a call, but it starts at 20 and 8 instead of 8 and 4. Voice goes with calls. There are no guests and no uploads to switch."
+    "does": "the site's switches: defaults, overrides, never uploads (calls, voice, chat, guests on; `maxPeople` 8, `callMax` 4; `uploads` can't be turned on)"
   },
   {
     "id": "Q-274",

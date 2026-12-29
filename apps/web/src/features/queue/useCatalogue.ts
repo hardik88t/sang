@@ -10,7 +10,8 @@ export interface Shelf {
   videos: number;
 }
 
-/** What there is to add: one's own videos, or those of a playlist. In a room its playlists come first. */
+/** What there is to add: one's own videos, or those of a playlist. In a room its playlists come first. Whoever keeps a
+    playlist gets its hidden videos too, and those nobody can open any more: they aren't for playing. */
 export function useCatalogue({
   open,
   room,
@@ -35,7 +36,8 @@ export function useCatalogue({
   const got = loaded(videos);
   return {
     shelves,
-    videos: got.state === 'ready' ? { state: 'ready', data: got.data.videos } : got,
+    videos:
+      got.state === 'ready' ? { state: 'ready', data: got.data.videos.filter((v) => !(v.hidden || v.closed)) } : got,
     whole: !videos.data?.next,
   };
 }

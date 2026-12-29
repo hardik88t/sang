@@ -91,7 +91,13 @@ const PLACES: Place[] = [
     name: 'A room',
     path: async (visitor) => `/r/${(await visitor.makeRoom()).id}`,
     ready: (page) => page.getByRole('heading', { name: 'Film night' }).waitFor(),
-    script: 225,
+    script: 230,
+  },
+  {
+    name: 'Watching alone',
+    path: async (visitor) => `/watch/${(await stock(visitor)).video}`,
+    ready: (page) => page.getByRole('heading', { name: 'Harbour', level: 1 }).waitFor(),
+    script: 215,
   },
   {
     name: 'Account',

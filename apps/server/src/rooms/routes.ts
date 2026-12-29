@@ -1,5 +1,5 @@
 import { randomId } from '@sang/kit';
-import { type RoomRulesOwn, routes, type Viewer } from '@sang/protocol';
+import { NEW_ROOM_PEOPLE, type RoomRulesOwn, routes, type Viewer } from '@sang/protocol';
 import { and, count, eq, isNotNull, lt, sql } from 'drizzle-orm';
 import { type Action, must } from '../access/rules.ts';
 import { readSettings } from '../admin/settings.ts';
@@ -72,7 +72,7 @@ export function roomRoutes(app: App) {
       visibility: input.visibility ?? 'unlisted',
       kept: input.kept ?? true,
       chosen: Boolean(input.playlists),
-      maxPeople: input.maxPeople ?? null,
+      maxPeople: input.maxPeople === undefined ? NEW_ROOM_PEOPLE : input.maxPeople,
       createdAt: now,
       usedAt: now,
     } as const;

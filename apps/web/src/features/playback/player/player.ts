@@ -1,7 +1,7 @@
 import type { Native } from '@sang/bridge/web';
 import { createStore, type Readable, realTimers, type Timers } from '@sang/kit';
 import type { RoomClient } from '@sang/room-client';
-import { connectPlayback, createEngine, createPlaybackClient, positionAt, type Secs } from '@sang/sync';
+import { ALONE, connectPlayback, createEngine, createPlaybackClient, positionAt, type Secs } from '@sang/sync';
 import { createTvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
 import { createBox, pictureOnPage } from './box.ts';
@@ -39,13 +39,15 @@ export interface PlayerOptions {
   said(text: string): void;
   /** Watching alone: a pause made by the system is a real one. */
   alone?: boolean;
+  /** The clock everything here goes by. */
+  timers?: Timers;
   tv?: Tv | null;
   ice?(): RTCIceServer[];
 }
 
 const LOOK_MS = 250;
 /** A device's own clock that is never set back. */
-const steady: Timers = { now: () => performance.now(), after: realTimers.after };
+export const steady: Timers = { now: () => performance.now(), after: realTimers.after };
 const sameRanges = (a: readonly Range[], b: readonly Range[]) =>
   a.length === b.length && a.every((r, i) => r[0] === b[i]?.[0] && r[1] === b[i]?.[1]);
 
@@ -55,7 +57,7 @@ const sameRanges = (a: readonly Range[], b: readonly Range[]) =>
  * likes. The page gives it commands and reads its stores.
  */
 export function createPlayer(options: PlayerOptions) {
-  const { room, source, native, keep, said, alone = false, tv = null } = options;
+  const { room, source, native, keep, said, alone = false, timers = steady, tv = null } = options;
   const parts = createBox();
   const now = createStore<RoomNow>({ view: null, film: null, queue: null, online: false });
   const movie = createFields<Movie>(NO_MOVIE);
@@ -72,12 +74,12 @@ export function createPlayer(options: PlayerOptions) {
 
   const client = createPlaybackClient({
     send: (message) => room.send(message),
-    local: steady.now,
+    local: timers.now,
     changed: roomSaid,
     refused: (why) => said(why || 'That didn’t get through. Try again'),
     peer: (from, data) => void share.heard(from, data),
   });
-  const engine = createEngine({ client, timers: steady, ahead: () => ahead });
+  const engine = createEngine({ client, timers, ahead: () => ahead });
   const share = createShare({
     send: (to, data) => client.tell({ t: 'pb.peer', to, data }),
     ice: () => options.ice?.() ?? [],
@@ -96,6 +98,7 @@ export function createPlayer(options: PlayerOptions) {
   };
   const video = createVideoScreen(parts.video, {
     ...screenHooks,
+    ...(alone ? { limits: ALONE } : {}),
     failed: (why) => showing.broke(why),
     renew: async () => {
       const film = showing.get().opened;
@@ -112,7 +115,7 @@ export function createPlayer(options: PlayerOptions) {
     createTvEngine({
       client,
       tv,
-      timers: steady,
+      timers,
       failed(why) {
         said(
           why === 'late'
@@ -166,11 +169,11 @@ export function createPlayer(options: PlayerOptions) {
     captions.smallWindow(on);
     movie.set({ small: on });
   });
-  const strain = createStrain(steady);
+  const strain = createStrain(timers);
   const sleep = createSleep(() => {
     act({ do: 'pause' });
     said('Sleep timer paused playback');
-  }, steady.now);
+  }, timers.now);
   const system = createSystem(native, (button) => {
     const cmd = commandOf(button);
     if (cmd) act(cmd);
@@ -195,7 +198,7 @@ export function createPlayer(options: PlayerOptions) {
     const next = captions.tick(time);
     const wait = rate ? ((next - time) / rate) * 1000 : Number.POSITIVE_INFINITY;
     if (wait < LOOK_MS)
-      stopCaption = steady.after(Math.max(10, wait), () => !stopped && drawCaptions(showing.time(), rate));
+      stopCaption = timers.after(Math.max(10, wait), () => !stopped && drawCaptions(showing.time(), rate));
   }
 
   /** What the page shows, from what each part says. */
@@ -273,7 +276,7 @@ export function createPlayer(options: PlayerOptions) {
     showing.moved();
     loudness.again();
   });
-  const disconnect = connectPlayback(room, client, steady);
+  const disconnect = connectPlayback(room, client, timers);
   loudness.again();
 
   // ---- What a person does ----

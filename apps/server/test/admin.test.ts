@@ -193,8 +193,18 @@ describe('invites', () => {
 });
 
 describe('the site’s switches', () => {
-  it('hold in every room at once, whatever a room says [Q-159]', async () => {
+  it('start with eight in a room and four in a call, and know no others [Q-273]', async () => {
+    const start = { calls: true, chat: true, maxPeople: 8, callMax: 4, signUps: false };
+    expect(await olga.call(admin.settings, {})).toEqual(start);
+    expect(await olga.call(admin.changeSettings, { maxPeople: 20, uploads: true } as { maxPeople: number })).toEqual({
+      ...start,
+      maxPeople: 20,
+    });
+  });
+
+  it('hold in every room at once, whatever a room says [Q-159] [Q-218]', async () => {
     const room = await ana.room();
+    await olga.call(admin.changeSettings, { callMax: 8 });
     await ana.call(r.change, { id: room.id, rules: { calls: true, callMax: 6 } });
     const seat = await ana.enter(room.id);
     expect((await seat.wait('welcome')).room.rules).toMatchObject({ calls: true, callMax: 6 });

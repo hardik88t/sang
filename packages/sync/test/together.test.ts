@@ -67,7 +67,7 @@ describe.each([
       expect(worst(world, 4_000, a, b)).toBeLessThan(0.1);
     });
 
-    it('holds for 2×, and goes back when the holder’s connection breaks', () => {
+    it('holds for 2×, and goes back when the holder’s connection breaks [Q-505]', () => {
       const { world, room, a, b } = two();
       a.put();
       world.run(4_000);

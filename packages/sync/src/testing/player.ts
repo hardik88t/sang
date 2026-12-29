@@ -100,6 +100,12 @@ export class FakePlayer implements Driver {
     this.#catchUp();
     this.#speed = rate;
   }
+  /** Whatever time `run` takes isn't there for the film. */
+  asleep(run: () => void) {
+    this.#catchUp();
+    run();
+    this.#since = this.world.now;
+  }
   /** Nothing to show for a while. */
   stall(ms: number, moreLoaded = false) {
     this.#catchUp();

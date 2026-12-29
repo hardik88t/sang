@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import { CLOSE, routes } from '@sang/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eventually, objectOf, reset, Visitor } from './helpers.ts';
+import { Internet } from './internet.ts';
 
 const r = routes.rooms;
 let ann: Visitor;
@@ -12,7 +13,10 @@ beforeEach(async () => {
   ann = await new Visitor().signIn('ann');
   bob = await new Visitor().signIn('bob');
 });
-afterEach(() => reset());
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await reset();
+});
 
 describe('rooms over HTTP', () => {
   it('makes, changes and deletes one', async () => {
@@ -37,6 +41,25 @@ describe('rooms over HTTP', () => {
     expect((await ann.call(r.change, { id: room.id, rules: { calls: null } })).rules).toEqual({ callMax: 4 });
     await ann.call(r.remove, { id: room.id });
     expect((await ann.raw(r.get, { id: room.id })).status).toBe(404);
+  });
+
+  it('holds four when it is new, and never more than the site allows [Q-128] [Q-135]', async () => {
+    expect((await ann.room()).maxPeople).toBe(4);
+    expect((await ann.room('Small', { maxPeople: 2 })).maxPeople).toBe(2);
+    const open = await ann.room('Open', { maxPeople: null });
+    expect([open.maxPeople, open.site.maxPeople]).toEqual([null, 8]);
+    for (const maxPeople of [1, 2.5, -4, '3', {}])
+      expect((await ann.raw(r.change, { id: open.id, maxPeople: maxPeople as number })).status).toBe(400);
+    await ann.call(r.change, { id: open.id, maxPeople: 500 });
+    expect((await (await ann.enter(open.id)).wait('welcome')).room.rules.maxPeople).toBe(8);
+  });
+
+  it('takes rules only as what they are, and keeps the ones it has [Q-121]', async () => {
+    const { id } = await ann.room();
+    await ann.call(r.change, { id, rules: { chat: false, callMax: 3 } });
+    for (const rules of [{ chat: 'no' }, { chat: 1 }, { callMax: 1 }, { callMax: '4' }, { callMax: 9 }, 'off', []])
+      expect((await ann.raw(r.change, { id, rules: rules as object })).status, JSON.stringify(rules)).toBe(400);
+    expect((await ann.call(r.get, { id })).rules).toEqual({ chat: false, callMax: 3 });
   });
 
   it('lists yours, the public ones and those you were in [Q-233]', async () => {
@@ -68,11 +91,13 @@ describe('rooms over HTTP', () => {
     logged.mockRestore();
   });
 
-  it('lets nobody but the owner change it, and the admin all but who gets in', async () => {
+  it('lets nobody but the owner change it, and the admin all but who gets in [Q-126] [Q-138]', async () => {
     const room = await ann.room();
     const boss = await new Visitor().signIn('boss', 'admin');
     expect((await bob.raw(r.change, { id: room.id, name: 'Mine now' })).status).toBe(403);
+    expect((await bob.raw(r.change, { id: room.id, rules: { chat: false } })).status).toBe(403);
     expect((await bob.raw(r.remove, { id: room.id })).status).toBe(403);
+    expect((await boss.raw(r.change, { id: room.id, rules: { chat: false } })).status).toBe(200);
     expect((await boss.raw(r.change, { id: room.id, name: 'Tidied' })).status).toBe(200);
     expect((await boss.raw(r.change, { id: room.id, visibility: 'public' })).status).toBe(403);
     expect((await boss.raw(r.addPerson, { id: room.id, name: 'bob' })).status).toBe(403);
@@ -144,6 +169,42 @@ describe('a room', () => {
     await evictDurableObject(object);
     a.say({ t: 'room.companion', on: true });
     await b.wait('room.people', (m) => m.people[0]?.companion === true);
+  });
+
+  it('keeps its name, size and rules through a sleep, and those inside hear of a change [Q-127] [Q-139]', async () => {
+    const room = await ann.room();
+    const a = await ann.enter(room.id);
+    await a.wait('welcome');
+    const object = await objectOf(room.id);
+    await evictDurableObject(object);
+    await ann.call(r.change, { id: room.id, name: 'Later', maxPeople: 3, rules: { chat: false } });
+    const now = { name: 'Later', rules: { chat: false, calls: true, maxPeople: 3 } };
+    expect((await a.wait('room.info')).room).toMatchObject(now);
+    await evictDurableObject(object);
+    const b = await bob.enter(room.id);
+    expect((await b.wait('welcome')).room).toMatchObject(now);
+  });
+
+  it('has a chat, a queue and a film of its own [Q-498]', async () => {
+    const [one, two] = [await ann.room('One'), await ann.room('Two')];
+    const [a, b] = [await ann.enter(one.id), await bob.enter(two.id)];
+    await Promise.all([a.wait('welcome'), b.wait('welcome')]);
+    a.say({ t: 'chat.say', key: 'k', text: 'only here' });
+    await a.wait('chat.line', (m) => m.line.text === 'only here');
+    const film = 'https://films.example/a.mp4';
+    new Internet().links.set(film, 200);
+    const { videos } = await ann.call(routes.library.add, { links: [film] });
+    const item = { key: videos[0]?.key ?? '', title: 'only here' };
+    a.say({ t: 'q.cmd', id: 1, turn: 0, cmd: { do: 'add', items: [item] } });
+    await a.wait('q.state', (m) => m.items.length === 1);
+    a.say({ t: 'q.cmd', id: 2, turn: 0, cmd: { do: 'put', item } });
+    await a.wait('pb.film', (m) => m.film !== null);
+    const late = await bob.enter(one.id);
+    expect((await late.wait('chat.all')).lines.some((l) => l.text === 'only here')).toBe(true);
+    b.say({ t: 'chat.say', key: 'k', text: 'and only there' });
+    await b.wait('chat.line', (m) => m.line.text === 'and only there');
+    expect(JSON.stringify(b.heard)).not.toContain('only here');
+    expect(JSON.stringify([a.heard, late.heard])).not.toContain('only there');
   });
 
   it('answers a ping while it sleeps', async () => {

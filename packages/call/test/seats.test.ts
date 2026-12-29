@@ -35,7 +35,7 @@ describe('seats', () => {
     expect(say(NO_CALL, 'a', { ...join, video: true }).say).toBe('Asha started a video call');
   });
 
-  it('is full at its number, and nobody is sent out when that gets lower', () => {
+  it('is full at its number, and nobody is sent out when that gets lower [Q-124]', () => {
     const full = say(both(), 'c', join);
     expect([full.send, full.say]).toEqual([[{ to: 'c', message: { t: 'call.full', max: 2 } }], undefined]);
     const call = both();
@@ -66,7 +66,7 @@ describe('seats', () => {
     expect(say(left.call, 'b', { t: 'call.leave' }).say).toBe('Ben ended the call');
   });
 
-  it('turning someone off holds until their own press', () => {
+  it('turning someone off holds until their own press [Q-100, Q-101]', () => {
     const step = say(both(), 'a', { t: 'call.off', id: 'b', what: 'mic' });
     expect(step.say).toBe('Asha muted Ben');
     expect(step.send).toEqual([{ to: 'b', message: { t: 'call.off', what: 'mic', by: 'Asha' } }]);
@@ -80,7 +80,7 @@ describe('seats', () => {
     expect(open.seats[1]).toEqual({ id: 'b', n: 2, mic: true, cam: true });
   });
 
-  it('a camera too, and nothing for one that is already off, for oneself, or from outside the call', () => {
+  it('a camera too, and nothing for one that is already off, for oneself, or from outside the call [Q-102, Q-103]', () => {
     const call = say(both(), 'b', { t: 'call.set', what: 'cam', on: true, own: true }).call;
     expect(say(call, 'a', { t: 'call.off', id: 'b', what: 'cam' }).say).toBe('Asha turned off Ben’s camera');
     expect(say(call, 'b', { t: 'call.off', id: 'a', what: 'cam' }).call).toBe(call);

@@ -26,7 +26,13 @@ describe.each([false, true])('reactions (the room sleeps in between: %s)', (slee
     expect(asha.all('react.show')).toEqual([]);
   });
 
-  it('leave their marks for whoever comes later, and those go with the film', () => {
+  it('come in three sizes, and no other [Q-115]', () => {
+    const asha = filmNight({ sleepy }).join('asha');
+    for (const size of [1, 2, 3, 0, 4, 2.5, '3'] as (1 | 2 | 3)[]) asha.say(react('🔥', size));
+    expect(asha.all('react.show').map((m) => m.size)).toEqual([1, 2, 3]);
+  });
+
+  it('leave their marks for whoever comes later, and those go with the film [Q-116]', () => {
     const room = filmNight({ sleepy });
     const asha = room.join('asha');
     asha.say(react('🔥'), react('🔥', 2), react('😂'));

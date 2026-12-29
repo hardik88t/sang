@@ -94,7 +94,7 @@ describe.each([false, true])('the call (the room sleeps in between: %s)', (sleep
     expect(room.errors).toEqual([]);
   });
 
-  it('the room’s rules hold: how many, and whether at all', () => {
+  it('the room’s rules hold: how many, and whether at all [Q-122, Q-124]', () => {
     const { room, seats } = night({ own: { callMax: 2 } });
     const cy = room.join('cy');
     cy.say(join);

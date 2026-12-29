@@ -3,14 +3,14 @@ import { barsAround } from './bars.ts';
 
 const box = { w: 972, h: 547 };
 
-test('a square film has a bar on each side', () => {
+test('a square film has a bar on each side [Q-416]', () => {
   expect(barsAround(box, { x: 212.5, y: 0, w: 547, h: 547 })).toEqual([
     { fades: 'left', size: 213 },
     { fades: 'right', size: 213 },
   ]);
 });
 
-test('a wide film has them above and below', () => {
+test('a wide film has them above and below [Q-416]', () => {
   expect(barsAround(box, { x: 0, y: 66, w: 972, h: 415 })).toEqual([
     { fades: 'top', size: 66 },
     { fades: 'bottom', size: 66 },

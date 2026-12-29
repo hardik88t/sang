@@ -1,0 +1,41 @@
+import { routes, type VideoCard } from '@sang/protocol';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { ask } from '@/app/api.ts';
+import { loaded } from '@/app/loaded.ts';
+import type { Loaded } from '@/ui';
+
+export interface Shelf {
+  id: string;
+  name: string;
+  videos: number;
+}
+
+/** What there is to add: one's own videos, or those of a playlist. In a room its playlists come first. */
+export function useCatalogue({
+  open,
+  room,
+  shelf,
+  q,
+}: {
+  open: boolean;
+  room?: string | undefined;
+  shelf: string | null;
+  q: string;
+}): { shelves: readonly Shelf[]; videos: Loaded<readonly VideoCard[]>; whole: boolean } {
+  const mine = useQuery({ ...ask(routes.playlists.list, {}), enabled: open });
+  const shared = useQuery({ ...ask(routes.playlists.list, room ? { room } : {}), enabled: open && Boolean(room) });
+  const words = q.trim();
+  const videos = useQuery({
+    ...ask(routes.library.videos, { in: shelf ?? 'all', ...(words ? { q: words } : {}) }),
+    enabled: open,
+    placeholderData: keepPreviousData,
+  });
+  const of = room ? [...(shared.data?.playlists ?? []), ...(mine.data?.playlists ?? [])] : (mine.data?.playlists ?? []);
+  const shelves = of.filter((p, i) => p.videos > 0 && of.findIndex((other) => other.id === p.id) === i);
+  const got = loaded(videos);
+  return {
+    shelves,
+    videos: got.state === 'ready' ? { state: 'ready', data: got.data.videos } : got,
+    whole: !videos.data?.next,
+  };
+}

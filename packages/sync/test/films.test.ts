@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Device, FAR, House, must, NEAR, World } from './world.ts';
+import { Device, FAR, House, must, NEAR, World } from '../src/testing/index.ts';
 
 describe.each([
   ['awake', false],

@@ -1,4 +1,4 @@
-import { type Driver, type DriverState, type FollowLimits, VIDEO } from '../src/index.ts';
+import { type Driver, type DriverState, type FollowLimits, VIDEO } from '../index.ts';
 
 /** The made-up time a player lives in. */
 interface Clock {

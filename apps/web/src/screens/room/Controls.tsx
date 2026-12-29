@@ -1,4 +1,4 @@
-import { Pause, Play } from 'lucide-react';
+import { Pause, Play, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cx, type Icon, IconButton } from '@/ui';
 import { useStage } from './stage.ts';
@@ -37,6 +37,10 @@ export const NewDot = () => <span aria-hidden className="absolute top-1.5 right-
 
 export interface ControlsProps {
   playing: boolean;
+  /** At its end, with nothing after it. */
+  over?: boolean;
+  /** Nobody else is moved by it. */
+  alone?: boolean;
   onToggle: () => void;
   /** "0:42 / 1:52:10" */
   time: string;
@@ -50,11 +54,11 @@ export interface ControlsProps {
 }
 
 /** Everything one does to the film, along its lower edge. */
-export function Controls({ playing, onToggle, time, seek, start, end }: ControlsProps) {
+export function Controls({ playing, over, alone, onToggle, time, seek, start, end }: ControlsProps) {
   const { layout, awake, side } = useStage();
   const upright = layout === 'upright';
   const under = layout === 'tall' && !side; // there is black under the film: nothing has to lie on it
-  const label = playing ? 'Pause for everyone' : 'Play for everyone';
+  const label = `${playing ? 'Pause' : over ? 'Play again' : 'Play'}${alone ? '' : ' for everyone'}`;
   return (
     <>
       {layout !== 'wide' && (
@@ -69,6 +73,8 @@ export function Controls({ playing, onToggle, time, seek, start, end }: Controls
         >
           {playing ? (
             <Pause size={28} fill="currentColor" aria-hidden />
+          ) : over ? (
+            <RotateCcw size={28} aria-hidden />
           ) : (
             <Play size={28} fill="currentColor" aria-hidden className="ml-1" />
           )}
@@ -77,7 +83,8 @@ export function Controls({ playing, onToggle, time, seek, start, end }: Controls
       <div
         className={cx(
           'absolute inset-x-0 flex',
-          upright ? 'flex-col-reverse' : 'flex-col',
+          // Upright, the film's line lies just below these buttons, and wins wherever there is none.
+          upright ? 'pointer-events-none! z-1 flex-col-reverse' : 'flex-col',
           under ? 'top-full pt-2' : 'bottom-0',
           layout === 'wide' && 'px-3 pb-1.5',
           layout === 'side' &&
@@ -86,11 +93,24 @@ export function Controls({ playing, onToggle, time, seek, start, end }: Controls
         )}
       >
         <div className={cx(!awake && 'invisible')}>{seek}</div>
-        <div className={cx('flex items-center', upright ? 'h-11 pr-1 pl-3' : 'h-12')}>
-          {layout === 'wide' && <FilmButton label={label} icon={playing ? Pause : Play} onClick={onToggle} />}
+        <div
+          className={cx(
+            'flex items-center',
+            upright ? 'mb-2 h-11 pr-1 pl-3' : 'h-12',
+            // Only while they can be seen: a tap on a hidden button would press it.
+            upright && awake && '*:pointer-events-auto',
+          )}
+        >
+          {layout === 'wide' && (
+            <FilmButton label={label} icon={playing ? Pause : over ? RotateCcw : Play} onClick={onToggle} />
+          )}
           {start}
-          <span className={cx('words-on-film numbers min-w-0 truncate text-small', !upright && 'px-2')}>{time}</span>
-          <span className="flex-1" />
+          <span
+            className={cx('words-on-film numbers pointer-events-none! min-w-0 truncate text-small', !upright && 'px-2')}
+          >
+            {time}
+          </span>
+          <span className="pointer-events-none! flex-1" />
           {end}
         </div>
       </div>

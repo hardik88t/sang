@@ -97,6 +97,8 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 - **Nothing lies at the film's top right**: the circles start there. Lock, settings and captions sit along the bottom.
 - The frame decides when the controls go (2.2 s, never while `running` is false or `busy`) and what is open beside the film.
   The parts read it: `useStage()` gives `layout awake wake rest side setSide mini`, `--foot` the height the controls take now.
+- On an upright phone the film's line lies on its lower edge, over the frame's: 16 px of it above, 8 below for a finger. While
+  the controls are away a tap on it only brings them.
 - `notice` is for what the room waits for. `say` is for what happened. People coming and going are a line in the chat.
 - `RoomEnded` says why there is no room any more and offers the way on. `roomMenu` is the room's `⋮`: watch, room, yours.
 

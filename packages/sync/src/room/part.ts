@@ -254,8 +254,11 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
 
     // ---- For the rest of the room ----
 
-    holds: (key) =>
-      [s.film, s.opening?.item, s.queue.now, ...s.queue.items, ...s.queue.earlier].some((x) => x?.key === key),
+    broughtBy(key) {
+      const { now, items, earlier } = s.queue;
+      const queued = [now, ...items, ...earlier].flatMap((x) => (x?.key === key ? x.by.account : []));
+      return s.opening?.item.key === key ? [...queued, s.opening.account] : queued;
+    },
     film: () => (s.film ? { title: s.film.title, thumb: s.film.thumb ?? null, playing: s.playing } : null),
     onNow: () => (s.film ? { film: s.film.key, at: position(s, ctx.now()) } : null),
     renew: (film) => step((d) => renew(d, film)),

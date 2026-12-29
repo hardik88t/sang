@@ -71,7 +71,7 @@ export const makePlayback: MakePart = (ctx) => {
     snapshot: () => state,
     greet: () => [{ t: 'pb.state', ...state }],
     message(member, message) { ...; ctx.changed(); ctx.send('all', ...); },
-    holds: (film) => state.film?.key === film,
+    broughtBy: (film) => (state.film?.key === film ? [state.by.account] : []),
   };
 };
 ```

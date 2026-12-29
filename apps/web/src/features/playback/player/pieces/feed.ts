@@ -4,6 +4,7 @@
 import type { AudioSample, Conversion, InputAudioTrack, InputVideoTrack } from 'mediabunny';
 import type { Made, SoundPieces } from '../inside/plan.ts';
 import { type FileSource, type Media, type MediaTools, openMedia } from '../sound/tools.ts';
+import { createArrivals } from './arrivals.ts';
 import { type Buffer, createBuffer } from './buffer.ts';
 import { createCutter, headOf, withLengths } from './cut.ts';
 import { toStereo } from './stereo.ts';
@@ -46,6 +47,8 @@ interface Run {
   /** What the file calls the film's first second. */
   zero: number;
   over(): boolean;
+  /** Another part of it is in its buffer. */
+  came(): void;
   /** Waits while there's enough ready. false: this run is over. */
   room(line: Line): Promise<boolean>;
 }
@@ -106,6 +109,7 @@ async function feedPicture(track: InputVideoTrack, line: Line, run: Run) {
     const piece = cutter.add({ data: marked ? withLengths(p.data) : p.data, time: p.timestamp, key: p.type === 'key' });
     if (piece) {
       await buffer.add(piece);
+      run.came();
       line.fed = Math.max(line.fed, p.timestamp - run.zero);
     }
   }
@@ -117,7 +121,7 @@ async function feedSound(
   track: InputAudioTrack,
   { make, type }: { make: Made | null; type: string },
   line: Line,
-  run: Run & { ready(): void; started(conversion: Conversion): void },
+  run: Run & { started(conversion: Conversion): void },
 ) {
   const { m, over } = run;
   const { buffer } = line;
@@ -132,7 +136,7 @@ async function feedSound(
       ? new m.WebMOutputFormat({ appendOnly: true, minimumClusterDuration: 0.5 })
       : new m.Mp4OutputFormat({ fastStart: 'fragmented', minimumFragmentDuration: 0.5 }),
     target: new m.StreamTarget(
-      new WritableStream({ write: (chunk) => buffer.add(chunk.data as Uint8Array<ArrayBuffer>).then(run.ready) }),
+      new WritableStream({ write: (chunk) => buffer.add(chunk.data as Uint8Array<ArrayBuffer>).then(run.came) }),
     ),
   });
   const conversion = await m.Conversion.init({
@@ -170,8 +174,14 @@ async function feedSound(
   }
 }
 
+export interface Feeding {
+  stop(): void;
+  /** What's ready lasts until the next part comes, so it can start and won't stand still again a moment later. */
+  enough(): boolean;
+}
+
 /** Feeds `el` until it's told to stop. */
-export function feedPieces(el: HTMLMediaElement, o: FeedOptions): () => void {
+export function feedPieces(el: HTMLMediaElement, o: FeedOptions): Feeding {
   const Pieces = mediaSource();
   const pieces = Pieces ? new Pieces() : null;
   const url = pieces ? URL.createObjectURL(pieces) : '';
@@ -180,6 +190,8 @@ export function feedPieces(el: HTMLMediaElement, o: FeedOptions): () => void {
   let ready = false;
   let runs = 0; // each jump starts a new one; older ones see the number change and leave
   let lines: Line[] = [];
+  const arrivals = createArrivals();
+  let goes = false; // enough was ready to start, and it hasn't stood still since
   let conversion: Conversion | null = null;
   const waiting = new Set<() => void>();
   let close: (() => void) | null = null;
@@ -219,7 +231,8 @@ export function feedPieces(el: HTMLMediaElement, o: FeedOptions): () => void {
     stop();
     o.failed(error);
   };
-  const isReady = () => {
+  const came = () => {
+    arrivals.came();
     if (ready || stopped) return;
     ready = true;
     o.ready?.();
@@ -236,7 +249,7 @@ export function feedPieces(el: HTMLMediaElement, o: FeedOptions): () => void {
     });
     const m = await o.tools.media();
     if (stopped) return;
-    const input = openMedia(m, o.source);
+    const { input, elsewhere } = openMedia(m, o.source);
     close = () => input.dispose();
     const wanted = o.sound;
     const [picture, sounds] = await Promise.all([
@@ -257,28 +270,38 @@ export function feedPieces(el: HTMLMediaElement, o: FeedOptions): () => void {
     pieces.duration = length > 0 ? length : 24 * 3600;
     if (at && !el.currentTime) el.currentTime = at;
 
-    const start = () => {
+    const start = async () => {
       const me = ++runs;
       const over = () => stopped || me !== runs;
       void conversion?.cancel().catch(() => {});
       conversion = null;
+      lines = [];
       wake();
+      if (me > 1) {
+        elsewhere();
+        // The media tools have to hear that the older reads failed first, or a new one may join them.
+        await new Promise((resolve) => setTimeout(resolve));
+        if (over()) return;
+      }
+      arrivals.again();
+      goes = false;
       const run: Run = {
         m,
         at: Math.max(0, el.currentTime) + zero,
         zero,
         over,
+        came,
         async room({ buffer, fed }) {
           wake(); // the other one may be waiting for this one
           const far = () => fed - el.currentTime > AHEAD || fed - Math.min(...lines.map((line) => line.fed)) > TOGETHER;
           while (!over() && far()) {
             await buffer.forget(el.currentTime - BEHIND);
             await later();
+            arrivals.rested();
           }
           return !over();
         },
       };
-      lines = [];
       const going: Promise<void>[] = [];
       const line = (buffer: Buffer, feed: (line: Line) => Promise<void>) => {
         const mine = { buffer, from: run.at - zero, fed: run.at - zero };
@@ -294,8 +317,7 @@ export function feedPieces(el: HTMLMediaElement, o: FeedOptions): () => void {
         conversion = it;
       };
       if (picture && forPicture) line(forPicture(over), (mine) => feedPicture(picture, mine, run));
-      if (sound && kind && forSound)
-        line(forSound(over), (mine) => feedSound(sound, kind, mine, { ...run, ready: isReady, started }));
+      if (sound && kind && forSound) line(forSound(over), (mine) => feedSound(sound, kind, mine, { ...run, started }));
       Promise.all(going).then(
         // The film's end is an end only once both have come to theirs.
         () => {
@@ -313,13 +335,31 @@ export function feedPieces(el: HTMLMediaElement, o: FeedOptions): () => void {
         const soon = lines.every((l) => t >= Math.max(l.from, l.buffer.first()) - 0.1 && t <= l.fed + 3);
         // Here already, or about to be.
         if (soon || lines.every((l) => l.buffer.has(t, 1))) wake();
-        else start();
+        else void start();
+      },
+      { signal: ends.signal },
+    );
+    el.addEventListener(
+      'waiting',
+      () => {
+        goes = false;
       },
       { signal: ends.signal },
     );
     el.addEventListener('timeupdate', wake, { signal: ends.signal });
-    start();
+    void start();
   }
   begin().catch(fail);
-  return stop;
+  return {
+    stop,
+    enough() {
+      if (goes) return true;
+      const all = lines.length > 0 && lines.every(({ fed }) => fed === Number.POSITIVE_INFINITY);
+      const { buffered, currentTime } = el;
+      for (let i = 0; i < buffered.length; i++)
+        if (currentTime >= buffered.start(i) - 0.1 && currentTime <= buffered.end(i))
+          goes = all || arrivals.lasts(buffered.end(i) - currentTime);
+      return goes;
+    },
+  };
 }

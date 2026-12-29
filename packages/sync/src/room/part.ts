@@ -220,10 +220,13 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
         case 'pb.ready':
           if (!p.plays || m.cue !== s.cue) return;
           return step((d) => {
-            const { ready, why = 'load', pct } = m;
-            p.seat.said = { cue: s.cue, ready, why, at: d.now, ...(pct === undefined ? {} : { pct: Math.round(pct) }) };
-            if (ready) Object.assign(p.seat, { lateUntil: null, skipped: false });
+            const { t: _, why = 'load', pct, ...said } = m;
+            p.seat.said = { ...said, why, at: d.now, ...(pct === undefined ? {} : { pct: Math.round(pct) }) };
+            if (m.ready) Object.assign(p.seat, { lateUntil: null, skipped: false });
           });
+        case 'pb.starts':
+          p.seat.starts = m.ms;
+          return ctx.changed();
         case 'pb.length':
           if (!p.plays || m.turn !== s.turn || !s.film || s.length) return;
           return step(() => {

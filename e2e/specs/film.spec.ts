@@ -158,8 +158,8 @@ test('someone who comes late sees the film’s own picture until theirs is there
   await asha.open(`/r/${id}`);
   await putOn(asha, link(world, 'Snow-line.mp4'));
   await wake(asha.page);
-  await pressLine(asha.page, 0.5);
-  await expect.poll(() => second(asha.page)).toBeGreaterThan(29);
+  await pressLine(asha.page, 0.3);
+  await expect.poll(() => second(asha.page)).toBeGreaterThan(17);
 
   // Until it has a picture from where the others are, the film's own is over it: not black, nor its beginning.
   await page.addInitScript(() => {
@@ -178,7 +178,9 @@ test('someone who comes late sees the film’s own picture until theirs is there
   const seen = () => page.evaluate(() => (window as unknown as { seen: { bare: number; there: boolean } }).seen);
   await expect.poll(seen, { timeout: 15_000 }).toEqual({ bare: 0, there: true });
   await expect(page.locator('[data-cover]')).toHaveCount(0);
-  await expect.poll(async () => (await apart(asha.page, page)).p95).toBeLessThan(120);
+  // On a slow line the first picture can be a second behind. The film goes faster until that is made up for, by at most
+  // an eighth, and needs no other jump.
+  await expect.poll(async () => (await apart(asha.page, page)).p95, { timeout: 20_000 }).toBeLessThan(120);
 });
 
 test('the film goes on while the page around it changes', async ({ world, person }) => {

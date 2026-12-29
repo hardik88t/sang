@@ -38,7 +38,7 @@ apps/
     screens/      design    home, rooms, library, playlist, video, you, settings, not found
     features/
       room/       lead      the watch screen: puts the areas' pieces together
-      playback/ queue/ cast/             playback
+      playback/ queue/ cast/ alone/      playback
       call/ chat/ reactions/ lights/ companion/ together/      calls
       library/ downloads/ storage/       library (data, stores and logic; the look comes from ui/)
       auth/ admin/ account/              sign-in
@@ -120,6 +120,11 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   `features/room/useRoomFilm.tsx` adds what a room has.
 - `features/queue/bring.ts` puts a link, a video or a playlist into a room. An address can bring one along:
   `/r/ROOM?add=KEY`, `/r/ROOM?playlist=ID`.
+- **Watching alone** (`features/alone`, `/watch/KEY?list=ID`) is a `localRoom` with the same player and the same frame.
+  `watchAlone(me)` makes it, `currentAlone` (`app/room.ts`) holds it, `AloneHost` shows it over any page. A tab has a room or
+  a film alone, never both: starting one ends the other. The page asks first when that would take someone out of a room.
+  It goes on at the same second after a reload (`kept.ts`), and after the computer slept (`livingTimers`, `packages/kit`).
+  A slow answer about a film never replaces one picked later. "Watch together" takes the film, its second and the queue along.
 - A film comes from a `FilmSource` (`source.ts`: the server). A made-up player and room for tests: `@sang/sync/testing`.
 
 ## HTTP

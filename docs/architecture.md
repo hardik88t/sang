@@ -158,7 +158,8 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   there right after a deploy; else the kept one does. "A new version is ready" is for a tab that's of an older build than
   the one kept. The service worker is built after the app (`vite/serviceWorker.ts`), since it has to know every file's
   name. The last answers of the server are kept for a slow connection, and who is signed in also for none.
-  `forgetEverything()` clears them. There is no service worker in `pnpm dev`.
+  `forgetEverything()` clears them. There is no service worker in `pnpm dev`. The first time, the whole app comes only once
+  a film that starts can play to its end (`comesFirst` in `ui/quiet.ts`): on a slow line it held the film up for seconds.
 
 ## HTTP
 

@@ -33,3 +33,24 @@ export function whenQuiet(run: () => void): () => void {
     waiting.delete(mine);
   };
 }
+
+const coming = new Set<object>();
+let noneComing = () => {};
+let gap = Promise.resolve();
+
+/** Someone waits for this, so what can come later isn't fetched beside it. Call the answer once it's there. */
+export function comesFirst(): () => void {
+  const it = {};
+  if (coming.size === 0)
+    gap = new Promise((done) => {
+      noneComing = done;
+    });
+  coming.add(it);
+  return () => {
+    if (coming.delete(it) && coming.size === 0) noneComing();
+  };
+}
+/** Resolves when nobody waits for anything of that kind. */
+export async function nothingFirst(): Promise<void> {
+  while (coming.size > 0) await gap;
+}

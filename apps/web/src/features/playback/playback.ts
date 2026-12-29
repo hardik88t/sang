@@ -1,7 +1,7 @@
 import type { Native } from '@sang/bridge/web';
 import { createStore, type Store, type Timers } from '@sang/kit';
 import type { RoomClient } from '@sang/room-client';
-import { say } from '@/ui';
+import { comesFirst, say } from '@/ui';
 import { createAppTv } from '../cast/app.ts';
 import { googleCast } from '../cast/google.ts';
 import { FIT, type Zoom } from './hands/gestures.ts';
@@ -95,6 +95,7 @@ export function startPlayback(
     turn = next;
     look.set({ zoom: FIT, fill: false, finding: null });
   });
+  const offFirst = filmFirst(player);
   return {
     player,
     look,
@@ -108,7 +109,28 @@ export function startPlayback(
     },
     stop() {
       off();
+      offFirst();
       player.stop();
     },
+  };
+}
+
+/** A film that starts has the connection to itself, until the browser says it will play to its end like this. */
+function filmFirst({ movie, box }: Player): () => void {
+  let isThere: (() => void) | null = null;
+  const there = () => {
+    isThere?.();
+    isThere = null;
+  };
+  const off = movie.subscribe(() => {
+    const { stage, on } = movie.get();
+    if (stage === 'opening') isThere ??= comesFirst();
+    else if (stage !== 'on' || on !== 'video') there();
+  });
+  // Events of a video don't rise, but they can be heard on their way down.
+  box.addEventListener('canplaythrough', there, { capture: true });
+  return () => {
+    off();
+    there();
   };
 }

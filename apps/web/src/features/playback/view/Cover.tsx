@@ -4,6 +4,7 @@ import { useStore } from '@/app/useStore.ts';
 import { useStage } from '@/screens/room/stage.ts';
 import { Button } from '@/ui';
 import type { Playback } from '../playback.ts';
+import type { Movie } from '../player/state.ts';
 
 /** Shows itself only when it lasts: most waits are over before anyone would read about them. */
 function Slowly({ ms, children }: { ms: number; children: ReactNode }) {
@@ -15,8 +16,15 @@ function Slowly({ ms, children }: { ms: number; children: ReactNode }) {
   return now && children;
 }
 
-const Spinner = ({ size = 40 }: { size?: number }) => (
-  <LoaderCircle size={size} aria-hidden className="animate-spin text-on-film [animation-duration:1.4s]" />
+/** Large enough to go around the play button, which may show at the same time. */
+const Spinner = ({ size }: { size: number }) => (
+  <LoaderCircle
+    size={size}
+    strokeWidth={size > 40 ? 3 : 2}
+    absoluteStrokeWidth
+    aria-hidden
+    className="animate-spin text-on-film [animation-duration:1.4s]"
+  />
 );
 
 /** What covers the picture when there is none of it to see: the poster, and that it's coming. Gets no touches. */
@@ -39,9 +47,13 @@ export function Cover({ playback: { player } }: { playback: Playback }) {
       )}
       {(stage === 'opening' || (loading && stage === 'on') || opening) && (
         <Slowly ms={stage === 'on' ? 700 : 250} key={stage}>
-          <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 p-4 text-center">
-            <Spinner size={mini ? 24 : 44} />
-            {!mini && words && <p className="words-on-film max-w-md font-semibold text-label">{words}</p>}
+          <div className="absolute inset-0 grid place-items-center">
+            <Spinner size={mini ? 24 : 84} />
+            {!mini && words && (
+              <p className="words-on-film absolute inset-x-4 top-[calc(50%+48px)] text-center font-semibold text-label">
+                {words}
+              </p>
+            )}
           </div>
         </Slowly>
       )}
@@ -60,6 +72,10 @@ function Card({ children, title }: { children?: ReactNode; title: string }) {
     </section>
   );
 }
+
+/** Whether `CoverButtons` has something to say in the middle of the film. */
+export const saysSomething = ({ stage, tap, on, small }: Movie): boolean =>
+  stage === 'failed' || tap === 'all' || on === 'tv' || (small && on === 'video');
 
 /** What someone has to do before the film plays here. Over the place for touches, under the controls. */
 export function CoverButtons({ playback: { player }, onPick }: { playback: Playback; onPick: () => void }) {

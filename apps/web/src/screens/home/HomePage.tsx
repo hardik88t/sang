@@ -11,7 +11,13 @@ import type { FilmView } from '@/ui';
 import { useRooms } from '../rooms/useRooms.ts';
 import { Home } from './Home.tsx';
 
-const Arriving = lazy(async () => ({ default: (await import('@/features/account/Arriving.tsx')).Arriving }));
+// Home is worth more than this line: without it, it's there the next time Home comes up.
+const Arriving = lazy(() =>
+  import('@/features/account/Arriving.tsx').then(
+    (part) => ({ default: part.Arriving }),
+    () => ({ default: () => null }),
+  ),
+);
 const alone = (videos: readonly VideoCard[]): FilmView[] => videos.map((video) => filmView(video));
 
 export function HomePage() {

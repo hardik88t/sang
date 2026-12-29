@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import type { SelectHTMLAttributes } from 'react';
+import { type SelectHTMLAttributes, useLayoutEffect, useRef } from 'react';
 import { cx } from './cx.ts';
 import { Link } from './link.tsx';
 
@@ -13,8 +13,20 @@ export function TabLinks({
   tabs: ReadonlyArray<{ id: string; label: string; href: string; count?: number }>;
   current: string;
 }) {
+  // A phone shows some of them. The current one is always among those.
+  const row = useRef<HTMLElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another tab is a reason to look again
+  useLayoutEffect(() => {
+    const here = row.current?.querySelector<HTMLElement>('[aria-current]');
+    if (row.current && here)
+      row.current.scrollLeft = here.offsetLeft - (row.current.clientWidth - here.offsetWidth) / 2;
+  }, [current]);
   return (
-    <nav aria-label={label} className="no-bar -mx-(--edge-x) flex gap-2 overflow-x-auto px-(--edge-x) py-1">
+    <nav
+      ref={row}
+      aria-label={label}
+      className="no-bar relative -mx-(--edge-x) flex gap-2 overflow-x-auto px-(--edge-x) py-1"
+    >
       {tabs.map((t) => (
         <Link
           key={t.id}

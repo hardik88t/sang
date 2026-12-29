@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { Drawer } from '@base-ui/react/drawer';
 import { ArrowLeft, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useState } from 'react';
 import { IconButton } from './button.tsx';
 import { cx } from './cx.ts';
 import { useBackLayer } from './gestures/back-layer.ts';
@@ -19,6 +19,8 @@ export interface SheetProps {
   actions?: ReactNode;
   /** Always as tall as it may be, so a list that loads or filters doesn't make it jump. */
   tall?: boolean;
+  /** For what changes the picture behind it: nothing is darkened, and a laptop shows it above this button. */
+  by?: RefObject<HTMLElement | null>;
   children?: ReactNode;
 }
 
@@ -26,10 +28,29 @@ const BACK =
   'fixed inset-0 z-40 bg-scrim transition-opacity duration-(--enter) data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--leave)';
 const FACE = 'bg-surface text-text shadow-float outline-none flex flex-col overflow-hidden';
 
+/** Above the button, its right edge on the button's, inside the window. */
+function useAbove(button: RefObject<HTMLElement | null> | undefined, open: boolean): CSSProperties | undefined {
+  const [at, setAt] = useState<CSSProperties>();
+  useLayoutEffect(() => {
+    if (!open || !button) return undefined;
+    const look = () => {
+      const box = button.current?.getBoundingClientRect();
+      if (!box?.width) return setAt(undefined);
+      const bottom = innerHeight - box.top + 8;
+      setAt({ right: Math.max(8, innerWidth - box.right), bottom, maxHeight: innerHeight - bottom - 8 });
+    };
+    look();
+    window.addEventListener('resize', look);
+    return () => window.removeEventListener('resize', look);
+  }, [button, open]);
+  return at;
+}
+
 /** From the bottom of a phone, pulled down to close; a window in the middle of anything wider.
     Focus goes in, stays in and comes back. Escape closes the top one only. */
-export function Sheet({ open, onClose, title, note, onBack, actions, tall, children }: SheetProps) {
+export function Sheet({ open, onClose, title, note, onBack, actions, tall, by, children }: SheetProps) {
   const wide = useWide();
+  const above = useAbove(by, open && wide);
   useBackLayer(open, onClose);
   useBackLayer(open && Boolean(onBack), () => onBack?.());
   const change = (next: boolean) => {
@@ -59,13 +80,17 @@ export function Sheet({ open, onClose, title, note, onBack, actions, tall, child
     return (
       <Dialog.Root open={open} onOpenChange={change}>
         <Dialog.Portal>
-          <Dialog.Backdrop className={BACK} />
+          {!by && <Dialog.Backdrop className={BACK} />}
           <Dialog.Popup
+            style={above}
             className={cx(
               FACE,
-              '-translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-40 w-[min(560px,calc(100vw-48px))] rounded-sheet',
+              'fixed z-40 rounded-sheet',
+              above
+                ? 'w-90 origin-bottom-right'
+                : '-translate-x-1/2 -translate-y-1/2 top-1/2 left-1/2 w-[min(560px,calc(100vw-48px))]',
               'transition-[opacity,scale] duration-(--enter) ease-out data-starting-style:scale-[0.97] data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--leave)',
-              tall ? 'h-[min(720px,86dvh)]' : 'max-h-[86dvh]',
+              tall ? 'h-[min(720px,86dvh)]' : !above && 'max-h-[86dvh]',
             )}
           >
             {inside(Dialog.Title, Dialog.Description)}
@@ -77,9 +102,11 @@ export function Sheet({ open, onClose, title, note, onBack, actions, tall, child
   return (
     <Drawer.Root open={open} onOpenChange={change} swipeDirection="down">
       <Drawer.Portal>
-        <Drawer.Backdrop
-          className={cx(BACK, 'opacity-[calc(1-var(--drawer-swipe-progress,0))] data-swiping:duration-0')}
-        />
+        {!by && (
+          <Drawer.Backdrop
+            className={cx(BACK, 'opacity-[calc(1-var(--drawer-swipe-progress,0))] data-swiping:duration-0')}
+          />
+        )}
         <Drawer.Viewport className="fixed inset-0 z-40 flex items-end">
           <Drawer.Popup
             className={cx(

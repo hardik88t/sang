@@ -130,6 +130,24 @@ test('the admin closes a private room without being told whose evening it was [Q
   await expect(ravi.page.getByRole('heading', { name: 'This room is gone' })).toBeVisible();
 });
 
+test('a public room opens its page from Admin, with who is in it and its link', async ({ person }) => {
+  const [asha, ravi] = [await person('asha', { role: 'admin' }), await person('ravi')];
+  const { page } = asha;
+  const name = `Open house of ${ravi.name}`;
+  const { id } = await ravi.call(routes.rooms.create, { name, visibility: 'public' });
+  await ravi.open(`/r/${id}`);
+  await expect(ravi.page.getByRole('heading', { name })).toBeVisible();
+  await asha.open('/admin');
+  const room = page.getByRole('main').getByRole('link', { name });
+  const all = page.getByRole('button', { name: /^Show all/ });
+  await expect(room.or(all).first()).toBeVisible();
+  if (await all.isVisible()) await all.click();
+  await room.click();
+  await expect(page).toHaveURL(new RegExp(`/rooms/${id}$`));
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(page.getByRole('main').getByText(ravi.name).first()).toBeVisible();
+});
+
 test('someone who has to sign in first gets the page they asked for, not the “no” from before [Q-155]', async ({
   person,
 }) => {

@@ -25,6 +25,7 @@ import {
   Emblem,
   Face,
   IconButton,
+  Link,
   LinkRow,
   type Loaded,
   MoreMenu,
@@ -183,12 +184,22 @@ export function Admin({
                 </Rows>
                 <Rows title="Rooms">
                   {rooms.map((r) => (
-                    <div key={r.id} className="flex min-h-15 items-center gap-3 py-1.5">
+                    <div key={r.id} className="relative flex min-h-15 items-center gap-3 py-1.5">
                       <Emblem name={roomName(r)} size={38} />
                       <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-2">
                           {r.inside > 0 && <span aria-hidden className="live-dot shrink-0" />}
-                          <span className="truncate">{roomName(r)}</span>
+                          {r.shown ? (
+                            // Its page has its link and who is in it, and an admin can block someone there.
+                            <Link
+                              href={`/rooms/${r.shown.link}`}
+                              className="truncate after:absolute after:inset-0 after:rounded-field focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent-text mouse:hover:underline"
+                            >
+                              {r.shown.name}
+                            </Link>
+                          ) : (
+                            <span className="truncate">{roomName(r)}</span>
+                          )}
                         </p>
                         <p className="truncate text-muted text-small">
                           by {r.owner} · {goingOn(r)}
@@ -197,6 +208,7 @@ export function Admin({
                       <Button
                         small
                         look="quiet"
+                        className="z-1"
                         icon={DoorClosed}
                         onClick={() => onCloseRoom(r)}
                         aria-label={`Close ${r.shown ? r.shown.name : `the ${r.visibility} room of ${r.owner}`}`}

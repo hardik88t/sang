@@ -2,6 +2,8 @@ import {
   ArrowUp,
   Captions,
   Download,
+  Info,
+  ListPlus,
   ListVideo,
   Lock,
   Maximize,
@@ -60,7 +62,6 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
         addVideos: nope,
         playLink: nope,
         saveQueue: nope,
-        download: { label: 'Download', icon: Download, note: 'To watch without internet, in Sang', onSelect: nope },
         share,
         details: () => go('/rooms/friday'),
         level: nope,
@@ -115,7 +116,13 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
               ),
             }),
       }}
-      filmActions={<Button small>Save</Button>}
+      filmMenu={[
+        [
+          { label: 'Film details', icon: Info, onSelect: () => go('/video/lantern') },
+          { label: 'Save to playlist', icon: ListPlus, onSelect: nope },
+          { label: 'Download', icon: Download, note: 'To watch without internet, in Sang', onSelect: nope },
+        ],
+      ]}
       next={<UpNext films={NEXT.map(({ id, title, poster }) => ({ id, title, poster }))} onPlay={nope} />}
       onSmall={() => go('/library')}
       onOpen={() => go('/r/friday')}

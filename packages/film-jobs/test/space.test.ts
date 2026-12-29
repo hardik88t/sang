@@ -21,7 +21,8 @@ const film = (more: Partial<Counted> = {}): Counted => ({
   wanted: true,
   ...more,
 });
-const room = (films: Counted[], need: number, limit = 100) => makeRoom(films, { limit, need, now: NOW });
+const room = (films: Counted[], need: number, trusted = true) =>
+  makeRoom(films, { limit: 100, need, now: NOW, trusted });
 
 describe('making room', () => {
   it('lets films stay a day, or a week for trusted people', () => {
@@ -51,6 +52,14 @@ describe('making room', () => {
     const old = film({ size: 20 });
     expect(room([pinned, old], 30)).toEqual({ go: [old.id], fits: true });
     expect(room([pinned, old], 50)).toEqual({ go: [], fits: false });
+  });
+
+  it('never a trusted person’s for a film of someone who isn’t', () => {
+    const trusted = [film({ trusted: true, size: 30 }), film({ trusted: true, size: 30 })];
+    expect(room(trusted, 21, false)).toEqual({ go: [], fits: false });
+    expect(room(trusted, 20, false)).toEqual({ go: [], fits: true });
+    const other = film({ size: 15 });
+    expect(room([...trusted, other], 20, false)).toEqual({ go: [other.id], fits: true });
   });
 });
 

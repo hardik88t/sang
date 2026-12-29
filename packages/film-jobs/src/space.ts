@@ -25,6 +25,11 @@ export interface KeptFilm {
 /** A day, or a week for people the admin trusts. */
 export const staysUntil = (now: number, trusted: boolean): number => now + (trusted ? 7 : 1) * DAY;
 
+/** Above this share even the films of trusted people go. */
+const FULL = 0.8;
+/** Up to where a film may fill the storage. */
+export const mostFor = (limit: number, trusted: boolean): number => (trusted ? limit : limit * FULL);
+
 const canGo = (f: KeptFilm, now: number) => !f.busy && now - f.usedAt >= IN_USE_MS;
 export const isPast = (f: KeptFilm, now: number): boolean => f.until !== null && f.until <= now && canGo(f, now);
 
@@ -33,10 +38,12 @@ export const isPast = (f: KeptFilm, now: number): boolean => f.until !== null &&
  * time is over always do. Then, above half full, the oldest of people the admin
  * doesn't trust, and above four fifths the oldest of anyone. When it can't fit even
  * so, only those whose time is over go: clearing the rest would be for nothing.
+ * `trusted`: whose film it is for. One of anybody else never pushes out a trusted
+ * person's, so all of theirs together fill four fifths at most.
  */
 export function makeRoom(
   films: KeptFilm[],
-  { limit, need, now }: { limit: number; need: number; now: number },
+  { limit, need, now, trusted }: { limit: number; need: number; now: number; trusted: boolean },
 ): { go: string[]; fits: boolean } {
   let used = films.reduce((n, f) => n + f.size, 0) + need;
   const past = films.filter((f) => isPast(f, now));
@@ -54,8 +61,8 @@ export function makeRoom(
     }
   };
   clear(limit * 0.5, (f) => !f.trusted);
-  clear(limit * 0.8, () => true);
-  return used <= limit ? { go, fits: true } : { go: past.map((f) => f.id), fits: false };
+  if (trusted) clear(limit * FULL, () => true);
+  return used <= mostFor(limit, trusted) ? { go, fits: true } : { go: past.map((f) => f.id), fits: false };
 }
 
 export interface Counted extends KeptFilm {

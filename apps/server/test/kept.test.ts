@@ -7,7 +7,7 @@ import { SPACE } from '../src/kept/space.ts';
 import { eventually, objectOf, reset, type Seat, Visitor } from './helpers.ts';
 import { driveLink, filmOf, Internet, youTubeLink, zipOf } from './internet.ts';
 
-const { admin, films, kept, library } = routes;
+const { admin, films, kept, library, rooms } = routes;
 const LINK = 'https://films.example/harbour.mp4';
 const OTHER = 'https://elsewhere.example/copy-of-harbour.mp4';
 const MB = 1024 * 1024;
@@ -82,6 +82,8 @@ it('plays from Sang’s own copy, any part of it, when its link is dead [Q-186, 
   expect([whole.status, whole.headers.get('content-length')]).toEqual([200, String(film.length)]);
   expect(await print(whole.bytes)).toBe(await print(film));
   // Across the end of one of the objects it's kept as.
+  // A stranger's bytes are never a script or a page.
+  expect(whole.headers.get('x-content-type-options')).toBe('nosniff');
   const some = await get(open.url, { range: `bytes=${8 * MB - 50}-${8 * MB + 49}` });
   expect([some.status, some.headers.get('content-range')]).toEqual([
     206,
@@ -184,6 +186,9 @@ it('moves a room to the copy, and back to the link when the copy is deleted', as
   const room = await ann.room();
   const seat = await ann.enter(room.id);
   const before = await putOn(room.id, seat, key);
+  // The room's card shows the film to whoever sees the room, and its key only to those inside.
+  const card = (await ann.call(rooms.list, {})).rooms[0];
+  expect(card?.film).toEqual({ title: 'unsaid', thumb: null, playing: true });
   await keep(ann, key);
   const { film: after } = await seat.wait('pb.film', (m) => Boolean(m.film && m.film.version !== before?.version));
   expect((await ann.call(films.open, { key, room: room.id })).version).toBe(after?.version);
@@ -233,6 +238,23 @@ it('takes no more than there’s room for, also when two ask at once [Q-222]', a
   });
   // Nothing was cleared for the one that didn't fit.
   await eventually(async () => (await rows("SELECT id FROM kept WHERE state = 'ready'")).length === 2);
+});
+
+it('keeps no film over 20 GB, and leaves the last fifth to people the admin trusts', async () => {
+  net.files.set('huge', 20e9 + 1);
+  const huge = await add(ann, driveLink('huge'));
+  expect(await ann.no(kept.keep, { key: huge })).toEqual({
+    status: 400,
+    text: 'The film is too big: Sang keeps films of 20 GB at most',
+  });
+  SPACE.most = 25 * MB;
+  const key = await add(ann, LINK); // 17 MB, and four fifths are 20
+  await keep(ann, key);
+  net.zips.set(OTHER, filmOf(5 * MB, 9));
+  const other = await add(ben, OTHER);
+  expect((await ben.no(kept.keep, { key: other })).status).toBe(409);
+  // Nothing was cleared for them.
+  expect(await ann.call(kept.get, { key })).toMatchObject({ state: 'ready' });
 });
 
 it('stops a film that turns out bigger than there’s room for', async () => {

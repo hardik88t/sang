@@ -51,7 +51,9 @@ export class Visitor {
       delete rest[name];
       return encodeURIComponent(value);
     });
-    const answer = await this.fetch(route.method, path, route.in && route.method !== 'GET' ? rest : undefined);
+    const inUrl = route.method === 'GET' || route.method === 'DELETE';
+    const query = inUrl ? `?${new URLSearchParams(rest as Record<string, string>)}` : '';
+    const answer = await this.fetch(route.method, path + query, route.in && !inUrl ? rest : undefined);
     return { status: answer.status, body: answer.status === 204 ? undefined : await answer.json() };
   }
 

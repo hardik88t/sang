@@ -5,7 +5,8 @@ Owner: the sign-in thread. Code: `apps/server/src/{auth,limits,access,admin,brin
 
 ## Who gets in
 
-- **By invite.** The admin makes a link, `/invite#word`. It works once, for 24 hours.
+- **By invite.** The admin makes a link, `/invite#word`. It works once, for 24 hours. With the switch `signUps` on, nobody
+  needs one.
 - **From the Sang before this one.** When the Worker has `LIVE` and `LIVE_SITE`, a name nobody has here yet is asked
   there. If the password is right there, the account is made here with the same name, password and role. That site is only
   asked, never changed. Someone who has an account here is never asked for there again.
@@ -44,6 +45,18 @@ admin), a `guest`, or nothing: then the thing isn't there for them (`gone()`), a
 - A playlist chosen for a room counts while the room's owner may open it themselves.
 - Ask `may(kind, role, action)` or `must(...)`. A list uses `onTheirPages(...)`, the same rule as a `WHERE`.
 - Changing the rule means changing `test/access/rules.test.ts` too: it holds the rule once more, by person.
+
+## The admin
+
+`auth: 'admin'` in the contract; the code is in `apps/server/src/admin`. People, invites, sign-in links, the site's switches,
+every room, and a log of what admins did (90 days).
+
+- Nobody changes their own role or deletes their own account there, so there is always an admin left.
+- A room that isn't on the admin's own pages says only whose it is, its level and how many are inside. Its name isn't
+  in the log either. The admin can close it.
+- `readSettings(db)` gives the site's switches. A change reaches the rooms in use at once, the others when someone comes in.
+- Deleting an account ends its sessions, closes what it has open, deletes its rooms, then its row and all that is tied to
+  it. What an area keeps outside the database is deleted in `admin/remove.ts`.
 
 ## Limits
 

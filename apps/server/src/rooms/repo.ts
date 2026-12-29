@@ -1,9 +1,9 @@
 import { randomId } from '@sang/kit';
-import type { RoomCard, RoomDetails, Viewer } from '@sang/protocol';
-import { SITE_RULES } from '@sang/room';
+import type { RoomCard, RoomDetails, RoomRules, Viewer } from '@sang/protocol';
 import { and, count, desc, eq, exists, inArray, type SQL, sql } from 'drizzle-orm';
 import { roomRole, roomsOnTheirPages } from '../access/rooms.ts';
 import { may, onTheirPages, type Role } from '../access/rules.ts';
+import { readSettings } from '../admin/settings.ts';
 import { type Db, database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
 import { gone, refuse } from '../core/errors.ts';
@@ -41,7 +41,8 @@ export function newLink(name: string): string {
   return `${slug || 'room'}-${randomId(8)}`;
 }
 
-const ownRow = (viewer: Viewer) => and(eq(roomMembers.roomId, rooms.id), eq(roomMembers.userId, viewer.id));
+/** What this person is to the room: join it on `room_members`. */
+export const ownRow = (viewer: Viewer) => and(eq(roomMembers.roomId, rooms.id), eq(roomMembers.userId, viewer.id));
 
 /** The room behind a link, if this person may be in it. */
 export async function findRoom(db: Db, viewer: Viewer, link: string): Promise<FoundRoom> {
@@ -91,6 +92,7 @@ const toCard = (room: RoomRow, owner: string | null): RoomCard => ({
 });
 
 export async function details(db: Db, viewer: Viewer, { room, owner, role }: FoundRoom): Promise<RoomDetails> {
+  const site = await readSettings(db);
   const [people, chosen] = await db.batch([
     db
       .select({ name: users.username, is: roomMembers.is })
@@ -107,7 +109,7 @@ export async function details(db: Db, viewer: Viewer, { room, owner, role }: Fou
     ...toCard(room, room.ownerId === viewer.id ? null : owner),
     role,
     rules: room.rules,
-    site: SITE_RULES,
+    site,
     playlists: room.chosen ? chosen.map((p) => p.id) : null,
     added: named('added', may('room', role, 'people')),
     blocked: named('blocked', may('room', role, 'block')),
@@ -152,10 +154,10 @@ const theirPlaylists = (db: Db, userId: number) =>
     ),
   );
 
-export const about = (room: RoomRow): About => ({
+export const about = (room: RoomRow, site: RoomRules): About => ({
   key: room.id,
   kept: room.kept,
-  config: { id: room.link, name: room.name, site: SITE_RULES, own: room.rules, maxPeople: room.maxPeople },
+  config: { id: room.link, name: room.name, site, own: room.rules, maxPeople: room.maxPeople },
 });
 
 /** What someone is to a room, in one row: being added ends being blocked, and the other way round. */

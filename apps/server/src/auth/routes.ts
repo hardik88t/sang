@@ -1,5 +1,6 @@
 import { type LinkIs, type Me, routes, type Viewer } from '@sang/protocol';
-import { SITE_RULES } from '@sang/room';
+import { removeAccount } from '../admin/remove.ts';
+import { readSettings } from '../admin/settings.ts';
 import { liveSang } from '../bring/live.ts';
 import type { Db } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
@@ -87,13 +88,19 @@ export function authRoutes(app: App) {
     if (!own?.account.mayReset) {
       if (input.password === undefined)
         return refuse('bad_input', 'Type the password you have now', { field: 'password' });
-      const right = await isOwnPassword(db, viewer, input.password, clientAddress(request), Date.now());
-      if (typeof right === 'number') return slowDown(right);
-      if (!right) return refuse('not_allowed', 'That isn’t the password you have now', { field: 'password' });
+      await mustBeOwnPassword(db, viewer, input.password, request);
     }
     mustBeGoodPassword(input.next, viewer.username, 'next');
     const ended = await setPassword(db, viewer.id, input.next, here);
     later(Promise.all(ended.map(({ id }) => closeSockets(env, viewer, id))));
+    return undefined;
+  });
+
+  implement(app, routes.auth.remove, async ({ env, db, input, viewer, request, headers }) => {
+    await mustBeOwnPassword(db, viewer, input.password, request);
+    if ((await removeAccount(env, viewer)) === 'last_admin')
+      refuse('not_allowed', 'Sang needs an admin. Make someone else one first');
+    headers.set('set-cookie', noCookie(new URL(request.url)));
     return undefined;
   });
 
@@ -131,12 +138,13 @@ async function welcome(asked: Asked, { word, session }: { word: string; session:
 
 async function tellMe(env: Env, db: Db, session: string | null): Promise<Me> {
   const own = session ? await readOwn(db, session, Date.now()) : null;
+  const { signUps, ...site } = await readSettings(db);
   return {
     viewer: own?.viewer ?? null,
     account: own?.account ?? null,
     first: !own && !env.LIVE && (await nobodyYet(db)),
-    signUps: false,
-    site: SITE_RULES,
+    signUps,
+    site,
     has: { storage: Boolean(env.FILMS), drive: Boolean(env.DRIVE_KEY), youtube: true },
     version: env.VERSION,
   };
@@ -153,7 +161,10 @@ async function mayMakeAccount(
     const { is } = await lookAtLink(db, invite, now);
     return is === 'invite' ? { by: 'invite', word: invite } : refuse('gone', NO_INVITE[is]);
   }
-  if (!(await nobodyYet(db))) return refuse('off', 'Sang is for people who were invited. Ask the admin for an invite');
+  if (!(await nobodyYet(db))) {
+    if ((await readSettings(db)).signUps) return { by: 'open' };
+    return refuse('off', 'Sang is for people who were invited. Ask the admin for an invite');
+  }
   if (!env.SETUP_CODE) return refuse('off', 'This Sang has no setup code yet. Set the secret SETUP_CODE first');
   const right = await sameWord(setupCode ?? '', env.SETUP_CODE);
   return right ? { by: 'first' } : refuse('not_allowed', 'That isn’t the setup code', { field: 'setupCode' });
@@ -162,6 +173,12 @@ async function mayMakeAccount(
 function notMade(why: Refusal): never {
   if (why === 'name_taken') return refuse('taken', 'Someone already has that name', { field: 'username' });
   return refuse('gone', why === 'not_first' ? 'Someone else was first. Ask them for an invite' : NO_INVITE.used);
+}
+
+async function mustBeOwnPassword(db: Db, viewer: Viewer, password: string, request: Request) {
+  const right = await isOwnPassword(db, viewer, password, clientAddress(request), Date.now());
+  if (typeof right === 'number') slowDown(right);
+  if (!right) refuse('not_allowed', 'That isn’t the password you have now', { field: 'password' });
 }
 
 function mustBeGoodPassword(password: string, username: string, field: string) {

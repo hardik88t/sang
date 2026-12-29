@@ -2,6 +2,7 @@ import { randomId } from '@sang/kit';
 import { type RoomRulesOwn, routes, type Viewer } from '@sang/protocol';
 import { and, count, eq } from 'drizzle-orm';
 import { type Action, must } from '../access/rules.ts';
+import { readSettings } from '../admin/settings.ts';
 import { readViewer } from '../auth/viewer.ts';
 import { type Db, database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
@@ -95,7 +96,7 @@ export function roomRoutes(app: App) {
     if (input.playlists) await choosePlaylists(db, found.room, input.playlists);
     const now = await findRoom(db, viewer, input.id);
     const object = objectOf(env, id);
-    await object.configure(about(now.room));
+    await object.configure(about(now.room, await readSettings(db)));
     if (input.visibility === 'private') await object.keepOnly([now.owner, ...(await details(db, viewer, now)).added]);
     return details(db, viewer, now);
   });
@@ -111,7 +112,7 @@ export function roomRoutes(app: App) {
     const { room } = await roomFor(db, viewer, input.id, 'link');
     const link = newLink(room.name);
     await db.update(rooms).set({ link }).where(eq(rooms.id, room.id));
-    await objectOf(env, room.id).configure(about({ ...room, link }));
+    await objectOf(env, room.id).configure(about({ ...room, link }, await readSettings(db)));
     return { id: link };
   });
 
@@ -173,7 +174,7 @@ export function roomRoutes(app: App) {
       const db = database(c.env);
       const { room } = await findRoom(db, viewer, c.req.param('id') ?? gone('room'));
       const open: { about: About; caller: object } = {
-        about: about(room),
+        about: about(room, await readSettings(db)),
         caller: { account: viewer.username, name: viewer.username, session },
       };
       // A new request: nothing the page sent goes along, least of all this header.

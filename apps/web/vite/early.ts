@@ -1,23 +1,29 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 
-const EARLY = '/early.js';
+const ROOT = path.dirname(import.meta.dirname);
+const HEADERS = path.join(ROOT, '../server/src/core/headers.ts');
+const TAG = '<script src="/src/app/early.js"></script>';
 
 /**
- * The script index.html starts with gets a name that says what's in it, as all others have. A page that comes from the
- * server may be newer than what the device keeps, and must never run another build's.
+ * Writes the first script into the page itself. So it's there when no other file is, right after an update, and it's
+ * never that of another build. The server allows this one script in a page by its fingerprint, and no other.
  */
 export function early(): Plugin {
-  let address = EARLY;
   return {
     name: 'early',
-    apply: 'build',
-    generateBundle() {
-      const source = fs.readFileSync(path.join(import.meta.dirname, '..', 'public', EARLY));
-      const file = this.emitFile({ type: 'asset', name: 'early.js', source });
-      address = `/${this.getFileName(file)}`;
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        if (!html.includes(TAG)) throw new Error(`index.html has no ${TAG}`);
+        const script = fs.readFileSync(path.join(ROOT, 'src/app/early.js'), 'utf8').replace(/^ *(\/\/.*)?\n/gm, '');
+        const print = `sha256-${createHash('sha256').update(script).digest('base64')}`;
+        if (!fs.readFileSync(HEADERS, 'utf8').includes(`'${print}'`))
+          throw new Error(`src/app/early.js changed: write '${print}' in apps/server/src/core/headers.ts`);
+        return html.replace(TAG, () => `<script>${script}</script>`);
+      },
     },
-    transformIndexHtml: (html) => html.replace(`"${EARLY}"`, `"${address}"`),
   };
 }

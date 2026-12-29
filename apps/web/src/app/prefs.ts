@@ -34,7 +34,7 @@ const FIRST: Prefs = {
   tidy: true,
   wifiOnly: false,
 };
-// public/early.js reads the same place before the first paint.
+// early.js reads the same place before the first paint.
 const PLACE = 'sang:prefs';
 
 /** Only what we know and only of the right kind: an old or a broken value falls back to the first one. */

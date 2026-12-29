@@ -18,10 +18,11 @@ describe('what a page may load', () => {
   const policy = contentPolicy(browser);
 
   it('is nothing unless it is named', () => expect(part(policy, 'default-src')).toEqual(["'none'"]));
-  it('is never a script written into the page, or one from anywhere', () => {
+  it('is never a script written into the page but our own, or one from anywhere', () => {
     const scripts = part(policy, 'script-src') ?? [];
     for (const open of ["'unsafe-inline'", "'unsafe-eval'", 'https:', 'data:', 'blob:'])
       expect(scripts).not.toContain(open);
+    expect(scripts.filter((s) => s.startsWith("'sha256-"))).toHaveLength(1);
     for (const from of scripts.filter((s) => s.startsWith('http')))
       expect(new URL(from).pathname.length).toBeGreaterThan(5);
   });

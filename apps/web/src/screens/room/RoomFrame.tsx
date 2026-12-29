@@ -128,7 +128,7 @@ export function RoomFrame(p: RoomFrameProps) {
                 calm && 'opacity-45 focus-within:opacity-100 hover:opacity-100',
               )}
             >
-              <RoomBar room={p.room} menu={p.menu} onSmall={p.onSmall} onShare={p.onShare} />
+              <RoomBar name={name} room={p.room} menu={p.menu} onSmall={p.onSmall} onShare={p.onShare} />
             </div>
           )}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: it only sees that a mouse moves; everything one can do has its own button */}
@@ -216,7 +216,7 @@ export function RoomFrame(p: RoomFrameProps) {
             )}
           </div>
           {look === 'upright' && (
-            <RoomLine room={p.room} film={p.film} queued={p.queued} menu={p.menu} onShare={p.onShare} />
+            <RoomLine name={name} room={p.room} film={p.film} queued={p.queued} menu={p.menu} onShare={p.onShare} />
           )}
           {look === 'wide' && (
             <div

@@ -26,7 +26,10 @@ export function InRoom({ room, pick, onAlone }: { room: RoomSession; pick: Pick;
   const busy = (way: Way) => toRoom.isPending && toRoom.variables === way;
   return (
     <main className="mx-auto max-w-md">
-      <Page title={`You are in ${name}`}>
+      <Page
+        title={`You are in ${name}`}
+        note="What should happen with this film? Nothing changes in the room until you choose."
+      >
         <div className="flex flex-col gap-3">
           <Still title={film?.title ?? ''} src={film?.thumb} />
           <h2 className="mb-2 text-center font-voice text-title">{film?.title ?? '\u00a0'}</h2>

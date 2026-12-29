@@ -4,7 +4,7 @@ import { filmNight, onNow } from './fixture.ts';
 const react = (emoji: string, size: 1 | 2 | 3 = 1) => ({ t: 'react.send', emoji, size, key: 'k' }) as const;
 
 describe.each([false, true])('reactions (the room sleeps in between: %s)', (sleepy) => {
-  it('reach everyone, their sender too, with the chat off as well', () => {
+  it('reach everyone, their sender too, with the chat off as well [Q-517]', () => {
     const room = filmNight({ sleepy, own: { chat: false } });
     const [asha, ben] = [room.join('asha'), room.join('ben')];
     asha.say(react('🔥', 3));
@@ -32,7 +32,7 @@ describe.each([false, true])('reactions (the room sleeps in between: %s)', (slee
     expect(asha.all('react.show').map((m) => m.size)).toEqual([1, 2, 3]);
   });
 
-  it('leave their marks for whoever comes later, and those go with the film [Q-116]', () => {
+  it('leave their marks for whoever comes later, and those go with the film [Q-116, Q-447]', () => {
     const room = filmNight({ sleepy });
     const asha = room.join('asha');
     asha.say(react('🔥'), react('🔥', 2), react('😂'));

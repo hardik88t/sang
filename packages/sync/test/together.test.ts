@@ -37,7 +37,7 @@ describe.each([
       expect([a.film.jumps, b.film.jumps]).toEqual([0, 0]);
     });
 
-    it('stays together through a jump, and through a change of speed', () => {
+    it('stays together through a jump, and through a change of speed [Q-519]', () => {
       const { world, a, b } = two();
       a.put();
       world.run(5_000);
@@ -67,7 +67,7 @@ describe.each([
       expect(worst(world, 4_000, a, b)).toBeLessThan(0.1);
     });
 
-    it('holds for 2×, and goes back when the holder’s connection breaks', () => {
+    it('holds for 2×, and goes back when the holder’s connection breaks [Q-505]', () => {
       const { world, room, a, b } = two();
       a.put();
       world.run(4_000);
@@ -81,7 +81,7 @@ describe.each([
   });
 
   describe('waiting', () => {
-    it('a hiccup stops nobody', () => {
+    it('a hiccup stops nobody [Q-345]', () => {
       const { world, room, a, b } = two();
       a.put();
       world.run(5_000);
@@ -95,7 +95,7 @@ describe.each([
       expect(apart(a, b)).toBeLessThan(0.1);
     });
 
-    it('a real stall stops everyone until it’s over, and they go on together', () => {
+    it('a real stall stops everyone until it’s over, and they go on together [Q-346]', () => {
       const { world, room, a, b } = two();
       a.put();
       world.run(5_000);
@@ -109,7 +109,7 @@ describe.each([
       expect(apart(a, b)).toBeLessThan(0.1);
     });
 
-    it('“play anyway” goes on without them until they’re ready', () => {
+    it('“play anyway” goes on without them until they’re ready [Q-108]', () => {
       const { world, room, a, b } = two();
       a.put();
       world.run(5_000);
@@ -148,7 +148,7 @@ describe.each([
       expect(room.view().running).toBe(true);
     });
 
-    it('never waits for a companion', () => {
+    it('never waits for a companion [Q-105]', () => {
       const { world, room, a } = two();
       new Device(room, 'Asha', NEAR, 0, true).come();
       a.put();

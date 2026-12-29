@@ -28,7 +28,7 @@ describe('making room', () => {
     expect([staysUntil(0, false), staysUntil(0, true)]).toEqual([DAY, 7 * DAY]);
   });
 
-  it('clears those whose time is over, but not one being watched or worked on', () => {
+  it('clears those whose time is over, but not one being watched or worked on [Q-219, Q-221]', () => {
     const [over, used, busy, forever] = [
       film({ until: NOW - 1 }),
       film({ until: NOW - 1, usedAt: NOW - 60_000 }),
@@ -38,7 +38,7 @@ describe('making room', () => {
     expect(room([over, used, busy, forever], 0)).toEqual({ go: [over.id], fits: true });
   });
 
-  it('then the oldest of others down to half, then the oldest of anyone down to 80 %', () => {
+  it('then the oldest of others down to half, then the oldest of anyone down to 80 % [Q-219, Q-220, Q-221]', () => {
     const others = [film({ since: 3, size: 20 }), film({ since: 1, size: 20 }), film({ since: 2, size: 20 })];
     expect(room(others, 10).go).toEqual([sure(others[1]).id]);
     const trusted = [film({ trusted: true, since: 2, size: 30 }), film({ trusted: true, since: 1, size: 30 })];
@@ -46,7 +46,7 @@ describe('making room', () => {
     expect(room(trusted, 21).go).toEqual([sure(trusted[1]).id]);
   });
 
-  it('never a pinned one, and nothing at all when it wouldn’t fit anyway', () => {
+  it('never a pinned one, and nothing at all when it wouldn’t fit anyway [Q-221, Q-222]', () => {
     const pinned = film({ pinned: true, size: 60 });
     const old = film({ size: 20 });
     expect(room([pinned, old], 30)).toEqual({ go: [old.id], fits: true });

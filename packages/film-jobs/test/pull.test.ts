@@ -60,7 +60,7 @@ describe('parts in lanes', () => {
     expect(site.asked.map((a) => a.from / PART + 1).sort((a, b) => a - b)).toEqual([3, 4, 6, 7, 8, 9, 10, 11]);
   });
 
-  it('asks again for a part whose connection drops, or goes silent', async () => {
+  it('asks again for a part whose connection drops, or goes silent [Q-187]', async () => {
     const { bytes, file, pull } = setUp({
       behave: (_, n) => (n === 2 ? { cutAfter: 70_000 } : n === 3 ? { silentAfter: 70_000 } : undefined),
     });
@@ -69,7 +69,7 @@ describe('parts in lanes', () => {
     expect(site.asked).toHaveLength(partsIn(bytes.length, PART) + 2);
   });
 
-  it('leaves a connection that crawls for a new one, but lets a slow site be slow', async () => {
+  it('leaves a connection that crawls for a new one, but lets a slow site be slow [Q-268]', async () => {
     // The clock runs 50 times faster than the bytes, so 3 seconds are over in 60 ms.
     let crawled = 0;
     const { bytes, file, pull } = setUp({
@@ -86,7 +86,7 @@ describe('parts in lanes', () => {
     expect(site.asked.length).toBeLessThanOrEqual(3 + 2); // only the first part has nothing to be compared with
   });
 
-  it('asks more gently when the site says slow down', async () => {
+  it('asks more gently when the site says slow down [Q-269]', async () => {
     let refused = 0;
     const { bytes, file, pull } = setUp({
       behave: (_, n) => {

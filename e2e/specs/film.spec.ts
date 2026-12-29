@@ -50,7 +50,7 @@ async function pressLine(page: Page, part: number) {
   else await page.mouse.click(at.x, at.y);
 }
 
-test('a pasted link plays for both, and pause and seek move both [Q-512] [Q-516]', async ({ world, person }) => {
+test('a pasted link plays for both, and pause and seek move both [Q-512] [Q-443, Q-516]', async ({ world, person }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi', { line: FAR })]);
   await together(world, asha, ravi, 'Evening-train.mp4');
   await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
@@ -233,7 +233,7 @@ test('captions of one’s own show at their moment, here only', async ({ world, 
   await expect(ravi.page.getByText('Hello there')).toHaveCount(0);
 });
 
-test('a room’s address brings a video along, once', async ({ world, person }) => {
+test('a room’s address brings a video along, once [Q-364]', async ({ world, person }) => {
   const asha = await person('asha');
   const { page } = asha;
   const { id } = await asha.makeRoom();
@@ -249,7 +249,7 @@ test('a room’s address brings a video along, once', async ({ world, person }) 
   await expect.poll(() => second(page)).toBeGreaterThan(1);
 });
 
-test('a second device of one’s own shows no film, and still moves it [Q-104]', async ({ world, person }) => {
+test('a second device of one’s own shows no film, and still moves it [Q-104, Q-106]', async ({ world, person }) => {
   const asha = await person('asha');
   const { id } = await asha.makeRoom();
   await asha.open(`/r/${id}`);

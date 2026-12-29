@@ -108,7 +108,7 @@ const list = async (path = '/show.zip') =>
   ).films;
 
 describe('a zip', () => {
-  it.each([[false], [true]])('lists its films in watching order (written for over 4 GB: %s)', async (big) => {
+  it.each([[false], [true]])('lists its films in watching order (written for over 4 GB: %s) [Q-260]', async (big) => {
     site.films.set('/show.zip', { bytes: zip(show(), { big }) });
     expect((await list()).map((f) => [f.name, f.size, f.squeezed])).toEqual([
       ['Show/Episode 1.mp4', episode(1).length, false],
@@ -126,7 +126,7 @@ describe('a zip', () => {
     await expect(list()).rejects.toMatchObject({ code });
   });
 
-  it('gives its films one by one, the first long before the last', async () => {
+  it('gives its films one by one, the first long before the last [Q-264]', async () => {
     site.films.set('/show.zip', { bytes: zip(show()) });
     const id = await w.start({ kind: 'zip', url: site.url('/show.zip'), films: await list() }, { film: 'zip' });
     expect(await w.over(id)).toMatchObject({ state: 'done', pct: 100 });

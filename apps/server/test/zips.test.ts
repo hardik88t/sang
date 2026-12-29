@@ -38,7 +38,7 @@ const get = async (url: string, headers: Record<string, string> = {}, method = '
   return { answer, bytes: new Uint8Array(await answer.arrayBuffer()) };
 };
 
-it('becomes a playlist of its films, and never gives its link away', async () => {
+it('becomes a playlist of its films, and never gives its link away [Q-260, Q-261]', async () => {
   const { id, videos } = await follow();
   expect(videos.map((v) => [v.title, v.folder, v.site])).toEqual([
     ['Episode 1', 'My Show', 'zip'],
@@ -51,13 +51,13 @@ it('becomes a playlist of its films, and never gives its link away', async () =>
   expect(JSON.stringify([list, videos, video, film])).not.toContain('files.example');
 });
 
-it('is known by what’s in it, also when its link doesn’t end in .zip', async () => {
+it('is known by what’s in it, also when its link doesn’t end in .zip [Q-259]', async () => {
   net.zips.set('https://files.example/download?id=5', net.zips.get(ZIP) as Uint8Array<ArrayBuffer>);
   const { playlists: made } = await ann.call(library.add, { links: ['https://files.example/download?id=5'] });
   expect(made).toMatchObject([{ follows: 'zip', videos: 2 }]);
 });
 
-it('plays a film straight out of the zip, from anywhere in it', async () => {
+it('plays a film straight out of the zip, from anywhere in it [Q-262, Q-271]', async () => {
   const { keys } = await follow();
   const film = await ann.call(films.open, { key: keys[0] });
   expect(film).toMatchObject({ kind: 'file', size: 50_000, mime: 'video/x-matroska', ready: 'check' });
@@ -82,7 +82,7 @@ it('plays a film straight out of the zip, from anywhere in it', async () => {
   expect(net.asked.length - before).toBe(1);
 });
 
-it('unpacks one that was squeezed, from its start', async () => {
+it('unpacks one that was squeezed, from its start [Q-262]', async () => {
   const { keys } = await follow();
   const { url } = await ann.call(films.open, { key: keys[1] });
   const { answer, bytes } = await get(url, { range: 'bytes=0-' });
@@ -90,7 +90,7 @@ it('unpacks one that was squeezed, from its start', async () => {
   expect(bytes).toEqual(second);
 });
 
-it('refuses an address that is made up, and says when the zip is gone', async () => {
+it('refuses an address that is made up, and says when the zip is gone [Q-265]', async () => {
   const { id, keys } = await follow();
   const film = await ann.call(films.open, { key: keys[0] });
   expect((await get(`${film.url.slice(0, -3)}abc`)).answer.status).toBe(404);

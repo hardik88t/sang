@@ -71,7 +71,7 @@ async function run(world: World, ms: number) {
 }
 
 describe('watching alone', () => {
-  it('plays, seeks and moves on by the room’s rules', async () => {
+  it('plays, seeks and moves on by the room’s rules [Q-389, Q-390]', async () => {
     const world = new World();
     const { client, player } = open(world);
     await run(world, 100);
@@ -140,7 +140,7 @@ describe('watching alone', () => {
     expect(places.at(-1)?.at).toBeGreaterThan(9);
   });
 
-  it('moves on to a room with what’s on and what comes next', async () => {
+  it('moves on to a room with what’s on and what comes next [Q-393]', async () => {
     const world = new World();
     const { client } = open(world);
     await run(world, 100);

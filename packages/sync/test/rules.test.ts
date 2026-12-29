@@ -12,7 +12,7 @@ const answers = async () => {
   for (let i = 0; i < 6; i++) await Promise.resolve();
 };
 
-function setup(sleepy: boolean, length = 100) {
+function setup(sleepy: boolean, length: number | null = 100) {
   const places: unknown[] = [];
   const room = new TestRoom({
     parts: [makePlayback],
@@ -21,7 +21,7 @@ function setup(sleepy: boolean, length = 100) {
       'film.open': ({ key, title, account }) =>
         key === 'url:bad'
           ? { ok: false, text: 'That link refused.' }
-          : { ok: true, key, title: title || `${key} by ${account}`, kind: 'film', length },
+          : { ok: true, key, title: title || `${key} by ${account}`, kind: 'film', ...(length === null ? {} : { length }) },
       'progress.save': (place) => void places.push(place),
     },
   });
@@ -70,6 +70,23 @@ describe.each([
     expect(ann.heard).toHaveLength(1);
     s.ask(ann, { do: 'add', items: [{ key: 'url:y', title: 'Y' }] });
     expect(ann.heard.slice(1).map((m) => m.t)).toEqual(['q.state', 'pb.ack']);
+  });
+
+  it('takes a film’s length from a device that plays it, once [Q-107]', async () => {
+    const s = setup(sleepy, null);
+    const ann = s.room.join('ann');
+    await s.on(ann);
+    const { turn = 0, length } = ann.last('pb.state') ?? {};
+    expect(length).toBeNull();
+    const beside = s.room.join('bob', { companion: true });
+    beside.say({ t: 'pb.length', turn, secs: 5 });
+    ann.say({ t: 'pb.length', turn: turn + 1, secs: 6 });
+    expect(ann.last('pb.state')?.length).toBeNull();
+    ann.say({ t: 'pb.length', turn, secs: 90 });
+    expect(ann.last('pb.state')?.length).toBe(90);
+    ann.say({ t: 'pb.length', turn, secs: 7 });
+    s.press(ann, { do: 'pause' });
+    expect(ann.last('pb.state')).toMatchObject({ playing: false, length: 90 });
   });
 
   it('a film that plays on nobody’s device stands still', async () => {
@@ -174,7 +191,7 @@ describe.each([
     expect(ann.last('pb.state')?.pos).toBeCloseTo(10, 0);
   });
 
-  it('a phone that plays no film any more isn’t waited for', async () => {
+  it('a phone that plays no film any more isn’t waited for [Q-105]', async () => {
     const s = setup(sleepy);
     const [ann, bob] = [s.room.join('ann'), s.room.join('bob')];
     s.ask(ann, { do: 'put', item: { key: 'url:x', title: 'X' } });
@@ -203,7 +220,7 @@ describe.each([
     expect(ann.last('pb.state')?.pos).toBeCloseTo(5, 0);
   });
 
-  it('passes the direct way on only between who shares a film and who watches', () => {
+  it('passes the direct way on only between who shares a film and who watches [Q-145]', () => {
     const s = setup(sleepy);
     const [ann, bob, eve] = [s.room.join('ann'), s.room.join('bob'), s.room.join('eve')];
     const peer = (from: Page, to: Page) => {

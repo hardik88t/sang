@@ -39,7 +39,7 @@ describe('rooms over HTTP', () => {
     expect((await ann.raw(r.get, { id: room.id })).status).toBe(404);
   });
 
-  it('lists yours, the public ones and those you were in', async () => {
+  it('lists yours, the public ones and those you were in [Q-233]', async () => {
     const [mine, open, , visited] = [
       await ann.room('Mine'),
       await bob.room('Open', { visibility: 'public' }),
@@ -56,7 +56,7 @@ describe('rooms over HTTP', () => {
     expect(listed.find((l) => l.id === open.id)?.owner).toBe('bob');
   });
 
-  it('lets nobody but the owner change it, and the admin all but who gets in', async () => {
+  it('lets nobody but the owner change it, and the admin all but who gets in [Q-126, Q-138]', async () => {
     const room = await ann.room();
     const boss = await new Visitor().signIn('boss', 'admin');
     expect((await bob.raw(r.change, { id: room.id, name: 'Mine now' })).status).toBe(403);
@@ -77,6 +77,26 @@ describe('rooms over HTTP', () => {
     await seat.wait('welcome');
     expect(await ann.call(r.removePerson, { id: room.id, name: 'bob' })).toEqual({ added: [] });
     expect(await eventually(() => seat.closed)).toBe(CLOSE.removed);
+  });
+
+  it('made private, keeps its owner and whoever was added, and sends out the rest at once [Q-236, Q-239]', async () => {
+    const cat = await new Visitor().signIn('cat');
+    const room = await ann.room('Film night');
+    const [a, b, c] = [await ann.enter(room.id), await bob.enter(room.id), await cat.enter(room.id)];
+    for (const seat of [a, b, c]) await seat.wait('welcome');
+    await ann.call(r.addPerson, { id: room.id, name: 'bob' });
+    await ann.call(r.change, { id: room.id, visibility: 'private' });
+    expect(await eventually(() => c.closed)).toBe(CLOSE.removed);
+    expect((await a.wait('room.people', (m) => m.people.length === 2)).people.map((p) => p.name)).toEqual([
+      'ann',
+      'bob',
+    ]);
+    expect([a.closed, b.closed]).toEqual([null, null]);
+    const listed = async (who: Visitor) => (await who.call(r.list, {})).rooms.length;
+    expect([await listed(bob), await listed(cat)]).toEqual([1, 0]);
+    await ann.call(r.removePerson, { id: room.id, name: 'bob' });
+    expect(await eventually(() => b.closed)).toBe(CLOSE.removed);
+    expect(await listed(bob)).toBe(0);
   });
 
   it('blocks someone, who is added again only on purpose [Q-240]', async () => {
@@ -134,6 +154,20 @@ describe('a room', () => {
     await b.wait('room.people', (m) => m.people[0]?.companion === true);
   });
 
+  it('keeps its name, its limit and its rules while it sleeps [Q-127, Q-139]', async () => {
+    const room = await ann.room();
+    const a = await ann.enter(room.id);
+    await a.wait('welcome');
+    await ann.call(r.change, { id: room.id, name: 'Later', maxPeople: 3, rules: { chat: false } });
+    await a.wait('room.info', (m) => m.room.name === 'Later');
+    await evictDurableObject(await objectOf(room.id));
+    const b = await bob.enter(room.id);
+    const now = { name: 'Later', rules: { chat: false, calls: true, maxPeople: 3 } };
+    expect((await b.wait('welcome')).room).toMatchObject(now);
+    b.say({ t: 'chat.say', key: 'one', text: 'hello' });
+    await b.wait('room.no', (m) => m.code === 'off');
+  });
+
   it('answers a ping while it sleeps', async () => {
     const room = await ann.room();
     const a = await ann.enter(room.id);
@@ -156,13 +190,25 @@ describe('a room', () => {
     ]);
   });
 
-  it('shows the lobby who is in', async () => {
+  it('has nothing to do with another room [Q-498]', async () => {
+    const [one, two] = [await ann.room('One'), await ann.room('Two')];
+    const [a, b] = [await ann.enter(one.id), await bob.enter(two.id)];
+    a.say({ t: 'chat.say', key: 'one', text: 'only here' });
+    await a.wait('chat.line', (m) => m.line.text === 'only here');
+    b.say({ t: 'chat.say', key: 'two', text: 'only there' });
+    await b.wait('chat.line', (m) => m.line.text === 'only there');
+    const c = await ann.enter(two.id);
+    expect((await c.wait('chat.all')).lines.map((l) => l.text)).toEqual(['bob joined', 'only there', 'ann joined']);
+    expect((await c.wait('welcome')).people.map((p) => p.account)).toEqual(['bob', 'ann']);
+  });
+
+  it('shows the lobby who is in [Q-158]', async () => {
     const room = await ann.room();
     await (await ann.enter(room.id)).wait('welcome');
     await eventually(async () => (await ann.call(r.get, { id: room.id })).people.includes('ann'));
   });
 
-  it('goes by itself when it is not kept and empty for long enough', async () => {
+  it('goes by itself when it is not kept and empty for long enough [Q-158]', async () => {
     const room = await ann.room('Tonight', { kept: false });
     const a = await ann.enter(room.id);
     await a.wait('welcome');

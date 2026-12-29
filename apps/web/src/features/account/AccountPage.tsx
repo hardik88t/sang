@@ -42,21 +42,30 @@ export function AccountPage() {
       say('Your account is deleted');
     },
   });
-  const failed = password.error ?? remove.error;
+  const bring = useMutation({
+    mutationFn: (secret: string) => api(a.bring, { password: secret }),
+    // All of it may have changed: videos, playlists, history, and what is said about them on this page.
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
+  const failed = password.error ?? remove.error ?? bring.error;
+  const { bringing = 'none', stayed = null, mayReset = false } = me.data?.account ?? {};
   return (
     <Account
       me={{ name: viewer.username }}
       of={loaded(list)}
       now={list.dataUpdatedAt}
-      freshLink={me.data?.account?.mayReset ?? false}
-      busy={password.isPending ? 'password' : remove.isPending ? 'delete' : null}
+      freshLink={mayReset}
+      brought={bringing === 'none' ? null : { bringing, stayed }}
+      busy={password.isPending ? 'password' : remove.isPending ? 'delete' : bring.isPending ? 'bring' : null}
       error={
         failed && { on: failed instanceof ApiError && failed.field === 'next' ? 'next' : 'now', text: sentence(failed) }
       }
       onPassword={(now, next) => done(password.mutateAsync({ now, next }))}
       onEnd={(session) => end.mutate(session)}
       onDelete={(secret) => done(remove.mutateAsync(secret))}
+      onBring={(secret) => done(bring.mutateAsync(secret))}
       onSheet={() => {
+        bring.reset();
         password.reset();
         remove.reset();
       }}

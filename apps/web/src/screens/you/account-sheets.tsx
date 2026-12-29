@@ -86,3 +86,36 @@ export function DeleteSheet({ busy, error, onDelete, onClose }: SheetProps) {
     </Sheet>
   );
 }
+
+/** The old Sang knows them by the password they had there, which may be another one than here. */
+export function BringSheet({ me, busy, error, onBring, onClose }: SheetProps) {
+  const form = useId();
+  const [password, setPassword] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await onBring(password)) onClose();
+  };
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Bring my Library"
+      note="Your videos, playlists and how far you got. They stay on the old Sang too, and nothing gets doubled here."
+      actions={
+        <Button look="main" type="submit" form={form} busy={busy === 'bring'} disabled={!password}>
+          Bring it
+        </Button>
+      }
+    >
+      <form id={form} onSubmit={submit}>
+        <PasswordField
+          label={`Password of ${me.name} on the old Sang`}
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={error?.text}
+        />
+      </form>
+    </Sheet>
+  );
+}

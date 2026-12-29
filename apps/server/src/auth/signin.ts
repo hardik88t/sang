@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import type { LiveSang, NotLet } from '../bring/live.ts';
+import type { LiveSang, LiveSession, NotLet } from '../bring/live.ts';
 import type { Db } from '../core/db.ts';
 import { sessions, users } from '../db/schema/index.ts';
 import { giveBackTry, takeTry } from '../limits/attempts.ts';
@@ -19,6 +19,8 @@ export interface SignedIn {
   word: string;
   /** The session's public id. */
   session: string;
+  /** Their first time here: what they have on the Sang before is still to come. bring/bring.ts ends that session. */
+  bring?: { userId: number; there: LiveSession };
 }
 interface Typed {
   username: string;
@@ -58,20 +60,28 @@ export async function signIn(
 async function comeOver(db: Db, typed: Typed, from: From, now: number, live: LiveSang): Promise<SignedIn | NotLet> {
   const there = await live.signIn(typed.username, typed.password, from.address);
   if ('why' in there) return there;
-  const [made] = await db
-    .insert(users)
-    .values({
-      username: typed.username,
-      passHash: await hashPassword(typed.password),
-      role: there.admin ? 'admin' : 'user',
-      createdAt: now,
-      bringing: 'waiting',
-    })
-    .onConflictDoNothing({ target: users.username })
-    .returning({ id: users.id });
-  await giveBackTry(db, typed.username, from.address, now);
-  // Two first sign-ins at once: the other one made the account.
-  return made ? enter(db, made.id, from, now, 'password') : signIn(db, typed, from, now);
+  let first = false;
+  try {
+    const [made] = await db
+      .insert(users)
+      .values({
+        username: typed.username,
+        passHash: await hashPassword(typed.password),
+        role: there.admin ? 'admin' : 'user',
+        createdAt: now,
+        bringing: 'waiting',
+      })
+      .onConflictDoNothing({ target: users.username })
+      .returning({ id: users.id });
+    await giveBackTry(db, typed.username, from.address, now);
+    // Two first sign-ins at once: the other one made the account.
+    if (!made) return await signIn(db, typed, from, now);
+    const entered = await enter(db, made.id, from, now, 'password');
+    first = true;
+    return { ...entered, bring: { userId: made.id, there } };
+  } finally {
+    if (!first) await there.end();
+  }
 }
 
 /** Signs in by the admin's one-use link. Null: it was used already, or has run out. */

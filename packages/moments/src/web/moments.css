@@ -1,0 +1,238 @@
+/* Reactions over the film: the floating ones, the glow at the edges and the special
+   effects. Colours, sizes and curves were made by hand; they stay as they are.
+   They play with the device's animations off too: the switches in Settings are what
+   turn them off. */
+
+.sang-moments,
+.sang-moments-stage,
+.sang-moments-floats {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sang-moments {
+  z-index: 10;
+}
+.sang-moments-stage {
+  opacity: 0.65;
+}
+
+/* Rise, side-to-side drift and fade run as separate layers (translate, transform,
+   opacity and scale), each with one smooth curve, so nothing jerks between keyframes.
+   A little see-through (--seen), so the film shows. Emojis never grow past their own
+   size and never bounce. */
+@keyframes sang-rise {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(-1 * var(--rise, 270px));
+  }
+}
+
+@keyframes sang-fade {
+  0% {
+    opacity: 0;
+    scale: 0.7;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  12% {
+    opacity: var(--seen, 0.8);
+    scale: 1;
+    animation-timing-function: linear;
+  }
+  68% {
+    opacity: var(--seen, 0.8);
+    scale: 1;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    opacity: 0;
+    scale: 0.88;
+  }
+}
+
+/* Gentle S-curve sway (default) */
+@keyframes sang-sway {
+  0% {
+    transform: translateX(0) rotate(0deg);
+  }
+  30% {
+    transform: translateX(calc(var(--sway, 18px) * 0.6)) rotate(calc(var(--tilt, 8deg) * 0.5));
+  }
+  70% {
+    transform: translateX(calc(var(--sway, 18px) * -0.5)) rotate(calc(var(--tilt, 8deg) * -0.4));
+  }
+  100% {
+    transform: translateX(calc(var(--sway, 18px) * 0.2)) rotate(0deg);
+  }
+}
+
+/* Straight drift with a slight lean */
+@keyframes sang-drift {
+  0% {
+    transform: translateX(0) rotate(0deg);
+  }
+  100% {
+    transform: translateX(calc(var(--sway, 14px) * 0.5)) rotate(calc(var(--tilt, 8deg) * 0.6));
+  }
+}
+
+/* One wide arc to the side */
+@keyframes sang-arc {
+  0% {
+    transform: translateX(0) rotate(0deg);
+  }
+  100% {
+    transform: translateX(calc(var(--sway, 22px) * 1.4)) rotate(calc(var(--tilt, 14deg) * 1.2));
+  }
+}
+
+/* Soft wiggle */
+@keyframes sang-wiggle {
+  0% {
+    transform: translateX(0) rotate(0deg);
+  }
+  25% {
+    transform: translateX(-8px) rotate(-7deg);
+  }
+  50% {
+    transform: translateX(8px) rotate(7deg);
+  }
+  75% {
+    transform: translateX(-6px) rotate(-5deg);
+  }
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+}
+
+@keyframes sang-fx-pulse {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.sang-float {
+  --dur: 2.8s;
+  position: absolute;
+  bottom: 12%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  will-change: transform, translate, scale, opacity;
+  animation:
+    sang-rise var(--dur) cubic-bezier(0.3, 0.55, 0.45, 1) forwards,
+    sang-fade var(--dur) linear forwards,
+    sang-sway var(--dur) ease-in-out forwards;
+}
+.sang-float.anim-drift {
+  --dur: 2.65s;
+  animation-name: sang-rise, sang-fade, sang-drift;
+}
+.sang-float.anim-arc {
+  --dur: 2.9s;
+  animation-name: sang-rise, sang-fade, sang-arc;
+}
+.sang-float.anim-wiggle {
+  --dur: 2.7s;
+  animation-name: sang-rise, sang-fade, sang-wiggle;
+}
+.sang-float-emoji {
+  line-height: 1;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.6));
+}
+.sang-float-name {
+  margin-top: 1.75px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #fff;
+  filter: drop-shadow(0 1px 3px #000);
+}
+
+/* The glow: at the edges only, the middle of the film stays clear. */
+.sang-fx {
+  position: absolute;
+  inset: 0;
+  animation: sang-fx-pulse 1.4s ease-out forwards;
+}
+.sang-fx.fx-heart {
+  box-shadow: inset 0 0 64px 16px rgba(244, 63, 94, 0.36);
+  background: radial-gradient(circle at 50% 50%, transparent 62%, rgba(244, 63, 94, 0.18) 100%);
+}
+.sang-fx.fx-kiss {
+  box-shadow: inset 0 0 58px 14px rgba(236, 72, 153, 0.34);
+  background: radial-gradient(circle at 50% 50%, transparent 64%, rgba(236, 72, 153, 0.16) 100%);
+}
+.sang-fx.fx-fire {
+  box-shadow: inset 0 -52px 60px -12px rgba(249, 115, 22, 0.45);
+}
+.sang-fx.fx-party {
+  box-shadow: inset 0 0 56px 12px rgba(250, 204, 21, 0.3);
+  background: radial-gradient(circle at 50% 50%, transparent 66%, rgba(168, 85, 247, 0.16) 100%);
+}
+
+/* The special effects (stage.ts) */
+.sang-fx-emoji {
+  position: absolute;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+.sang-fx-kernel {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff3c9;
+  box-shadow:
+    7px 2px 0 -1px #fffaf0,
+    -5px 5px 0 -1px #ffe9a8,
+    3px 8px 0 -2px #fff6da,
+    1px 3px 0 0 #f0c35a;
+}
+.sang-fx-confetti {
+  position: absolute;
+  width: 8px;
+  height: 13px;
+  border-radius: 1px;
+}
+.sang-fx-bubble {
+  position: absolute;
+  bottom: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 32% 26%,
+    rgba(255, 255, 255, 0.5),
+    rgba(255, 255, 255, 0.08) 38%,
+    rgba(244, 63, 94, 0.26) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.4),
+    0 6px 30px rgba(244, 63, 94, 0.35);
+  transition:
+    width 180ms ease-out,
+    height 180ms ease-out;
+}
+.sang-fx-flame {
+  position: absolute;
+  bottom: -4px;
+  left: -2%;
+  width: 104%;
+  height: 42%;
+  filter: blur(3px);
+}
+.sang-fx-dim {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}

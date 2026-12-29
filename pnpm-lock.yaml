@@ -108,9 +108,15 @@ importers:
       '@dicebear/styles':
         specifier: 10.6.0
         version: 10.6.0
+      '@sang/call':
+        specifier: workspace:*
+        version: link:../../packages/call
       '@sang/kit':
         specifier: workspace:*
         version: link:../../packages/kit
+      '@sang/moments':
+        specifier: workspace:*
+        version: link:../../packages/moments
       '@sang/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -202,12 +208,40 @@ importers:
 
   packages/call:
     dependencies:
+      '@jitsi/rnnoise-wasm':
+        specifier: 0.1.0
+        version: 0.1.0
+      '@sang/kit':
+        specifier: workspace:*
+        version: link:../kit
       '@sang/protocol':
         specifier: workspace:*
         version: link:../protocol
       '@sang/room':
         specifier: workspace:*
         version: link:../room
+      '@sang/room-client':
+        specifier: workspace:*
+        version: link:../room-client
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+      '@types/ws':
+        specifier: ^8.18.0
+        version: 8.18.2
+      playwright:
+        specifier: 1.63.0
+        version: 1.63.0
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18))
+      ws:
+        specifier: ^8.18.0
+        version: 8.23.1
 
   packages/film-jobs:
     dependencies:
@@ -233,12 +267,18 @@ importers:
 
   packages/moments:
     dependencies:
+      '@sang/kit':
+        specifier: workspace:*
+        version: link:../kit
       '@sang/protocol':
         specifier: workspace:*
         version: link:../protocol
       '@sang/room':
         specifier: workspace:*
         version: link:../room
+      '@sang/room-client':
+        specifier: workspace:*
+        version: link:../room-client
     devDependencies:
       '@sang/call':
         specifier: workspace:*
@@ -1104,6 +1144,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@jitsi/rnnoise-wasm@0.1.0':
+    resolution: {integrity: sha512-JujivPbOUvdRYa2xqByHYKfKGNGa7ZPyNLaNuh8hEp9XsiNfjaJAHdboq6M1VY9TP+765nyxC0LjpAw1VkikOQ==}
+
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
 
@@ -1393,6 +1436,9 @@ packages:
 
   '@types/react@19.3.4':
     resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@types/ws@8.5.10':
     resolution: {integrity: sha512-vmQSUcfalpIq0R9q7uTo2lXs6eGIpt9wtnLdMv9LVpIjCA/+ufZRozlVoVelIYixx1ugCBKDhn89vnsEGOCx9A==}
@@ -1892,8 +1938,18 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
+  playwright-core@1.63.0:
+    resolution: {integrity: sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   playwright-core@1.66.1:
     resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.63.0:
+    resolution: {integrity: sha512-+7ziBLidS4NaNCdt57SUDT+wYmmd5fmiQejUic/kb+YsYSCPyOOE9sebzMjNmQrsnNpDJqd4WHvV/8lfKfUDUg==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -2646,6 +2702,8 @@ snapshots:
   '@img/sharp-win32-x64@0.35.5':
     optional: true
 
+  '@jitsi/rnnoise-wasm@0.1.0': {}
+
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -2872,6 +2930,10 @@ snapshots:
   '@types/react@19.3.4':
     dependencies:
       csstype: 3.2.4
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 24.19.5
 
   '@types/ws@8.5.10':
     dependencies:
@@ -3210,7 +3272,13 @@ snapshots:
 
   picomatch@4.0.7: {}
 
+  playwright-core@1.63.0: {}
+
   playwright-core@1.66.1: {}
+
+  playwright@1.63.0:
+    dependencies:
+      playwright-core: 1.63.0
 
   playwright@1.66.1:
     dependencies:

@@ -71,6 +71,14 @@ const you = createRoute({
   path: '/you',
   component: lazyRouteComponent(() => import('@/screens/you/YouPage.tsx'), 'YouPage'),
 });
+/** From other apps' share menus (public/manifest.webmanifest). */
+const share = createRoute({
+  getParentRoute: () => framed,
+  path: '/share',
+  validateSearch: (search: Record<string, unknown>): { title?: string; text?: string; url?: string } =>
+    Object.fromEntries(['title', 'text', 'url'].flatMap((key) => (search[key] ? [[key, String(search[key])]] : []))),
+  component: lazyRouteComponent(() => import('@/screens/search/SharePage.tsx'), 'SharePage'),
+});
 const settings = createRoute({
   getParentRoute: () => framed,
   path: '/you/settings',
@@ -115,7 +123,16 @@ export const router = createRouter({
     signIn,
     invite,
     inside.addChildren([
-      framed.addChildren([home, rooms, roomDetails, you, settings, account, admins.addChildren([admin, adminLog])]),
+      framed.addChildren([
+        home,
+        rooms,
+        roomDetails,
+        you,
+        settings,
+        share,
+        account,
+        admins.addChildren([admin, adminLog]),
+      ]),
       room,
     ]),
   ]),

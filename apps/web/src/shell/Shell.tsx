@@ -21,13 +21,18 @@ export function Shell() {
   const views = rooms.data ?? [];
   const [open, setOpen] = useState<Open | null>(null);
   const [used, setUsed] = useState<Record<Open, boolean>>({ newRoom: false, search: false });
+  const [start, setStart] = useState({ text: '' });
   const close = () => setOpen(null);
   const sheets = useMemo<Sheets>(() => {
     const show = (which: Open) => () => {
       setUsed((now) => ({ ...now, [which]: true })); // it stays from then on, so it can leave as it came
       setOpen(which);
     };
-    return { newRoom: show('newRoom'), add: show('newRoom'), search: show('search') };
+    const search = (text = '') => {
+      setStart({ text });
+      show('search')();
+    };
+    return { newRoom: show('newRoom'), add: show('newRoom'), search };
   }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -56,13 +61,13 @@ export function Shell() {
         rooms={views}
         playlists={[]}
         onAdd={sheets.add}
-        onSearch={sheets.search}
+        onSearch={() => sheets.search()}
       >
         <Outlet />
       </Frame>
       <Suspense>
         {used.search && (
-          <SearchHost open={open === 'search'} rooms={views} onClose={close} onNewRoom={sheets.newRoom} />
+          <SearchHost open={open === 'search'} start={start} rooms={views} onClose={close} onNewRoom={sheets.newRoom} />
         )}
         {used.newRoom && <NewRoomHost open={open === 'newRoom'} onClose={close} />}
       </Suspense>

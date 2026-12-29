@@ -9,6 +9,7 @@ import type { App } from './core/implement.ts';
 import { filmRoutes } from './films/routes.ts';
 import { playlistRoutes } from './library/playlist-routes.ts';
 import { videoRoutes } from './library/video-routes.ts';
+import { phoneRoutes } from './phone/routes.ts';
 import { roomRoutes } from './rooms/routes.ts';
 import { userRoutes } from './users/notify.ts';
 
@@ -25,6 +26,7 @@ videoRoutes(app);
 playlistRoutes(app);
 filmRoutes(app);
 userRoutes(app);
+phoneRoutes(app);
 
 // Is it up, and does it reach its database? The deploy asks this before it calls itself done.
 app.get('/api/health', async (c) => {

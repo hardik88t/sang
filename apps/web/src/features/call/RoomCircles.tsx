@@ -12,15 +12,18 @@ export function RoomCircles({
   call,
   player,
   mini,
+  alone,
 }: {
   room: RoomClient;
   call: CallSession;
   player: HTMLElement | null;
   /** The film is in the mini player. */
   mini: boolean;
+  /** All there is, in the app's small window: with the film, or without one. */
+  alone: 'film' | 'faces' | null;
 }) {
   const people = useStore(room.people);
   const me = useStore(room.me);
   const nameOf = (id: string | null) => people.find((p) => p.id === id)?.name ?? '';
-  return <Circles call={call} me={nameOf(me)} nameOf={nameOf} player={player} mini={mini} />;
+  return <Circles call={call} me={nameOf(me)} nameOf={nameOf} player={player} mini={mini} alone={alone} />;
 }

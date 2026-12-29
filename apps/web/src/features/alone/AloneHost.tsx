@@ -10,6 +10,7 @@ import { FilmButton } from '@/screens/room/Controls.tsx';
 import { RoomFrame } from '@/screens/room/RoomFrame.tsx';
 import { useStage } from '@/screens/room/stage.ts';
 import { Button, ButtonLink, later } from '@/ui';
+import { useSmallWindow } from '../phone/useSmallWindow.ts';
 import type { Player } from '../playback/player/player.ts';
 import { useFilm } from '../playback/view/useFilm.tsx';
 import { aloneMenu } from './menu.ts';
@@ -65,12 +66,14 @@ function Alone({ session }: { session: AloneSession }) {
     empty: () => <Nothing film={now} onAgain={() => session.play({ key: now.key })} />,
     buttons: <QueueButton player={playback.player} />,
   });
+  const overApps = useSmallWindow(film.slots.running);
   return (
     <>
       <RoomFrame
         room={null}
         {...film.slots}
         mini={mini}
+        alone={overApps}
         menu={aloneMenu({
           addVideos: film.addVideos,
           together: () => setTogether(true),

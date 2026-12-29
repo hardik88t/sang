@@ -60,6 +60,26 @@ export function spots(places: readonly (Place | null)[], win: Size, corner: Box 
   });
 }
 
+/** In the app's small window, where nobody can move them: a row along the film's top, or without a film as big as fits. */
+export function smallSpots(count: number, win: Size, over: 'film' | 'faces'): Spot[] {
+  const gap = over === 'film' ? 4 : 8;
+  const size = (columns: number) => Math.min((win.w - gap) / columns, (win.h - gap) / Math.ceil(count / columns)) - gap;
+  let columns = count;
+  if (over === 'faces') for (let n = 1; n < count; n++) if (size(n) > size(columns)) columns = n;
+  const d = Math.floor(over === 'film' ? Math.min(size(count), 0.34 * win.h) : size(columns));
+  const step = d + gap;
+  const rows = Math.ceil(count / columns);
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / columns);
+    // The last row may be shorter, and lies in the middle.
+    const inRow = Math.min(columns, count - row * columns);
+    const left = over === 'film' ? win.w - gap / 2 - inRow * step : (win.w - inRow * step) / 2;
+    const top = over === 'film' ? gap / 2 : (win.h - rows * step) / 2;
+    const at = { cx: left + step * ((i % columns) + 0.5), cy: top + step * (row + 0.5) };
+    return { ...at, d, overFilm: over === 'film' };
+  });
+}
+
 export function within({ cx, cy, d }: { cx: number; cy: number; d: number }, win: Size, film: Box | null): Spot {
   const r = d / 2 + EDGE;
   const x = Math.max(r, Math.min(win.w - r, cx));

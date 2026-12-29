@@ -85,7 +85,9 @@
   --tabs-h: 56px;
   --side-w: 0px;
   --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
 }
 /* A mouse can hit smaller things. */
 @media (pointer: fine) {

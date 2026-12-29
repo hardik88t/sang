@@ -202,6 +202,22 @@ const floats = (page: Page) => film(page).locator('.sang-float');
 const sizeOf = (float: Locator) =>
   float.locator('.sang-float-emoji').evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
 
+/** Lets go as soon as it has grown this far. The page does it itself: seen from here, on a busy machine, it's too late. */
+const letGoAt = (emoji: Locator, scale: number) =>
+  emoji.evaluate(
+    (el, wanted) =>
+      new Promise<void>((done) => {
+        const look = new MutationObserver(() => {
+          if (document.querySelector<HTMLElement>('.sang-held-emoji')?.style.scale !== wanted) return;
+          look.disconnect();
+          el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+          done();
+        });
+        look.observe(document.body, { childList: true, subtree: true, attributes: true });
+      }),
+    String(scale),
+  );
+
 test('a tap flies up small; held it grows under the finger, and flies big, then huge [Q-447]', async ({
   person,
   isMobile,
@@ -227,8 +243,9 @@ test('a tap flies up small; held it grows under the finger, and flies big, then 
     [2.6, 102],
   ] as const) {
     await page.mouse.move(cx, cy);
+    const letGo = letGoAt(emoji, scale);
     await page.mouse.down();
-    await expect.poll(() => held.evaluate((el) => el.style.scale), { intervals: [20] }).toBe(String(scale));
+    await letGo;
     await page.mouse.up();
     await expect(held).toHaveCount(0);
     await expect.poll(() => sizeOf(floats(ravi.page).last())).toBe(size);

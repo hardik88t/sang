@@ -155,7 +155,23 @@ importers:
         specifier: workspace:*
         version: link:../room
 
+  packages/film-jobs:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+
   packages/kit: {}
+
+  packages/library:
+    dependencies:
+      '@sang/film-jobs':
+        specifier: workspace:*
+        version: link:../film-jobs
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
 
   packages/moments:
     dependencies:

@@ -72,11 +72,11 @@ describe('every route of a room', () => {
     const listed = (await who.call(r.list, {})).rooms.length === 1;
     // The list leaves out what one has to have the link for.
     expect(listed).toBe(opens && !(level === 'unlisted' && person === 'stranger'));
-    const enters = await who.enter(id).then(
-      () => 101,
-      (error: Error) => Number(error.message.slice(0, 3)),
+    const seat = await who.enter(id);
+    await eventually(() => seat.closed !== null || seat.heard.length > 0, 'an answer at the door');
+    expect({ closed: seat.closed, heardNothing: seat.heard.length === 0 }).toEqual(
+      opens ? { closed: null, heardNothing: false } : { closed: CLOSE.gone, heardNothing: true },
     );
-    expect(enters).toBe(opens ? 101 : 404);
 
     const newLink = await status(who, r.newLink, { id });
     expect(newLink).toBe(answer(owner, 200));
@@ -137,8 +137,8 @@ describe('the door', () => {
         'removed from a private room': 'DELETE FROM room_members WHERE user_id = ?',
       }[how] as string;
       await env.DB.prepare(change).bind(user?.id).run();
-      const seat = await entering.catch(() => null);
-      if (seat) await eventually(() => seat.closed !== null, 'them to be sent out');
+      const seat = await entering;
+      await eventually(() => seat.closed !== null, 'them to be sent out');
       const inside = (await owner.enter(id)).wait('welcome');
       expect((await inside).people.map((p) => p.account)).toEqual([owner.name]);
     },

@@ -7,6 +7,8 @@ export interface Load {
   first: number;
   /** Milliseconds until the largest thing is. */
   largest: number;
+  /** Milliseconds until the page is there, with what it shows. */
+  up: number;
   /** How much things jumped about: 0 is not at all. */
   shift: number;
   /** Kilobytes of script the page asked for before it was up and began on what can wait, zipped as Cloudflare would: the test's own server zips worse. */
@@ -15,6 +17,8 @@ export interface Load {
   style: number;
   everything: number;
   requests: number;
+  /** Scripts it only asked for once the main one had run, and waited for: each is a round trip too many. */
+  late: string[];
   /** Milliseconds the page didn't answer to touch, over 50 at a time. */
   stuck: number;
 }
@@ -77,23 +81,36 @@ export async function measureLoad(
   await ready(page);
   await page.waitForLoadState('networkidle');
   const seen = await page.evaluate(() => (window as unknown as { seen: Seen }).seen);
-  // The page says itself when it is up (ui/quiet.ts). What it asks for from then on is for later, and nobody waits for it.
-  const early = await page.evaluate(() => {
-    const up = performance.getEntriesByName('up')[0]?.startTime ?? Number.POSITIVE_INFINITY;
-    return performance.getEntriesByType('resource').flatMap((file) => (file.startTime < up ? [file.name] : []));
-  });
-  const needed = await Promise.all(early.flatMap((address) => scripts.get(address) ?? []));
-  const script = needed.reduce((sum, body) => sum + gzipSync(body, { level: 9 }).length, 0);
+  const { up, needed, late } = await page.evaluate(untilUp);
+  const bodies = await Promise.all(needed.flatMap((address) => scripts.get(address) ?? []));
+  const script = bodies.reduce((sum, body) => sum + gzipSync(body, { level: 9 }).length, 0);
   await page.close();
   const kb = (count: number) => Math.round(count / 1000);
   return {
     first: Math.round(seen.first),
     largest: Math.round(seen.largest),
+    up: Math.round(up),
     shift: Math.round(seen.shift * 1000) / 1000,
     stuck: Math.round(seen.stuck),
     script: kb(script),
     style: kb(bytes.style),
     everything: kb(bytes.all),
     requests: kinds.size,
+    late,
+  };
+}
+
+/** Runs in the page, which says itself when it is up (ui/quiet.ts). What it asks for from then on is for later. */
+function untilUp(): { up: number; needed: string[]; late: string[] } {
+  const up = performance.getEntriesByName('up')[0]?.startTime ?? 0;
+  const asked = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(
+    ({ name, startTime }) => name.endsWith('.js') && startTime < up,
+  );
+  const main = document.querySelector<HTMLScriptElement>('script[type=module]')?.src;
+  const there = asked.find(({ name }) => name === main)?.responseEnd ?? 0;
+  return {
+    up,
+    needed: asked.map(({ name }) => name),
+    late: asked.filter(({ startTime }) => startTime > there).map(({ name }) => new URL(name).pathname),
   };
 }

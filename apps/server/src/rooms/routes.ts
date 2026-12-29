@@ -6,7 +6,7 @@ import { readSettings } from '../admin/settings.ts';
 import { readViewer } from '../auth/viewer.ts';
 import { type Db, database } from '../core/db.ts';
 import type { Env } from '../core/env.ts';
-import { errorResponse, gone, refuse } from '../core/errors.ts';
+import { gone, refuse, socketRefusal } from '../core/errors.ts';
 import { type App, implement } from '../core/implement.ts';
 import { mustBeOurPage } from '../core/request.ts';
 import { roomMembers, rooms, users } from '../db/schema/index.ts';
@@ -184,7 +184,7 @@ export function roomRoutes(app: App) {
       c.executionCtx.waitUntil(afterEntering(c.env, request, room, viewer, session));
       return answer;
     } catch (error) {
-      return errorResponse(error, 'GET /ws/rooms/:id');
+      return socketRefusal(error, 'GET /ws/rooms/:id');
     }
   });
 }

@@ -133,6 +133,10 @@ describe.each([false, true])('who comes and goes (the room sleeps in between: %s
     asha.drop();
     room.advance(31_000);
     expect(texts(ben)).toEqual(['asha joined', 'asha left']);
+    expect(said(ben).map((line) => line.moved)).toEqual([
+      { name: 'asha', in: true },
+      { name: 'asha', in: false },
+    ]);
   });
 
   it('says in the same line what became of the call', () => {

@@ -25,13 +25,37 @@ const PLACES: Place[] = [
     path: () => '/signin',
     ready: (page) => page.getByRole('button', { name: 'Sign in' }).waitFor(),
     // Set at 120 before the design and passwords were in. React and the router alone are 90.
-    script: 145,
+    script: 140,
   },
   {
     name: 'Home',
     path: () => '/',
     ready: (page) => page.getByRole('button', { name: 'New room' }).waitFor(),
-    script: 160,
+    script: 150,
+  },
+  {
+    name: 'Rooms',
+    path: async (visitor) => (await visitor.makeRoom()) && '/rooms',
+    ready: (page) => page.getByRole('main').getByText('Film night').first().waitFor(),
+    script: 150,
+  },
+  {
+    name: 'A room’s details',
+    path: async (visitor) => `/rooms/${(await visitor.makeRoom()).id}`,
+    ready: (page) => page.getByRole('heading', { name: 'Film night' }).waitFor(),
+    script: 195,
+  },
+  {
+    name: 'You',
+    path: () => '/you',
+    ready: (page) => page.getByRole('button', { name: 'Sign out' }).waitFor(),
+    script: 165,
+  },
+  {
+    name: 'Settings',
+    path: () => '/you/settings',
+    ready: (page) => page.getByRole('heading', { name: 'Settings' }).waitFor(),
+    script: 165,
   },
   {
     name: 'A room',
@@ -89,6 +113,8 @@ for (const { name, signedOut, role, path, ready, script } of PLACES) {
     const load = await measureLoad(asha.context, address, ready);
     info.annotations.push({ type: 'load', description: JSON.stringify(load) });
     console.info(name, JSON.stringify(load));
+    expect(load.up, 'the page says when it is up').toBeGreaterThan(0);
+    expect(load.late, 'asked for one after the other: see apps/web/vite/firstLoad.ts').toEqual([]);
     expect(load.script, 'kB of script').toBeLessThanOrEqual(script);
     expect(load.shift, 'things jumping about').toBeLessThanOrEqual(0.05);
   });

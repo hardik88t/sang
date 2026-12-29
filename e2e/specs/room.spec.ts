@@ -1,21 +1,7 @@
 // Coming into a room, and staying the same person in it through everything a connection can do.
 import type { Page } from '@playwright/test';
-import type { Person } from '../kit/person.ts';
+import { enter, people, row, showPeople } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
-
-/** Goes into a room and has the list of people beside the film. */
-async function enter(who: Person, id: string, name = 'Film night') {
-  await who.open(`/r/${id}`);
-  await showPeople(who.page, name);
-}
-/** The room's name, with who is here under it, opens the list. */
-const showPeople = (page: Page, name = 'Film night') =>
-  page
-    .getByRole('main')
-    .getByRole('button', { name: new RegExp(`^${name}`) })
-    .click();
-const people = (page: Page) => page.getByRole('list', { name: 'People here' }).getByRole('listitem');
-const row = (page: Page, who: Person) => people(page).filter({ hasText: who.name });
 
 /** Everything the page is told about the people from now on, so that a blink is seen as well. */
 async function writeDownPeople(page: Page): Promise<() => Promise<string[]>> {

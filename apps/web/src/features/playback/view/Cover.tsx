@@ -1,0 +1,114 @@
+import { CirclePlay, Library, LoaderCircle, PictureInPicture2, RotateCcw, Tv, VolumeX } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { useStore } from '@/app/useStore.ts';
+import { useStage } from '@/screens/room/stage.ts';
+import { Button } from '@/ui';
+import type { Playback } from '../playback.ts';
+
+/** Shows itself only when it lasts: most waits are over before anyone would read about them. */
+function Slowly({ ms, children }: { ms: number; children: ReactNode }) {
+  const [now, setNow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setNow(true), ms);
+    return () => clearTimeout(timer);
+  }, [ms]);
+  return now && children;
+}
+
+const Spinner = ({ size = 40 }: { size?: number }) => (
+  <LoaderCircle size={size} aria-hidden className="animate-spin text-on-film [animation-duration:1.4s]" />
+);
+
+/** What covers the picture when there is none of it to see: the poster, and that it's coming. Gets no touches. */
+export function Cover({ playback: { player } }: { playback: Playback }) {
+  const { mini } = useStage();
+  const movie = useStore(player.movie);
+  const { view } = useStore(player.room);
+  const opening = view?.opening ?? null;
+  const poster = movie.opened?.poster ?? movie.film?.thumb ?? null;
+  const { stage, on, covered, loading, pct } = movie;
+  const away = on === 'tv' || movie.small;
+  const hidden = stage === 'opening' || stage === 'failed' || covered || away || (stage === 'none' && opening);
+  const words = opening ? `Opening ${opening.title}` : pct !== null ? `Getting it ready to play here · ${pct}%` : null;
+  return (
+    <div className="pointer-events-none absolute inset-0">
+      {hidden && (
+        <div className="absolute inset-0 bg-black">
+          {poster && <img src={poster} alt="" className="size-full object-contain opacity-55" />}
+        </div>
+      )}
+      {(stage === 'opening' || (loading && stage === 'on') || opening) && (
+        <Slowly ms={stage === 'on' ? 700 : 250} key={stage}>
+          <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 p-4 text-center">
+            <Spinner size={mini ? 24 : 44} />
+            {!mini && words && <p className="words-on-film max-w-md font-semibold text-label">{words}</p>}
+          </div>
+        </Slowly>
+      )}
+    </div>
+  );
+}
+
+function Card({ children, title }: { children?: ReactNode; title: string }) {
+  return (
+    <section
+      aria-label={title}
+      className="pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 p-4 pt-14 text-center [@container_(min-height:330px)]:pt-4"
+    >
+      <p className="words-on-film line-clamp-3 max-w-md font-semibold text-label side:text-body">{title}</p>
+      <div className="pointer-events-auto flex flex-wrap justify-center gap-2">{children}</div>
+    </section>
+  );
+}
+
+/** What someone has to do before the film plays here. Over the place for touches, under the controls. */
+export function CoverButtons({ playback: { player }, onPick }: { playback: Playback; onPick: () => void }) {
+  const { mini } = useStage();
+  const movie = useStore(player.movie);
+  const { view } = useStore(player.room);
+  if (mini) return null;
+  if (movie.stage === 'failed')
+    return (
+      <Card title={movie.failed?.text ?? 'This film didn’t load.'}>
+        <Button look="main" small icon={RotateCcw} onClick={player.again}>
+          Try again
+        </Button>
+        <Button look="film" small icon={Library} onClick={onPick}>
+          Pick another
+        </Button>
+      </Card>
+    );
+  if (movie.tap === 'all')
+    return (
+      <Card title={view?.playing ? 'It’s playing. Join in' : 'Tap to start'}>
+        <Button look="main" icon={CirclePlay} onClick={() => player.do({ do: 'play' })}>
+          Play
+        </Button>
+      </Card>
+    );
+  if (movie.tap === 'sound')
+    return (
+      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--foot,0px)+12%)] grid place-items-center">
+        <Button look="film" icon={VolumeX} className="pointer-events-auto" onClick={() => player.setMuted(false)}>
+          Tap for sound
+        </Button>
+      </div>
+    );
+  if (movie.on === 'tv')
+    return (
+      <Card title={`Playing on ${player.tv?.state.get().name ?? 'the TV'}`}>
+        <Button look="film" small icon={Tv} onClick={() => player.tv?.leave()}>
+          Play here again
+        </Button>
+      </Card>
+    );
+  if (movie.small && movie.on === 'video')
+    return (
+      <Card title="The film is in the small window">
+        <Button look="film" small icon={PictureInPicture2} onClick={() => void player.toggleSmall()}>
+          Bring it back
+        </Button>
+      </Card>
+    );
+  return null;
+}

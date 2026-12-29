@@ -1,0 +1,154 @@
+import { createStore } from '@sang/kit';
+import {
+  Captions as CaptionsIcon,
+  Cast,
+  Lock,
+  Maximize,
+  Minimize,
+  PictureInPicture2,
+  RectangleHorizontal,
+  Settings2,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useSelect, useStore } from '@/app/useStore.ts';
+import { Controls, FilmButton } from '@/screens/room/Controls.tsx';
+import { useStage } from '@/screens/room/stage.ts';
+import { clock as clockText, say, useMedia } from '@/ui';
+import type { TvState } from '../../cast/tv.ts';
+import type { Playback } from '../playback.ts';
+import type { Player } from '../player/player.ts';
+import { SeekBar } from './SeekBar.tsx';
+import { Sound, type SoundButton } from './Sound.tsx';
+
+export interface FilmControlsProps {
+  playback: Playback;
+  /** The room's own: call, queue, chat. Watching alone there's only the queue. */
+  buttons?: ReactNode;
+  soundButton?: SoundButton | undefined;
+  /** Another device of theirs shows the film; this one only moves it. */
+  remote?: boolean;
+  /** The top reactions, along the line. */
+  marks?: ReactNode;
+  onFull: (on: boolean) => void;
+}
+
+function useTime({ player, look }: Playback, short: boolean): string {
+  const now = useSelect(player.clock, (c) => Math.floor(c.time));
+  const length = useSelect(player.clock, (c) => c.length);
+  const live = useSelect(player.movie, (m) => m.live);
+  const finding = useSelect(look, (l) => l.finding);
+  if (live) return 'Live';
+  const at = clockText(finding ?? now);
+  return length && !short ? `${at} / ${clockText(length)}` : at;
+}
+
+/** Puts captions on or off: the one they had, or the first. */
+export function toggleCaptions({ captions }: Player, last: { id: string | null }) {
+  const { on, list } = captions.state.get();
+  if (on) {
+    last.id = on;
+    return captions.pick(null);
+  }
+  const back = list.find((c) => c.id === last.id) ?? list[0];
+  if (back) captions.pick(back.id);
+  else say('This film has no captions. Add your own in the film’s settings');
+}
+const lastCaption = { id: null as string | null };
+
+export async function pickTv(player: Player) {
+  const { tv } = player;
+  if (!tv) return;
+  const { name, ready, found } = tv.state.get();
+  if (name) tv.leave();
+  else if (!ready || !found)
+    say('No TV found. It needs Google Cast (a Chromecast, or a TV with it built in) and the same Wi-Fi as this device');
+  else await tv.choose();
+}
+
+const noTv = createStore<TvState>({ ready: false, found: false, name: null });
+
+/** Everything along the film's lower edge. */
+export function FilmControls({ playback, buttons, soundButton, remote, marks, onFull }: FilmControlsProps) {
+  const { player, look } = playback;
+  const { layout, side, setSide } = useStage();
+  const { view } = useStore(player.room);
+  const time = useTime(playback, layout === 'tall');
+  const pausedHere = useSelect(player.movie, (m) => m.pausedHere);
+  const caption = useSelect(player.captions.state, (c) => c.on !== null);
+  const captions = useSelect(player.captions.state, (c) => c.list.length > 0);
+  const on = useSelect(player.movie, (m) => m.on);
+  const tv = useStore(player.tv?.state ?? noTv);
+  const locked = useSelect(look, (l) => l.locked);
+  const finger = useMedia('(pointer: coarse)');
+  if (locked) return null;
+
+  const upright = layout === 'upright';
+  const wide = layout === 'wide';
+  const full = layout === 'side' || layout === 'tall';
+  const playing = Boolean(view?.playing) && !view?.over && !view?.hold && !pausedHere;
+  return (
+    <Controls
+      playing={playing}
+      over={Boolean(view?.over)}
+      alone={playback.alone}
+      onToggle={() => player.do({ do: 'toggle' })}
+      time={time}
+      seek={!upright && <SeekBar playback={playback} marks={marks} />}
+      start={
+        <>
+          {!remote && <Sound player={player} slider={wide} button={soundButton} />}
+          {view && view.rate !== 1 && !view.boost && (
+            <button
+              type="button"
+              aria-label={`Playing at ${view.rate}×. Back to normal, for everyone`}
+              onClick={() => player.do({ do: 'rate', rate: 1 })}
+              className="tap numbers order-last ml-1 h-7 rounded-full bg-film-shade px-2.5 font-semibold text-on-film text-small"
+            >
+              {view.rate}×
+            </button>
+          )}
+        </>
+      }
+      end={
+        <>
+          {buttons}
+          {(tv.found || tv.name) && layout !== 'tall' && on !== 'youtube' && (
+            <FilmButton
+              label={tv.name ? `Stop playing on ${tv.name}` : 'Play on a TV'}
+              icon={Cast}
+              on={tv.name !== null}
+              onClick={() => void pickTv(player)}
+            />
+          )}
+          {captions && layout !== 'tall' && (
+            <FilmButton
+              label="Captions"
+              icon={CaptionsIcon}
+              on={caption}
+              onClick={() => toggleCaptions(player, lastCaption)}
+            />
+          )}
+          <FilmButton label="Film settings" icon={Settings2} onClick={() => look.set({ settings: 'all' })} />
+          {full && finger && (
+            <FilmButton label="Lock the screen" icon={Lock} onClick={() => look.set({ locked: true })} />
+          )}
+          {wide && on === 'video' && (
+            <FilmButton label="Picture in picture" icon={PictureInPicture2} onClick={() => void player.toggleSmall()} />
+          )}
+          {wide && (
+            <FilmButton
+              label={side ? 'Wide picture' : 'Show what’s beside the film'}
+              icon={RectangleHorizontal}
+              onClick={() => setSide(side ? null : playback.alone ? 'queue' : 'chat')}
+            />
+          )}
+          <FilmButton
+            label={full ? 'Leave fullscreen' : 'Fullscreen'}
+            icon={full ? Minimize : Maximize}
+            onClick={() => onFull(!full)}
+          />
+        </>
+      }
+    />
+  );
+}

@@ -4,6 +4,7 @@ import { SANG } from '../kit/beta.ts';
 import { deploy, NEWER } from '../kit/deploy.ts';
 import { hasFilm, isWhole, settles } from '../kit/device.ts';
 import { GOOD } from '../kit/line.ts';
+import { whileTidying } from '../kit/memory.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test, type World } from '../kit/test.ts';
 import { film, plays, second, wake } from '../kit/watching.ts';
@@ -147,6 +148,17 @@ test('a film goes on when its site hangs up, goes silent or is slow to answer', 
   expect(n).toBe(3);
   await expect.poll(() => plays(page)).toBe(true);
   world.films.trouble = () => undefined;
+});
+
+test('a film comes whole also when the browser tidies its memory all the time', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { key } = await hasFilm(asha, world, 'Windmill', heavy);
+  await asha.open('/library');
+  await settles(asha);
+  await asha.open(`/watch/${key}`);
+  await expect.poll(() => page.workers().length).toBe(1);
+  await whileTidying(page, () => expect.poll(() => isWhole(page), { timeout: 20_000 }).toBe(true));
 });
 
 test('a jump to what isn’t here plays at once, and is saved', async ({ world, person }) => {

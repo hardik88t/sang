@@ -44,7 +44,10 @@ async function hold(page: Page, on: Locator) {
   await page.mouse.up();
 }
 
-test('a pasted Drive folder becomes a playlist that keeps up with it [Q-199] [Q-200]', async ({ world, person }) => {
+test('a pasted Drive folder becomes a playlist that keeps up with it, and opens by its address [Q-109] [Q-199] [Q-200]', async ({
+  world,
+  person,
+}) => {
   const asha = await person('asha');
   const folder = world.drive.folder(`Lantern films ${asha.name}`);
   world.drive.film('Lantern 1.mp4', film(), folder);
@@ -68,6 +71,9 @@ test('a pasted Drive folder becomes a playlist that keeps up with it [Q-199] [Q-
   await page.getByRole('button', { name: 'Look for new ones' }).click();
   await expect(videos(page)).toHaveCount(3);
   await expect(page.getByText('1 new video')).toBeVisible();
+
+  await page.reload();
+  await expect(videos(page)).toHaveCount(3);
 });
 
 test('hold one, tap the others: watched, a playlist, taken out, removed [Q-444]', async ({ world, person }) => {

@@ -96,7 +96,7 @@ export const VideoDetails = z.extend(VideoCard, {
   page: z.nullable(z.string()),
   share: z.nullable(z.string()),
   /** The playlists they can see that it's in. */
-  playlists: z.array(z.object({ id: z.string(), name: z.string(), mine: z.boolean() })),
+  playlists: z.array(z.object({ id: z.string(), name: z.string(), mine: z.boolean(), follows: z.nullable(Followed) })),
   /** It follows a playlist of theirs, so its own level can't be set. */
   levelFrom: z.nullable(z.string()),
 });

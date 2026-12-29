@@ -227,6 +227,9 @@ describe('a playlist that follows a folder', () => {
     expect((await ann.call(library.add, { links: [folderLink('show')] })).playlists[0]?.id).toBe(id);
     // But one of its videos may have a name of its own.
     const [first] = (await ann.call(library.videos, { in: id as 'mine' })).videos;
+    expect((await ann.call(library.video, { key: first?.key ?? '' })).playlists).toEqual([
+      { id, name: 'show', mine: true, follows: 'drive_folder' },
+    ]);
     await ann.call(library.change, { key: first?.key ?? '', title: 'Pilot' });
     expect(await titles(ann, id)).toEqual(['Pilot', 'Episode 2', 'Episode 10']);
   });

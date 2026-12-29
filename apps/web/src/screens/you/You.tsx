@@ -2,11 +2,18 @@ import { Download, HardDrive, KeyRound, LogOut, Settings2, ShieldCheck, Smartpho
 import type { ReactNode } from 'react';
 import { Button, bytes, count, Face, LinkRow, Notice, Page, PageTitle, Rows, Tag } from '@/ui';
 
+/** What makes Sang an app on this device. */
+export interface AppOffer {
+  label: string;
+  note: string;
+  size?: string;
+  onPress: () => void;
+}
+
 export interface YouProps {
   me: { name: string; admin: boolean };
   downloads: { videos: number; bytes: number; running: number };
-  /** Only while it can be installed. */
-  onInstall?: () => void;
+  app: AppOffer | null;
   version: string;
   /** Signing out has its own states: it isn't done until the server has heard it. */
   leaving: 'no' | 'busy' | 'later';
@@ -15,7 +22,7 @@ export interface YouProps {
   children?: ReactNode;
 }
 
-export function You({ me, downloads: d, onInstall, version, leaving, onSignOut, children }: YouProps) {
+export function You({ me, downloads: d, app, version, leaving, onSignOut, children }: YouProps) {
   return (
     <Page title="You" hero width="list">
       <div className="mb-8 flex items-center gap-4 side:-mt-2">
@@ -41,14 +48,6 @@ export function You({ me, downloads: d, onInstall, version, leaving, onSignOut, 
         />
         <LinkRow icon={Settings2} label="Settings" note="Look, sound, reactions, on this device" href="/you/settings" />
         <LinkRow icon={KeyRound} label="Account" note="Password, and where you’re signed in" href="/you/account" />
-        {onInstall && (
-          <LinkRow
-            icon={Smartphone}
-            label="Install Sang"
-            note="As an app on this device, with its own icon"
-            onClick={onInstall}
-          />
-        )}
       </Rows>
       {me.admin && (
         <Rows title="Sang">
@@ -64,6 +63,14 @@ export function You({ me, downloads: d, onInstall, version, leaving, onSignOut, 
       <Button icon={LogOut} busy={leaving === 'busy'} onClick={onSignOut}>
         {leaving === 'busy' ? 'Signing out' : 'Sign out'}
       </Button>
+      {/* It is known a moment after the page is there. Nothing one is about to press lies under it. */}
+      {app && (
+        <div className="mt-8">
+          <Rows title="The app">
+            <LinkRow icon={Smartphone} label={app.label} note={app.note} value={app.size} onClick={app.onPress} />
+          </Rows>
+        </div>
+      )}
       <p className="mt-6 text-faint text-small">Version {version}</p>
     </Page>
   );

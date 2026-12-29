@@ -249,7 +249,7 @@ export function Screen({
       <You
         me={{ name: 'asha', admin: true }}
         downloads={{ videos: 2, bytes: 3.4e9, running: 1 }}
-        onInstall={nope}
+        app={{ label: 'Install Sang', note: 'As an app on this device, with its own icon', onPress: nope }}
         version="2026.12.29"
         leaving="no"
         onSignOut={nope}

@@ -140,6 +140,24 @@ describe('in the call until they leave', () => {
     expect([asha.now().mic, devices.made.length]).toEqual([true, 1]);
   });
 
+  it.each([
+    ['cam', 'mic'],
+    ['mic', 'cam'],
+  ] as const)('a press on the %s while the %s is still opening: on for the others and for you', async (what, first) => {
+    devices.wait();
+    const [asha, ben] = [person('asha'), person('ben')];
+    await ben.join(false);
+    await asha.join(first === 'mic', first === 'cam');
+    const pressed = asha.call.toggle(what);
+    devices.answer();
+    await pressed;
+    await pass();
+    expect([asha.now(), ben.call.others.get()[0]]).toMatchObject([
+      { mic: true, cam: true, busy: false },
+      { mic: true, cam: true },
+    ]);
+  });
+
   it('says how they left their mic and camera, and being muted isn’t it [Q-305]', async () => {
     const [asha, ben] = await two();
     await asha.call.toggle('cam');

@@ -80,6 +80,8 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
     onMany(what, [...picking.ids]);
     picking.stop();
   };
+  // Nothing to look through yet.
+  const blank = of.state === 'ready' && !narrowed && !films.length && !of.data.playlists.length;
   const [title, text] = NONE[view.tab];
   const nothing: ReactNode = narrowed ? (
     <Empty
@@ -124,43 +126,45 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
       }
     >
       <TabLinks label="Library" current={view.tab} tabs={TABS.map((t) => ({ ...t, href: hrefFor({ tab: t.id }) }))} />
-      <div className="mt-4 mb-5 flex flex-wrap items-center gap-2">
-        <SearchField
-          className="min-w-52 flex-1 side:max-w-80"
-          label="Search your Library"
-          value={view.q}
-          onValue={(v) => onView({ q: v })}
-        />
-        {view.tab !== 'history' && (
-          <Pick label="Order" value={view.sort} onChange={(e) => onView({ sort: e.target.value as LibrarySort })}>
-            <option value="new">Newest</option>
-            <option value="az">A to Z</option>
-            <option value="za">Z to A</option>
-          </Pick>
-        )}
-        {(view.tab === 'videos' || view.tab === 'playlists') && (
-          <Pick
-            label="Who can see it"
-            value={view.level}
-            onChange={(e) => onView({ level: e.target.value as LibraryView['level'] })}
-          >
-            <option value="any">Any level</option>
-            <option value="private">Private</option>
-            <option value="unlisted">Unlisted</option>
-            <option value="public">Public</option>
-          </Pick>
-        )}
-        {view.tab === 'videos' && (
-          <Button
-            small
-            aria-pressed={view.loose}
-            onClick={() => onView({ loose: !view.loose })}
-            look={view.loose ? 'chosen' : 'plain'}
-          >
-            Not in a playlist
-          </Button>
-        )}
-      </div>
+      {!blank && (
+        <div className="mt-4 mb-5 flex flex-wrap items-center gap-2">
+          <SearchField
+            className="min-w-52 flex-1 side:max-w-80"
+            label="Search your Library"
+            value={view.q}
+            onValue={(v) => onView({ q: v })}
+          />
+          {view.tab !== 'history' && (
+            <Pick label="Order" value={view.sort} onChange={(e) => onView({ sort: e.target.value as LibrarySort })}>
+              <option value="new">Newest</option>
+              <option value="az">A to Z</option>
+              <option value="za">Z to A</option>
+            </Pick>
+          )}
+          {(view.tab === 'videos' || view.tab === 'playlists') && (
+            <Pick
+              label="Who can see it"
+              value={view.level}
+              onChange={(e) => onView({ level: e.target.value as LibraryView['level'] })}
+            >
+              <option value="any">Any level</option>
+              <option value="private">Private</option>
+              <option value="unlisted">Unlisted</option>
+              <option value="public">Public</option>
+            </Pick>
+          )}
+          {view.tab === 'videos' && (
+            <Button
+              small
+              aria-pressed={view.loose}
+              onClick={() => onView({ loose: !view.loose })}
+              look={view.loose ? 'chosen' : 'plain'}
+            >
+              Not in a playlist
+            </Button>
+          )}
+        </div>
+      )}
       <PageState
         of={of}
         skeleton={

@@ -7,7 +7,7 @@ import { Sheet } from './sheet.tsx';
 export interface MenuListProps {
   wide: boolean;
   open: boolean;
-  onOpen: (open: boolean) => void;
+  onClose: () => void;
   title: string;
   list: MenuAction[][];
   header?: ReactNode;
@@ -29,10 +29,10 @@ function Line({ action }: { action: MenuAction }) {
 }
 
 /** What a menu shows once it's open. By itself so that a page full of closed menus doesn't have to load any of it. */
-export function MenuList({ wide, open, onOpen, title, list, header, anchor }: MenuListProps) {
+export function MenuList({ wide, open, onClose, title, list, header, anchor }: MenuListProps) {
   if (wide)
     return (
-      <Menu.Root open={open} onOpenChange={onOpen}>
+      <Menu.Root open={open} onOpenChange={(now) => now || onClose()}>
         <Menu.Portal>
           <Menu.Positioner
             anchor={anchor}
@@ -69,7 +69,7 @@ export function MenuList({ wide, open, onOpen, title, list, header, anchor }: Me
       </Menu.Root>
     );
   return (
-    <Sheet open={open} onClose={() => onOpen(false)} title={title}>
+    <Sheet open={open} onClose={onClose} title={title}>
       {header}
       {list.map((g, i) => (
         <ul key={g[0]?.label} className={cx('-mx-3', i > 0 && 'mt-1.5 border-line border-t pt-1.5')}>
@@ -79,7 +79,7 @@ export function MenuList({ wide, open, onOpen, title, list, header, anchor }: Me
                 type="button"
                 disabled={a.disabled}
                 onClick={() => {
-                  onOpen(false);
+                  onClose();
                   a.onSelect();
                 }}
                 className={cx(

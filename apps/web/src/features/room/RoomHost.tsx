@@ -2,9 +2,8 @@ import { CLOSE, routes } from '@sang/protocol';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { UserX } from 'lucide-react';
-import { lazy, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ask, sentence } from '@/app/api.ts';
-import { Later } from '@/app/Later.tsx';
 import { meQuery } from '@/app/queries.ts';
 import { currentRoom, leaveRoom, type RoomSession } from '@/app/room.ts';
 import { useStore } from '@/app/useStore.ts';
@@ -13,7 +12,7 @@ import { PeopleHere } from '@/screens/room/PeopleHere.tsx';
 import { type Ending, RoomEnded } from '@/screens/room/RoomEnded.tsx';
 import { RoomFrame } from '@/screens/room/RoomFrame.tsx';
 import { shareRoom } from '@/screens/rooms/share.ts';
-import { say } from '@/ui';
+import { later, say } from '@/ui';
 import { RoomChat } from '../chat/RoomChat.tsx';
 import { OverControls } from '../together/OverControls.tsx';
 import { OverFilm } from '../together/OverFilm.tsx';
@@ -21,9 +20,7 @@ import { OverRoom } from '../together/OverRoom.tsx';
 import { peopleHere } from './people.ts';
 import { useRoomFilm } from './useRoomFilm.tsx';
 
-const ReactionsSheet = lazy(async () => ({
-  default: (await import('../reactions/ReactionsSheet.tsx')).ReactionsSheet,
-}));
+const ReactionsSheet = later(async () => (await import('../reactions/ReactionsSheet.tsx')).ReactionsSheet);
 
 const ENDINGS: Record<number, Ending> = {
   [CLOSE.left]: 'left',
@@ -151,9 +148,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
         onShare={share}
       />
       {film.sheets}
-      <Later when={customizing}>
-        <ReactionsSheet open={customizing} onClose={() => setCustomizing(false)} />
-      </Later>
+      <ReactionsSheet open={customizing} onClose={() => setCustomizing(false)} />
     </>
   );
 }

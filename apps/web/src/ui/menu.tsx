@@ -1,6 +1,7 @@
 import { EllipsisVertical } from 'lucide-react';
-import { lazy, type ReactElement, type ReactNode, Suspense, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, useRef, useState } from 'react';
 import { type Icon, IconButton } from './button.tsx';
+import { later } from './later.tsx';
 import { useWide } from './media.ts';
 
 export interface MenuAction {
@@ -18,8 +19,10 @@ export type MenuGroups = ReadonlyArray<ReadonlyArray<MenuAction | false | null |
 const tidy = (groups: MenuGroups): MenuAction[][] =>
   groups.map((g) => g.filter((a): a is MenuAction => Boolean(a))).filter((g) => g.length > 0);
 
-const fetchList = () => import('./menu-list.tsx');
-const MenuList = lazy(async () => ({ default: (await fetchList()).MenuList }));
+const list = () => import('./menu-list.tsx');
+const MenuList = later(async () => (await list()).MenuList);
+/** As a finger or the focus comes near. If it fails here, opening it says so. */
+const fetchList = () => void list().catch(() => {});
 
 /** ⋮ on anything. A sheet with big rows on a phone, a pop-up beside the button on a laptop. */
 export function MoreMenu({
@@ -61,8 +64,8 @@ export function ActionMenu({
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false); // stays after the first time, so it can leave as it came
-  const list = tidy(groups);
-  if (!list.length) return null;
+  const actions = tidy(groups);
+  if (!actions.length) return null;
   const Trigger = trigger.type as React.ElementType;
   const show = () => {
     setUsed(true);
@@ -85,17 +88,15 @@ export function ActionMenu({
         }}
       />
       {used && (
-        <Suspense>
-          <MenuList
-            wide={wide}
-            open={open}
-            onOpen={setOpen}
-            title={title}
-            list={list}
-            header={header}
-            anchor={button}
-          />
-        </Suspense>
+        <MenuList
+          wide={wide}
+          open={open}
+          onClose={() => setOpen(false)}
+          title={title}
+          list={actions}
+          header={header}
+          anchor={button}
+        />
       )}
     </>
   );

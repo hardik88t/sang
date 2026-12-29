@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useLocation, useRouteContext } from '@tanstack/react-router';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { followLibrary, playlistsQuery } from '@/features/library/queries.ts';
 import { playlistView } from '@/features/library/view.ts';
 import { useRooms } from '@/screens/rooms/useRooms.ts';
-import { useMedia, whenQuiet } from '@/ui';
+import { later, useMedia, whenQuiet } from '@/ui';
 import { Frame } from './Frame.tsx';
 import { type SheetAsk, type Sheets, SheetsContext } from './sheets.ts';
 
@@ -15,10 +15,10 @@ const CODE = {
   add: () => import('./AddHost.tsx'),
   library: () => import('./LibrarySheets.tsx'),
 };
-const NewRoomHost = lazy(async () => ({ default: (await CODE.newRoom()).NewRoomHost }));
-const SearchHost = lazy(async () => ({ default: (await CODE.search()).SearchHost }));
-const AddHost = lazy(async () => ({ default: (await CODE.add()).AddHost }));
-const LibrarySheets = lazy(async () => ({ default: (await CODE.library()).LibrarySheets }));
+const NewRoomHost = later(async () => (await CODE.newRoom()).NewRoomHost);
+const SearchHost = later(async () => (await CODE.search()).SearchHost);
+const AddHost = later(async () => (await CODE.add()).AddHost);
+const LibrarySheets = later(async () => (await CODE.library()).LibrarySheets);
 
 /** Around every page of someone who is signed in, except the inside of a room. */
 export function Shell() {
@@ -63,7 +63,7 @@ export function Shell() {
   useEffect(() => {
     if (!settled) return undefined;
     return whenQuiet(() => {
-      for (const get of Object.values(CODE)) void get();
+      for (const get of Object.values(CODE)) get().catch(() => {}); // It is asked for again when it's opened.
     });
   }, [settled]);
   return (
@@ -80,19 +80,10 @@ export function Shell() {
       </Frame>
       {shown.sheets.map(({ ask, n }) => {
         const common = { open: shown.open === n, onClose: close, onOpen: sheets.open };
-        return (
-          <Suspense key={n}>
-            {ask.is === 'newRoom' ? (
-              <NewRoomHost {...common} bring={ask.bring} />
-            ) : ask.is === 'search' ? (
-              <SearchHost {...common} start={ask.text} rooms={views} />
-            ) : ask.is === 'add' ? (
-              <AddHost {...common} ask={ask} />
-            ) : (
-              <LibrarySheets {...common} ask={ask} />
-            )}
-          </Suspense>
-        );
+        if (ask.is === 'newRoom') return <NewRoomHost key={n} {...common} bring={ask.bring} />;
+        if (ask.is === 'search') return <SearchHost key={n} {...common} start={ask.text} rooms={views} />;
+        if (ask.is === 'add') return <AddHost key={n} {...common} ask={ask} />;
+        return <LibrarySheets key={n} {...common} ask={ask} />;
       })}
     </SheetsContext>
   );

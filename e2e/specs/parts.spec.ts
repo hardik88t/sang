@@ -1,0 +1,98 @@
+// The app comes in parts, each fetched when it's needed. Sometimes one can't be had.
+import type { Page } from '@playwright/test';
+import { SANG } from '../kit/beta.ts';
+import type { Person } from '../kit/person.ts';
+import { expect, test } from '../kit/test.ts';
+
+/** In a room, which goes on in its corner while they look at other pages. */
+async function inRoomInCorner(who: Person) {
+  await who.open(`/r/${(await who.makeRoom('Slow evening')).id}`);
+  await who.page.getByRole('button', { name: 'Keep watching in a corner' }).click();
+  await expect(corner(who.page)).toBeVisible();
+  await expect(title(who.page, 'Home')).toBeAttached();
+}
+const corner = (page: Page) => page.getByRole('region', { name: /Slow evening/ });
+const to = (page: Page, name: string) =>
+  page.getByRole('link', { name, exact: true }).filter({ visible: true }).first().click();
+const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
+
+test('without a connection a page says so, the room stays, and the page comes with the connection', async ({
+  person,
+}) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await inRoomInCorner(asha);
+  asha.line.set('cut');
+  await to(page, 'Rooms');
+  await expect(page.getByText('Sang can’t be reached. Check your connection')).toBeVisible();
+  await expect(corner(page)).toBeVisible();
+  asha.line.set('open');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(title(page, 'Rooms')).toBeVisible();
+  await expect(corner(page)).toBeVisible();
+});
+
+test('without a connection a menu says why it stays closed, and opens the next time', async ({ person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await asha.makeRoom('Slow evening');
+  await asha.open('/rooms');
+  const more = page.getByRole('button', { name: 'More for Slow evening' });
+  await expect(more).toBeVisible();
+  const said = page.getByRole('region', { name: 'Notifications' });
+  await expect(said).toBeAttached();
+  asha.line.set('cut');
+  await more.click();
+  await expect(said.getByText('Sang can’t be reached. Check your connection')).toBeVisible();
+  await expect(title(page, 'Rooms')).toBeVisible();
+  asha.line.set('open');
+  await more.click();
+  await expect(page.getByRole('menuitem').or(page.getByRole('dialog').getByRole('button')).first()).toBeVisible();
+});
+
+test.describe('once a newer Sang has taken its place', () => {
+  /** As after a deploy: the parts this page knows of are gone, until the page itself is loaded again. */
+  async function replace(page: Page) {
+    let old = true;
+    page.on('request', (request) => {
+      if (request.isNavigationRequest()) old = false;
+    });
+    await page.route(`https://${SANG}/assets/**`, (route) => (old ? route.fulfill({ status: 404 }) : route.fallback()));
+  }
+
+  test('a page loads itself again when nothing is lost by it', async ({ person }) => {
+    const asha = await person('asha');
+    const { page } = asha;
+    await asha.open('/');
+    await expect(title(page, 'Home')).toBeAttached();
+    await replace(page);
+    const loaded = page.waitForEvent('load');
+    await to(page, 'Rooms');
+    await loaded;
+    await expect(title(page, 'Rooms')).toBeVisible();
+  });
+
+  test('a page leaves it to someone who is in a room', async ({ person }) => {
+    const asha = await person('asha');
+    const { page } = asha;
+    await inRoomInCorner(asha);
+    await replace(page);
+    await to(page, 'Rooms');
+    await expect(title(page, 'There’s a new Sang')).toBeVisible();
+    await expect(corner(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Load again' }).click();
+    await expect(title(page, 'Rooms')).toBeVisible();
+  });
+});
+
+test('a part that is gone is never answered with a page, which a browser would keep in its place', async ({
+  person,
+}) => {
+  const asha = await person('asha');
+  const answer = await asha.context.request.get(`https://${SANG}/assets/Home-from-before.js`);
+  expect(answer.status()).toBe(404);
+  expect(answer.headers()['cache-control']).toBe('no-store');
+  const page = await asha.context.request.get(`https://${SANG}/an/address/of/a/page`);
+  expect(page.status()).toBe(200);
+  expect(page.headers()['content-type']).toContain('text/html');
+});

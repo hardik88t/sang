@@ -53,8 +53,8 @@ export function Still(props: StillProps) {
         />
       ) : (
         !bare && (
-          <span aria-hidden className="absolute inset-0 line-clamp-3 p-3 font-voice text-heading text-white">
-            {title}
+          <span aria-hidden className="absolute inset-0 p-3 font-voice text-heading text-white">
+            <span className="line-clamp-3">{title}</span>
           </span>
         )
       )}

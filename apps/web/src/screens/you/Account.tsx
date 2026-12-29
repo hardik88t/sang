@@ -1,7 +1,7 @@
 import type { OwnSession } from '@sang/protocol';
 import { KeyRound, Laptop, Smartphone, Trash2, Tv } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
-import { ago, Button, Empty, LinkRow, type Loaded, Page, PageState, RowBones, Rows, RowText, Tag } from '@/ui';
+import { useState } from 'react';
+import { ago, Button, Empty, LinkRow, type Loaded, later, Page, PageState, RowBones, Rows, RowText, Tag } from '@/ui';
 import { Brought, type BroughtProps } from './Brought.tsx';
 
 export interface AccountProps {
@@ -23,9 +23,10 @@ export interface AccountProps {
   onSheet: () => void;
 }
 // Few people open these, and a sheet is a fifth of what this page loads.
-const PasswordSheet = lazy(async () => ({ default: (await import('./account-sheets.tsx')).PasswordSheet }));
-const DeleteSheet = lazy(async () => ({ default: (await import('./account-sheets.tsx')).DeleteSheet }));
-const BringSheet = lazy(async () => ({ default: (await import('./account-sheets.tsx')).BringSheet }));
+const sheets = () => import('./account-sheets.tsx');
+const PasswordSheet = later(async () => (await sheets()).PasswordSheet);
+const DeleteSheet = later(async () => (await sheets()).DeleteSheet);
+const BringSheet = later(async () => (await sheets()).BringSheet);
 
 const deviceIcon = (d: string) => (/tv/i.test(d) ? Tv : /android|iphone|ipad|phone/i.test(d) ? Smartphone : Laptop);
 
@@ -85,11 +86,9 @@ export function Account(p: AccountProps) {
       <Button look="danger" icon={Trash2} onClick={() => open('delete')}>
         Delete your account
       </Button>
-      <Suspense fallback={null}>
-        {sheet === 'password' && <PasswordSheet {...p} onClose={close} />}
-        {sheet === 'delete' && <DeleteSheet {...p} onClose={close} />}
-        {sheet === 'bring' && <BringSheet {...p} onClose={close} />}
-      </Suspense>
+      {sheet === 'password' && <PasswordSheet {...p} onClose={close} />}
+      {sheet === 'delete' && <DeleteSheet {...p} onClose={close} />}
+      {sheet === 'bring' && <BringSheet {...p} onClose={close} />}
     </Page>
   );
 }

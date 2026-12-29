@@ -5,10 +5,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc && tsc -p tsconfig.node.json"
+    "typecheck": "tsc && tsc -p tsconfig.node.json",
+    "gallery": "vite gallery -c gallery/vite.config.ts --port 5180",
+    "looks": "tsc -p gallery && playwright test -c gallery"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
+    "@dicebear/core": "10.7.2",
+    "@dicebear/styles": "10.6.0",
     "@sang/kit": "workspace:*",
     "@sang/protocol": "workspace:*",
     "@sang/room": "workspace:*",
@@ -18,15 +22,17 @@
     "lucide-react": "1.96.0",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "sonner": "2.0.8",
+    "tailwind-merge": "3.7.3",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.0",
+    "axe-core": "4.14.1",
     "tailwindcss": "4.3.5",
     "vite": "8.4.6"
   }

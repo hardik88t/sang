@@ -1,0 +1,70 @@
+import { Download, HardDrive, KeyRound, LogOut, Settings2, ShieldCheck, Smartphone } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Button, bytes, count, Face, LinkRow, Notice, Page, PageTitle, Rows, Tag } from '@/ui';
+
+export interface YouProps {
+  me: { name: string; admin: boolean };
+  downloads: { videos: number; bytes: number; running: number };
+  /** Only while it can be installed. */
+  onInstall?: () => void;
+  version: string;
+  /** Signing out has its own states: it isn't done until the server has heard it. */
+  leaving: 'no' | 'busy' | 'later';
+  onSignOut: () => void;
+  /** Bringing their Library over from the first Sang, or anything else that waits for them. */
+  children?: ReactNode;
+}
+
+export function You({ me, downloads: d, onInstall, version, leaving, onSignOut, children }: YouProps) {
+  return (
+    <Page title="You" hero width="list">
+      <div className="mb-8 flex items-center gap-4 side:-mt-2">
+        <Face name={me.name} size={72} />
+        <div className="min-w-0">
+          <PageTitle>{me.name}</PageTitle>
+          {me.admin && <Tag>Admin</Tag>}
+        </div>
+      </div>
+      {children}
+      <Rows>
+        <LinkRow
+          icon={Download}
+          label="Downloads"
+          note={
+            d.running
+              ? `${count(d.running, 'video')} downloading`
+              : d.videos
+                ? `${count(d.videos, 'video')} on this device, ${bytes(d.bytes)}`
+                : 'Films to watch without internet'
+          }
+          href="/you/downloads"
+        />
+        <LinkRow icon={Settings2} label="Settings" note="Look, sound, reactions, on this device" href="/you/settings" />
+        <LinkRow icon={KeyRound} label="Account" note="Password, and where you’re signed in" href="/you/account" />
+        {onInstall && (
+          <LinkRow
+            icon={Smartphone}
+            label="Install Sang"
+            note="As an app on this device, with its own icon"
+            onClick={onInstall}
+          />
+        )}
+      </Rows>
+      {me.admin && (
+        <Rows title="Sang">
+          <LinkRow icon={ShieldCheck} label="Admin" note="People, invites, rooms, what rooms can do" href="/admin" />
+          <LinkRow icon={HardDrive} label="Storage" note="The copies Sang keeps" href="/admin/storage" />
+        </Rows>
+      )}
+      {leaving === 'later' && (
+        <Notice tone="warn" className="mb-4">
+          You’re offline, so you aren’t signed out yet. It happens as soon as you’re back.
+        </Notice>
+      )}
+      <Button icon={LogOut} busy={leaving === 'busy'} onClick={onSignOut}>
+        {leaving === 'busy' ? 'Signing out' : 'Sign out'}
+      </Button>
+      <p className="mt-6 text-faint text-small">Version {version}</p>
+    </Page>
+  );
+}

@@ -1,0 +1,121 @@
+/* Sang's look, in one place: a living room at night. The page is dark and quiet, the
+   film is the lamp. Marigold, from Sang's own mark, means "press play" and nothing else.
+   Red means live. People are round, films are 16:9, a room is a picture with faces on it.
+
+   Dark is the default. data-theme="dark" on any element (the player, say) makes that part
+   dark on a light page, so no list of colours is ever copied.
+   test/contrast.test.ts reads this file and checks every pair that is used. */
+:root,
+[data-theme="dark"] {
+  --bg: #100e14;
+  --surface: #19161f;
+  --raised: #231f2b;
+  --pressed: #2d2836;
+  --line: #2d2836;
+  --edge: #766f80;
+  --text: #f5f2ee;
+  --muted: #b3adba;
+  --faint: #9a93a3;
+  --accent: #ffb938;
+  --accent-press: #f5a524;
+  --on-accent: #1c1403;
+  --accent-text: #ffb938;
+  --live: #ff6a60;
+  --live-fill: #d92d20;
+  --link: #8fb8ff;
+  --ok: #5fd38a;
+  --bad: #ff8a80;
+  --warn: #ffb27a;
+  --track: rgb(255 255 255 / 0.24);
+  --scrim: rgb(10 9 13 / 0.64);
+  --float: 0 8px 28px rgb(0 0 0 / 0.5);
+  --lamp: 0 0 0 1px rgb(255 255 255 / 0.18), 0 0 36px 4px rgb(255 255 255 / 0.16);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #faf8f5;
+  --surface: #ffffff;
+  --raised: #f0ece6;
+  --pressed: #e6e1da;
+  --line: #e2dcd3;
+  --edge: #857e8d;
+  --text: #1b1820;
+  --muted: #5d5766;
+  --faint: #6a6473;
+  --accent: #ffb938;
+  --accent-press: #f5a524;
+  --on-accent: #1c1403;
+  --accent-text: #805300;
+  --live: #c8281e;
+  --live-fill: #c8281e;
+  --link: #2456c7;
+  --ok: #1b703b;
+  --bad: #b3261e;
+  --warn: #8c4a00;
+  --track: rgb(255 255 255 / 0.4);
+  --scrim: rgb(27 24 32 / 0.42);
+  --float: 0 1px 2px rgb(27 24 32 / 0.08), 0 8px 28px rgb(27 24 32 / 0.16);
+  --lamp: 0 0 0 1px rgb(27 24 32 / 0.08), 0 10px 32px rgb(27 24 32 / 0.18);
+  color-scheme: light;
+}
+
+:root {
+  /* Over a picture, in both themes. */
+  --on-film: #ffffff;
+  --film-shade: rgb(10 9 13 / 0.72);
+  /* The rings around the call's circles, as they have always been. */
+  --ring-idle: rgb(255 255 255 / 0.25);
+  --ring-speaking: #2ba640;
+  --ring-holding: rgb(103 213 224 / 0.8);
+  --ring-muted: rgb(201 138 94 / 0.55);
+  --ring-picked: #ff7a59;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --press: 80ms;
+  --quick: 140ms;
+  --enter: 240ms;
+  --leave: 180ms;
+
+  --control: 48px;
+  --control-small: 44px;
+  --edge-x: 16px;
+  --header-h: 56px;
+  --tabs-h: 56px;
+  --side-w: 0px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+/* A mouse can hit smaller things. */
+@media (pointer: fine) {
+  :root {
+    --control: 40px;
+    --control-small: 36px;
+  }
+}
+@media (min-width: 600px) {
+  :root {
+    --edge-x: 24px;
+  }
+}
+@media (min-width: 768px) {
+  :root {
+    --side-w: 76px;
+    --tabs-h: 0px;
+  }
+}
+@media (min-width: 1200px) {
+  :root {
+    --side-w: 248px;
+    --edge-x: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --press: 1ms;
+    --quick: 60ms;
+    --enter: 100ms;
+    --leave: 80ms;
+  }
+}

@@ -19,6 +19,8 @@ export interface Load {
   requests: number;
   /** Scripts it only asked for once the main one had run, and waited for: each is a round trip too many. */
   late: string[];
+  /** Scripts of its workers, asked for before it was up. They aren't in `script` and `late`: it doesn't wait for them. */
+  workers: string[];
   /** Milliseconds the page didn't answer to touch, over 50 at a time. */
   stuck: number;
 }
@@ -74,6 +76,8 @@ export async function measureLoad(
   const kinds = new Map<string, string>();
   const bytes = { style: 0, all: 0 };
   const scripts = new Map<string, Promise<Buffer>>();
+  const workers: string[] = [];
+  page.on('worker', (worker) => workers.push(worker.url()));
   page.on('response', (answer) => {
     if (answer.request().resourceType() === 'script') scripts.set(answer.url(), answer.body());
   });
@@ -87,7 +91,7 @@ export async function measureLoad(
   await ready(page);
   await page.waitForLoadState('networkidle');
   const seen = await page.evaluate(() => (window as unknown as { seen: Seen }).seen);
-  const { up, needed, late } = await page.evaluate(untilUp, seen.ahead);
+  const { up, needed, late, early } = await page.evaluate(untilUp, { ahead: seen.ahead, workers });
   const bodies = await Promise.all(needed.flatMap((address) => scripts.get(address) ?? []));
   const script = bodies.reduce((sum, body) => sum + gzipSync(body, { level: 9 }).length, 0);
   await page.close();
@@ -103,20 +107,24 @@ export async function measureLoad(
     everything: kb(bytes.all),
     requests: kinds.size,
     late,
+    workers: early,
   };
 }
 
 /** Runs in the page, which says itself when it is up (ui/quiet.ts). What it asks for from then on is for later. */
-function untilUp(ahead: number): { up: number; needed: string[]; late: string[] } {
+function untilUp({ ahead, workers }: { ahead: number; workers: string[] }) {
   const up = performance.getEntriesByName('up')[0]?.startTime ?? 0;
-  const asked = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(
+  const scripts = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(
     ({ name, startTime }) => name.endsWith('.js') && startTime < up,
   );
+  const asked = scripts.filter(({ name }) => !workers.includes(name));
   const main = document.querySelector<HTMLScriptElement>('script[type=module]')?.src;
   const there = asked.find(({ name }) => name === main)?.responseEnd ?? 0;
+  const paths = (of: PerformanceResourceTiming[]) => of.map(({ name }) => new URL(name).pathname);
   return {
     up,
     needed: asked.map(({ name }) => name),
-    late: asked.filter(({ startTime }) => startTime > Math.max(there, ahead)).map(({ name }) => new URL(name).pathname),
+    late: paths(asked.filter(({ startTime }) => startTime > Math.max(there, ahead))),
+    early: paths(scripts.filter(({ name }) => workers.includes(name))),
   };
 }

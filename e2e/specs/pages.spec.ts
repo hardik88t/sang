@@ -17,6 +17,9 @@ interface Place {
   ready: (page: Page) => Promise<unknown>;
   /** Kilobytes of script it may ask for before that, zipped. */
   script: number;
+  /** A film starts with it, and the worker that saves films with the film: on a slow phone that can be just before the page
+      is up. No other page starts one that early. */
+  film?: boolean;
 }
 
 /** A Library with something in it. The film itself isn't there: these pages show it anyway. */
@@ -107,6 +110,7 @@ const PLACES: Place[] = [
     ready: (page) => page.getByRole('heading', { name: 'Harbour', level: 1 }).waitFor(),
     // The page is the room here, so it checks what's said in it as the server does.
     script: 215,
+    film: true,
   },
   {
     name: 'Account',
@@ -146,7 +150,7 @@ const PLACES: Place[] = [
   },
 ];
 
-for (const { name, signedOut, role, path, ready, script } of PLACES) {
+for (const { name, signedOut, role, path, ready, script, film } of PLACES) {
   test(`${name}: everybody can use it, in the light and in the dark`, async ({ person }) => {
     const asha = await person('asha', { signedOut, ...(role && { role }) });
     const { page } = asha;
@@ -172,6 +176,7 @@ for (const { name, signedOut, role, path, ready, script } of PLACES) {
     console.info(name, JSON.stringify(load));
     expect(load.up, 'the page says when it is up').toBeGreaterThan(0);
     expect(load.late, 'asked for one after the other: see apps/web/vite/firstLoad.ts').toEqual([]);
+    if (!film) expect(load.workers, 'workers started before the page was up').toEqual([]);
     expect(load.script, 'kB of script').toBeLessThanOrEqual(script);
     expect(load.shift, 'things jumping about').toBeLessThanOrEqual(0.05);
   });

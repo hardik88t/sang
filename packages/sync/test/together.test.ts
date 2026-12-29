@@ -221,6 +221,65 @@ describe.each([
       expect(apart(a, b)).toBeLessThan(0.1);
     });
 
+    it('away for so long that the room paused, a device stands still too, and nobody is thrown back', () => {
+      const { world, room, a, b } = two();
+      a.put();
+      world.run(10_000);
+      b.cut();
+      world.run(41_000);
+      expect(b.film.paused).toBe(false);
+      world.run(2_000);
+      expect(b.film.paused).toBe(true);
+      expect(b.client.view()).toMatchObject({ playing: false, pausedFor: 'Ravi' });
+      const stood = b.film.time;
+      world.run(60_000);
+      expect(b.film.time).toBe(stood);
+      b.back();
+      world.run(2_000);
+      // The room heard of it at once here, so it paused 12 s before the page could be sure.
+      expect(stood - room.position()).toBeGreaterThan(0);
+      expect(stood - room.position()).toBeLessThan(13);
+      expect(apart(a, b)).toBeLessThan(0.1);
+      a.client.press({ do: 'play' });
+      world.run(3_000);
+      expect([a.film.paused, b.film.paused]).toEqual([false, false]);
+      expect(apart(a, b)).toBeLessThan(0.1);
+    });
+
+    it('someone who wants to go on without the others while they’re away can', () => {
+      const { world, a, b } = two();
+      a.put();
+      world.run(10_000);
+      b.cut();
+      world.run(50_000);
+      const stood = b.film.time;
+      b.client.press({ do: 'play' });
+      world.run(120_000);
+      expect(b.film.time - stood).toBeGreaterThan(118);
+    });
+
+    it('a computer that slept meanwhile stands where the room paused', () => {
+      const { world, a, b } = two();
+      a.put();
+      world.run(10_000);
+      b.cut();
+      world.run(5_000);
+      world.sleep(600_000, b.film);
+      world.run(2_000);
+      expect(b.film.paused).toBe(true);
+      expect(b.client.position()).toBeLessThan(55);
+    });
+
+    it('nobody is missed who has another device in the room', () => {
+      const { world, room, a, b } = two();
+      new Device(room, 'Ravi').come();
+      a.put();
+      world.run(10_000);
+      b.cut();
+      world.run(60_000);
+      expect([a.film.paused, b.film.paused]).toEqual([false, false]);
+    });
+
     it('alone, the room carries on from where the device got to', () => {
       const { world, room, a } = setup([NEAR, 0]);
       a.put();

@@ -24,6 +24,13 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
   const next = useNextEpisode(player);
   const failed = useSelect(player.movie, (m) => m.stage === 'failed' || m.tap === 'all');
   if (!view || failed) return null;
+  if (!online)
+    return away ? (
+      <>
+        You’re offline, and the others wait
+        <Do onClick={() => player.do({ do: 'play' })}>Go on</Do>
+      </>
+    ) : null;
   if (pausedHere)
     return (
       <>
@@ -38,14 +45,14 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
         <Do onClick={() => player.do({ do: 'release' })}>Go on</Do>
       </>
     );
-  if (next && online)
+  if (next)
     return (
       <>
         <span className="min-w-0 truncate">Next: {next.title}</span>
         <Do onClick={() => player.ask({ do: 'put', item: next, play: true })}>Play it</Do>
       </>
     );
-  if (alone || !online) return null;
+  if (alone) return null;
   if (paused)
     return (
       <>

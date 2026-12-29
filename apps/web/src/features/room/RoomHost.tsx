@@ -128,7 +128,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
         }
         circles={<OverRoom session={session} />}
         call={<JoinCall call={call} nameOf={(id) => people.find((person) => person.id === id)?.name} />}
-        notice={status.is === 'lost' ? 'Connection lost. Coming back…' : film.slots.notice}
+        notice={film.slots.notice ?? (status.is === 'lost' && 'Connection lost. Coming back…')}
         side={{
           chat: <RoomChat session={session} {...film.chat} onCustomize={customize} />,
           queue: film.queue,

@@ -59,13 +59,11 @@ export function Screen({
   const [list, setList] = useState(PLAYLISTS[0]?.films ?? []);
   const empty = state === 'empty';
   const of = <T,>(data: T, none?: T): Loaded<T> =>
-    state === 'loading'
+    state === 'loading' || state === 'offline'
       ? { state }
-      : state === 'offline'
-        ? { state }
-        : state === 'failed'
-          ? { state, retry: nope }
-          : { state: 'ready', data: empty && none !== undefined ? none : data };
+      : state === 'failed'
+        ? { state, retry: nope }
+        : { state: 'ready', data: empty && none !== undefined ? none : data };
   const [, first, second] = path.split('/');
 
   if (path === '/') {

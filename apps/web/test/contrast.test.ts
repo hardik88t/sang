@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import css from '../src/ui/tokens.css?raw';
 
 // Reads the colours people get, so a changed token can't quietly become unreadable.
-const css = readFileSync(new URL('../src/ui/tokens.css', import.meta.url), 'utf8');
 function theme(name: 'dark' | 'light'): Record<string, string> {
   const at = css.indexOf(`[data-theme="${name}"] {`);
   const block = css.slice(at, css.indexOf('}', at));

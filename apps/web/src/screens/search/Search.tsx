@@ -32,8 +32,8 @@ export interface SearchProps {
   onClose: () => void;
   q: string;
   onQ: (q: string) => void;
-  /** They pasted a link: it can be played or kept at once. */
-  link?: { label: string; onPlay: () => void; onAdd: () => void } | null;
+  /** They pasted a link: a film can be played or kept at once, a link in Sang opened. */
+  link?: { label: string; open: string; onOpen: () => void; onAdd?: () => void } | null;
   /** Shown before anything is typed: the last used. */
   recent: readonly Found[];
   of: Loaded<ReadonlyArray<{ title: string; items: readonly Found[] }>>;
@@ -125,20 +125,22 @@ export function Search({ open, onClose, q, onQ, link, recent, of }: SearchProps)
                   icon={Play}
                   onClick={() => {
                     onClose();
-                    link.onPlay();
+                    link.onOpen();
                   }}
                 >
-                  Play
+                  {link.open}
                 </Button>
-                <Button
-                  className="bg-pressed"
-                  onClick={() => {
-                    onClose();
-                    link.onAdd();
-                  }}
-                >
-                  Add to Library
-                </Button>
+                {link.onAdd && (
+                  <Button
+                    className="bg-pressed"
+                    onClick={() => {
+                      onClose();
+                      link.onAdd?.();
+                    }}
+                  >
+                    Add to Library
+                  </Button>
+                )}
               </div>
             </div>
           ) : !q.trim() ? (

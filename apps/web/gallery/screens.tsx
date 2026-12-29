@@ -1,6 +1,8 @@
+import type { RoomRulesOwn } from '@sang/protocol';
 // Every screen on made-up data, by address.
 import { Info, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import type { Prefs } from '@/app/prefs.ts';
 import { Admin } from '@/screens/admin/Admin.tsx';
 import { AdminLog } from '@/screens/admin/Log.tsx';
 import { Storage, type StorageView } from '@/screens/admin/Storage.tsx';
@@ -13,10 +15,10 @@ import { Rooms } from '@/screens/rooms/Rooms.tsx';
 import { Video } from '@/screens/video/Video.tsx';
 import { Account } from '@/screens/you/Account.tsx';
 import { Downloads } from '@/screens/you/Downloads.tsx';
-import { type Prefs, Settings } from '@/screens/you/Settings.tsx';
+import { Settings } from '@/screens/you/Settings.tsx';
 import { You } from '@/screens/you/You.tsx';
 import { type FilmView, type Level, type Loaded, say } from '@/ui';
-import { COPIES, DAY, FILMS, GOING, NOW, PEOPLE, PLAYLISTS, ROOMS, SHARED } from './data.ts';
+import { COPIES, DAY, DETAILS, FILMS, GOING, NOW, PEOPLE, PLAYLISTS, ROOMS, SHARED } from './data.ts';
 import { menuOf } from './menu.ts';
 import { go } from './router.tsx';
 
@@ -48,7 +50,7 @@ export function Screen({
     noise: 'clear',
   });
   const [kept, setKept] = useState(true);
-  const [rules, setRules] = useState({ calls: true, chat: true, people: 6 as number | null, cameras: 4 });
+  const [rules, setRules] = useState<RoomRulesOwn>({});
   const [level, setLevel] = useState<Level>('unlisted');
   const [watched, setWatched] = useState(false);
   const [site, setSite] = useState({ signUps: false, calls: true, chat: true, people: 8, cameras: 6 });
@@ -89,24 +91,12 @@ export function Screen({
       />
     );
   if (first === 'rooms') {
-    const r = ROOMS.find((x) => x.id === second) ?? ROOMS[0];
+    const r = ROOMS.find((x) => x.id === second);
     if (!r) return <NotFound />;
     return (
       <RoomDetails
         me="asha"
-        of={of({
-          ...r,
-          owner: 'asha',
-          mine: true,
-          mayClose: true,
-          level,
-          kept,
-          added: ['noor'],
-          blocked: [],
-          playlists: 1,
-          rules,
-          site: { calls: true, chat: true, people: 8, cameras: 6 },
-        })}
+        of={of({ ...DETAILS, id: r.id, name: r.name, people: [...r.here], visibility: level, kept, rules })}
         onShare={() => say('Room link copied')}
         onRename={nope}
         onLevel={() => setLevel(level === 'public' ? 'private' : 'public')}
@@ -114,6 +104,7 @@ export function Screen({
         onPlaylists={nope}
         onKeep={setKept}
         onRules={(c) => setRules((x) => ({ ...x, ...c }))}
+        onMost={nope}
         onBlock={(n) => say(`Blocked ${n}`)}
         onDelete={() => go('/rooms')}
       />

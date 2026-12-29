@@ -1,0 +1,74 @@
+import type { ErrorBody, ErrorCode, Route, RouteInput, RouteOutput } from '@sang/protocol';
+import { queryOptions } from '@tanstack/react-query';
+
+/** What went wrong, as the server says it. `offline`: no answer at all. */
+export class ApiError extends Error {
+  readonly code: ErrorCode | 'offline';
+  readonly field: string | undefined;
+  /** Seconds to wait. */
+  readonly wait: number | undefined;
+
+  constructor(
+    code: ErrorCode | 'offline',
+    text: string,
+    more: { field?: string | undefined; wait?: number | undefined } = {},
+  ) {
+    super(text);
+    this.code = code;
+    this.field = more.field;
+    this.wait = more.wait;
+  }
+}
+
+/** Whatever went wrong, as a sentence for the person. */
+export const sentence = (error: unknown): string =>
+  error instanceof ApiError ? error.message : 'That didn’t work. Try again';
+
+const OFFLINE = 'Sang can\u2019t be reached. Check your connection';
+
+/** Calls a route of the contract. The only place in the app that knows an address of the server. */
+export async function api<R extends Route>(
+  route: R,
+  input: RouteInput<R>,
+  signal?: AbortSignal,
+): Promise<RouteOutput<R>> {
+  const rest: Record<string, unknown> = { ...(input as object) };
+  let address = route.path.replaceAll(/:(\w+)/g, (_all, name: string) => {
+    const value = String(rest[name]);
+    delete rest[name];
+    return encodeURIComponent(value);
+  });
+  const inUrl = route.method === 'GET' || route.method === 'DELETE';
+  if (inUrl) {
+    const given = Object.entries(rest).filter(([, value]) => value !== undefined && value !== null);
+    if (given.length) address += `?${new URLSearchParams(given.map(([name, value]) => [name, String(value)]))}`;
+  }
+
+  let answer: Response;
+  try {
+    answer = await fetch(address, {
+      method: route.method,
+      ...(route.in && !inUrl ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(rest) } : {}),
+      ...(signal ? { signal } : {}),
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError('offline', OFFLINE);
+  }
+  if (answer.status === 204) return undefined as RouteOutput<R>;
+  // Anything that isn't JSON didn't come from Sang: a hotel's sign-in page, a proxy, an outage.
+  const body = (await answer.json().catch(() => null)) as (RouteOutput<R> & Partial<ErrorBody>) | null;
+  if (answer.ok && body) return body;
+  const error = body?.error;
+  throw error ? new ApiError(error.code, error.text, error) : new ApiError('offline', OFFLINE);
+}
+
+/**
+ * The same call as a query: `useQuery(ask(routes.rooms.list, {}))`.
+ * Its key starts with the route's path, so `queryClient.invalidateQueries({ queryKey: [routes.rooms.list.path] })` is enough.
+ */
+export const ask = <R extends Route>(route: R, input: RouteInput<R>) =>
+  queryOptions({
+    queryKey: [route.path, input] as const,
+    queryFn: ({ signal }) => api(route, input, signal),
+  });

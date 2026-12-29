@@ -4,10 +4,13 @@ import { defineConfig } from 'vitest/config';
 // runtime and have their own config (apps/server/vitest.config.ts).
 export default defineConfig({
   test: {
+    // The colour test reads the real tokens; without this every stylesheet comes out empty.
+    css: { include: [/tokens\.css/] },
     include: [
       'packages/*/{src,test}/**/*.test.{ts,tsx}',
       'apps/web/{src,test}/**/*.test.{ts,tsx}',
       'scripts/**/*.test.ts',
+      'apps/server/scripts/*.test.ts',
     ],
   },
 });

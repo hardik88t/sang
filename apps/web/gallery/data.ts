@@ -1,4 +1,6 @@
 // Made-up films, rooms and people. Nothing here is anybody's.
+
+import type { RoomDetails } from '@sang/protocol';
 import type { CopyView } from '@/screens/admin/Storage.tsx';
 import type { FilmView, PlaylistView, RoomView } from '@/ui';
 
@@ -137,3 +139,21 @@ export const COPIES: CopyView[] = [
     job: { doing: '', state: 'queued', place: 2, onCancel: () => {} },
   }),
 ];
+
+export const DETAILS: RoomDetails = {
+  id: 'friday',
+  name: 'Friday night',
+  visibility: 'unlisted',
+  owner: null,
+  kept: true,
+  maxPeople: 6,
+  people: ['asha', 'mira', 'leo', 'noor'],
+  film: { title: F.lantern.title, thumb: art('lantern'), playing: true },
+  usedAt: NOW,
+  role: 'owner',
+  rules: {},
+  site: { calls: true, chat: true, callMax: 6, maxPeople: 8 },
+  playlists: null,
+  added: ['noor'],
+  blocked: [],
+};

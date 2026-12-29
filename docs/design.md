@@ -24,8 +24,14 @@ See every screen on made-up data: `pnpm --filter @sang/web gallery`, then http:/
 | Folder | What | It may not |
 | --- | --- | --- |
 | `apps/web/src/ui` | tokens, primitives, gestures, how Sang says times and sizes. Import from `@/ui` | fetch, keep app state, know a route |
-| `apps/web/src/shell` | the sidebar, the phone's bar, the skip link | fetch |
-| `apps/web/src/screens` | every page outside a room, as a view: data and callbacks in, look out | fetch: `app/` and `features/` fill them |
+| `apps/web/src/shell` | `Frame` (sidebar, the phone's bar, skip link) and `Shell`, which fills it and holds the sheets any page may open (`useSheets`) | |
+| `apps/web/src/screens` | every page outside a room, in two files: `Rooms.tsx` is the view (data and callbacks in, look out), `RoomsPage.tsx` asks the server and fills it | the view: fetch, know the router |
+
+A new page: draw the view in the gallery in all its states, then write the `…Page.tsx` beside it and add the route in
+`app/router.tsx`. `loaded(query)` turns a query into what `PageState` takes; `sentence(error)` into what a person reads.
+
+What Home doesn't show at first isn't in its first download: sheets, menus and messages arrive when the page is quiet
+(`whenQuiet`). Keep it so: `lazy` for anything behind a tap that brings a library with it.
 
 ## Tokens
 

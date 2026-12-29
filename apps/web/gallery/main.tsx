@@ -5,7 +5,7 @@ import '@/ui/theme.css';
 import { AddSheet, type LinkKind } from '@/screens/library/AddSheet.tsx';
 import { NewRoom } from '@/screens/rooms/NewRoom.tsx';
 import { type Found, Search } from '@/screens/search/Search.tsx';
-import { Shell } from '@/shell/Shell.tsx';
+import { Frame } from '@/shell/Frame.tsx';
 import { LinkProvider, say, Toasts } from '@/ui';
 import { FILMS, PLAYLISTS, ROOMS } from './data.ts';
 import { EntryScreen } from './entry.tsx';
@@ -76,7 +76,7 @@ function App() {
   ];
   if (/^\/(signin|invite)/.test(path)) return <EntryScreen path={path} query={query} />;
   return (
-    <Shell
+    <Frame
       path={path}
       me={{ name: 'asha' }}
       rooms={state === 'empty' ? [] : ROOMS}
@@ -123,19 +123,23 @@ function App() {
         of={{ state: 'ready', data: found }}
         link={
           kindOf(q)
-            ? { label: 'Link to a video', onPlay: () => say('Playing'), onAdd: () => say('Added to your Library') }
+            ? {
+                label: 'Link to a video',
+                open: 'Play',
+                onOpen: () => say('Playing'),
+                onAdd: () => say('Added to your Library'),
+              }
             : null
         }
       />
-    </Shell>
+    </Frame>
   );
 }
 createRoot(document.getElementById('app') as HTMLElement).render(
   <StrictMode>
     <LinkProvider value={RouterLink}>
-      <Toasts>
-        <App />
-      </Toasts>
+      <App />
+      <Toasts />
     </LinkProvider>
   </StrictMode>,
 );

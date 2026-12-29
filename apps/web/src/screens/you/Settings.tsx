@@ -11,22 +11,10 @@ import {
   Volume1,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { Prefs, SetPref } from '@/app/prefs.ts';
 import { Button, ChoiceList, type Icon, LinkRow, Page, Rows, SwitchRow } from '@/ui';
 
-/** What is kept on the device. The player's own settings sheet draws the same list. */
-export interface Prefs {
-  theme: 'system' | 'dark' | 'light';
-  toasts: boolean;
-  reactions: boolean;
-  effects: boolean;
-  cinema: boolean;
-  duck: boolean;
-  wired: boolean;
-  bluetooth: boolean;
-  noise: 'clear' | 'standard' | 'original';
-}
 type OnOff = { [K in keyof Prefs]: Prefs[K] extends boolean ? K : never }[keyof Prefs];
-type SetPref = <K extends keyof Prefs>(key: K, value: Prefs[K]) => void;
 interface Line {
   key: OnOff;
   icon: Icon;
@@ -116,8 +104,8 @@ export interface SettingsProps {
   prefs: Prefs;
   set: SetPref;
   /** The bar's editor, from features/reactions. */
-  reactions: ReactNode;
-  onResetReactions: () => void;
+  reactions?: ReactNode;
+  onResetReactions?: () => void;
 }
 export function Settings({ prefs, set, reactions, onResetReactions }: SettingsProps) {
   return (
@@ -136,18 +124,20 @@ export function Settings({ prefs, set, reactions, onResetReactions }: SettingsPr
       </Rows>
       <WatchingSettings prefs={prefs} set={set} />
       <CallSettings prefs={prefs} set={set} />
-      <section className="mb-8">
-        <div className="mb-1 flex items-center">
-          <h2 className="flex-1 font-voice text-heading">Reactions</h2>
-          <Button small look="quiet" onClick={onResetReactions}>
-            Reset
-          </Button>
-        </div>
-        <p className="mb-3 text-label text-muted">
-          The bar over the film and the row in the chat. Shift and 1 to 8 send the first eight.
-        </p>
-        {reactions}
-      </section>
+      {reactions && (
+        <section className="mb-8">
+          <div className="mb-1 flex items-center">
+            <h2 className="flex-1 font-voice text-heading">Reactions</h2>
+            <Button small look="quiet" onClick={onResetReactions}>
+              Reset
+            </Button>
+          </div>
+          <p className="mb-3 text-label text-muted">
+            The bar over the film and the row in the chat. Shift and 1 to 8 send the first eight.
+          </p>
+          {reactions}
+        </section>
+      )}
       <Rows>
         <LinkRow label="Downloads and space" href="/you/downloads" />
       </Rows>

@@ -21,6 +21,7 @@ export * from './people.tsx';
 export * from './pick.tsx';
 export * from './playlist.tsx';
 export * from './progress.tsx';
+export * from './quiet.ts';
 export * from './room.tsx';
 export * from './sheet.tsx';
 export * from './still.tsx';

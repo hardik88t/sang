@@ -36,14 +36,25 @@ for branch in "${branches[@]}"; do
   gh api -X POST "repos/$repo/environments/$place/deployment-branch-policies" -f name="$branch" > /dev/null 2>&1 || true
 done
 base64 < "$folder/sang.p12" | tr -d '\n' | gh secret set SANG_KEYSTORE_B64 --repo "$repo" --env "$place"
-gh secret set SANG_KEYSTORE_PASSWORD --repo "$repo" --env "$place" < "$folder/password"
+tr -d '\n' < "$folder/password" | gh secret set SANG_KEYSTORE_PASSWORD --repo "$repo" --env "$place"
 
 print="$(openssl pkcs12 -in "$folder/sang.p12" -passin "file:$folder/password" -nokeys 2> /dev/null |
   openssl x509 -noout -fingerprint -sha256 | cut -d= -f2)"
 # Not a secret: the site shows it so that Android opens room links in the app.
 gh variable set SANG_APP_FINGERPRINT --repo "$repo" --env "$place" --body "$print"
 
+# The last build stopped where the key was missing. Let it go on now.
+run="$(gh run list --repo "$repo" --workflow android.yml --branch claude/project-thread-jhenbk --status success \
+  --limit 1 --json databaseId --jq '.[0].databaseId' 2> /dev/null || true)"
+job="$([ -z "$run" ] || gh run view "$run" --repo "$repo" --json jobs --jq '.jobs[] | select(.name == "release") | .databaseId' 2> /dev/null || true)"
+if [ -n "$job" ] && gh run rerun --repo "$repo" --job "$job" > /dev/null 2>&1; then
+  next="The app is being built now and is on the beta in about ten minutes."
+else
+  next="The next change to the app puts it on the beta."
+fi
+
 echo
 echo "Done. The key is in $folder"
 echo "Copy that folder somewhere safe too, such as your password manager or a USB stick."
 echo "Its public fingerprint: $print"
+echo "$next"

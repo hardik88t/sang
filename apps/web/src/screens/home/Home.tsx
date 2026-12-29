@@ -61,8 +61,8 @@ export function Home({ of, downloads, menuOf, onNewRoom, notice, ...first }: Hom
         {(d) => {
           const live = d.rooms.filter((r) => r.here.length > 0);
           const quiet = d.rooms.filter((r) => r.here.length === 0);
-          if (!d.rooms.length && !d.going.length && !d.playlists.length && !d.shared.length)
-            return <FirstTime onNewRoom={onNewRoom} {...first} />;
+          const films = d.going.length > 0 || d.playlists.length > 0 || d.shared.length > 0;
+          if (!d.rooms.length && !films) return <FirstTime onNewRoom={onNewRoom} {...first} />;
           return (
             <>
               <Live rooms={live} />
@@ -93,6 +93,16 @@ export function Home({ of, downloads, menuOf, onNewRoom, notice, ...first }: Hom
                   </button>
                 </div>
               </section>
+              {!films && (
+                <section aria-labelledby="ways">
+                  <h2 id="ways" className="sr-only">
+                    More to start with
+                  </h2>
+                  <ul className="grid max-w-3xl gap-3 tablet:grid-cols-2">
+                    <MoreWays {...first} />
+                  </ul>
+                </section>
+              )}
               {d.playlists.slice(0, 6).map((l) => (
                 <Shelf key={l.id} title={l.name} more={{ href: l.href, label: `in ${l.name}` }}>
                   {l.films.map((f) => (
@@ -170,8 +180,21 @@ function Way({
   );
 }
 
+type Ways = Pick<HomeProps, 'onAdd' | 'onJoinByLink'>;
+/** These stay until there are films to show. */
+const MoreWays = ({ onAdd, onJoinByLink }: Ways) => (
+  <>
+    <Way icon={HardDrive} title="Bring your films" action={<Button onClick={onAdd}>Add a link</Button>}>
+      A Drive folder, a YouTube video or playlist, or a link to a video.
+    </Way>
+    <Way icon={Link2} title="Join a friend" action={<Button onClick={onJoinByLink}>Paste their link</Button>}>
+      Someone sent you a room? Open it here.
+    </Way>
+  </>
+);
+
 /** Nobody is new for long, so this is one screen with three ways in, not a tour. */
-function FirstTime({ onNewRoom, onAdd, onJoinByLink }: Pick<HomeProps, 'onNewRoom' | 'onAdd' | 'onJoinByLink'>) {
+function FirstTime({ onNewRoom, ...others }: { onNewRoom: () => void } & Ways) {
   return (
     <section className="mx-auto max-w-4xl py-4 side:py-10">
       <h2 className="text-balance font-voice text-display">Films, together, wherever everyone is.</h2>
@@ -190,12 +213,7 @@ function FirstTime({ onNewRoom, onAdd, onJoinByLink }: Pick<HomeProps, 'onNewRoo
         >
           Then send its link to whoever should come.
         </Way>
-        <Way icon={HardDrive} title="Bring your films" action={<Button onClick={onAdd}>Add a link</Button>}>
-          A Drive folder, a YouTube video or playlist, or a link to a video.
-        </Way>
-        <Way icon={Link2} title="Join a friend" action={<Button onClick={onJoinByLink}>Paste their link</Button>}>
-          Someone sent you a room? Open it here.
-        </Way>
+        <MoreWays {...others} />
       </ul>
     </section>
   );

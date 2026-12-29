@@ -2,6 +2,7 @@ import { CheckCheck, Film, ListPlus, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useDeferredValue, useMemo } from 'react';
 import {
   Button,
+  ButtonLink,
   CardBones,
   count,
   Empty,
@@ -95,9 +96,12 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
       title={title}
       action={
         view.tab === 'playlists' ? (
-          <Button look="main" onClick={onNewPlaylist}>
-            New playlist
-          </Button>
+          <>
+            <Button look="main" onClick={onNewPlaylist}>
+              New playlist
+            </Button>
+            <ButtonLink href={hrefFor({ tab: 'videos' })}>See your videos</ButtonLink>
+          </>
         ) : view.tab === 'videos' ? (
           <Button look="main" onClick={onAdd}>
             Add a link

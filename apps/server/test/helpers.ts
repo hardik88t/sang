@@ -1,0 +1,122 @@
+import { reset } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
+import { type RoomIn, type RoomOut, type Route, type RouteInput, type RouteOutput, routes } from '@sang/protocol';
+
+const SITE = 'https://sang.test';
+let names = 0;
+/** A username nobody else has. */
+export const someone = () => `person${++names}`;
+
+export { reset };
+
+/** One person's browser: it keeps the cookie and says where it comes from. */
+export class Visitor {
+  cookie = '';
+  name = '';
+  origin: string | null = SITE;
+
+  async signIn(name = someone(), role: 'admin' | 'user' = 'user'): Promise<this> {
+    this.name = name;
+    const answer = await this.fetch('POST', '/api/dev/sign-in', { username: name, role });
+    this.cookie = answer.headers.get('set-cookie')?.split(';')[0] ?? '';
+    return this;
+  }
+
+  fetch(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
+    return exports.default.fetch(
+      new Request(SITE + path, {
+        method,
+        headers: {
+          ...(this.cookie ? { cookie: this.cookie } : {}),
+          ...(this.origin ? { origin: this.origin } : {}),
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          ...headers,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+  }
+
+  /** Calls a route of the contract, as the page does. */
+  async raw<R extends Route>(route: R, input: RouteInput<R>): Promise<{ status: number; body: unknown }> {
+    const rest: Record<string, unknown> = { ...(input as object) };
+    const path = route.path.replaceAll(/:(\w+)/g, (_all, name: string) => {
+      const value = String(rest[name]);
+      delete rest[name];
+      return encodeURIComponent(value);
+    });
+    const answer = await this.fetch(route.method, path, route.in && route.method !== 'GET' ? rest : undefined);
+    return { status: answer.status, body: answer.status === 204 ? undefined : await answer.json() };
+  }
+
+  async call<R extends Route>(route: R, input: RouteInput<R>): Promise<RouteOutput<R>> {
+    const { status, body } = await this.raw(route, input);
+    if (status >= 400) throw new Error(`${status} ${JSON.stringify(body)}`);
+    return body as RouteOutput<R>;
+  }
+
+  room = (name = 'Film night', more: object = {}) => this.call(routes.rooms.create, { name, ...more });
+
+  async enter(id: string, hello: object = {}): Promise<Seat> {
+    const answer = await this.fetch('GET', `/ws/rooms/${id}`, undefined, { upgrade: 'websocket' });
+    if (!answer.webSocket) throw new Error(`${answer.status} ${await answer.text()}`);
+    const seat = new Seat(answer.webSocket);
+    seat.say({ t: 'hello', ...hello });
+    return seat;
+  }
+}
+
+/** An open connection to a room. */
+export class Seat {
+  heard: RoomOut[] = [];
+  closed: number | null = null;
+  readonly ws: WebSocket;
+
+  constructor(ws: WebSocket) {
+    this.ws = ws;
+    ws.accept();
+    ws.addEventListener('message', ({ data }) => {
+      if (typeof data !== 'string' || data === 'pong') return;
+      const read = JSON.parse(data) as RoomOut | RoomOut[];
+      this.heard.push(...(Array.isArray(read) ? read : [read]));
+    });
+    ws.addEventListener('close', ({ code }) => {
+      this.closed = code;
+    });
+  }
+
+  say(message: RoomIn) {
+    this.ws.send(JSON.stringify(message));
+  }
+
+  async wait<T extends RoomOut['t']>(
+    t: T,
+    fits: (m: Extract<RoomOut, { t: T }>) => boolean = () => true,
+  ): Promise<Extract<RoomOut, { t: T }>> {
+    return eventually(
+      () =>
+        this.heard.findLast((m): m is Extract<RoomOut, { t: T }> => m.t === t && fits(m as Extract<RoomOut, { t: T }>)),
+      `"${t}"; heard ${JSON.stringify(this.heard)}`,
+    );
+  }
+}
+
+/** Looks again until there is something, for at most 3 seconds. */
+export async function eventually<T>(
+  look: () => T | undefined | null | false | Promise<T | undefined | null | false>,
+  what = 'it',
+): Promise<T> {
+  for (let i = 0; i < 300; i++) {
+    const found = await look();
+    if (found) return found;
+    await scheduler.wait(10);
+  }
+  throw new Error(`Waited 3 s for ${what}`);
+}
+
+/** The Durable Object of the room behind a link. */
+export async function objectOf(link: string) {
+  const row = await env.DB.prepare('SELECT id FROM rooms WHERE link = ?').bind(link).first<{ id: string }>();
+  if (!row) throw new Error('No such room');
+  return env.ROOMS.get(env.ROOMS.idFromName(row.id));
+}

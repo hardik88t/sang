@@ -1,0 +1,31 @@
+// The Worker as tests and development run it. What goes live is made from this file by
+// scripts/config.ts, which fills in the real names; those never belong in this repository.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sang-beta",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Pages go through the Worker, which adds their headers. The rest is served without it.
+    "run_worker_first": ["/*", "!/assets/*", "!/icons/*", "!/fonts/*", "!/emoji/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sang-beta",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }, { "name": "USERS", "class_name": "UserChannel" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject", "UserChannel"] }],
+  "vars": { "VERSION": "dev" }
+}

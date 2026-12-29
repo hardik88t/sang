@@ -15,7 +15,7 @@ cd android
 ./gradlew :core:test                                   seconds
 ./gradlew -Psang.origin=https://sang.example :app:lintDebug
 SANG_ORIGIN=https://<the site> ./gradlew :app:assembleDebug
-test/film.sh && test/emulator.sh 36                    needs a computer that can run an emulator
+test/film.sh && test/site.sh && test/emulator.sh 36    needs a computer that can run an emulator
 ```
 
 The site's address and the key are never in this repository. The address is `SANG_ORIGIN`; without it the app shows
@@ -27,6 +27,32 @@ The site's address and the key are never in this repository. The address is `SAN
   `native.can('cast')` or finds `native.films` is `null`; it never asks for a version or a browser.
 - **One address.** The bridge answers only our own origin, and only the main frame. No call takes a path or a command.
 - **The page decides, the app does.** What to save, when the room pauses, what the TV shows: all in the page.
+
+## In the page
+
+`native()` from `apps/web/src/app/native.ts` gives what this device can do, in the app and in a browser, the same way. What only the
+app has is `null` in a browser, so there is nothing to ask about "is this the app?".
+
+| When | Do |
+| --- | --- |
+| A film shows, or another one | `native().media.set({ title, room, art, duration, canSeek, background })`. `background: true` lets it go on with the screen off and behind other apps |
+| It plays, stops or jumps | `native().media.state({ playing, at, rate, atWall: Date.now() })`; not on every tick |
+| A button on the lock screen or the headphones | `native().media.onButton(({ do, to, by }) => …)`: ask the room, as the page's own button does |
+| The film or the room is left | `native().media.clear()` |
+| Somebody joins the call | `await native().call.start({ title, mic, camera })` **before** `getUserMedia`; it asks for the permissions and can fail with `denied` or `denied-forever` |
+| Mic or camera go on or off, the call ends | `native().call.update(…)`, `native().call.end()` |
+| Where the sound goes | `native().call.audio`: with something in the ears, open the mic without echo removal |
+| A room is open | `native().pip?.configure({ auto: true, w, h, rect })`: leaving the app makes the small window. While `pip.state.on`, show only the film and the faces |
+| Full screen, turning, a lit screen | `native().fullscreen(on)`, `.orientation(to)`, `.keepOn(on)` |
+| Sharing a link | `native().share({ title, url })` |
+| Saving a film for offline | `native().films?.save(…)`, `.onChange(…)`, `.open(…)`: when `films` is there, the page's own saver stays out of it |
+| Sending to a TV | `native().cast?`: a page inside the app has no Chromecast of its own |
+| The edges of the screen | nothing: `--safe-t`, `--safe-r`, `--safe-b` and `--safe-l` are right in both |
+| The phone's back button | nothing: it follows the page's history, and a sheet that uses `useBackLayer` closes first |
+
+With the screen off the page still says it is visible while a call or a film goes on, so it isn't put to sleep.
+`document.visibilityState` is only `hidden` when nothing is going on. The service worker must leave `http://127.0.0.1` alone: that
+is the phone handing over a saved film.
 
 ## Why it is like this
 

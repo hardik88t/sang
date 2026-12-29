@@ -85,6 +85,20 @@ test.describe('once a newer Sang has taken its place', () => {
   });
 });
 
+test('right after an update, when a server doesn’t have the page’s files yet, it opens by itself soon after', async ({
+  person,
+}) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  let missing = 2;
+  await page.route(/\/assets\/index-[^/]+\.js$/, (route) =>
+    route.request().method() === 'GET' && missing-- > 0 ? route.fulfill({ status: 404 }) : route.fallback(),
+  );
+  await page.goto(`https://${SANG}/`);
+  await expect(title(page, 'Home')).toBeAttached();
+  expect(missing).toBeLessThan(0);
+});
+
 test('a part that is gone is never answered with a page, which a browser would keep in its place [Q-457]', async ({
   person,
 }) => {

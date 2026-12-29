@@ -36,6 +36,11 @@ it was last used, and a year after it began. Its `id` is not a secret: sockets c
 
 To end one: take it out of the database, then `closeSockets(env, who, session)` closes what it has open, in rooms too.
 
+What a page knows ends with the session it was for (`apps/web/src/app/whoIsHere.ts`). Whoever signs in or out calls
+`forgetEverything()`: the room, the film they watch alone, the answers in the page and in the service worker. The other tabs
+of that browser, and a page whose session was ended somewhere else, forget the same and load again. A request that ends its
+own page's session has the `mutationKey` `LEAVING`, so that the page can finish first, as with deleting their films.
+
 The pages are in `apps/web/src/features/auth`: `/signin`, `/invite`. On a developer's machine a name without a password is
 enough.
 

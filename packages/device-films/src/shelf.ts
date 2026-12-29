@@ -151,7 +151,7 @@ export class Shelf<Film> {
     this.#rest(row.id, null);
     const kept = this.#set(row, {
       ...{ kept: true, paused: false, why: null, used: this.#ports.timers.now(), who: withName(row.who, who) },
-      film: row.film ?? film,
+      film: film === null ? row.film : this.#ports.join(row.film, film),
       room: room ?? row.room,
       queued: isDone(row) ? null : (row.queued ?? ++this.#order),
     });
@@ -172,8 +172,11 @@ export class Shelf<Film> {
     const row = this.#rows.find(key);
     if (!row) return;
     const others = row.who.filter((name) => name !== who);
-    if (others.length) this.#set(row, { who: others });
-    else await this.#delete(row);
+    if (others.length) {
+      const film = row.film && this.#ports.without(row.film, who);
+      // What was here for them alone goes too.
+      this.#ports.known(this.#set(row, { who: others, film }));
+    } else await this.#delete(row);
     this.#turn();
   }
 
@@ -202,16 +205,8 @@ export class Shelf<Film> {
     return this.#set(
       {
         ...{ id: this.#ports.newId(), key, version: null, film: null, size: null, etag: null, site: null, have: [] },
-        ...{
-          loose: false,
-          used: this.#ports.timers.now(),
-          kept: false,
-          queued: null,
-          paused: false,
-          why: null,
-          room: null,
-          who: [],
-        },
+        ...{ loose: false, used: this.#ports.timers.now(), kept: false, queued: null, paused: false },
+        ...{ why: null, room: null, who: [] },
       },
       from,
     );

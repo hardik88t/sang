@@ -64,7 +64,7 @@ export function DeleteSheet({ busy, error, onDelete, onClose }: SheetProps) {
       open
       onClose={onClose}
       title="Delete your account?"
-      note="Your Library, playlists, rooms and history go with it, for everyone. This can’t be undone."
+      note="Your Library, playlists, rooms and history go with it, for everyone, and your films on this device. This can’t be undone."
       actions={
         <>
           <Button onClick={onClose}>Cancel</Button>

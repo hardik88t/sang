@@ -5,7 +5,7 @@ import type { NativeFilms } from '@sang/bridge/web';
 import { stale, type Why } from '@sang/device-films';
 import { createStore } from '@sang/kit';
 import type { FilmInfo, Keeper, KeepRules, KnownFilm, Playing, SavedFilm, ToPlay } from './keeper.ts';
-import { isOpened, joined } from './wire.ts';
+import { isOpened, joined, nameFor, without } from './wire.ts';
 
 interface Note {
   /** Null until it was opened. */
@@ -86,17 +86,18 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
     if (film.why !== 'expired' || renewed.has(key) || !known) return;
     renewed.add(key);
     try {
-      await save(key, version, await asks.address({ key, version, room: known.room }));
+      await save(key, version, await asks.address({ key, version, room: known.room }), known.who.at(-1) ?? '');
     } catch {
       // It stays failed. A tap on it opens the film anew.
     }
   }
-  async function save(key: string, version: string, url: string) {
+  /** `who` asked for it last: the phone shows their name for it while it comes. */
+  async function save(key: string, version: string, url: string, who: string) {
     const film = notes.get(key)?.film;
     const old = here.get(key);
     if (old && old.version !== version) await phone.remove({ key, version: old.version });
     const { size, mime } = isOpened(film) ? film : {};
-    const title = film?.title ?? 'A video';
+    const title = nameFor(film, who);
     const about = { ...(size && { size }), ...(mime && { mime }) };
     const saved = await phone.save({ key, version, title, url, ...about, wifiOnly: rules.wifiOnly, whole: true });
     here.set(key, saved);
@@ -138,7 +139,7 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
       note(key, { film, version, room, used: Date.now(), who: [who] });
       renewed.delete(key);
       try {
-        await save(key, version, url);
+        await save(key, version, url, who);
         const address = await phone.open({ key, version });
         playing.add(key);
         show();
@@ -159,14 +160,7 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
       await start();
       renewed.delete(key);
       const old = notes.get(key);
-      note(key, {
-        kept: true,
-        why: null,
-        used: Date.now(),
-        who: [who],
-        ...(film && !old?.film && { film }),
-        ...(room && { room }),
-      });
+      note(key, { kept: true, why: null, used: Date.now(), who: [who], film, ...(room && { room }) });
       show();
       const now = here.get(key);
       if (now?.state === 'done') return;
@@ -174,7 +168,7 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
         if (now?.state === 'paused') return void (await phone.resume({ key, version: now.version }));
         const found = await asks.open(key, room ?? old?.room ?? null);
         note(key, { film: found.film, version: found.version });
-        await save(key, found.version, found.url);
+        await save(key, found.version, found.url, who);
       } catch (error) {
         note(key, { why: asks.why(error) });
         show();
@@ -188,7 +182,7 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
       const others = (notes.get(key)?.who ?? []).filter((name) => name !== who);
       if (!others.length) return remove(key);
       const known = notes.get(key);
-      if (known) notes.set(key, { ...known, who: others });
+      if (known) notes.set(key, { ...known, film: known.film && without(known.film, who), who: others });
       show();
     },
     async toFile(key, name) {

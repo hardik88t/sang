@@ -3,7 +3,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouteContext } from '@tanstack/react-router';
 import { ApiError, api, ask, sentence } from '@/app/api.ts';
 import { loaded } from '@/app/loaded.ts';
-import { forgetEverything, meQuery, queryClient } from '@/app/queries.ts';
+import { meQuery, queryClient } from '@/app/queries.ts';
+import { forgetEverything, LEAVING } from '@/app/whoIsHere.ts';
+import { device } from '@/features/downloads/device.ts';
 import { Account } from '@/screens/you/Account.tsx';
 import { say } from '@/ui';
 
@@ -35,8 +37,11 @@ export function AccountPage() {
     onError: (error) => say(sentence(error), { bad: true }),
   });
   const remove = useMutation({
+    mutationKey: LEAVING,
     mutationFn: (secret: string) => api(a.remove, { password: secret }),
     onSuccess: async () => {
+      // Nobody could see them any more, or take them off this device.
+      await device.removeAll(viewer.username);
       forgetEverything();
       await navigate({ to: '/signin', replace: true });
       say('Your account is deleted');

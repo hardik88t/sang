@@ -39,13 +39,20 @@ export interface SoundRow {
   mine: number;
 }
 /**
+ * Their own as long as they may see the video, whoever shows it to them: a film in a friend's zip isn't theirs to give,
+ * so asking who gives it would leave out their own. Others' only thanks to those others.
+ */
+const mayHear = (who: Pick<Viewer, 'id' | 'role'>): SQL =>
+  sql`CASE WHEN i.owner_id = ${who.id} THEN ${openVideo(who)} ELSE ${openVideo(who, undefined, sql`i.owner_id`)} END`;
+
+/**
  * The sounds of a video that `who` may hear: their own, and those of everyone who shares the video with them.
  * `own`: only the first, for a room they put the video on in. What others share with them isn't theirs to pass on.
  */
 export const soundsFor = (who: Pick<Viewer, 'id' | 'role'>, key: string, own = false) =>
   read<SoundRow>(sql`SELECT s.id, s.label, s.bytes, u.username AS "by", i.owner_id = ${who.id} AS mine
     FROM videos v JOIN items i ON i.video_id = v.id JOIN sounds s ON s.item_id = i.id JOIN users u ON u.id = i.owner_id
-    WHERE v.id = ${key} AND s.ready AND ${openVideo(who, undefined, sql`i.owner_id`)}
+    WHERE v.id = ${key} AND s.ready AND ${mayHear(who)}
       ${own ? sql`AND i.owner_id = ${who.id}` : sql``}
     ORDER BY mine DESC, s.heard_at LIMIT 50`);
 
@@ -53,7 +60,7 @@ export const soundsFor = (who: Pick<Viewer, 'id' | 'role'>, key: string, own = f
 export const soundFile = (who: Pick<Viewer, 'id' | 'role'>, key: string, id: string) => ({
   sql: sql`SELECT s.id, s.type, s.bytes, s.piece FROM sounds s JOIN items i ON i.id = s.item_id
     JOIN videos v ON v.id = i.video_id
-    WHERE s.id = ${id} AND v.id = ${key} AND s.ready AND ${openVideo(who, undefined, sql`i.owner_id`)}`,
+    WHERE s.id = ${id} AND v.id = ${key} AND s.ready AND ${mayHear(who)}`,
   result: ({ results: [row] }: D1Result) => {
     if (!row) return null;
     const sound = row as { id: string; type: string; bytes: number; piece: number };

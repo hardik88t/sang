@@ -1,6 +1,6 @@
 import { Pause, Play, RotateCcw } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { cx, type Icon, IconButton } from '@/ui';
+import type { ReactNode, Ref } from 'react';
+import { cx, type Icon, IconButton, useMedia } from '@/ui';
 import { useStage } from './stage.ts';
 
 /** A button on the film. `on`: what it opens is open, or what it turns on is on. */
@@ -11,6 +11,7 @@ export function FilmButton({
   onClick,
   dot,
   className,
+  ref,
 }: {
   label: string;
   icon: Icon;
@@ -18,9 +19,11 @@ export function FilmButton({
   onClick: () => void;
   dot?: ReactNode;
   className?: string;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
     <IconButton
+      ref={ref}
       label={label}
       icon={icon}
       aria-pressed={on}
@@ -41,6 +44,8 @@ export interface ControlsProps {
   over?: boolean;
   /** Nobody else is moved by it. */
   alone?: boolean;
+  /** Words stand in the middle of the film, or something to press. */
+  covered?: boolean;
   onToggle: () => void;
   /** "0:42 / 1:52:10" */
   time: string;
@@ -54,14 +59,17 @@ export interface ControlsProps {
 }
 
 /** Everything one does to the film, along its lower edge. */
-export function Controls({ playing, over, alone, onToggle, time, seek, start, end }: ControlsProps) {
+export function Controls({ playing, over, alone, covered, onToggle, time, seek, start, end }: ControlsProps) {
   const { layout, awake, side } = useStage();
+  const finger = useMedia('(pointer: coarse)');
   const upright = layout === 'upright';
+  // Large in the middle for a finger. A mouse finds it in the row, and has the whole film to press besides.
+  const middle = layout !== 'wide' && (finger || upright) && !covered;
   const under = layout === 'tall' && !side; // there is black under the film: nothing has to lie on it
   const label = `${playing ? 'Pause' : over ? 'Play again' : 'Play'}${alone ? '' : ' for everyone'}`;
   return (
     <>
-      {layout !== 'wide' && (
+      {middle && (
         <button
           type="button"
           aria-label={label}
@@ -100,9 +108,7 @@ export function Controls({ playing, over, alone, onToggle, time, seek, start, en
             upright && awake && '*:pointer-events-auto',
           )}
         >
-          {layout === 'wide' && (
-            <FilmButton label={label} icon={playing ? Pause : over ? RotateCcw : Play} onClick={onToggle} />
-          )}
+          {!middle && <FilmButton label={label} icon={playing ? Pause : over ? RotateCcw : Play} onClick={onToggle} />}
           {start}
           <span
             className={cx('words-on-film numbers pointer-events-none! min-w-0 truncate text-small', !upright && 'px-2')}

@@ -263,26 +263,28 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     }
 
     override fun onPageCrashed() {
-        val address = web.url
+        val address = web.url?.takeIf { it.toUri().isOurs(origin) } ?: origin
         val again = SystemClock.elapsedRealtime() - crashedAt < CRASH_PAUSE
         crashedAt = SystemClock.elapsedRealtime()
         bridge.lost()
         media.clear()
         Session.clear()
         root.removeView(web)
+        // Not at once: WebView is still clearing away what the old page ran in, and a new page made now can get lost with it.
+        root.post { newPageAfterCrash(address, ask = again) }
+    }
+
+    /** `ask`: it crashed twice in a short time, so only when the person wants to. */
+    private fun newPageAfterCrash(address: String, ask: Boolean) {
+        if (isDestroyed) return
         web.destroy()
         makePage()
         pip = PipWindow(this, web)
-        val load = Runnable { web.loadUrl(address?.takeIf { it.toUri().isOurs(origin) } ?: origin) }
-        if (!again) {
-            // Not at once: an older WebView is still clearing away the one before, and would lose this.
-            root.post(load)
-            return
-        }
+        if (!ask) return web.loadUrl(address)
         show(
             Notice(this, R.string.crashed_title, R.string.crashed_text, R.string.try_again) {
                 hideNotice()
-                load.run()
+                web.loadUrl(address)
             },
         )
     }

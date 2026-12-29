@@ -23,7 +23,7 @@ const play = (page: Page, film: string, from: number) =>
 const shownSoFar = (page: Page) => page.evaluate(() => (window as unknown as { shown: unknown[] }).shown.length);
 
 test('the measured gap is the real one', async ({ world, person }) => {
-  const film = world.films.add('gap.mp4', makeFilm({ seconds: 60 }).file);
+  const film = world.films.add('gap.mp4', makeFilm('one minute').file);
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   await Promise.all([asha, ravi].map(({ page }) => page.goto('https://films.test/')));
   await play(asha.page, film, 0);

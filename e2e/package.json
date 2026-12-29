@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc",
-    "test": "playwright test"
+    "test": "playwright test",
+    "films": "node kit/film.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

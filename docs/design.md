@@ -31,7 +31,9 @@ A new page: draw the view in the gallery in all its states, then write the `…P
 `app/router.tsx`. `loaded(query)` turns a query into what `PageState` takes; `sentence(error)` into what a person reads.
 
 What Home doesn't show at first isn't in its first download: sheets, menus and messages arrive when the page is quiet
-(`whenQuiet`). Keep it so: `lazy` for anything behind a tap that brings a library with it.
+(`whenQuiet`). Keep it so: `later` for anything behind a tap that brings a library with it. Without a connection, or after
+a newer Sang took the place of this one, it says so and opens the next time. React's `lazy` would take the page down, and
+the film with it.
 
 Until the app's code is there, `index.html` shows the mark, and after twelve seconds a sentence and Try again. A page's code
 and who is signed in are fetched side by side (`app/firstPage.ts`); what a page needs at once is asked for in its route's
@@ -59,7 +61,7 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 | Piece | Use it for |
 | --- | --- |
 | `Button`, `ButtonLink`, `IconButton` | `look` main (one a screen), plain, quiet, danger, film (over a picture). `busy` keeps its size |
-| `Sheet` | anything over a page: from the bottom on a phone, a window on a laptop. `onBack` for a step inside it. The phone's Back closes it |
+| `Sheet` | anything over a page: from the bottom on a phone, a window on a laptop. `onBack` for a step inside it. `by` for what changes the picture behind it: nothing is darkened, and a laptop shows it above that button. The phone's Back closes it |
 | `MoreMenu`, `ActionMenu` | `⋮` and other lists of things to do. A sheet on a phone, a pop-up on a laptop. `false` entries are skipped |
 | `Confirm` | only before what can't be undone. Otherwise do it and offer Undo with `say` |
 | `say(text, { action, bad })` | one message at a time, only for what the page doesn't show already |

@@ -8,36 +8,49 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CACHE } from './cache.ts';
 
-export interface FilmShape {
+interface Shape {
   seconds: number;
-  fps?: number;
-  width?: number;
-  height?: number;
-  /** Kilobits a second. Raise it to make a film that a slow line can't keep up with. */
-  kbps?: number;
+  fps: number;
+  width: number;
+  height: number;
+  /** Kilobits a second. */
+  kbps: number;
 }
 
-export interface Film extends Required<FilmShape> {
-  file: string;
-  bytes: number;
-}
+const usual = { fps: 30, width: 640, height: 360, kbps: 400 };
+/** All there are. GitHub makes them when this file changes, and has them at hand for every other run. */
+const FILMS = {
+  'eight seconds': { ...usual, seconds: 8 },
+  'half a minute': { ...usual, seconds: 30 },
+  'one minute': { ...usual, seconds: 60 },
+  'two minutes': { ...usual, seconds: 120 },
+  /** Its end isn't there yet when it starts. */
+  'two heavy minutes': { ...usual, seconds: 120, kbps: 4_000 },
+  /** As high as an old television. */
+  'one narrow minute': { ...usual, seconds: 60, height: 480 },
+} satisfies Record<string, Shape>;
+export type FilmName = keyof typeof FILMS;
 
-export function makeFilm(shape: FilmShape): Film {
-  const film = { fps: 30, width: 640, height: 360, kbps: 400, ...shape };
-  const args = ffmpegArgs(film);
-  const name = createHash('sha256').update(args.join('\n')).digest('hex').slice(0, 16);
-  const file = path.join(CACHE, `${name}.mp4`);
+/** One of them, made if it isn't there. */
+export function makeFilm(name: FilmName): Shape & { file: string } {
+  const shape = FILMS[name];
+  const args = ffmpegArgs(shape);
+  const hash = createHash('sha256').update(args.join('\n')).digest('hex').slice(0, 16);
+  const file = path.join(CACHE, `${hash}.mp4`);
   if (!fs.existsSync(file)) {
     fs.mkdirSync(CACHE, { recursive: true });
     // Under another name first: a run that is stopped halfway leaves no broken film behind.
-    const part = path.join(CACHE, `${name}.${process.pid}.part.mp4`);
+    const part = path.join(CACHE, `${hash}.${process.pid}.part.mp4`);
     execFileSync('ffmpeg', [...args, part], { stdio: ['ignore', 'ignore', 'pipe'] });
     fs.renameSync(part, file);
   }
-  return { ...film, file, bytes: fs.statSync(file).size };
+  return { ...shape, file };
 }
 
-function ffmpegArgs({ seconds, fps, width, height, kbps }: Required<FilmShape>): string[] {
+// `pnpm --filter @sang/e2e films`
+if (import.meta.main) for (const name of Object.keys(FILMS)) makeFilm(name as FilmName);
+
+function ffmpegArgs({ seconds, fps, width, height, kbps }: Shape): string[] {
   return [
     '-y',
     '-loglevel',

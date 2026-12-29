@@ -11,6 +11,7 @@ import { readView } from '@/features/library/address.ts';
 import { NotFound } from '@/screens/NotFound.tsx';
 import { Trouble } from '@/screens/Trouble.tsx';
 import { fetched } from '@/ui';
+import { dropFirstAnswers } from './firstPage.ts';
 import { meQuery, queryClient, roomsQuery } from './queries.ts';
 import { Root } from './Root.tsx';
 
@@ -25,8 +26,8 @@ const signIn = createRoute({
   getParentRoute: () => root,
   path: '/signin',
   validateSearch: (search: Record<string, unknown>): { to?: string } => {
-    // Only a page of ours: `//elsewhere` would leave.
-    const to = typeof search.to === 'string' && /^\/(?![/\\])/.test(search.to) ? search.to : undefined;
+    // Only a page of ours: `//elsewhere` would leave, and browsers skip a tab or a new line before the second one.
+    const to = typeof search.to === 'string' && /^\/(?![/\\\t\n\r])/.test(search.to) ? search.to : undefined;
     return to ? { to } : {};
   },
   component: page(() => import('@/features/auth/SignInPage.tsx'), 'SignInPage'),
@@ -49,7 +50,10 @@ const inside = createRoute({
   id: 'inside',
   beforeLoad: async ({ context, location }) => {
     const me = await context.queryClient.ensureQueryData(meQuery);
-    if (!me.viewer) throw redirect({ to: '/signin', search: { to: location.href } });
+    if (!me.viewer) {
+      dropFirstAnswers();
+      throw redirect({ to: '/signin', search: { to: location.href } });
+    }
     return { viewer: me.viewer, me };
   },
 });

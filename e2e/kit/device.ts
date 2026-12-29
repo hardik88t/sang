@@ -9,6 +9,8 @@ import type { World } from './test.ts';
 /** What this device wrote down about its films: how many bytes of each are here, and of how many. */
 export const saved = (page: Page) =>
   page.evaluate(async () => {
+    // Opened by a test first, it would be an empty one.
+    if (!(await indexedDB.databases()).some(({ name }) => name === 'sang-films')) return [];
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('sang-films');
       request.onsuccess = () => resolve(request.result);

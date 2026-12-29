@@ -100,7 +100,7 @@ class WatchingTest : OnPhone() {
         until("pause arrives") { heard("media.button").any { it.getString("do") == "pause" } }
         controls.transportControls.seekTo(61_500)
         until("a jump arrives") { heard("media.button").any { it.optDouble("to") == 61.5 } }
-        shell("cmd notification expand-notifications")
+        shell("cmd statusbar expand-notifications")
         SystemClock.sleep(1500)
         picture("notification")
         shell("cmd statusbar collapse")

@@ -50,6 +50,18 @@ class PageTest : OnPhone() {
         )
     }
 
+    @Test fun backClosesASheetBeforeItLeaves() {
+        // The page adds a step to its history for each sheet, after a press, and closes it when the step is taken back.
+        js("document.onclick = () => history.pushState({ sheet: true }, '')")
+        device.click(device.displayWidth / 2, device.displayHeight / 2)
+        until("the sheet is open") { js("history.state?.sheet") == true }
+        device.pressBack()
+        until("the sheet is closed") { js("history.state") == null }
+        assertEquals(context.packageName, device.currentPackageName)
+        device.pressBack()
+        until("the app is left") { device.currentPackageName != context.packageName }
+    }
+
     @Test fun backAsksThePageFirst() {
         ask("call('system.backAvailable', { on: true })")
         device.pressBack()

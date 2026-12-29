@@ -61,8 +61,9 @@ abstract class OnPhone {
     protected fun start(intent: Intent) =
         instrumentation.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
 
+    /** As another app would, but by name: Android itself only gives us https links, and this site is http. */
     protected fun send(url: String) = context.startActivity(
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Intent.ACTION_VIEW, Uri.parse(url)).setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 
     /** The test page is loaded and has said hello. */

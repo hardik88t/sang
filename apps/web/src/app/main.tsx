@@ -14,12 +14,7 @@ import { router } from './router.tsx';
 watchTheme();
 installTouchHold();
 watchPage();
-await startNative({
-  open: (path) => router.history.push(path),
-  back: () => router.history.back(),
-  canGoBack: () => router.history.canGoBack(),
-  onMove: (listener) => router.subscribe('onResolved', listener),
-});
+await startNative((path) => router.history.push(path));
 watchFirstPage();
 const root = document.getElementById('app');
 if (root)

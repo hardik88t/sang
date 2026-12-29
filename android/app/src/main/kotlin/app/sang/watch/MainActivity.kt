@@ -219,14 +219,15 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
 
     /** Android wants to know beforehand whether back does something here, for its own movement. */
     private fun refreshBack() {
-        back.isEnabled = pageHasBack || over != null || pip.ready || !bridge.connected && web.canGoBack()
+        back.isEnabled = pageHasBack || over != null || pip.ready || web.canGoBack()
     }
 
     private fun goBack() {
         when {
             chrome.leaveFullScreen() -> Unit
             pageHasBack -> bridge.tell(Signals.back, Empty)
-            !bridge.connected && web.canGoBack() -> web.goBack()
+            // The page's own steps: from one screen to another, and one for each sheet that is open.
+            web.canGoBack() -> web.goBack()
             pip.ready && pip.enter() -> Unit
             else -> moveTaskToBack(true)
         }
@@ -246,6 +247,8 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         hideNotice()
         refreshBack()
     }
+
+    override fun onPageMoved() = refreshBack()
 
     override fun onPageUnreachable() {
         shown = true

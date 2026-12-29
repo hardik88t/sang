@@ -17,6 +17,8 @@ class PageClient(private val origin: String, private val events: Events) : WebVi
     interface Events {
         fun onPageStarted()
         fun onPageShown()
+        /** To another screen of the page, or back: its history is another one now. */
+        fun onPageMoved()
         fun onPageUnreachable()
         fun onPageCrashed()
     }
@@ -37,6 +39,8 @@ class PageClient(private val origin: String, private val events: Events) : WebVi
     override fun onPageCommitVisible(view: WebView, url: String) {
         if (!failed) events.onPageShown()
     }
+
+    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = events.onPageMoved()
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (!request.isForMainFrame) return

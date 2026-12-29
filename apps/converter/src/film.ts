@@ -51,6 +51,7 @@ export async function film(work: Work, task: Do<'film'>): Promise<Made> {
         ],
         work,
         seconds,
+        about.fps,
       );
     const made = await write(work, task.out, start, task);
     return { ...made, captions: await sendCaptions(work, captions) };

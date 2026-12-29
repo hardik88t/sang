@@ -1,0 +1,17 @@
+{
+  "name": "@sang/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@sang/protocol": "workspace:*",
+    "@types/node": "^24.0.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  }
+}

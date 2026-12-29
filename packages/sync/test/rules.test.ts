@@ -191,12 +191,12 @@ describe.each([
     const [ann, bob, eve] = [s.room.join('ann'), s.room.join('bob'), s.room.join('eve')];
     const peer = (from: Page, to: Page) => {
       to.clear();
-      from.say({ t: 'pb.peer', to: to.id, data: { want: true } });
+      from.say({ t: 'pb.peer', to: to.id, data: { k: 'want' } });
       return to.last('pb.peer');
     };
     expect(peer(bob, ann)).toBeUndefined();
     s.ask(ann, { do: 'share', title: 'Holiday' });
-    expect(peer(bob, ann)).toEqual({ t: 'pb.peer', from: bob.id, data: { want: true } });
+    expect(peer(bob, ann)).toEqual({ t: 'pb.peer', from: bob.id, data: { k: 'want' } });
     expect(peer(ann, eve)).toBeDefined();
     expect(peer(bob, eve)).toBeUndefined();
   });

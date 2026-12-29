@@ -12,10 +12,12 @@
     "dev": "node scripts/dev.ts",
     "build": "pnpm --filter @sang/web build",
     "typecheck": "tsc -p scripts && pnpm -r --parallel typecheck",
-    "lint": "biome check . && node scripts/check-files.ts",
+    "lint": "biome check . && node tools/checks/files.ts",
     "format": "biome check --write .",
     "test": "vitest run",
     "test:server": "pnpm --filter @sang/server test",
+    "test:browser": "pnpm --filter @sang/e2e test",
+    "behaviours": "node tools/checks/behaviours.ts",
     "db:generate": "pnpm --filter @sang/server db:generate",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:server && pnpm build"
   },

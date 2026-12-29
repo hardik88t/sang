@@ -9,7 +9,9 @@ A push to the rebuild's base branch runs the checks and, when all pass, `.github
 4. `/api/health` is asked until the new version answers. If it doesn't, the version before is put back.
 
 The beta has its own Worker, database, rooms and bucket. It shares nothing with the Sang on `main`, whose nightly job
-deletes every film in its bucket that its own database doesn't know.
+deletes every film in its bucket that its own database doesn't know. The one thing the beta asks there is whether a name and
+password are right, at someone's first sign-in: the deploy looks up the Worker behind `SANG_WORKER_DOMAIN` and binds it as
+`LIVE`.
 
 ## What the repository needs
 
@@ -26,6 +28,7 @@ Set with `wrangler secret put <NAME> --name sang-beta`, once. The rest works wit
 | --- | --- |
 | `SITE_SECRET` | signs addresses; the first deploy makes one |
 | `DRIVE_KEY` | Google Drive's API key: films and folders from Drive |
+| `SETUP_CODE` | lets the first account in, only where today's accounts can't sign in (docs/sign-in.md) |
 
 ## Going back
 

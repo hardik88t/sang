@@ -4,6 +4,7 @@ import { CLOSE, type Film, PING, PONG } from '@sang/protocol';
 import { type Caller, type RoomConfig, RoomCore } from '@sang/room';
 import type { PlaybackRoom } from '@sang/sync/room';
 import type { Env } from '../core/env.ts';
+import { forLog } from '../core/errors.ts';
 import type { RoomNow } from '../db/schema/index.ts';
 import { answerRoom } from './asks.ts';
 import { roomParts } from './parts.ts';
@@ -73,8 +74,7 @@ export class RoomObject extends DurableObject<Env> {
           this.#seeTo();
         },
         ask: (kind, input) => answerRoom(this.env, kind, input),
-        report: (error, where) =>
-          console.error(JSON.stringify({ where, error: error instanceof Error ? error.stack : String(error) })),
+        report: (error, where) => console.error(JSON.stringify({ where, error: forLog(error) })),
       },
     });
     this.#core = core;

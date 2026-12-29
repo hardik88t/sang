@@ -1,0 +1,66 @@
+package app.sang.watch.page
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import app.sang.watch.R
+
+/** Keeps our own pages inside and everything else out. */
+class PageClient(private val origin: String, private val events: Events) : WebViewClient() {
+    interface Events {
+        fun onPageStarted()
+        fun onPageShown()
+        fun onPageUnreachable()
+        fun onPageCrashed()
+    }
+
+    private var failed = false
+
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        if (!request.isForMainFrame || request.url.isOurs(origin)) return false
+        openOutside(view, request.url)
+        return true
+    }
+
+    override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        failed = false
+        events.onPageStarted()
+    }
+
+    override fun onPageCommitVisible(view: WebView, url: String) {
+        if (!failed) events.onPageShown()
+    }
+
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        if (!request.isForMainFrame) return
+        failed = true
+        events.onPageUnreachable()
+    }
+
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        events.onPageCrashed()
+        return true
+    }
+
+    private fun openOutside(view: WebView, url: Uri) {
+        if (url.scheme !in OUTSIDE) return
+        try {
+            view.context.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(view.context, R.string.no_app, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private companion object {
+        val OUTSIDE = setOf("https", "http", "mailto", "tel")
+    }
+}
+
+fun Uri.isOurs(origin: String): Boolean = "$scheme://$encodedAuthority" == origin

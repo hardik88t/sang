@@ -31,6 +31,20 @@ export const PlayCommand = z.discriminatedUnion('do', [
 ]);
 export type PlayCommand = z.infer<typeof PlayCommand>;
 
+/** What the one sharing a film and one who watches it say to each other, by way of the room. */
+export const PeerWord = z.discriminatedUnion('k', [
+  z.object({ k: z.literal('want') }),
+  z.object({ k: z.literal('bye') }),
+  z.object({ k: z.literal('sdp'), type: z.enum(['offer', 'answer']), sdp: z.string().check(z.maxLength(32_000)) }),
+  z.object({
+    k: z.literal('ice'),
+    candidate: z.string().check(z.maxLength(2_000)),
+    sdpMid: z.nullable(z.string().check(z.maxLength(64))),
+    sdpMLineIndex: z.nullable(Count),
+  }),
+]);
+export type PeerWord = z.infer<typeof PeerWord>;
+
 export const playbackAccepts = {
   /** A button. `turn`: the film it was pressed for. `when`: the moment it was pressed. Answered with `pb.ack`. */
   'pb.cmd': z.object({ id: Count, turn: Count, when: z.number(), cmd: PlayCommand }),
@@ -45,7 +59,7 @@ export const playbackAccepts = {
   /** Its player knows how long the film is. */
   'pb.length': z.object({ turn: Count, secs: Secs.check(z.gt(0)) }),
   /** Sets up the direct way between who shares a film and who watches it. */
-  'pb.peer': z.object({ to: MemberId, data: z.record(z.string(), z.unknown()) }),
+  'pb.peer': z.object({ to: MemberId, data: PeerWord }),
   /** What time is it in the room? `a`: this device's clock. `rtt`: how long the last answer took. */
   'pb.time': z.object({ a: z.number(), rtt: z.optional(z.number().check(z.gte(0))) }),
 } satisfies Accepts;
@@ -110,6 +124,6 @@ export type PlaybackOut =
   | { t: 'pb.film'; turn: number; film: Film | null }
   /** The answer to `pb.cmd` and `q.cmd`. `no`: it didn't happen, and why. */
   | { t: 'pb.ack'; id: number; no?: string }
-  | { t: 'pb.peer'; from: string; data: Record<string, unknown> }
+  | { t: 'pb.peer'; from: string; data: PeerWord }
   /** `b`: the room's clock when it answered. */
   | { t: 'pb.time'; a: number; b: number };

@@ -1,9 +1,12 @@
 node_modules/
 dist/
+apps/web/dist-gallery/
 .wrangler/
 coverage/
 test-results/
 playwright-report/
+# Films and the certificate the browser tests make for themselves
+e2e/.cache/
 *.log
 
 # Your own values

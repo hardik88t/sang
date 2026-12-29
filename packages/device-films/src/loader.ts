@@ -155,6 +155,8 @@ export class Loader {
     signal.addEventListener('abort', wake);
     try {
       while (reader.at < to && !signal.aborted) {
+        // The film was deleted, or replaced at its site: the disk has nothing to read any more.
+        if (this.#closed) return sink.pass(reader.at);
         const piece = pieceAt(reader.at);
         const end = Math.min(this.#reach(reader.at), to, pieceEnd(piece, to), reader.at + HELPING);
         if (end > reader.at) {

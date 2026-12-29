@@ -79,8 +79,12 @@ async function fromPage(asked: Asked): Promise<Response | null> {
   const ports: MessagePort[] = [];
   const found = await new Promise<{ port: MessagePort; size: number; mime: string } | null>((resolve) => {
     let left = pages.length;
-    const none = () => --left <= 0 && resolve(null);
     if (!left) return resolve(null);
+    const none = () => {
+      if (--left > 0) return;
+      clearTimeout(late);
+      resolve(null);
+    };
     const late = setTimeout(() => {
       nobodyUntil = Date.now() + LEAVE_MS;
       resolve(null);
@@ -96,7 +100,7 @@ async function fromPage(asked: Asked): Promise<Response | null> {
       page.postMessage({ read: { key, version, from, to } } satisfies ReadAsk, [port2]);
     }
   });
-  for (const port of ports) if (port !== found?.port) port.close();
+  for (const port of ports) if (port !== found?.port) leave(port);
   if (!found) return null;
   const { port, size, mime } = found;
   const end = Math.min(to, size);
@@ -104,10 +108,16 @@ async function fromPage(asked: Asked): Promise<Response | null> {
   const start = await page.next();
   // Nothing of it can come from here: one long answer of the site then, not many short ones.
   if (typeof start === 'object' && 'pass' in start && start.pass === from) {
-    port.close();
+    leave(port);
     return null;
   }
   return partial(bodyFrom(page, start, { ...asked, to: end }), { from, to: end, size, mime });
+}
+
+/** A page that was slow may still answer: told to stop, it doesn't keep the film open for nobody. */
+function leave(port: MessagePort) {
+  port.postMessage('stop' satisfies ReadMore);
+  port.close();
 }
 
 interface Page {
@@ -149,13 +159,12 @@ function listen(port: MessagePort, from: number): Page {
 
 /** The bytes as the page's worker hands them over. What it can't, or doesn't in time, comes from the film's site. */
 function bodyFrom(page: Page, start: ReadAnswer, asked: Asked & { to: number }): ReadableStream<Uint8Array> {
-  const say = (more: ReadMore) => page.port.postMessage(more);
   let first: ReadAnswer | null = start;
   let site: ReadableStreamDefaultReader<Uint8Array> | null = null;
   return new ReadableStream({
     async pull(out) {
       if (page.at >= asked.to) {
-        page.port.close();
+        leave(page.port);
         return out.close();
       }
       if (!site) {
@@ -163,10 +172,10 @@ function bodyFrom(page: Page, start: ReadAnswer, asked: Asked & { to: number }):
         first = null;
         if (answer instanceof Uint8Array) {
           page.at += answer.length;
-          say('more');
+          page.port.postMessage('more' satisfies ReadMore);
           return out.enqueue(answer);
         }
-        page.port.close();
+        leave(page.port);
         const rest = await fromSite({ ...asked, from: page.at });
         if (!rest.body || rest.status !== 206) throw new Error('This film can’t be reached');
         site = rest.body.getReader();
@@ -178,8 +187,7 @@ function bodyFrom(page: Page, start: ReadAnswer, asked: Asked & { to: number }):
       out.enqueue(bytes);
     },
     cancel() {
-      say('stop');
-      page.port.close();
+      leave(page.port);
       void site?.cancel();
     },
   });

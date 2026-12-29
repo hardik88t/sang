@@ -15,6 +15,7 @@ export class Device {
   news: readonly Saved<string>[] = [];
   told = 0;
   opened: string[] = [];
+  readonly knew = new Set<string>();
   /** A row said that bytes are here which weren't. */
   lied = false;
   shelf!: Shelf<string>;
@@ -62,6 +63,7 @@ export class Device {
           return this.site(row.key).addresses[0] ?? '';
         },
         get: (url, from, to, signal) => this.site(url.slice(url.lastIndexOf('/') + 1)).get(url, from, to, signal),
+        known: ({ key }) => void this.knew.add(key),
         news: (films) => {
           this.news = films;
           this.told++;

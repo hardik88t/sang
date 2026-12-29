@@ -2,13 +2,14 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { firstLoad } from './vite/firstLoad.ts';
+import { serviceWorker } from './vite/serviceWorker.ts';
 
 // The Worker runs beside Vite in development (scripts/dev.ts). It sees the page's own address, so the
 // origin check behaves as it does live.
 const worker = `http://127.0.0.1:${process.env.WORKER_PORT ?? 8787}`;
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), firstLoad()],
+  plugins: [react(), tailwindcss(), firstLoad(), serviceWorker()],
   resolve: { alias: { '@': `${import.meta.dirname}/src` } },
   build: {
     target: 'es2023',

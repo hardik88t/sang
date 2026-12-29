@@ -43,11 +43,11 @@ export function stateOf(row: Row, running: boolean): State {
   return row.queued === null ? 'part' : 'waiting';
 }
 
-const isFree = (row: Row) => !row.kept && row.queued === null;
+const isFree = ({ kept, queued }: Pick<Row, 'kept' | 'queued'>) => !kept && queued === null;
 
 const WEEK_MS = 7 * 24 * 3600_000;
 /** What nobody watched for a week and nobody asked to keep. */
-export const stale = <F>(rows: readonly Row<F>[], now: number): Row<F>[] =>
+export const stale = <R extends Pick<Row, 'kept' | 'queued' | 'used'>>(rows: readonly R[], now: number): R[] =>
   rows.filter((row) => isFree(row) && row.used < now - WEEK_MS);
 
 /** What may go when this device is full, in this order: what can't be watched whole anyway, then the longest unwatched. */

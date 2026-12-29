@@ -34,6 +34,8 @@ export interface ShelfPorts<Film> {
   /** Another address for the same file. Throws `Trouble('changed')` when there's another file now. */
   address(row: Row<Film>): Promise<string>;
   get(url: string, from: number, to: number | null, signal: AbortSignal): Promise<Answer>;
+  /** What the film is just became known: for whatever else has to be here to play it. */
+  known(row: Row<Film>): void;
   news(films: readonly Saved<Film>[]): void;
 }
 

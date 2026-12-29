@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc && tsc -p tsconfig.node.json",
+    "typecheck": "tsc && tsc -p tsconfig.workers.json && tsc -p tsconfig.node.json",
     "gallery": "vite gallery -c gallery/vite.config.ts --port 5180",
     "looks": "tsc -p gallery && playwright test -c gallery"
   },
@@ -21,6 +21,7 @@
     "@mediabunny/dts": "1.66.8",
     "@sang/bridge": "workspace:*",
     "@sang/call": "workspace:*",
+    "@sang/device-films": "workspace:*",
     "@sang/kit": "workspace:*",
     "@sang/library": "workspace:*",
     "@sang/moments": "workspace:*",

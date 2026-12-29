@@ -95,7 +95,6 @@ test('the admin trusts someone, signs them out, and it is written down [Q-157]',
   await expect(asha.page.getByText('Trusted', { exact: true })).toBeVisible();
   await choose(asha, ravi, 'Sign out everywhere');
   await expect(asha.page.getByText('signed out', { exact: false }).first()).toBeVisible();
-  await ravi.open('/you');
   await expect(ravi.page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
   await asha.open('/admin/log');

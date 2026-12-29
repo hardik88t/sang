@@ -29,7 +29,7 @@ export type Item = z.infer<typeof Item>;
 const Items = z.array(Item).check(z.maxLength(500));
 
 export const QueueCommand = z.discriminatedUnion('do', [
-  /** Puts a film on. `queue`: what comes after it, instead of what is there now. */
+  /** Puts a film on. `queue`: the rest of its playlist, which comes before what waits already. */
   z.object({
     do: z.literal('put'),
     item: Item,

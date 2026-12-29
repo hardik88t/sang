@@ -30,11 +30,12 @@ export function move(q: QueueState, id: string, before: string | null): QueueSta
 
 export const clear = (q: QueueState): QueueState => ({ ...q, items: [], earlier: [] });
 
-export const replace = (q: QueueState, items: QueueItem[], earlier: QueueItem[]): QueueState => ({
-  ...q,
-  items: items.slice(0, QUEUE_MAX),
-  earlier: newest(earlier),
-});
+/** The rest of a playlist, around what is on. What waited already comes after it, what was on already before it. */
+export function around(q: QueueState, items: QueueItem[], earlier: QueueItem[]): QueueState {
+  const keys = new Set([...items, ...earlier, ...(q.now ? [q.now] : [])].map((x) => x.key));
+  const others = (list: QueueItem[]) => list.filter((x) => !keys.has(x.key));
+  return add({ ...q, items: others(q.items), earlier: newest([...others(q.earlier), ...earlier]) }, items, true);
+}
 
 /**
  * `item` is on now. What was on goes to the earlier ones, once each. Going back to an

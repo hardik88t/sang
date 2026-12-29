@@ -1,17 +1,36 @@
 import type { Item, VideoCard } from '@sang/protocol';
-import { ArrowUpToLine, Check, FileVideo, ListPlus, Play, Plus } from 'lucide-react';
+import { ArrowUpToLine, Check, FileVideo, List, ListPlus, Play, Plus } from 'lucide-react';
 import { useDeferredValue, useRef, useState } from 'react';
 import { sentence } from '@/app/api.ts';
 import { useSelect } from '@/app/useStore.ts';
-import { Button, count, cx, Empty, MoreMenu, PageState, Pick, RowBones, SearchField, Sheet, Still, say } from '@/ui';
+import {
+  Button,
+  count,
+  cx,
+  Empty,
+  MoreMenu,
+  PageState,
+  Pick,
+  RowBones,
+  SearchField,
+  Sheet,
+  Still,
+  say,
+  useMedia,
+} from '@/ui';
+import { kindOf } from '../library/pasted.ts';
 import type { Player } from '../playback/player/player.ts';
 import { itemOf, openLink } from './bring.ts';
 import { useCatalogue } from './useCatalogue.ts';
 
+/** Not one video but a list of them, by the look of its link. */
+const LISTS = new Set(['drive-folder', 'youtube-list', 'zip']);
 const LINK = /^https?:\/\/\S+\.\S+/i;
 
 export interface AddVideosProps {
   open: boolean;
+  /** They came to paste a link. */
+  paste?: boolean;
   onClose: () => void;
   player: Player;
   /** The room, whose own playlists come first. */
@@ -20,12 +39,15 @@ export interface AddVideosProps {
 }
 
 /** Finds something to watch: words, a link, a playlist, or a file on this device. */
-export function AddVideos({ open, onClose, player, room, alone }: AddVideosProps) {
+export function AddVideos({ open, paste, onClose, player, room, alone }: AddVideosProps) {
   const [text, setText] = useState('');
   const [shelf, setShelf] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLInputElement>(null);
   const link = LINK.test(text.trim());
+  const many = link && LISTS.has(kindOf(text) ?? '');
+  const mouse = useMedia('(pointer: fine)');
   const q = useDeferredValue(link ? '' : text);
   const { shelves, videos, whole } = useCatalogue({ open, room, shelf, q });
   const queue = useSelect(player.room, (r) => r.queue);
@@ -73,16 +95,17 @@ export function AddVideos({ open, onClose, player, room, alone }: AddVideosProps
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Add videos" tall>
+    // On a phone the keys would cover the videos.
+    <Sheet open={open} onClose={onClose} title="Add videos" tall first={paste || mouse ? box : undefined}>
       <div className="pt-1">
-        <SearchField label="Search, or paste a link" value={text} onValue={setText} />
+        <SearchField label="Search, or paste a link" value={text} onValue={setText} ref={box} />
       </div>
       {link ? (
         <div className="mt-4 flex flex-col gap-2">
-          <Button look="main" wide icon={Play} busy={busy} onClick={() => void takeLink('play')}>
-            Play it now{everyone}
+          <Button look="main" wide icon={many ? List : Play} busy={busy} onClick={() => void takeLink('play')}>
+            {many ? 'See what’s in it' : `Play it now${everyone}`}
           </Button>
-          {now && (
+          {now && !many && (
             <Button wide icon={Plus} disabled={busy} onClick={() => void takeLink('add')}>
               Add it to the queue
             </Button>

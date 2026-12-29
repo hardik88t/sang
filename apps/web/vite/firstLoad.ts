@@ -54,7 +54,12 @@ const FIRST: First[] = [
   {
     at: /^\/watch\//,
     // The film may be on this device.
-    modules: ['features/alone/WatchPage.tsx', 'features/alone/AloneHost.tsx', 'features/downloads/films.ts'],
+    modules: [
+      'features/alone/WatchPage.tsx',
+      'features/alone/AloneHost.tsx',
+      'features/downloads/films.ts',
+      'features/queue/QueuePanel.tsx',
+    ],
     asks: [],
   },
   { at: /^\/signin$/, modules: ['features/auth/SignInPage.tsx'], asks: [] },

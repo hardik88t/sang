@@ -49,13 +49,8 @@ export function watchAlone(me: string): AloneSession {
         await goOn(player, kept);
         return;
       }
-      player.ask({
-        do: 'put',
-        item: itemOf(found),
-        pos: at ?? found.at,
-        play: true,
-        queue: { items: [], earlier: [] },
-      });
+      player.ask({ do: 'clear' });
+      player.ask({ do: 'put', item: itemOf(found), pos: at ?? found.at, play: true });
     } catch (error) {
       if (newest()) film.set({ is: 'failed', key, text: sentence(error) });
       return;

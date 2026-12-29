@@ -13,7 +13,7 @@ describe('a room named after the film', () => {
 });
 
 describe('a playlist in any order', () => {
-  it('has every video once, and leaves the list as it was', () => {
+  it('has every video once, and leaves the list as it was [Q-365]', () => {
     const list = [1, 2, 3, 4, 5];
     const mixed = shuffled(list, () => 0);
     expect(mixed).not.toEqual(list);

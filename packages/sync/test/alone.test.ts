@@ -181,6 +181,6 @@ describe('watching alone', () => {
     expect(house.on()?.key).toBe('one');
     expect(house.position()).toBeGreaterThan(11.5);
     expect(house.queue().items.map((x) => x.key)).toEqual(['two']);
-    expect(house.said).toEqual(['asha queued 1 video', 'asha put on One']);
+    expect(house.said).toEqual(['asha put on One', 'asha queued 1 video']);
   });
 });

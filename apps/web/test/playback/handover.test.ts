@@ -115,6 +115,15 @@ it.each([[300], [350], [400], [450], [500], [1000, 0, 500]])(
   },
 );
 
+it('goes over on a busy phone too, whose place wavers', async () => {
+  const { app, asha, ravi, start, waits, onPage } = await room();
+  app.wavers = 0.1;
+  await start();
+  expect(waits(15_000)).toBe(false);
+  expect(onPage()).toBe(false);
+  expect(apart(asha, ravi)).toBeLessThan(0.1);
+});
+
 it('goes along with whatever the room does meanwhile', async () => {
   const { world, asha, ravi, start, onPage } = await room();
   await start();

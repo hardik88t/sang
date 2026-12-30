@@ -16,9 +16,13 @@ const MOST_MS = 30_000;
 const JUMP_S = 0.2;
 /** Then no more: a busy phone lands somewhere else each time. It catches up by its speed, as a player that's seen does. */
 const MOST_JUMPS = 4;
-/** And it's in step when it was for this long: a player says its place once a second, and where it just landed it may still
-    wait for its sound. */
+/** And it's in step when it was near for this long: a player says its place once a second, and where it just landed it may
+    still wait for its sound. */
 const SURE_MS = 1_200;
+/** Near: a busy phone's place wavers. At the moment itself it has to be nearer than players keep: it changes places with one
+    that may be off to the other side. */
+const NEAR_S = 0.15;
+const NEAREST_S = 0.03;
 /** Kept on this device: films start in the app's own player. */
 const KEPT = 'pictures';
 
@@ -37,7 +41,7 @@ export interface HandoverParts {
 
 /** It gets near by a few jumps, and the rest of the way without. */
 function landing(screen: PhoneScreen): Driver {
-  const limits = { ...screen.limits, jump: JUMP_S };
+  const limits = { ...screen.limits, jump: JUMP_S, nudge: { ...screen.limits.nudge, from: NEAREST_S } };
   let jumps = 0;
   const seek = (to: Secs) => {
     jumps += 1;
@@ -52,7 +56,7 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
   const along = createEngine({ client: { ...client, online: () => true, tell: () => true }, timers, ahead });
   let next: { screen: PhoneScreen; take(): void } | null = null;
   let turns = 0;
-  let since: Ms | null = null; // in step since then
+  let since: Ms | null = null; // near since then
   let stopTimer: (() => void) | null = null;
 
   function stop() {
@@ -102,9 +106,9 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
       if (!next || !room) return;
       const { ready, seeking, paused } = next.screen.read();
       const off = Math.abs(along.time() - client.position());
-      const inStep = ready && !seeking && paused !== room.running && off <= next.screen.limits.nudge.from;
-      since = inStep ? (since ?? timers.now()) : null;
-      if (since === null || timers.now() - since < SURE_MS) return;
+      const near = ready && !seeking && paused !== room.running && off <= NEAR_S;
+      since = near ? (since ?? timers.now()) : null;
+      if (since === null || timers.now() - since < SURE_MS || off > NEAREST_S) return;
       if (page.read().paused === room.running) return; // paused on this device only
       const { take } = next;
       stop();

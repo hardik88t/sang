@@ -27,6 +27,9 @@ export class App implements NativePlayer {
   stuck = false;
   /** After a jump its sound starts this much later, and the film with it. A list: each time the next of them. */
   late: number[] = [];
+  /** It goes this much faster for a second, and then slower: part of its speed. It doesn't know. */
+  wavers = 0;
+  #rate = 1;
   #states = new Set<(state: PlayerState) => void>();
   #words = new Set<(words: PlayerWords) => void>();
   #last = '';
@@ -47,7 +50,9 @@ export class App implements NativePlayer {
     this.world.in(10, () => {
       const p = this.film;
       if (p) {
-        const { ready, seeking, ended, rate } = p.read();
+        const { ready, seeking, ended } = p.read();
+        const rate = this.#rate;
+        if (this.wavers) p.setRate(rate * (1 + (Math.floor(this.world.now / 1000) % 2 ? this.wavers : -this.wavers)));
         const now = JSON.stringify([
           ready,
           seeking,
@@ -65,7 +70,7 @@ export class App implements NativePlayer {
   }
   say(more: Partial<PlayerState> = {}) {
     if (!this.film || !this.opened) return;
-    const { time, ready, seeking, ended, rate } = this.film.read();
+    const { time, ready, seeking, ended } = this.film.read();
     const state: PlayerState = {
       turn: this.opened.turn,
       state: ended ? 'ended' : ready ? 'ready' : 'loading',
@@ -73,7 +78,7 @@ export class App implements NativePlayer {
       seeking,
       at: time,
       atWall: this.world.now,
-      rate,
+      rate: this.#rate,
       length: 3600,
       loaded: [[time, time + 30]],
       w: 1920,
@@ -95,7 +100,7 @@ export class App implements NativePlayer {
       this.film = new FakePlayer(this.world, 350, 60, this.stuck ? 1e9 : 400);
       this.film.length = 3600;
       if (film.at) this.#jump(film.at);
-      this.film.setRate(film.rate);
+      this.#speed(film.rate);
       this.#was = film.at;
     });
   }
@@ -109,7 +114,11 @@ export class App implements NativePlayer {
     this.late.push(late);
     this.film?.stall(350 + late, true);
   }
-  rate = (rate: number) => this.#hears(`rate ${rate}`, () => this.film?.setRate(rate));
+  rate = (rate: number) => this.#hears(`rate ${rate}`, () => this.#speed(rate));
+  #speed(rate: number) {
+    this.#rate = rate;
+    this.film?.setRate(rate);
+  }
   sound: NativePlayer['sound'] = (to) => void this.asked.push(`sound ${JSON.stringify(to)}`);
   captions: NativePlayer['captions'] = (to) => void this.asked.push(`captions ${JSON.stringify(to)}`);
   place() {}

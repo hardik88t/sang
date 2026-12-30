@@ -25,6 +25,8 @@ dependencies {
 }
 
 tasks.test {
+    // The report stays on the machine that ran the tests, so the log has to say what was wrong.
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     // The examples both sides of the bridge are tested with.
     val examples = rootProject.layout.projectDirectory.dir("../packages/bridge/contract")
     inputs.dir(examples).withPropertyName("contract").withPathSensitivity(PathSensitivity.RELATIVE)

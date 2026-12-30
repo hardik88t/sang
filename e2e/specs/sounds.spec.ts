@@ -7,7 +7,7 @@ import { makeFilm } from '../kit/film.ts';
 import { Phone } from '../kit/phone.ts';
 import { toneOf } from '../kit/sound.ts';
 import { expect, test } from '../kit/test.ts';
-import { choose, film, plays, second, wake } from '../kit/watching.ts';
+import { choose, film, plays, wake } from '../kit/watching.ts';
 
 const { library, sounds } = routes;
 const wav = (name: string, seconds: number) => ({ name, mimeType: 'audio/wav', buffer: toneOf(seconds) });
@@ -20,6 +20,13 @@ const beside = (page: Page) =>
   page.evaluate(() => {
     const sound = [...document.querySelectorAll('audio')].find((one) => one.src.includes('/media/'));
     return sound && !sound.paused ? sound.currentTime : null;
+  });
+/** How far it is from the picture, in seconds. Asked at once: between two questions a busy machine lets the film run on. */
+const apart = (page: Page) =>
+  page.evaluate(() => {
+    const sound = [...document.querySelectorAll('audio')].find((one) => one.src.includes('/media/'));
+    const picture = document.querySelector<HTMLVideoElement>('[data-film] video');
+    return sound && picture ? Math.abs(sound.currentTime - picture.currentTime) : Number.POSITIVE_INFINITY;
   });
 /** How many of them are on this device. */
 const tracks = (page: Page) =>
@@ -126,7 +133,7 @@ test('a downloaded film has its other languages without a connection', async ({ 
   await hear(page, 'Hindi');
   await expect.poll(() => beside(page)).toBeGreaterThan(0);
   expect((await film(page)).silent).toBe(true);
-  expect(Math.abs(((await beside(page)) ?? 0) - (await second(page)))).toBeLessThan(0.3);
+  await expect.poll(() => apart(page)).toBeLessThan(0.3);
 });
 
 test('in the app too: it saves the film, and the page what belongs to it', async ({ world, person }) => {

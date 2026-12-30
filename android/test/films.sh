@@ -31,12 +31,14 @@ film() {
 eight=(-pix_fmt yuv420p) ten=(-pix_fmt yuv420p10le)
 hdr=(-color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc)
 h264=(-c:v libx264 -preset veryfast -crf 30) hevc=(-c:v libx265 -preset veryfast -crf 30 -x265-params log-level=error)
+# As films from a shop are: a key picture every second, and none after it needs one from before.
+closed=(-c:v libx265 -preset veryfast -crf 30 -x265-params log-level=error:open-gop=0:keyint=24)
 av1=(-c:v libaom-av1 -cpu-used 8 -crf 45) stereo=(-ac 2)
 film h264.aac.mkv "${h264[@]}" "${eight[@]}" -- "${stereo[@]}" -c:a aac
 film h264.ac3.mkv "${h264[@]}" "${eight[@]}" -- -c:a ac3
 film h264-10.eac3.mkv "${h264[@]}" "${ten[@]}" -- -c:a eac3
 film hevc.eac3.mkv "${hevc[@]}" "${eight[@]}" -- -c:a eac3
-film hevc-10.dts.mkv "${hevc[@]}" "${ten[@]}" -- -c:a dca -strict -2
+film hevc-10.dts.mkv "${closed[@]}" "${ten[@]}" -- -c:a dca -strict -2
 film hevc-hdr.truehd.mkv "${hevc[@]}" "${ten[@]}" "${hdr[@]}" -- -c:a truehd -strict -2
 film av1.opus.mkv "${av1[@]}" "${eight[@]}" -- "${stereo[@]}" -c:a libopus
 film av1-10.ac3.mkv "${av1[@]}" "${ten[@]}" -- -c:a ac3

@@ -4,6 +4,7 @@
 #include <jni.h>
 #include <libavcodec/avcodec.h>
 #include <libavutil/channel_layout.h>
+#include <libavutil/container_fifo.h>
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
@@ -28,6 +29,8 @@ typedef struct {
   uint8_t *sound;
   int bytes, room;
 
+  // Pictures that came before anyone asked. The next to be asked for is the first of these.
+  AVContainerFifo *early;
   // Pictures that wait for their moment. The player says which place is free.
   AVFrame *ready[PLACES];
   Plainer plainer;
@@ -45,6 +48,7 @@ static void let_go(Decoder *d) {
   swr_free(&d->mixer);
   av_channel_layout_uninit(&d->from);
   av_channel_layout_uninit(&d->to);
+  av_container_fifo_free(&d->early);
   for (int i = 0; i < PLACES; i++) av_frame_free(&d->ready[i]);
   free_plainer(&d->plainer);
   sws_free_context(&d->painter);
@@ -80,9 +84,10 @@ FROM_KOTLIN(jlong, open)(JNIEnv *env, jobject self, jstring name, jbyteArray ext
   } else {
     for (int i = 0; i < PLACES; i++)
       if (!(d->ready[i] = av_frame_alloc())) goto wrong;
+    d->early = av_container_fifo_alloc_avframe(0);
     d->painter = sws_alloc_context();
     d->screen = av_frame_alloc();
-    if (!d->painter || !d->screen) goto wrong;
+    if (!d->early || !d->painter || !d->screen) goto wrong;
     d->painter->flags = SWS_BILINEAR;
     d->painter->threads = threads;
     d->codec->thread_count = threads;
@@ -104,7 +109,9 @@ FROM_KOTLIN(void, close)(JNIEnv *env, jobject self, jlong at) {
 /** The film jumped: what is half done belongs to the old place. */
 FROM_KOTLIN(void, flush)(JNIEnv *env, jobject self, jlong at) {
   NEXT(env, self);
-  avcodec_flush_buffers(decoder(at)->codec);
+  Decoder *d = decoder(at);
+  avcodec_flush_buffers(d->codec);
+  if (d->early) av_container_fifo_drain(d->early, av_container_fifo_can_read(d->early));
 }
 
 /** `data`: a direct buffer. FFmpeg makes its own copy, with the empty bytes it wants behind it. */
@@ -215,16 +222,30 @@ static void know_colours(AVFrame *f) {
 }
 
 /**
+ * Puts a piece in. FFmpeg takes none while it still has a picture to give, and some key pictures let several go at once:
+ * those wait here. A piece that is left out would take every picture with it up to the next key picture.
+ */
+static int put_in(JNIEnv *env, Decoder *d, jobject data, jint size, int64_t time) {
+  int sent;
+  while ((sent = send(env, d, data, size, time)) == AVERROR(EAGAIN)) {
+    int error = avcodec_receive_frame(d->codec, d->frame);
+    if (!error) error = av_container_fifo_write(d->early, d->frame, 0);
+    // A broken picture is gone with this. The piece it kept waiting isn't broken.
+    if (error < 0 && error != AVERROR(EAGAIN) && error != AVERROR_INVALIDDATA) return error;
+  }
+  return sent;
+}
+
+/**
  * 1: a picture lies in `place`, and `about` says its moment, width and height. They come later than they go in, and in
  * another order.
  */
 FROM_KOTLIN(jint, decodePicture)(JNIEnv *env, jobject self, jlong at, jobject data, jint size, jlong time, jint place, jlongArray about) {
   NEXT(env, self);
   Decoder *d = decoder(at);
-  int sent = send(env, d, data, size, time);
-  const int got = avcodec_receive_frame(d->codec, d->frame);
-  // It was full, and now it isn't.
-  if (sent == AVERROR(EAGAIN)) sent = send(env, d, data, size, time);
+  const int sent = put_in(env, d, data, size, time);
+  int got = av_container_fifo_read(d->early, d->frame, 0);
+  if (got < 0) got = avcodec_receive_frame(d->codec, d->frame);
   if (got < 0) {
     if (sent < 0) return wrong(sent);
     return got == AVERROR(EAGAIN) ? NOTHING : wrong(got);

@@ -9,6 +9,7 @@ export const native = () => now;
 export async function startNative(history: { push(path: string): void }) {
   now = await openNative();
   if (!now.app) return;
+  now.app.language(document.documentElement.lang);
   drawEdges(now);
   // A room link pressed in another app.
   now.app.onOpen((path) => history.push(path));

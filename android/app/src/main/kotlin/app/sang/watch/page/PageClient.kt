@@ -11,6 +11,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import app.sang.watch.R
+import app.sang.watch.words
 
 /** Keeps our own pages inside and everything else out. */
 class PageClient(private val origin: String, private val events: Events) : WebViewClient() {
@@ -58,7 +59,7 @@ class PageClient(private val origin: String, private val events: Events) : WebVi
         try {
             view.context.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(view.context, R.string.no_app, Toast.LENGTH_SHORT).show()
+            Toast.makeText(view.context, view.context.words().getText(R.string.no_app), Toast.LENGTH_SHORT).show()
         }
     }
 

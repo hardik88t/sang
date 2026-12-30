@@ -65,6 +65,9 @@ android {
         }
     }
 
+    // Sang's settings can pick another language than the phone's, so every language is in the app.
+    bundle { language { enableSplit = false } }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"

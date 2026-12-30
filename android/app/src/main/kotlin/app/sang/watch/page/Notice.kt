@@ -9,10 +9,13 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.sang.watch.R
+import app.sang.watch.words
 
 /** The only page the app draws itself: when Sang's can't be shown. */
 @SuppressLint("ViewConstructor") // never made from a layout file
 class Notice(context: Context, title: Int, text: Int, button: Int, act: () -> Unit) : LinearLayout(context) {
+    private val words = context.words()
+
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER
@@ -25,7 +28,7 @@ class Notice(context: Context, title: Int, text: Int, button: Int, act: () -> Un
         addView(line(text, 16f, R.color.quiet), LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(0, dp(12), 0, dp(24)) })
         addView(
             Button(context).apply {
-                setText(button)
+                this.text = words.getText(button)
                 isAllCaps = false
                 setOnClickListener { act() }
             },
@@ -34,7 +37,7 @@ class Notice(context: Context, title: Int, text: Int, button: Int, act: () -> Un
     }
 
     private fun line(text: Int, size: Float, colour: Int) = TextView(context).apply {
-        setText(text)
+        this.text = words.getText(text)
         textSize = size
         gravity = Gravity.CENTER
         setTextColor(context.getColor(colour))

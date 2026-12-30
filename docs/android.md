@@ -28,6 +28,7 @@ The site's address and the key are never in this repository. The address is `SAN
   `native.can('cast')` or finds `native.films` is `null`; it never asks for a version or a browser.
 - **One address.** The bridge answers only our own origin, and only the main frame. No call takes a path or a command.
 - **The app's own texts are in English and in Gujarati**, in `res/values` and `res/values-gu`: a new one goes in both.
+  They're read with `words()`, in the language of the page, which says it at its start.
 - **The page decides, the app does.** What to save, when the room pauses, what the TV shows: all in the page.
 
 ## In the page

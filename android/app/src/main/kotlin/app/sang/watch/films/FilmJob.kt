@@ -15,6 +15,7 @@ import android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 import app.sang.watch.MainActivity
 import app.sang.watch.R
 import app.sang.watch.SangApp
+import app.sang.watch.words
 import app.sang.core.bridge.FilmPhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,10 +68,11 @@ class FilmJob : JobService() {
 
     private fun tell(params: JobParameters, count: Int, percent: Int?) {
         val films = maxOf(1, count)
+        val words = words()
         val notification = Notification.Builder(this, SangApp.CHANNEL_FILMS)
             .setSmallIcon(R.drawable.ic_sang)
-            .setContentTitle(resources.getQuantityString(R.plurals.saving_films, films, films))
-            .setContentText(percent?.let { getString(R.string.percent, it) })
+            .setContentTitle(words.getQuantityString(R.plurals.saving_films, films, films))
+            .setContentText(percent?.let { words.getString(R.string.percent, it) })
             .setProgress(100, percent ?: 0, percent == null)
             .setOnlyAlertOnce(true)
             .setOngoing(true)

@@ -100,7 +100,8 @@ const config = writeConfig({
 });
 const before = liveVersion(config);
 wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', config]);
-const keys = await keysOf(which);
+// One Google key does for both addresses. A key that stable has for itself comes first.
+const keys = { ...(which === 'stable' ? await keysOf('beta') : {}), ...(await keysOf(which)) };
 if (Object.keys(keys).length) deployWith(keys, config);
 else wrangler(['deploy', '-c', config]);
 if (

@@ -16,7 +16,7 @@ const FILMS = 'sang-films';
  * The switch, docs/switch.md. False: the beta stands apart, with a bucket and a timer of its own, and stable can be put
  * up but does nothing. True: both have one database and one bucket, and only stable has the timer and works on films.
  */
-export const SHARED = false;
+export const SHARED = true;
 
 export interface Target {
   which: Which;

@@ -171,7 +171,8 @@ export class Internet {
           delete headers['content-length'];
           headers['content-encoding'] = 'zstd';
         }
-        if (zip && /\bimmutable\b/.test(headers['cache-control'] ?? '')) {
+        // Asked with HEAD, an answer has no body worth keeping.
+        if (zip && req.method === 'GET' && /\bimmutable\b/.test(headers['cache-control'] ?? '')) {
           buffer(answer.pipe(createZstdCompress(AS_CLOUDFLARE))).then(
             (bytes) => {
               this.#lasting.set(name, { headers, bytes });

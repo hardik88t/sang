@@ -18,10 +18,12 @@ const to = (page: Page, name: string) =>
   page.getByRole('link', { name, exact: true }).filter({ visible: true }).first().click();
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 
+// For a browser that kept none of Sang: with all of it on the device, pages and menus open without a connection too.
+
 test('without a connection a page says so, the room stays, and the page comes with the connection', async ({
   person,
 }) => {
-  const asha = await person('asha');
+  const asha = await person('asha', { keeps: false });
   const { page } = asha;
   await inRoomInCorner(asha);
   asha.line.set('cut');
@@ -35,7 +37,7 @@ test('without a connection a page says so, the room stays, and the page comes wi
 });
 
 test('without a connection a menu says why it stays closed, and opens the next time', async ({ person }) => {
-  const asha = await person('asha');
+  const asha = await person('asha', { keeps: false });
   const { page } = asha;
   await asha.makeRoom('Slow evening');
   await asha.open('/rooms');

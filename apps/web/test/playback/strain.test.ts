@@ -22,3 +22,10 @@ it('a device is too busy only when many frames are dropped twice in a row, and f
   expect([after(0, 5), after(60, 105)]).toEqual([false, false]);
   expect(after(120, 205)).toBe(true);
 });
+
+it('it says so again while it lasts, for what couldn’t be done about it at first', () => {
+  let found = 0;
+  const strain = createStrain(new FakeTimers(), () => (found += 1));
+  for (let total = 0; total <= 400; total += 100) strain.sample(total / 2, total);
+  expect(found).toBe(2);
+});

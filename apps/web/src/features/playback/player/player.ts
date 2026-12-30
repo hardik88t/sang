@@ -205,8 +205,7 @@ export function createPlayer(options: PlayerOptions) {
     captions.smallWindow(on);
     movie.set({ small: on });
   });
-  const strain = createStrain(timers);
-  strain.state.subscribe(() => strain.state.get() && showing.struggles());
+  const strain = createStrain(timers, () => showing.struggles());
   const sleep = createSleep(() => {
     act({ do: 'pause' });
     said(t('Sleep timer paused playback'));

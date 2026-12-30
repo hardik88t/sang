@@ -62,7 +62,8 @@ class RoomFilmTest : OnRealSite() {
         )
         val apart = ArrayList<Int>()
         try {
-            until("the app has the film", 60) {
+            // Three tries of half a minute, and the page counts its pictures for some seconds before each.
+            until("the app has the film", 130) {
                 apart += ((second() - inPage()) * 1000).roundToInt()
                 js("document.documentElement.hasAttribute('data-under')") == true
             }

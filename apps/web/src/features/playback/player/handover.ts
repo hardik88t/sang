@@ -10,8 +10,10 @@ import type { Opened, Screen } from './types.ts';
 
 /** So much of the film has to be loaded in the page, since for a while it comes twice. */
 const SPARE_S = 10;
-/** Not in step by then: it stays where it is. */
+/** Not in step by then: it stays where it is for now. */
 const MOST_MS = 30_000;
+/** A busy phone may be calmer a little later. But one that never is shouldn't load each film twice for ever. */
+const MOST_TRIES = 3;
 /** Further off than this it jumps, as long as nobody sees it. */
 const JUMP_S = 0.2;
 /** Then no more: a busy phone lands somewhere else each time. It catches up by its speed, as a player that's seen does. */
@@ -57,6 +59,9 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
   const costly = createStore(ask !== null && keep.get(KEPT) === 'app');
   let next: { screen: PhoneScreen; take(): void } | null = null;
   let turns = 0;
+  let trying = false;
+  let tried: Opened | null = null;
+  let tries = 0; // with that film
   let since: Ms | null = null; // near since then
   let stopTimer: (() => void) | null = null;
 
@@ -65,26 +70,35 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
     stopTimer?.();
     if (next) along.use(null);
     next = stopTimer = since = null;
+    trying = false;
   }
   function giveUp() {
-    const screen = next?.screen;
     stop();
-    screen?.clear();
+    phone()?.clear();
+  }
+  function never() {
+    tries = MOST_TRIES;
+    giveUp();
   }
 
   return {
     /** The page couldn't keep up with a film here: they start in the app's own player. */
     costly,
-    /** false: not now. `took`: the app's player has it from here on, and is seen and heard. */
+    /** Call each time the page is found to drop too many pictures. false: not now, or it was tried often enough. `took`: the
+        app's player has it from here on, and is seen and heard. */
     start(film: Opened, turn: number, took: (how: Suited, screen: PhoneScreen) => void): boolean {
-      if (!ask || film.file || !page.read().loadedAt(client.position() + SPARE_S)) return false;
-      stop();
+      if (!ask || trying || film.file) return false;
+      if (film !== tried) tries = 0;
+      tried = film;
+      if (tries === MOST_TRIES || !page.read().loadedAt(client.position() + SPARE_S)) return false;
+      trying = true;
+      tries += 1;
       const me = turns;
       ask(film).then(
         (how) => {
+          if (me !== turns) return;
           const screen = phone();
-          if (me !== turns || !screen) return;
-          if (!how.app) return screen.clear(); // it was only asked
+          if (!screen || !how.app) return never();
           screen.load({ url: film.url, mime: film.mime, look: how.app, at: client.position() }, false);
           next = {
             screen,
@@ -98,7 +112,7 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
           stopTimer = timers.after(MOST_MS, giveUp);
           along.use(landing(screen), turn);
         },
-        () => me === turns && phone()?.clear(),
+        () => me === turns && never(),
       );
       return true;
     },
@@ -119,7 +133,7 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
     /** The app's player gave up. true: nobody saw it yet, and the page goes on. */
     broke(): boolean {
       const unseen = next !== null;
-      if (unseen) giveUp();
+      if (unseen) never();
       return unseen;
     },
     /** Another film, or another screen for this one. */

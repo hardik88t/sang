@@ -177,11 +177,38 @@ it('stays in the page when the app’s player can’t have it, gives up, or neve
   slow.world.run(2_000);
   expect(slow.app.asked.slice(-2)).toEqual(['close', 'seen no']);
 
+  // Who can't have it or broke isn't asked again.
+  for (const { start } of [cannot, breaks]) expect(await start()).toBe(false);
+
   for (const { world, asha, ravi, onPage, kept } of [cannot, breaks, slow]) {
     expect(onPage()).toBe(true);
     expect(kept.size).toBe(0);
     expect(worst(world, 5_000, asha, ravi)).toBeLessThan(0.05);
   }
+});
+
+it('tries again when only the time ran out, three times with one film', async () => {
+  const { app, world, start, waits, onPage } = await room();
+  const outOfTime = async (film?: Opened) => {
+    app.stuck = true;
+    expect(await start(film)).toBe(true);
+    expect(waits(15_000)).toBe(false);
+    expect(await start(film)).toBe(false); // it's at it
+    expect(waits(16_000)).toBe(false);
+    expect(app.asked.slice(-2)).toEqual(['close', 'seen no']);
+  };
+  for (let n = 0; n < 3; n++) await outOfTime();
+  app.stuck = false;
+  expect(await start()).toBe(false);
+  world.run(5_000);
+  expect(onPage()).toBe(true);
+
+  const next = { ...FILM };
+  for (let n = 0; n < 2; n++) await outOfTime(next);
+  app.stuck = false;
+  expect(await start(next)).toBe(true);
+  expect(waits(5_000)).toBe(false);
+  expect(onPage()).toBe(false);
 });
 
 it('is let go with the film, also while the app is still being asked', async () => {

@@ -66,8 +66,9 @@ decoders of its own for what a phone lacks. Films the page plays well stay in th
 Some phones show only half of a film's pictures in a page, whatever the film: on one with a MediaTek chip the graphics driver took
 65 ms to let go of each. The app's own player showed them all. So the page counts (`strain.ts`), and when a fifth is dropped twice
 in a row the film goes over to the app's player while it plays (`handover.ts`): that one first goes along unseen and without a
-sound, and takes over once it's in step, so the room neither waits nor jumps. From then on films start there
-on this phone, and friends in a call are asked for pictures that WebView decodes by itself, not in the chip (`costly`).
+sound, and takes over once it's in step, so the room neither waits nor jumps. A phone too busy for that in half a minute
+tries again later, three times with one film. From then on films start there on this phone, and friends in a call are asked for
+pictures that WebView decodes by itself, not in the chip (`costly`).
 
 Its picture lies **under** the page (`Under.kt`). The page is clear there and draws everything else over it as always:
 circles, reactions, lights, controls, words. So the page says where the picture is (`player.place`) each time it moves.

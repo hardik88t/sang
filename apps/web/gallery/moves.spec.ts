@@ -141,3 +141,15 @@ test('a keyboard reaches every film once, and its menu', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Tidewater' })).toBeFocused();
 });
+
+test('the name drawn on a film without a picture lies clear of what else is on it', async ({ page }) => {
+  for (const width of [320, 1366]) {
+    await page.setViewportSize({ width, height: 768 });
+    await page.goto('/');
+    const film = page.locator('[data-on-film]').filter({ hasText: 'Letters from the Lighthouse' }).first();
+    const name = await film.getByText('Letters from the Lighthouse').boundingBox();
+    const badge = await film.getByText('Watched').boundingBox();
+    if (!name || !badge) throw new Error('A name and a badge should be drawn');
+    expect(name.y, `${width} px`).toBeGreaterThanOrEqual(badge.y + badge.height);
+  }
+});

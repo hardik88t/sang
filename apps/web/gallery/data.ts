@@ -34,7 +34,7 @@ export const FILMS = long({
   harbour: film('harbour', 'Harbour Lights', 5700, { trouble: t('It didn’t open the last time') }),
   garden: film('garden', 'Peonies', 1500, { at: 1200, sub: 'YouTube' }),
   orbit: film('orbit', 'Low Orbit', 8100, { at: 900 }),
-  lost: film('lost', 'Letters from the Lighthouse', 4300, { poster: null }),
+  lost: film('lost', 'Letters from the Lighthouse', 4300, { poster: null, watched: true }),
 } as const);
 /** Whose Sang this is. */
 export const ME = person('asha');

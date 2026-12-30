@@ -44,16 +44,18 @@ test('plays from where they left it, and a page that loads again goes on at the 
   expect(await second(page)).toBeLessThan(24);
   await expect(heading(page, 'Harbour')).toBeAttached();
 
+  // Further than what is kept already.
+  await expect.poll(() => second(page)).toBeGreaterThan(22);
   await wake(page);
   await button(page, 'Pause').click();
   await expect.poll(() => plays(page)).toBe(false);
-  await expect.poll(() => second(page)).toBeGreaterThan(20);
   const at = await second(page);
   await page.reload();
   await expect.poll(async () => Math.abs((await second(page)) - at)).toBeLessThan(0.3);
   expect(await plays(page)).toBe(false);
-  // Closing the page kept the place, for every device they have.
-  await expect.poll(async () => (await asha.call(films.open, { key: film?.key ?? '' })).at).toBe(Math.floor(at));
+  // Closing the page kept the place, for every device they have: its whole second, of a place up to 0.3 s from `at`.
+  const kept = async () => (await asha.call(films.open, { key: film?.key ?? '' })).at;
+  await expect.poll(async () => Math.abs((await kept()) + 0.5 - at)).toBeLessThan(0.85);
 });
 
 test('the rest of a playlist comes after, and the address follows the film [Q-390]', async ({ world, person }) => {

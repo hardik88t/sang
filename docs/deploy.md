@@ -14,10 +14,18 @@ A push to the rebuild's base branch runs the checks and, when all pass, `.github
 5. `/api/health` is asked until the new version answers, for five minutes at most: some days Cloudflare takes minutes to
    bring it to all its machines. If it doesn't come, or is broken for a minute, the version before is put back.
 
-The beta has its own Worker, database, rooms and bucket. It shares nothing with the Sang on `main`, whose nightly job
-deletes every film in its bucket that its own database doesn't know. The one thing the beta asks there is whether a name and
-password are right, at someone's first sign-in: the deploy looks up the Worker behind `SANG_WORKER_DOMAIN` and binds it as
-`LIVE`.
+Until the switch (`SHARED` in `config.ts` is `false`) the beta has its own Worker, database, rooms and bucket. It shares
+nothing with the Sang on `main`, whose nightly job deletes every film in its bucket that its own database doesn't know. The
+one thing the beta asks there is whether a name and password are right, at someone's first sign-in: the deploy looks up the
+Worker behind `SANG_WORKER_DOMAIN` and binds it as `LIVE`.
+
+## Stable
+
+The workflow **Stable** (`.github/workflows/stable.yml`), run by hand on the base branch, puts the version the beta runs live
+as `sang-stable`. After the switch that is what the main address shows. `docs/switch.md` has the steps to get there.
+
+Both then use one database, and the beta's deploy brings the migrations. So a migration may only add: stable still runs the
+version before. The beta's film jobs run in stable too: after a change to what a job is asked, put stable live soon.
 
 ## What the repository needs
 

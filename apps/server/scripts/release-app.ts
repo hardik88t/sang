@@ -5,9 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { assetLinks, fingerprint, type Latest, newest } from './app-version.ts';
-import { betaSite, need, OUT } from './release.ts';
+import { appSite, need, OUT } from './release.ts';
 
-const site = betaSite();
+const site = appSite();
 const key = fingerprint(need('SANG_APP_FINGERPRINT'));
 const apk = `${OUT}/sang.apk`;
 const latest = JSON.parse(readFileSync(`${OUT}/latest.json`, 'utf8')) as Latest;

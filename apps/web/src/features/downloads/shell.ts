@@ -1,6 +1,6 @@
 // The service worker (src/sw), as a page sees it: started once the page is up, and asked to keep the app here.
 import { createStore, type Readable } from '@sang/kit';
-import { SHELLS, type Tell } from '@/sw/names.ts';
+import { isBefore, SHELLS, type Tell } from '@/sw/names.ts';
 import { nothingFirst } from '@/ui';
 
 const fresh = createStore(false);
@@ -22,7 +22,8 @@ function register(): Promise<ServiceWorkerRegistration | null> {
 /** Resolves once requests of this page go through it, which is how films play from this device. */
 export async function controlled(): Promise<boolean> {
   if (!('serviceWorker' in navigator) || import.meta.env.DEV) return false;
-  if (navigator.serviceWorker.controller) return true;
+  // The worker of the Sang before this one knows nothing of these films. It's gone with the next page.
+  if (navigator.serviceWorker.controller) return !(await caches.keys()).some(isBefore);
   const took = new Promise((resolve) =>
     navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }),
   );

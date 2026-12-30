@@ -160,11 +160,14 @@ export interface Film {
   noRanges?: boolean;
   /** It doesn't say how long the whole file is. */
   noLength?: boolean;
-  /** Decides what happens to a request: a status to answer, how many bytes to send before cutting out, or how fast. */
+  /**
+   * Decides what happens to a request: a status to answer, how many bytes to send before cutting out, or how fast.
+   * `whole`: it says that it sends parts, and sends the whole file this time.
+   */
   behave?: (
     asked: Asked,
     count: number,
-  ) => { status?: number; cutAfter?: number; bytesPerMs?: number; silentAfter?: number } | undefined;
+  ) => { status?: number; cutAfter?: number; bytesPerMs?: number; silentAfter?: number; whole?: boolean } | undefined;
 }
 
 export interface FilmSite {
@@ -213,7 +216,7 @@ export async function filmSite(): Promise<FilmSite> {
       return;
     }
     const size = film.bytes.length;
-    const ranged = m && !film.noRanges;
+    const ranged = m && !film.noRanges && !how.whole;
     const start = ranged ? from : 0;
     const end = ranged && to !== null ? Math.min(to, size - 1) : size - 1;
     if (start >= size) {
@@ -224,6 +227,7 @@ export async function filmSite(): Promise<FilmSite> {
       'Content-Type': film.type ?? 'video/mp4',
       ...(film.noLength ? {} : { 'Content-Length': end - start + 1 }),
       ...(ranged ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
+      ...(how.whole ? { 'Accept-Ranges': 'bytes' } : {}),
     });
     const PIECE = 64 * 1024;
     let sent = 0;

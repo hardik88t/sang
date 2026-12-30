@@ -1,4 +1,15 @@
-import { Fail, type Format, type Held, openLink, printOf, sniff, Taker, webAddress } from '@sang/film-jobs';
+import {
+  Fail,
+  type Format,
+  type Held,
+  openLink,
+  printOf,
+  promisesParts,
+  siteOf,
+  sniff,
+  Taker,
+  webAddress,
+} from '@sang/film-jobs';
 import { type Fetch, Problem } from './ask.ts';
 import { nameOfLink } from './names.ts';
 
@@ -76,6 +87,7 @@ export async function linkFilm(link: string, fetch: Fetch, hold?: (open: Held) =
   try {
     const film = await whatIsIt(link, url, res, first);
     if (!hold || film.parts || film.isStream || !film.format) return film;
+    if (promisesParts(res) && (await sendsParts(link, fetch))) return { ...film, parts: true };
     const answer = { whole: true, size: film.size, body: res.body };
     hold({ url: link, answer, taker });
     held = true;
@@ -84,6 +96,18 @@ export async function linkFilm(link: string, fetch: Fetch, hold?: (open: Held) =
     if (!held) taker.stop();
   }
 }
+
+/** A site that says it sends parts, and didn't this once: then its link opens as often as anyone likes. */
+const sendsParts = (link: string, fetch: Fetch): Promise<boolean> =>
+  siteOf({ kind: 'link', url: link }, { fetch, answerMs: ANSWER_MS })
+    .ask(0, 0, AbortSignal.timeout(ANSWER_MS))
+    .then(
+      ({ body }) => {
+        body.cancel().catch(() => {});
+        return true;
+      },
+      () => false,
+    );
 
 async function whatIsIt(link: string, url: string, res: Response, first: Uint8Array): Promise<LinkFilm> {
   const type = res.headers.get('content-type')?.split(';')[0]?.trim() ?? '';

@@ -22,6 +22,8 @@ export class Internet {
   zips = new Map<string, Uint8Array<ArrayBuffer>>();
   /** From this byte on, the file at this link isn't sent any more. */
   stops = new Map<string, number>();
+  /** How often the site of this link still sends all of it, whatever is asked, though it says that it sends parts. */
+  moods = new Map<string, number>();
   /** Links that open a single time, and then send all of the file in one go. */
   once = new Map<string, Once>();
   /** Links that never answer. */
@@ -65,6 +67,9 @@ export class Internet {
       const from = Number(/^bytes=(\d+)/.exec(headers.get('range') ?? '')?.[1] ?? 0);
       this.parts.push({ link: url.href, from });
       if (from >= (this.stops.get(url.href) ?? Number.POSITIVE_INFINITY)) return new Response(null, { status: 410 });
+      const moods = this.moods.get(url.href) ?? 0;
+      this.moods.set(url.href, moods - 1);
+      if (moods > 0) return new Response(zip, { headers: { 'accept-ranges': 'bytes' } });
       return part(zip, headers.get('range'));
     }
     const status = this.links.get(url.href);

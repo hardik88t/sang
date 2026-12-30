@@ -8,7 +8,7 @@ export * from './ports.ts';
 export { effortOf } from './remake.ts';
 export { JobRunner } from './runner.ts';
 export { type Asking, pour, type Reply, replyFor } from './serve.ts';
-export { type Answer, type Site, type SiteOptions, type Source, siteOf } from './site.ts';
+export { type Answer, promisesParts, type Site, type SiteOptions, type Source, siteOf } from './site.ts';
 export { type Format, isPlain, printOf, sniff, typeOf } from './sniff.ts';
 export * from './space.ts';
 export { Taker } from './taker.ts';

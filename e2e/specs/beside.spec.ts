@@ -42,7 +42,10 @@ test('while others talk the film goes to half its sound, for who chose that', as
   const loud = (page: Page) =>
     page.evaluate(() => document.querySelector<HTMLVideoElement>('[data-film] video')?.volume);
   const [before, his] = await Promise.all([asha, ravi].map(({ page }) => loud(page)));
+  // The button is one of the film's controls, and those go away by themselves.
+  await wake(asha.page);
   await asha.page.getByRole('button', { name: 'Start a call' }).click();
+  await wake(ravi.page);
   await ravi.page.getByRole('button', { name: /^Join the call/ }).click();
   // The made-up mic beeps once a second.
   await expect.poll(() => loud(asha.page)).toBe((before ?? 0) / 2);

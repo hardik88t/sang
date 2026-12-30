@@ -164,7 +164,7 @@ test.describe('after a deploy', () => {
     person,
   }) => {
     const { page, line } = await hadTheOld(person, world);
-    line.shape = { up: { delay: 400, jitter: 0 }, down: { delay: 400, jitter: 0 } };
+    line.shape = { up: { delay: 700, jitter: 0 }, down: { delay: 700, jitter: 0 } };
     await page.reload();
     await isMade(page);
     await expect(page.locator(NEWER)).toHaveCount(0);
@@ -173,6 +173,29 @@ test.describe('after a deploy', () => {
     await page.getByRole('button', { name: 'Reload' }).click();
     await expect(page.locator(NEWER)).toHaveCount(1);
     await isMade(page);
+  });
+
+  test('who opened the kept Sang goes into a room with the new one, and is asked nothing', async ({
+    world,
+    person,
+  }) => {
+    const asha = await hadTheOld(person, world);
+    const { page, line } = asha;
+    const { id } = await asha.makeRoom('Late show');
+    line.shape = { up: { delay: 700, jitter: 0 }, down: { delay: 700, jitter: 0 } };
+    await page.reload();
+    await expect(page.locator(NEWER)).toHaveCount(0);
+    line.shape = GOOD;
+    await expect(isReady(page)).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(NEWER)).toHaveCount(0);
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: /Late show/ })
+      .first()
+      .click();
+    await expect(page.locator(NEWER)).toHaveCount(1);
+    await expect(page).toHaveURL(new RegExp(`/r/${id}$`));
+    await expect(page.getByRole('textbox', { name: 'Chat message' })).toBeVisible();
   });
 
   test('while the server is down the kept Sang opens', async ({ world, person }) => {

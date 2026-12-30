@@ -15,8 +15,9 @@ declare const SHELL: {
 };
 
 const PAGE = '/';
-/** The server's own page and files come first, if they're here in this time. */
-const PATIENCE_MS = 400;
+/** The server's own page and files come first, if they're here in this time. A phone's line often takes half a second,
+    and the kept page may lack what was mended since. Without a connection nobody waits for it. */
+const PATIENCE_MS = 1000;
 const mine = `${SHELLS}${SHELL.build}`;
 const isShell = (name: string) => name.startsWith(SHELLS);
 

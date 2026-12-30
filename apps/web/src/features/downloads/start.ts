@@ -1,7 +1,9 @@
 // What waits until the first page is up: keeping the app and the films on this device.
 import { t } from '@sang/words';
+import { currentAlone, currentRoom } from '@/app/room.ts';
 import { router } from '@/app/router.tsx';
 import { say } from '@/ui';
+import { sending } from '../library/sounds.ts';
 import { comingHere } from './coming.ts';
 import { filmsHere } from './device.ts';
 import { deviceFilms } from './films.ts';
@@ -11,6 +13,17 @@ import { isOpened, type KnownFilm } from './wire.ts';
 
 /** Nobody wants to hear of a new version, or of another film, in the middle of one. */
 const isWatching = () => /^\/(r|watch)\//.test(router.state.location.pathname);
+
+/**
+ * On the way to another page the newer Sang can come without anyone noticing: into a room above all, where nobody is told
+ * of it and an old page could stay for hours. Not while a film, a room or something being sent would be lost.
+ */
+function moveOn(href: string) {
+  if (!newVersion.get() || currentRoom.get() || currentAlone.get() || sending.get().length) return;
+  const to = new URL(href, location.origin).href;
+  if (to === location.href) location.reload();
+  else location.assign(to);
+}
 
 export function start() {
   void keepShell();
@@ -22,6 +35,7 @@ export function start() {
     say(t('A new version of Sang is ready'), { action: { label: t('Reload'), onClick: () => location.reload() } });
   };
   newVersion.subscribe(tell);
+  router.subscribe('onBeforeNavigate', ({ pathChanged, toLocation }) => pathChanged && moveOn(toLocation.href));
   router.subscribe('onResolved', tell);
   tell();
   tellOfDownloads();

@@ -86,7 +86,7 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
                 <Heading more={d.rooms.length > 5 ? { href: '/rooms', label: t('rooms') } : undefined}>
                   {live.length ? t('Your other rooms') : t('Rooms')}
                 </Heading>
-                <div className="no-bar -mx-(--edge-x) flex gap-3 overflow-x-auto px-(--edge-x) *:shrink-0 tablet:flex-wrap">
+                <div className="no-bar bleed flex gap-3 overflow-x-auto *:shrink-0 tablet:flex-wrap">
                   {quiet.slice(0, 8).map((r) => (
                     <RoomChip key={r.id} room={r} className="w-60" />
                   ))}
@@ -160,7 +160,7 @@ function Live({ rooms }: { rooms: readonly RoomView[] }) {
     <section
       aria-labelledby="live"
       className={cx(
-        'no-bar -mx-(--edge-x) -my-8 mb-1 grid snap-x snap-mandatory scroll-px-(--edge-x) auto-cols-[min(88vw,640px)] grid-flow-col gap-4 overflow-x-auto px-(--edge-x) py-8 *:snap-start',
+        'no-bar bleed -my-8 mb-1 grid snap-x snap-mandatory auto-cols-[min(88vw,640px)] grid-flow-col gap-4 overflow-x-auto py-8 *:snap-start',
         // On a phone's side the whole card stays in sight, its button too.
         'flat:auto-cols-[min(88vw,108dvh)] laptop:auto-cols-fr',
       )}
@@ -298,7 +298,7 @@ const HomeBones = () => (
   <>
     <Bone round="film" className="mb-9 aspect-video max-w-3xl" />
     <Bone className="mb-4 h-5 w-32" />
-    <div className="-mx-(--edge-x) mb-8 grid auto-cols-[min(58vw,232px)] grid-flow-col gap-3 overflow-hidden px-(--edge-x) tablet:gap-4">
+    <div className="bleed mb-8 grid auto-cols-[min(58vw,232px)] grid-flow-col gap-3 overflow-hidden tablet:gap-4">
       <CardBones n={6} />
     </div>
     <Bone className="mb-4 h-5 w-24" />

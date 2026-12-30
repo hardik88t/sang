@@ -54,7 +54,7 @@ export function TabBar({
   return (
     <nav
       aria-label={t('Main')}
-      className="fixed inset-x-0 bottom-0 z-30 border-line border-t bg-surface pb-(--safe-b) side:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-line border-t bg-surface pr-(--safe-r) pb-(--safe-b) pl-(--safe-l) side:hidden"
     >
       <ul className="mx-auto flex max-w-lg px-1">
         {PLACES.slice(0, 2).map(tab)}

@@ -81,6 +81,9 @@
   --control: 48px;
   --control-small: 44px;
   --edge-x: 16px;
+  /* The same, clear of a camera cutout on that side. Where the sidebar is, it keeps clear of the left one. */
+  --edge-l: calc(var(--edge-x) + var(--safe-l));
+  --edge-r: calc(var(--edge-x) + var(--safe-r));
   --header-h: 56px;
   --tabs-h: 56px;
   /* What lies along the bottom now: the tabs, or the bar of the picked videos. Messages and the small film stay above it. */
@@ -107,7 +110,8 @@
 }
 @media (min-width: 768px) {
   :root {
-    --side-w: 76px;
+    --side-w: calc(76px + var(--safe-l));
+    --edge-l: var(--edge-x);
     --tabs-h: 0px;
   }
 }
@@ -118,7 +122,7 @@
 }
 @media (min-width: 1200px) {
   :root {
-    --side-w: 248px;
+    --side-w: calc(248px + var(--safe-l));
     --edge-x: 32px;
   }
 }

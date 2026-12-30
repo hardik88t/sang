@@ -182,7 +182,7 @@ export function FilmBar({
   return (
     <div
       className={cx(
-        'flex items-center gap-1 pl-[max(4px,var(--safe-l))]',
+        'flex items-center gap-1 pl-[max(4px,var(--cut-l))]',
         // Held upright, the film begins below the clock already.
         layout === 'side' ? 'pt-[max(4px,var(--safe-t))]' : 'pt-1',
       )}

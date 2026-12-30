@@ -22,11 +22,7 @@ export function TabLinks({
       row.current.scrollLeft = here.offsetLeft - (row.current.clientWidth - here.offsetWidth) / 2;
   }, [current]);
   return (
-    <nav
-      ref={row}
-      aria-label={label}
-      className="no-bar relative -mx-(--edge-x) flex gap-1.5 overflow-x-auto px-(--edge-x) py-1"
-    >
+    <nav ref={row} aria-label={label} className="no-bar bleed relative flex gap-1.5 overflow-x-auto py-1">
       {tabs.map((t) => (
         <Link
           key={t.id}

@@ -19,7 +19,7 @@ export function Frame({ mini, children, ...side }: FrameProps) {
     <>
       <a
         href="#main"
-        className="-translate-y-20 fixed top-2 left-2 z-50 rounded-full bg-text px-4 py-2 font-semibold text-bg text-label focus:translate-y-0"
+        className="-translate-y-20 fixed top-2 left-[calc(8px+var(--safe-l))] z-50 rounded-full bg-text px-4 py-2 font-semibold text-bg text-label focus:translate-y-0"
       >
         {t('Skip to the page')}
       </a>

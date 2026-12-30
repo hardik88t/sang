@@ -55,6 +55,10 @@ device's own font. Sizes: `display title heading body label small micro`. Nothin
 
 Widths: `tablet` 600, `side` 768 (the sidebar appears, as icons), `laptop` 1024, `wide` 1200 (with names), `huge` 1600.
 `flat` is a phone on its side: big pictures get smaller there, so that the button under them stays in sight.
+On its side a phone shows nothing but Sang: the app takes the clock, the battery and the buttons away, a browser does it as
+the phone is turned (`app/turned.ts`). What is left at the edges is the camera. So a page's own edges are `--edge-l` and
+`--edge-r`, never `--edge-x` alone, a row that is pushed sideways is `bleed` (it goes on to the edge of the glass, and begins
+where the page does), and over the film `--cut-l` and `--cut-r` say how much the camera takes.
 Mouse and finger differ by variant, not by width: `mouse:`, `touch:`. `calm:` is reduced motion.
 
 `cx` only joins class names, so two that say the same thing (`h-10` and `h-12`) may not meet on one element: which of
@@ -121,5 +125,6 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 `pnpm --filter @sang/web looks` opens every screen, on a phone and a laptop, dark and light, and fails when axe finds
 something, a finger can't hit a control (44 px), the page scrolls sideways, there isn't exactly one h1, or the console has an
 error. `fits.spec.ts` opens them again with long names, on a phone of 320 px, with larger text, on its side and on a tablet,
-and names what sticks out. `moves.spec.ts` walks through sheets, menus, Back, picking, reordering and search with the keyboard. `room.spec.ts` turns
-the phone, makes the room small and wide, and checks that the film is still the same one.
+and names what sticks out, or what lies under the camera of a phone on its side. `moves.spec.ts` walks through sheets, menus,
+Back, picking, reordering and search with the keyboard. `room.spec.ts` turns the phone, makes the room small and wide, and
+checks that the film is still the same one.

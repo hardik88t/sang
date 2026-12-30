@@ -75,7 +75,7 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
   return (
     <nav
       aria-label={t('Main')}
-      className="fixed inset-y-0 left-0 z-30 hidden w-(--side-w) flex-col border-line border-r bg-bg px-3 pt-5 pb-3 side:flex max-wide:px-2 flat:pt-3 flat:pb-2"
+      className="fixed inset-y-0 left-0 z-30 hidden w-(--side-w) flex-col border-line border-r bg-bg pt-[calc(20px+var(--safe-t))] pr-3 pb-[calc(12px+var(--safe-b))] pl-[calc(12px+var(--safe-l))] side:flex max-wide:pr-2 max-wide:pl-[calc(8px+var(--safe-l))] flat:pt-3 flat:pb-2"
     >
       <Link
         href="/"

@@ -94,7 +94,10 @@ export function Sheet({ open, onClose, title, note, onBack, actions, tall, broad
               FACE,
               'fixed z-40 rounded-sheet',
               above ? 'w-90 origin-bottom-right' : '-translate-x-1/2 -translate-y-1/2 top-1/2 left-1/2',
-              !above && (broad ? 'w-[min(860px,calc(100vw-16px))]' : 'w-[min(560px,calc(100vw-48px))]'),
+              !above &&
+                (broad
+                  ? 'w-[min(860px,calc(100vw-16px-2*max(var(--safe-l),var(--safe-r))))]'
+                  : 'w-[min(560px,calc(100vw-48px))]'),
               'transition-[opacity,scale] duration-(--enter) ease-out data-starting-style:scale-[0.97] data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--leave)',
               tall ? 'h-[min(720px,86dvh)]' : !above && (broad ? 'max-h-[calc(100dvh-16px)]' : 'max-h-[86dvh]'),
             )}
@@ -118,7 +121,7 @@ export function Sheet({ open, onClose, title, note, onBack, actions, tall, broad
             initialFocus={first}
             className={cx(
               FACE,
-              'w-full rounded-t-sheet pb-(--safe-b) [transform:translateY(var(--drawer-swipe-movement-y,0px))]',
+              'w-full rounded-t-sheet pr-(--safe-r) pb-(--safe-b) pl-(--safe-l) [transform:translateY(var(--drawer-swipe-movement-y,0px))]',
               'transition-transform duration-(--enter) ease-out data-swiping:duration-0 data-starting-style:[transform:translateY(100%)] data-ending-style:[transform:translateY(100%)] data-ending-style:duration-(--leave)',
               tall ? 'h-[88dvh]' : broad ? 'max-h-[calc(100dvh-16px)]' : 'max-h-[88dvh]',
             )}

@@ -11,8 +11,8 @@ export const BarEnd = createContext<ReactNode>(null);
 type Width = 'full' | 'list' | 'detail';
 const WIDTH: Record<Width, string> = {
   full: 'max-w-[1720px]',
-  list: 'max-w-[calc(720px+2*var(--edge-x))]',
-  detail: 'max-w-[calc(1040px+2*var(--edge-x))]',
+  list: 'max-w-[calc(720px+var(--edge-l)+var(--edge-r))]',
+  detail: 'max-w-[calc(1040px+var(--edge-l)+var(--edge-r))]',
 };
 
 interface PageProps {
@@ -40,11 +40,13 @@ export function Page({ title, mark, back, note, actions, hero, width = 'full', c
   }, [title]);
   const drawn = !mark && !hero;
   return (
-    <div className={cx('px-(--edge-x) pb-12', mark && 'side:pt-7', WIDTH[width])}>
+    <div
+      className={cx('pr-(--edge-r) pb-12 pl-(--edge-l)', mark && 'side:pt-[calc(28px+var(--safe-t))]', WIDTH[width])}
+    >
       {!drawn && <h1 className="sr-only">{title}</h1>}
       <header
         className={cx(
-          'sticky top-0 z-20 -mx-(--edge-x) mb-3 bg-bg px-(--edge-x) pt-(--safe-t) side:static side:pt-7',
+          'bleed sticky top-0 z-20 mb-3 bg-bg pt-(--safe-t) side:static side:pt-[calc(28px+var(--safe-t))]',
           mark ? 'side:hidden' : back ? 'side:mb-4' : 'side:mb-6',
         )}
       >
@@ -144,7 +146,7 @@ export function Shelf({
       </div>
       <div
         className={cx(
-          'no-bar -mx-(--edge-x) -my-2 grid snap-x snap-proximity scroll-px-(--edge-x) grid-flow-col gap-3 overflow-x-auto px-(--edge-x) py-2 *:snap-start tablet:gap-4',
+          'no-bar bleed -my-2 grid snap-x snap-proximity grid-flow-col gap-3 overflow-x-auto py-2 *:snap-start tablet:gap-4',
           size,
         )}
       >
@@ -164,7 +166,7 @@ export const List = ({ children }: { children: ReactNode }) => (
 export const Filters = ({ className, children }: { className?: string; children: ReactNode }) => (
   <div
     className={cx(
-      'no-bar -mx-(--edge-x) flex items-center gap-1.5 overflow-x-auto px-(--edge-x) py-1 *:shrink-0 in-data-sheet:-mx-5 in-data-sheet:px-5 side:mx-0 side:flex-wrap side:overflow-visible side:px-0',
+      'no-bar bleed flex items-center gap-1.5 overflow-x-auto py-1 *:shrink-0 in-data-sheet:-mx-5 in-data-sheet:px-5 side:mx-0 side:flex-wrap side:overflow-visible side:px-0',
       className,
     )}
   >

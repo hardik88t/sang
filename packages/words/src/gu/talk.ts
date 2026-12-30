@@ -44,6 +44,7 @@ export const talk = {
   'Android doesn’t let Sang use your camera': 'Android Sangને તમારો કૅમેરા વાપરવા દેતું નથી',
   'Android doesn’t let Sang use your microphone': 'Android Sangને તમારું માઇક વાપરવા દેતું નથી',
   'Tap anywhere to hear the call': 'કૉલ સાંભળવા ગમે ત્યાં ટૅપ કરો',
+  'With headphones your friends won’t hear the film twice': 'હેડફોન પહેરશો તો મિત્રોને ફિલ્મ બે વાર નહીં સંભળાય',
   '“.” sends this moment, {time}, for everyone to tap': '“.” આ ક્ષણ, {time}, મોકલે છે, જેના પર બધા ટૅપ કરી શકે',
   'Reactions (r)': 'રિઍક્શન (r)',
   Reactions: 'રિઍક્શન',

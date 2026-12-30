@@ -28,7 +28,7 @@ export function enterRoom(id: string): RoomSession {
   // Each feature makes its own side of the room here, before `join`: a room says everything once.
   const playback = startPlayback(client, { native: native(), source: serverFilms({ room: id }) });
   const { player } = playback;
-  const { call, close } = openCall(client);
+  const { call, close } = openCall(client, player);
   const chat = new ChatClient(client);
   const reactions = new ReactionsClient(client);
   const companion = openCompanion(client, companionMemory(id));

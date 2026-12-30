@@ -2,9 +2,11 @@ import type { AudioState } from '@sang/bridge';
 import type { Native } from '@sang/bridge/web';
 import type { CallSession, Self } from '@sang/call/web';
 import { createStore } from '@sang/kit';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { inEars } from '../src/features/phone/ears.ts';
-import { phoneInCall } from '../src/features/phone/inCall.ts';
+import { headphonesHelp, phoneInCall } from '../src/features/phone/inCall.ts';
+import type { Movie } from '../src/features/playback/player/state.ts';
+import { showWith } from '../src/ui/toast.tsx';
 
 let said: string[];
 let started: () => void;
@@ -83,6 +85,59 @@ it('rests the camera while nobody looks at the app, and brings back only one it 
   heard.resume?.();
   expect(self.get().cam).toBe(false);
   expect(said.filter((s) => s.startsWith('shown'))).toEqual(['shown false', 'shown true', 'shown false', 'shown true']);
+});
+
+describe('the film that friends hear a second time', () => {
+  const echoing: AudioState = { out: 'speaker', mics: ['phone'], callMode: false, echoes: true };
+  const audio = createStore<AudioState | null>(null);
+  const film = {
+    movie: createStore<Pick<Movie, 'stage' | 'on'>>({ stage: 'on', on: 'video' }),
+    volume: createStore({ muted: false }),
+  };
+  const open = () => headphonesHelp({ call: { audio } } as unknown as Native, call, film);
+  const TEXT = 'With headphones your friends won’t hear the film twice';
+
+  beforeEach(() => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (name: string) => kept.get(name) ?? null,
+      setItem: (name: string, value: string) => void kept.set(name, value),
+    });
+    showWith(({ text }) => said.push(text));
+    set({ inCall: true, mic: true });
+    audio.set(echoing);
+    film.movie.set({ stage: 'on', on: 'video' });
+    film.volume.set({ muted: false });
+  });
+
+  it('is told once on a phone, when the call begins', () => {
+    set({ inCall: false, mic: false });
+    open();
+    expect(said).toEqual([]);
+    set({ inCall: true });
+    set({ mic: true });
+    expect(said).toEqual([TEXT]);
+    // Another film, and another room.
+    film.movie.set({ stage: 'opening', on: 'none' });
+    film.movie.set({ stage: 'on', on: 'app' });
+    open();
+    expect(said).toEqual([TEXT]);
+  });
+
+  it.each<[string, () => void]>([
+    ['the phone takes it away itself', () => audio.set({ ...echoing, echoes: false })],
+    ['the app is too old to say', () => audio.set({ out: 'speaker', mics: ['phone'], callMode: false })],
+    ['it sounds in headphones', () => audio.set({ ...echoing, out: 'bluetooth', name: 'Buds' })],
+    ['no film is on', () => film.movie.set({ stage: 'none', on: 'none' })],
+    ['the film is on a TV', () => film.movie.set({ stage: 'on', on: 'tv' })],
+    ['the film is silent here', () => film.volume.set({ muted: true })],
+    ['their mic is off', () => set({ mic: false })],
+  ])('isn’t told when %s', (_, so) => {
+    so();
+    const stop = open();
+    expect(said).toEqual([]);
+    stop();
+  });
 });
 
 it('knows ears from speakers', () => {

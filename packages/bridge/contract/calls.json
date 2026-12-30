@@ -40,7 +40,11 @@
   },
   { "call": "call.update", "args": { "mic": false, "camera": true }, "value": {} },
   { "call": "call.end", "args": {}, "value": {} },
-  { "call": "audio.state", "args": {}, "value": { "out": "speaker", "mics": ["phone"], "callMode": true } },
+  {
+    "call": "audio.state",
+    "args": {},
+    "value": { "out": "speaker", "mics": ["phone"], "callMode": true, "echoes": true }
+  },
   {
     "call": "media.set",
     "args": {

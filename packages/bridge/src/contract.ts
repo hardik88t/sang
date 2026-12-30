@@ -80,6 +80,8 @@ export const AudioState = z.object({
   mics: z.array(z.enum(['phone', 'wired', 'usb', 'bluetooth'])),
   /** The phone treats its sound as a phone call now, which makes a film flat. */
   callMode: z.boolean(),
+  /** This phone has no echo canceller of its own: what its speaker plays, its mic hears. An older app doesn't say. */
+  echoes: z.optional(z.boolean()),
 });
 export type AudioState = z.infer<typeof AudioState>;
 

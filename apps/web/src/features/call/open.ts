@@ -5,10 +5,11 @@ import { native } from '@/app/native.ts';
 import { prefs } from '@/app/prefs.ts';
 import { say } from '@/ui';
 import { inEars } from '../phone/ears.ts';
+import type { FilmHeard } from '../phone/inCall.ts';
 import { remember } from './switches.ts';
 
 /** This page's side of the room's call, made before the room is joined. `close` it with the room. */
-export function openCall(room: RoomClient): { call: CallSession; close: () => void } {
+export function openCall(room: RoomClient, film: FilmHeard): { call: CallSession; close: () => void } {
   const phone = native();
   const call = new CallSession(room, {
     iceServers,
@@ -52,8 +53,12 @@ export function openCall(room: RoomClient): { call: CallSession; close: () => vo
   ];
   let closed = false;
   if (phone.app)
-    void import('../phone/inCall.ts').then(({ phoneInCall }) => {
-      if (!closed) stops.push(phoneInCall(phone, call, () => room.room.get()?.name ?? ''));
+    void import('../phone/inCall.ts').then(({ headphonesHelp, phoneInCall }) => {
+      if (closed) return;
+      stops.push(
+        phoneInCall(phone, call, () => room.room.get()?.name ?? ''),
+        headphonesHelp(phone, call, film),
+      );
     });
   return {
     call,

@@ -42,7 +42,7 @@ app has is `null` in a browser, so there is nothing to ask about "is this the ap
 | It plays, stops or jumps | `native().media.state({ playing, at, rate, atWall: Date.now() })`; not on every tick |
 | A button on the lock screen or the headphones | `native().media.onButton(({ do, to, by }) => …)`: ask the room, as the page's own button does |
 | The film or the room is left | `native().media.clear()` |
-| A call | nothing: `features/phone/inCall.ts` tells the phone about the room's call, rests the camera while the app is out of sight, and `inEars()` picks the mic that keeps the film in stereo |
+| A call | nothing: `features/phone/inCall.ts` tells the phone about the room's call, rests the camera while the app is out of sight, and `inEars()` picks the mic that keeps the film in stereo. `headphonesHelp()` says once, on a phone that can't take a film's echo away, that headphones do |
 | Leaving the app | `useSmallWindow(going)` in `RoomHost.tsx`: while something goes on, the room becomes a small window over the other apps. Then `useStage().alone` says what is left, `'film'` or `'faces'`, and the frame shows nothing else |
 | Full screen, turning, a lit screen | `native().fullscreen(on)`, `.orientation(to)`, `.keepOn(on)` |
 | Sharing a link | `native().share({ title, url })` |
@@ -107,6 +107,9 @@ a changed one in, and dav1d (BSD) that its licence is shown: `/licences.txt` on 
   flat. In the app, with something in the ears, the page opens the mic with all three off and cleans the voice itself.
   `call.audio` says what is plugged in and whether the phone is in call mode. The app doesn't ask for Bluetooth, so WebView
   never picks a headset's own mic, which would do the same harm.
+- **Echo.** On its speaker a phone's own canceller takes everything it plays out of the mic, films too, and WebView uses it where
+  there is one. Without one WebView falls back to a canceller that only knows the friends' voices, so they hear the film
+  faintly a second time, whichever player has it. The app says so in `echoes`, and the page tells the person once.
 - **On its side** a phone is low, so on every page Android's clock, battery and buttons go away (`Screen.kt`); a swipe from the edge
   shows them for a moment. Where there's a line to swipe along instead of buttons it stays: it takes no room, and without it Android
   wants two swipes to go back. A film alone on the page, or `fullscreen`, takes that away as well.

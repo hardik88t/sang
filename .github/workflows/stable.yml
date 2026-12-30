@@ -2,6 +2,10 @@ name: Stable
 # By hand only, on the rebuild's base branch. `deploy` puts the version that is on the beta live as stable: its checks
 # have passed, and people have used it. The other steps are for the switch from today's Sang: docs/switch.md.
 on:
+  # Does nothing: GitHub lets a workflow outside the default branch be started by hand only once it ran there.
+  push:
+    branches: ["claude/project-thread-jhenbk"]
+    paths: [".github/workflows/stable.yml"]
   workflow_dispatch:
     inputs:
       step:
@@ -20,7 +24,7 @@ concurrency:
 
 jobs:
   stable:
-    if: github.ref == 'refs/heads/claude/project-thread-jhenbk'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/claude/project-thread-jhenbk'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

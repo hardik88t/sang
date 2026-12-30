@@ -20,6 +20,8 @@ export interface Suited {
   mute: string | null;
   /** The app's own player has it, and this is what it found in the film. */
   app?: PlayerLook;
+  /** Nobody could look inside: its site lets only a player in. */
+  unread?: boolean;
 }
 const AS_IT_IS: Suited = { feed: null, sound: null, mute: null };
 
@@ -53,7 +55,7 @@ export async function suit(
   const plan = inside && planFor(inside, can, language);
   if (app && isForApp(app, plan, Boolean(captions?.length))) return { ...AS_IT_IS, app };
   if (missing) throw missing;
-  if (!plan) return AS_IT_IS; // the <video> has the last word
+  if (!plan) return { ...AS_IT_IS, unread: true }; // the <video> has the last word
   if (plan.do === 'nothing')
     throw new CannotOpen(
       'picture',

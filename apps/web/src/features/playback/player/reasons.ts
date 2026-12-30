@@ -41,6 +41,14 @@ export const WORDS: Record<Reason, string> = {
   tv: 'This TV can’t play this film.',
 };
 
+export type Lack = 'picture' | 'sound';
+/** Of a film nobody could look into. It may be music, or a silent film. */
+export const LACKS: Record<Lack, string> = {
+  picture:
+    'There’s no picture. This film may have none, or this browser can’t show it. Keeping a copy in Sang may help',
+  sound: 'There’s no sound. This film may have none, or this browser can’t play it. Keeping a copy in Sang may help',
+};
+
 /** It may well work a moment later, so it's worth another try by itself. */
 const PASSING: ReadonlySet<Reason> = new Set(['server', 'offline', 'busy']);
 export const passes = (why: Reason): boolean => PASSING.has(why);

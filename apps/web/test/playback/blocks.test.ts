@@ -6,22 +6,33 @@ const KB = 1024;
 const BLOCK = 256 * KB;
 const film = Uint8Array.from({ length: 5_000 * KB + 7 }, (_, i) => (i * 31 + (i >> 9)) & 255);
 
-type Trouble = 'silent' | 'cut' | 'empty' | 'whole' | number;
+type Trouble = 'silent' | 'cut' | 'empty' | 'whole' | 'lost' | number;
 /** A site with the film on it. `trouble`: what goes wrong with the nth request. */
 function site({
   says = true,
+  shut = false,
   trouble = () => undefined,
 }: {
   says?: boolean;
+  /** Only a player may read here, no page. */
+  shut?: boolean;
   trouble?: (n: number) => Trouble | undefined;
 } = {}) {
   const asked: [from: number, to: number | null][] = [];
   const givenUp: number[] = [];
+  const heads: boolean[] = [];
   const get = async (_: string, init: RequestInit) => {
+    if (init.mode === 'no-cors') {
+      const there = trouble(asked.length) !== 'lost';
+      heads.push(there);
+      if (!there) throw new TypeError('Failed to fetch');
+      return Object.defineProperty(new Response(null), 'type', { value: 'opaque' });
+    }
     const [, from = '0', to] = /bytes=(\d+)-(\d*)/.exec(new Headers(init.headers).get('Range') ?? '') ?? [];
     const wrong = trouble(asked.length);
     asked.push([Number(from), to ? Number(to) : null]);
     init.signal?.addEventListener('abort', () => givenUp.push(Number(from)));
+    if (shut || wrong === 'lost') throw new TypeError('Failed to fetch');
     if (typeof wrong === 'number') return new Response('No', { status: wrong });
     if (wrong === 'whole') return new Response(film);
     const part = film.slice(Number(from), to ? Number(to) + 1 : film.length);
@@ -40,7 +51,7 @@ function site({
     });
     return new Response(body, { status: 206, headers });
   };
-  return { asked, givenUp, get };
+  return { asked, heads, givenUp, get };
 }
 let nth = 0;
 const open = (at: ReturnType<typeof site>, url = `https://films.example/${nth++}`) => readFile(url, at.get);
@@ -116,6 +127,24 @@ describe('reading a film’s file', () => {
     const at = site({ trouble: () => 404 });
     await expect(open(at).size()).rejects.toEqual(new NoFile(404));
     expect(at.asked).toHaveLength(1);
+  });
+
+  it('doesn’t keep asking a site that lets only players in', async () => {
+    const at = site({ shut: true });
+    const size = open(at)
+      .size()
+      .catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await size).toEqual(new NoFile(0));
+    expect([at.asked.length, at.heads]).toEqual([2, [true]]);
+  });
+
+  it('keeps asking while the line is down', async () => {
+    const at = site({ trouble: (n) => (n < 4 ? 'lost' : undefined) });
+    const size = open(at).size();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await size).toBe(film.length);
+    expect(at.heads).toEqual([false, false, false, true]); // it came back just before the last time
   });
 
   it('says so when the site only sends the whole film', async () => {

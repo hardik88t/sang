@@ -212,13 +212,24 @@ it('without the part of Sang that looks into it, a film plays as it is, and says
   expect(showing.get()).toMatchObject({ stage: 'on', on: 'video' });
   expect([did, said]).toEqual([['video loads'], []]);
   for (let i = 0; i < 3; i++) {
-    showing.lacks();
+    showing.lacks('sound');
     await settled();
   }
   expect(said).toEqual([
     'This film’s sound or picture can’t play yet. There’s a new Sang. Load the page again to go on',
   ]);
   expect(tries).toBe(2);
+});
+
+it('a film nobody could look into says once that its sound is missing', async () => {
+  const { said, showing, put, opens } = setup({ check: true, suit: async () => ({ ...AS_IT_IS, unread: true }) });
+  put({});
+  await opens('a');
+  expect(said).toEqual([]);
+  for (let i = 0; i < 3; i++) showing.lacks('sound');
+  expect(said).toEqual([
+    'There’s no sound. This film may have none, or this browser can’t play it. Keeping a copy in Sang may help',
+  ]);
 });
 
 it('a film that can’t play without that part says so, and not that this browser can’t', async () => {

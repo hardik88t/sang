@@ -1,15 +1,16 @@
 // The film the room has on, shown on this device: opened, and put on the screen
 // it needs. A <video>, YouTube, a TV, the app's own player, or straight from the
 // device it's shared from. Until a screen has it, the room hears why this device isn't ready.
-import type { Film, NotReady } from '@sang/protocol';
-import { type Driver, type DriverState, type Engine, type PlaybackClient, type Secs, VIDEO } from '@sang/sync';
+import type { Film } from '@sang/protocol';
+import { type DriverState, type Engine, type PlaybackClient, type Secs, VIDEO } from '@sang/sync';
 import { Unfetched } from '@/ui';
 import type { TvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
 import type { Suited } from './inside/suit.ts';
 import type { PhoneScreen } from './phone.ts';
-import { type Reason, WORDS } from './reasons.ts';
+import { LACKS, type Lack, type Reason, WORDS } from './reasons.ts';
 import type { Share } from './share.ts';
+import { standIn } from './standIn.ts';
 import { CannotOpen, type FilmSource, type Opened, type Screen } from './types.ts';
 import type { VideoScreen } from './video.ts';
 import type { YouTubeScreen } from './youtube.ts';
@@ -65,27 +66,6 @@ const NOTHING: Showing = {
   failed: null,
   mute: null,
 };
-
-/** Stands in while there's no screen: it can't play, and says why. */
-const standIn = (say: () => { why: NotReady; pct?: number }): Driver => ({
-  limits: VIDEO,
-  read: () => ({
-    time: 0,
-    paused: true,
-    seeking: false,
-    ready: false,
-    ended: false,
-    length: null,
-    rate: 1,
-    loadedAt: () => false,
-    free: true,
-    ...say(),
-  }),
-  play() {},
-  pause() {},
-  seek() {},
-  setRate() {},
-});
 
 const isSame = (a: Film | null, b: Film | null) =>
   a?.key === b?.key && a?.version === b?.version && a?.host === b?.host;
@@ -371,9 +351,11 @@ export function createShowing(p: ShowingParts) {
       else fail(why);
     },
     /** It plays without its sound or its picture. Perhaps it only has to be handed over in another way. */
-    lacks() {
-      if (now.stage === 'on' && now.on === 'video' && now.opened?.kind === 'file' && !looked)
-        void suit(now.opened, run);
+    lacks(what: Lack) {
+      if (now.stage !== 'on' || now.on !== 'video' || now.opened?.kind !== 'file') return;
+      if (!looked) return void suit(now.opened, run);
+      if (how?.unread) p.said(LACKS[what]);
+      if (how) how.unread = false; // said once
     },
     again() {
       if (now.film) {

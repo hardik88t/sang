@@ -11,7 +11,7 @@ import { type CaptionState, createCaptions } from './captions/captions.ts';
 import { createFields } from './fields.ts';
 import { createInApp } from './inApp.ts';
 import { captionsIn } from './inside/captions.ts';
-import { isMissing } from './inside/missing.ts';
+import { whatLacks } from './inside/missing.ts';
 import { createLoudness } from './loudness.ts';
 import type { Reason } from './reasons.ts';
 import { createShare } from './share.ts';
@@ -282,7 +282,8 @@ export function createPlayer(options: PlayerOptions) {
     sleep.look({ running: v.playing, pos: client.position(), length: v.length });
     looks += 1;
     if (looks % 4 || showing.get().on !== 'video' || document.hidden) return;
-    if (isMissing(parts.video)) showing.lacks();
+    const lack = whatLacks(parts.video);
+    if (lack) showing.lacks(lack);
     const streams = video.streamSounds();
     if (streams.list.length > 1) sounds.streamHas({ ...streams, pick: video.setStreamSound });
     const q = clock.get().running ? parts.video.getVideoPlaybackQuality?.() : null;

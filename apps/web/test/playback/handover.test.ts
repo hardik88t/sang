@@ -6,7 +6,7 @@ import { createHandover } from '../../src/features/playback/player/handover.ts';
 import { type Suited, type SuitTools, suit } from '../../src/features/playback/player/inside/suit.ts';
 import { createPhoneScreen, type PhoneScreen } from '../../src/features/playback/player/phone.ts';
 import type { Opened, Screen } from '../../src/features/playback/player/types.ts';
-import { App, LOOK } from './app.ts';
+import { App, BRIDGE_MS, LOOK } from './app.ts';
 
 const FILM: Opened = { key: 'yt:film', title: 'Night', kind: 'file', url: '/film/night.mp4' };
 const settled = () => new Promise((done) => setTimeout(done));
@@ -15,7 +15,7 @@ beforeEach(() => vi.stubGlobal('location', { href: 'https://sang.test/r/night' }
 afterEach(() => vi.unstubAllGlobals());
 
 /** Asha's browser and Ravi's phone are two minutes into a film. Ravi's page has it so far. */
-async function room({ how = { app: LOOK } as Partial<Suited>, app: isApp = true } = {}) {
+async function room({ how = { app: LOOK } as Partial<Suited>, app: isApp = true, kept: was = '', hangs = 0 } = {}) {
   const world = new World();
   const app = new App(world);
   const house = new House(world);
@@ -25,7 +25,7 @@ async function room({ how = { app: LOOK } as Partial<Suited>, app: isApp = true 
   asha.put();
   world.run(120_000);
   const page = ravi.film;
-  const kept = new Map<string, string | null>();
+  const kept = new Map<string, string | null>(was ? [['pictures', was]] : []);
   let onPage = true;
   const screen: PhoneScreen = createPhoneScreen(app, {
     hooks: {
@@ -62,7 +62,13 @@ async function room({ how = { app: LOOK } as Partial<Suited>, app: isApp = true 
       ravi.player = Object.defineProperty(screen, 'time', {
         get: () => app.film?.time ?? 0,
       }) as unknown as FakePlayer;
-      ravi.engine.use(screen, must(ravi.client.view()).turn);
+      const use = () => ravi.engine.use(screen, must(ravi.client.view()).turn, true);
+      if (!hangs) return use();
+      app.film?.stall(hangs, true);
+      world.in(hangs, () => {
+        app.say();
+        world.in(BRIDGE_MS, use);
+      });
     });
     await settled();
     return began;
@@ -81,7 +87,7 @@ async function room({ how = { app: LOOK } as Partial<Suited>, app: isApp = true 
 
 it('goes over in the middle of the film: nobody waits, nothing jumps, and it stays in step', async () => {
   const { world, app, asha, ravi, page, handover, start, waits, onPage } = await room();
-  expect(handover.known()).toBe(false);
+  expect(handover.costly.get()).toBe(false);
   expect(await start()).toBe(true);
   expect(waits(5_000)).toBe(false);
   expect(onPage()).toBe(false);
@@ -95,7 +101,7 @@ it('goes over in the middle of the film: nobody waits, nothing jumps, and it sta
   expect(app.asked.slice(0, seen).filter((one) => /"muted":false/.test(one))).toEqual([]);
   expect(app.asked.slice(seen).filter((one) => /^sound/.test(one))).toEqual(['sound {"volume":1,"muted":false}']);
   // And the next film starts there.
-  expect(handover.known()).toBe(true);
+  expect(handover.costly.get()).toBe(true);
 });
 
 it.each([[300], [350], [400], [450], [500], [1000, 0, 500]])(
@@ -122,6 +128,16 @@ it('goes over on a busy phone too, whose place wavers', async () => {
   expect(waits(15_000)).toBe(false);
   expect(onPage()).toBe(false);
   expect(apart(asha, ravi)).toBeLessThan(0.1);
+});
+
+it('catches up without a jump when the phone hangs for a moment just then', async () => {
+  const { world, app, asha, ravi, start, waits, onPage } = await room({ hangs: 100 });
+  await start();
+  while (onPage()) expect(waits(50)).toBe(false);
+  const seen = app.asked.length;
+  expect(waits(5_000)).toBe(false);
+  expect(app.asked.slice(seen).filter((one) => one.startsWith('seek'))).toEqual([]);
+  expect(worst(world, 10_000, asha, ravi)).toBeLessThan(0.05);
 });
 
 it('goes along with whatever the room does meanwhile', async () => {
@@ -183,13 +199,13 @@ it('waits for a line that has room for the film twice, and leaves a browser and 
   expect(await start({ ...FILM, file: new Blob() })).toBe(false);
   page.stall(1_000);
   expect(await start()).toBe(false);
-  const browser = await room({ app: false });
+  const browser = await room({ app: false, kept: 'app' });
   expect(await browser.start()).toBe(false);
-  browser.kept.set('pictures', 'app');
-  expect(browser.handover.known()).toBe(false);
+  expect(browser.handover.costly.get()).toBe(false);
 });
 
 it('from then on the app has every film it can show, and the page the others', async () => {
+  expect((await room({ kept: 'app' })).handover.costly.get()).toBe(true);
   const how = (look: typeof LOOK) => {
     const tools: SuitTools = {
       language: null,

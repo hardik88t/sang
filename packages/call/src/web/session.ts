@@ -11,28 +11,8 @@ import { Device } from './device.ts';
 import { Easing } from './easing.ts';
 import { cameraAt, micSetup, openCamera, openMic, Workbench } from './media.ts';
 import { type Other, Peers } from './peers.ts';
+import { NOBODY_IN, type Self, type Switches } from './self.ts';
 import type { SoundChoices } from './sound.ts';
-
-export interface Switches {
-  mic: boolean;
-  cam: boolean;
-}
-
-export interface Self extends Switches {
-  inCall: boolean;
-  /** Joining, or opening the mic or the camera. */
-  busy: boolean;
-  /** Who in the call turned it off, until its owner turns it on again. */
-  micOffBy: string | null;
-  camOffBy: string | null;
-  /** Holding their own circle to talk while muted, and live. */
-  talking: boolean;
-  /** Not hearing the call, on this device only. */
-  deaf: boolean;
-  /** Said once, in words for the person. Empty: nothing went wrong. */
-  error: string;
-  video: MediaStream | null;
-}
 
 export interface CallOptions {
   sound: () => SoundChoices;
@@ -44,19 +24,6 @@ export interface CallOptions {
 }
 
 const OFF_BY = { mic: 'micOffBy', cam: 'camOffBy' } as const;
-const NOBODY_IN: Self = {
-  inCall: false,
-  busy: false,
-  mic: false,
-  cam: false,
-  micOffBy: null,
-  camOffBy: null,
-  talking: false,
-  deaf: false,
-  error: '',
-  video: null,
-};
-
 export class CallSession {
   readonly #room: RoomClient;
   readonly #opts: CallOptions;
@@ -210,6 +177,11 @@ export class CallSession {
   /** This device can't keep up with the film. */
   ease(): void {
     if (this.#stage !== 'out' && (this.#devices.cam.track || this.#peers.anyCamera)) this.#easing.strained();
+  }
+
+  /** This browser pays too much for each picture that the chip decodes. That's how it has the usual kind. */
+  costly(on: boolean): void {
+    this.#peers.wantVp9(on);
   }
 
   /** Whether this page is on the screen. Off it, nobody sends it pictures; the voices go on. */

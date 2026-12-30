@@ -114,9 +114,9 @@ export function createPlayer(options: PlayerOptions) {
     whole: () => picture(wholePicture),
     came: () => loudness.again(),
   });
-  async function suited(film: Opened, weak = handover.known()) {
+  async function suited(film: Opened, { weak = handover.costly.get(), here = false } = {}) {
     const { suit } = await fetched(() => import('./inside/suit.ts'));
-    return suit(film, { language: keep.get('sound-language'), askApp: phone.look, weak });
+    return suit(film, { language: keep.get('sound-language'), askApp: here ? null : phone.look, weak });
   }
   const handover = createHandover({
     client,
@@ -125,7 +125,7 @@ export function createPlayer(options: PlayerOptions) {
     keep,
     page: video,
     phone: phone.screen,
-    ask: phone.look && ((film) => suited(film, true)),
+    ask: phone.look && ((film) => suited(film, { weak: true })),
   });
   const youtube = createYouTubeScreen(parts.youtube, {
     ...screenHooks,
@@ -187,7 +187,7 @@ export function createPlayer(options: PlayerOptions) {
       captions.reset(film.captions ?? []);
       sounds.reset(film.audio ?? [], inFile && film.kind === 'file' ? (film.file ?? film.url) : null);
     },
-    suit: (film) => suited(film),
+    suit: (film, here) => suited(film, { here }),
     suited({ sound, mute, app }) {
       sounds.usualIs(sound);
       const player = app && phone.screen();
@@ -319,6 +319,7 @@ export function createPlayer(options: PlayerOptions) {
     duck: loudness.duck,
     /** This device drops the film's frames: ease off on everything else. */
     strain: strain.state as Readable<boolean>,
+    costly: handover.costly as Readable<boolean>, // every picture the browser decodes costs this device too much
     captions: {
       state: captionState as Readable<CaptionState>,
       pick: captions.pick,

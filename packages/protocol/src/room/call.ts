@@ -39,8 +39,13 @@ export const Signal = z.discriminatedUnion('k', [
   z.object({ k: z.literal('ice'), gen: Count, list: z.array(IceCandidate).check(z.maxLength(64)) }),
   /** The side that answers asks for a new offer; `fresh`: on a new connection. */
   z.object({ k: z.literal('again'), gen: Count, fresh: z.boolean() }),
-  /** How many pictures a second the sender can use from the other: null for all, 0 for none. */
-  z.object({ k: z.literal('want'), fps: z.nullable(z.int().check(z.gte(0), z.lte(30))) }),
+  /** How many pictures a second the sender can use from the other: null for all, 0 for none. `vp9`: in that kind, if
+      they can make it. */
+  z.object({
+    k: z.literal('want'),
+    fps: z.nullable(z.int().check(z.gte(0), z.lte(30))),
+    vp9: z.optional(z.boolean()),
+  }),
 ]);
 export type Signal = z.infer<typeof Signal>;
 

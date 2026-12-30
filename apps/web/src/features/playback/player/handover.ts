@@ -1,7 +1,7 @@
 // Some phones drop half of a film's pictures inside a page: there each one costs the browser too much. The app's own
 // player may show them all, and then the film goes over to it while it plays. That player first goes along unseen and
 // without a sound, and takes over once it's in step. So the room doesn't wait, and nothing jumps.
-import type { Timers } from '@sang/kit';
+import { createStore, type Timers } from '@sang/kit';
 import { createEngine, type Driver, type Ms, type PlaybackClient, type Secs } from '@sang/sync';
 import type { Suited } from './inside/suit.ts';
 import type { PhoneScreen } from './phone.ts';
@@ -54,6 +54,7 @@ function landing(screen: PhoneScreen): Driver {
 export function createHandover({ client, timers, ahead, keep, page, phone, ask }: HandoverParts) {
   // It follows the room like any player. Only the room doesn't hear of it yet.
   const along = createEngine({ client: { ...client, online: () => true, tell: () => true }, timers, ahead });
+  const costly = createStore(ask !== null && keep.get(KEPT) === 'app');
   let next: { screen: PhoneScreen; take(): void } | null = null;
   let turns = 0;
   let since: Ms | null = null; // near since then
@@ -72,8 +73,8 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
   }
 
   return {
-    /** Films start in the app's own player here: the page couldn't keep up with one. */
-    known: () => ask !== null && keep.get(KEPT) === 'app',
+    /** The page couldn't keep up with a film here: they start in the app's own player. */
+    costly,
     /** false: not now. `took`: the app's player has it from here on, and is seen and heard. */
     start(film: Opened, turn: number, took: (how: Suited, screen: PhoneScreen) => void): boolean {
       if (!ask || film.file || !page.read().loadedAt(client.position() + SPARE_S)) return false;
@@ -89,6 +90,7 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
             screen,
             take() {
               keep.set(KEPT, 'app');
+              costly.set(true);
               screen.show();
               took(how, screen);
             },

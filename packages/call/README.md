@@ -28,6 +28,10 @@ stops when there is a way again. No pictures go this way. The room passes on onl
 comes from someone in the call whose mic is on, and keeps none of it. A browser that can't
 (Firefox on Android, Safari before 26) goes on trying to connect, as without this.
 
+**Where each decoded picture costs a device too much** (`costly`, see docs/android.md) it asks the others for VP9
+instead of VP8. Chromium decodes VP8 in the phone's chip, and small VP9 pictures by itself: on a phone where a friend's
+camera halved how often the page is drawn, VP9 cost nothing one could measure. Who can't make it goes on as before.
+
 `pnpm test` runs without a browser. `pnpm --filter @sang/call test:browser` has real Chromium pages
 call each other, over a road that can be cut or made to lose packets (`browser/wire.ts`);
 set `SANG_CHROMIUM` to use a browser Playwright didn't install itself. Not covered by

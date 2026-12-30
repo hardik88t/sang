@@ -38,6 +38,7 @@ interface Tracks {
   video: MediaStreamTrack | null;
 }
 type Kind = keyof Tracks;
+type Want = Omit<Extract<Signal, { k: 'want' }>, 'k'>;
 
 export class PeerLink {
   /** What arrives from them, once there is a connection. */
@@ -55,7 +56,7 @@ export class PeerLink {
   #found: IceCandidate[] = [];
   #foundTimer: ReturnType<typeof setTimeout> | undefined;
   #early: IceCandidate[] = [];
-  #theyWant: number | null = null;
+  #theyWant: Want = { fps: null };
   #heardAt = 0;
   #work: Promise<unknown> = Promise.resolve();
   #closed = false;
@@ -83,7 +84,7 @@ export class PeerLink {
   receive(data: Signal): void {
     if (this.#closed) return;
     if (data.k === 'want') {
-      this.#theyWant = data.fps;
+      this.#theyWant = data;
       this.#do(() => this.#tune());
       return;
     }
@@ -329,6 +330,7 @@ export class PeerLink {
   // smaller still, or none, for someone who can't use it.
   async #tune(): Promise<void> {
     const { audio, video } = this.#lanes;
+    const { fps, vp9 } = this.#theyWant;
     if (audio)
       await change(audio.sender, (enc) => {
         enc.priority = 'high';
@@ -337,19 +339,31 @@ export class PeerLink {
     if (video) {
       await change(video.sender, (enc) => {
         enc.maxBitrate = VIDEO_BITRATE;
-        enc.active = this.#theyWant !== 0;
-        if (this.#theyWant) enc.maxFramerate = this.#theyWant;
+        enc.active = fps !== 0;
+        if (fps) enc.maxFramerate = fps;
         else delete enc.maxFramerate;
+      });
+      // By itself: a browser that can't choose refuses all of what comes with it.
+      await change(video.sender, (enc: Encoding, { codecs }) => {
+        const codec = vp9 && codecs.find((c) => /\/vp9$/i.test(c.mimeType));
+        if (codec) enc.codec = codec;
+        else delete enc.codec;
       });
     }
   }
 }
 
-async function change(sender: RTCRtpSender, edit: (enc: RTCRtpEncodingParameters) => void): Promise<void> {
+/** Newer than the types that come with TypeScript. */
+type Encoding = RTCRtpEncodingParameters & { codec?: RTCRtpCodec };
+
+async function change(
+  sender: RTCRtpSender,
+  edit: (enc: RTCRtpEncodingParameters, all: RTCRtpSendParameters) => void,
+): Promise<void> {
   const params = sender.getParameters();
   const enc = params.encodings?.[0];
   if (!enc) return; // not agreed on yet: it's done again once it is
-  edit(enc);
+  edit(enc, params);
   await sender.setParameters(params).catch(() => {});
 }
 

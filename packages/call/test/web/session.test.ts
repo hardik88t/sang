@@ -340,6 +340,24 @@ describe('a device too busy for the film', () => {
     expect(ofCy).toEqual([3]);
   });
 
+  it('asks for a kind of picture its browser decodes at less cost, and tells newcomers', async () => {
+    const [asha, ben] = await two(true, true);
+    const kinds = (one: Person) => {
+      const asked: unknown[] = [];
+      one.line.client.on('call.signal', ({ data }) => data.k === 'want' && asked.push(data.vp9));
+      return asked;
+    };
+    const ofBen = kinds(ben);
+    asha.call.costly(true);
+    asha.call.costly(true);
+    await pass();
+    expect(ofBen).toEqual([true]);
+    const cy = person('cy');
+    const ofCy = kinds(cy);
+    await cy.join();
+    expect(ofCy).toEqual([true]);
+  });
+
   it('does nothing in a call without pictures [Q-321]', async () => {
     const [asha, ben] = await two();
     const ofBen = wants(ben);

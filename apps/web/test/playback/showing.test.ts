@@ -3,7 +3,7 @@ import type { PlayerLook } from '@sang/bridge';
 import { createStore } from '@sang/kit';
 import type { Film } from '@sang/protocol';
 import { type Driver, VIDEO } from '@sang/sync';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Suited } from '../../src/features/playback/player/inside/suit.ts';
 import { createShowing, type ShowingParts } from '../../src/features/playback/player/showing.ts';
 import { CannotOpen, type Opened, type Screen } from '../../src/features/playback/player/types.ts';
@@ -13,7 +13,7 @@ const settled = () => new Promise((done) => setTimeout(done));
 const AS_IT_IS: Suited = { feed: null, sound: null, mute: null };
 const LOOK = { sounds: [], captions: [] } as PlayerLook;
 
-function setup(o: { check?: boolean; suit?: () => Promise<Suited> } = {}) {
+function setup(o: { check?: boolean; suit?: ShowingParts['suit'] } = {}) {
   const did: string[] = [];
   const said: string[] = [];
   const screen = (name: string) => {
@@ -34,12 +34,19 @@ function setup(o: { check?: boolean; suit?: () => Promise<Suited> } = {}) {
   const now = { film: { key: 'a', title: 'A' } as Film, turn: 1 };
   const tv = createStore<{ name: string | null }>({ name: null });
   let driver: Driver | null = null;
+  let along = false;
   let known = false;
   let take: (() => void) | null = null;
   const open = new Map<string, { signal: AbortSignal; give(film: Opened): void; refuse(error: Error): void }>();
   const parts = {
     client: { view: () => ({ turn: now.turn }), film: () => now.film, position: () => 100, ask() {} },
-    engine: { use: (next: Driver | null) => (driver = next), time: () => 100 },
+    engine: {
+      use(next: Driver | null, _: number, inStep = false) {
+        driver = next;
+        along = inStep;
+      },
+      time: () => 100,
+    },
     source: {
       open: (film: Film, { signal }: { signal: AbortSignal }) =>
         new Promise<Opened>((give, refuse) => open.set(film.version ?? film.key, { signal, give, refuse })),
@@ -49,7 +56,7 @@ function setup(o: { check?: boolean; suit?: () => Promise<Suited> } = {}) {
     youtube,
     phone: () => phone,
     handover: {
-      known: () => known,
+      costly: { get: () => known },
       start(_: Opened, turn: number, took: (how: Suited, screen: typeof phone) => void) {
         did.push(`asks the app about ${turn}`);
         take = () => took({ ...AS_IT_IS, app: LOOK }, phone);
@@ -84,6 +91,7 @@ function setup(o: { check?: boolean; suit?: () => Promise<Suited> } = {}) {
     showing,
     put,
     driver: () => driver,
+    along: () => along,
     /** The app's own player is in step. */
     takes: () => take?.(),
     knows: () => (known = true),
@@ -160,7 +168,7 @@ it('a film that breaks in the page goes to the app, or says why it can’t play'
 });
 
 it('a film whose pictures the page drops goes to the app once, and its finished copy may again', async () => {
-  const { did, showing, put, opens, takes, driver, phone } = setup();
+  const { did, showing, put, opens, takes, driver, along, phone } = setup();
   put({ version: '1' });
   await opens('1');
   showing.struggles();
@@ -168,7 +176,7 @@ it('a film whose pictures the page drops goes to the app once, and its finished 
   expect(did).toEqual(['video loads', 'asks the app about 1']);
   expect(showing.get().on).toBe('video');
   takes();
-  expect([showing.get().on, driver()]).toEqual(['app', phone]);
+  expect([showing.get().on, driver(), along()]).toEqual(['app', phone, true]);
   expect(did.slice(2)).toEqual(['video off', 'suited']);
   showing.struggles(); // the app has it already
   put({ version: '2' });
@@ -180,6 +188,45 @@ it('a film whose pictures the page drops goes to the app once, and its finished 
   put({ key: 'b' }, 2);
   takes();
   expect(showing.get().on).toBe('none');
+});
+
+it('a film the app’s own player can’t play after all goes back to the page, and stays there', async () => {
+  const inPage = vi.fn(async () => ({ ...AS_IT_IS, sound: 1 }));
+  const { showing, put, opens, knows, takes, did, driver, video } = setup({
+    suit: async (_, here) => (here ? inPage() : { ...AS_IT_IS, app: LOOK }),
+  });
+  put({ version: '1' });
+  await opens('1');
+  showing.struggles();
+  takes();
+  showing.broke('format');
+  await settled();
+  expect([showing.get().stage, showing.get().on, driver()]).toEqual(['on', 'video', video]);
+  expect(did.slice(-2)).toEqual(['video loads', 'suited']);
+  showing.struggles();
+  expect(did.at(-1)).toBe('suited');
+  // The page can't either.
+  showing.broke('format');
+  expect(showing.get().failed?.why).toBe('format');
+
+  // The next film starts in the app again. A line that's gone is none of the player's fault.
+  knows();
+  put({ key: 'b', version: '2' }, 2);
+  await opens('2');
+  expect(showing.get().on).toBe('app');
+  showing.broke('offline');
+  await settled();
+  expect(showing.get().failed?.why).toBe('offline');
+  expect(inPage).toHaveBeenCalledOnce();
+
+  // Nor can the page show every film the app has.
+  inPage.mockRejectedValue(new CannotOpen('picture'));
+  put({ key: 'c', version: '3' }, 3);
+  await opens('3');
+  showing.broke('format');
+  await settled();
+  expect(showing.get()).toMatchObject({ stage: 'failed', failed: { why: 'format' } });
+  expect(did.at(-1)).toBe('app off');
 });
 
 it('where the page couldn’t keep up with a film, the next one is looked into and starts in the app', async () => {

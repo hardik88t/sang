@@ -73,6 +73,7 @@ export async function wake(page: Page) {
   if (!box) throw new Error('No film on this page');
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 4 };
   if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+    await button.waitFor({ state: 'attached' }); // it comes with the film
     if (!(await shows(button))) return page.touchscreen.tap(at.x, at.y);
     // They may be about to go, or going, and then a touch would only bring them back. With the focus their time
     // starts anew; another tap on the film would send them away.

@@ -2,7 +2,8 @@
 // address for this person. What of it is on this device plays from here.
 import { type Film, type PlayableFilm, routes } from '@sang/protocol';
 import { ApiError, api } from '@/app/api.ts';
-import { keeping, orKept } from '../downloads/device.ts';
+import { keeping } from '../downloads/device.ts';
+import { orKept } from '../downloads/orKept.ts';
 import { CannotOpen, type FilmSource, type Opened } from './player/types.ts';
 
 const TYPES: Record<Opened['kind'], string> = {
@@ -45,7 +46,11 @@ export function serverFilms({ room, ask }: { room?: string; ask?: Ask } = {}): F
   const failed = new Set<string>();
   const within = room ? { room } : {};
   const open: Ask =
-    ask ?? ((key, again, signal) => api(routes.films.open, { key, ...within, ...(again ? { again } : {}) }, signal));
+    ask ??
+    ((key, again, signal) => {
+      const asked = api(routes.films.open, { key, ...within, ...(again ? { again } : {}) }, signal);
+      return again ? asked : orKept(key, asked);
+    });
   const address = async (film: Opened, tv = false) => {
     const asked = { key: film.key, version: film.version ?? '', ...within, ...(tv ? { tv } : {}) };
     const { url, expires } = await api(routes.films.address, asked);
@@ -58,7 +63,7 @@ export function serverFilms({ room, ask }: { room?: string; ask?: Ask } = {}): F
       // Both are asked for at once, so the film waits for neither longer than it has to.
       const device = again ? null : keeping();
       try {
-        found = await open(film.key, again, signal).catch((error) => orKept(film.key, error));
+        found = await open(film.key, again, signal);
       } catch (error) {
         throw cannot(error);
       }

@@ -2,8 +2,6 @@
 // page waits for it, and a film plays without it.
 import { total, type Why } from '@sang/device-films';
 import { createStore, type Readable } from '@sang/kit';
-import type { PlayableFilm } from '@sang/protocol';
-import { ApiError } from '@/app/api.ts';
 import { native } from '@/app/native.ts';
 import { type FilmCard, type KnownFilm, nameFor, type SavedFilm } from './wire.ts';
 
@@ -71,16 +69,6 @@ export async function keeping() {
     },
   );
   return part;
-}
-
-/** What Sang can't be asked about, this device may know. Throws what it was given when not. */
-export async function orKept(key: string, error: unknown): Promise<PlayableFilm> {
-  const code = error instanceof ApiError ? error.code : null;
-  const here = code === 'offline' || code === 'gone' ? await keeping() : null;
-  // A film that left Sang still plays for who downloaded it, if nothing of it is missing.
-  const kept = await here?.film(key, { whole: code === 'gone' });
-  if (!kept) throw error;
-  return kept;
 }
 
 /** What someone does with a film on this device. */

@@ -34,6 +34,24 @@ test('a film that was watched plays again with no connection, from any place in 
   await expect.poll(() => plays(page)).toBe(true);
 });
 
+test('a film that is whole here starts soon while Sang hangs', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { key } = await hasFilm(asha, world, 'Breakwater');
+  await asha.open('/library');
+  await settles(asha);
+  await asha.open(`/watch/${key}`);
+  await expect.poll(() => isWhole(page), { timeout: 20_000 }).toBe(true);
+
+  // No connection is refused, and nothing is ever answered: a browser gives up after a minute or more.
+  asha.line.set('silent');
+  await page.goto('about:blank');
+  await asha.open(`/watch/${key}`);
+  await expect.poll(() => plays(page)).toBe(true);
+  const from = await second(page);
+  await expect.poll(() => second(page)).toBeGreaterThan(from + 1);
+});
+
 test('a film no browser plays by itself has its sound without a connection too', async ({ world, person }) => {
   const asha = await person('asha');
   const { page } = asha;

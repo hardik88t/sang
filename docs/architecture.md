@@ -144,6 +144,8 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
 - **The player** asks `deviceFilms.source(film, room)` and gets `/film/KEY/VERSION`, or null: then it plays from the film's
   own address, as in browsers that keep nothing. The service worker answers that address: whole pieces from the files, the
   rest by way of a page's worker, and what neither has from the film's site. So a film never stops because saving did.
+- **Without Sang's answer** (`orKept.ts`) a film that is here plays as it was opened last: at once when there's no
+  connection, after three seconds when the server only says nothing and all of the film is here.
 - **Pages** know of the films here through `features/downloads/device.ts`, which is small: `useFilmsHere()`, `useHere()` and
   `filmHere(key)` for what's here, `device.keep/pause/remove` for what people do. What does the work (`films.ts`) comes by
   itself, once the page is up. `hereOf(film)` is the one word for how a film stands, `menu.ts` the lines of ⋮ for it.

@@ -15,8 +15,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Did a pull request bring these very files? Then its checks count, and they don't run here a second time.
+  # Did a pull request bring these very files? Then its checks count, and they don't run here a second time. Only asked
+  # of a merge: anything else would wait for the answer without need.
   known:
+    if: ${{ startsWith(github.event.head_commit.message, 'Merge ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:

@@ -32,12 +32,6 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: "false"
   # Routes, sockets and the database, in the Workers runtime.
   server:
-    strategy:
-      fail-fast: false
-      matrix:
-        part:
-          - 1/2
-          - 2/2
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -45,10 +39,9 @@ jobs:
       - uses: ./.github/actions/setup
       # The Worker serves the page's folder, so there has to be one.
       - run: mkdir -p apps/web/dist && echo '<!doctype html>' > apps/web/dist/index.html
-      - run: pnpm test:server --shard ${{ matrix.part }}
-  # Short films through the real ffmpeg, and pages in a real browser that call each other, over a road that gets cut:
-  # packages/call/README.md.
-  media:
+      - run: pnpm test:server
+  # Short films through the real ffmpeg.
+  converter:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -56,6 +49,13 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/ffmpeg
       - run: pnpm test:converter
+  # Pages in a real browser that call each other, over a road that gets cut: packages/call/README.md.
+  calls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
       - run: pnpm --filter @sang/call test:browser
         env:
           SANG_CHROMIUM: /usr/bin/google-chrome
@@ -119,10 +119,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: pnpm --filter @sang/web looks --shard ${{ matrix.part }}
-  # The one to wait for. A job that was left out on purpose is fine, a stopped one isn't.
+  # The one to wait for in a pull request. A deploy looks at each check itself, and must not wait for one machine more.
+  # A job that was left out on purpose is fine, a stopped one isn't.
   all:
-    if: always()
-    needs: [code, server, media, browser, screens]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [code, server, converter, calls, browser, screens]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

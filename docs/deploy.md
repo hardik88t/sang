@@ -11,7 +11,8 @@ A push to the rebuild's base branch runs the checks and, when all pass, `.github
    because `apps/converter` changed or a new month began, it is built, which takes about two minutes more. If that fails,
    the Worker goes live without it, with a warning: films are then kept as they come.
 4. The Worker goes live. Durable Objects start again: pages come back by themselves within a second or two.
-5. `/api/health` is asked until the new version answers. If it doesn't, the version before is put back.
+5. `/api/health` is asked until the new version answers, for five minutes at most: some days Cloudflare takes minutes to
+   bring it to all its machines. If it doesn't come, or is broken for a minute, the version before is put back.
 
 The beta has its own Worker, database, rooms and bucket. It shares nothing with the Sang on `main`, whose nightly job
 deletes every film in its bucket that its own database doesn't know. The one thing the beta asks there is whether a name and

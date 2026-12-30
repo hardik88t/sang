@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { betaDomain, writeConfig } from './config.ts';
 import { imageOf } from './converter-image.ts';
 import { keysOf } from './keys.ts';
+import { isLive } from './live.ts';
 
 const NAME = 'sang-beta';
 const folder = `${import.meta.dirname}/..`;
@@ -82,38 +83,6 @@ function liveVersion(config: string): string | null {
   }
 }
 
-/** What the site says is wrong with it; null: nothing. It asks for the database, a page and one of its files. */
-async function trouble(domain: string, version: string): Promise<string | null> {
-  const get = (path: string) => fetch(`https://${domain}${path}`, { signal: AbortSignal.timeout(10_000) });
-  try {
-    const health = await get('/api/health');
-    const said = await health.text();
-    if (!health.ok || (JSON.parse(said) as { version?: string }).version !== version)
-      return `health: ${health.status} ${said.slice(0, 200)}`;
-    const page = await get('/');
-    const script = /src="(\/assets\/[^"]+)"/.exec(await page.text())?.[1];
-    if (!page.ok || !script) return `page: ${page.status}`;
-    const file = await get(script);
-    return file.ok ? null : `${script}: ${file.status}`;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-}
-
-/** Well five times in a row: a new version reaches Cloudflare's machines one after the other. */
-async function works(domain: string, version: string, seconds: number): Promise<boolean> {
-  const end = Date.now() + seconds * 1000;
-  let wrong: string | null = null;
-  for (let well = 0; Date.now() < end; ) {
-    wrong = await trouble(domain, version);
-    well = wrong ? 0 : well + 1;
-    if (well === 5) return true;
-    await new Promise((done) => setTimeout(done, wrong ? 1500 : 200));
-  }
-  console.error(`Version ${version} does not work. Last: ${wrong}`);
-  return false;
-}
-
 const live = process.env.SANG_WORKER_DOMAIN;
 const version = process.env.VERSION;
 if (!live || !version) throw new Error('Set SANG_WORKER_DOMAIN and VERSION');
@@ -144,8 +113,10 @@ if (
 }
 
 // The first time, Cloudflare still has to make the address and its certificate.
-if (await works(domain, version, before ? 60 : 300)) console.info(`Version ${version} is live.`);
+const wrong = await isLive(domain, version, { patience: before ? 60_000 : 300_000 });
+if (!wrong) console.info(`Version ${version} is live.`);
 else {
+  console.error(`Version ${version} does not work. Last: ${wrong}`);
   if (before) wrangler(['rollback', before, '-y', '-m', `Version ${version} did not work`, '-c', config]);
   console.error(before ? 'The version before is back.' : 'There was no version before to go back to.');
   process.exit(1);

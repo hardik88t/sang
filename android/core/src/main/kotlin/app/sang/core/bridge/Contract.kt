@@ -97,6 +97,9 @@ enum class Orientation {
 /** `dark` says that the page is dark, so the bars need light icons. `colour` is `#rrggbb`. */
 @Serializable data class SetBars(val dark: Boolean, val colour: String)
 
+/** `to` is the language of the page, as in its `lang`. */
+@Serializable data class SetLanguage(val to: String)
+
 @Serializable data class Share(val title: String? = null, val text: String? = null, val url: String? = null)
 
 @Serializable
@@ -320,6 +323,7 @@ object Calls {
     val orientation = call<SetOrientation, Empty>("system.orientation")
     val keepOn = call<Toggle, Empty>("system.keepOn")
     val bars = call<SetBars, Empty>("system.bars")
+    val language = call<SetLanguage, Empty>("system.language")
     val backAvailable = call<Toggle, Empty>("system.backAvailable")
     val share = call<Share, Empty>("system.share")
     val openSettings = call<OpenSettings, Empty>("system.openSettings")

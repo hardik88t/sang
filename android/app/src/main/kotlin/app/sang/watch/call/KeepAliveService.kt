@@ -20,6 +20,7 @@ import android.util.Log
 import app.sang.watch.MainActivity
 import app.sang.watch.SangApp
 import app.sang.watch.Session
+import app.sang.watch.words
 import app.sang.core.bridge.CallAction
 import app.sang.core.bridge.MediaAction
 import app.sang.core.bridge.MediaButton
@@ -127,7 +128,7 @@ class KeepAliveService : Service() {
         if (call != null) {
             return builder
                 .setCategory(Notification.CATEGORY_CALL)
-                .setContentTitle(if (call.title.isBlank()) getString(Res.string.in_call) else getString(Res.string.in_call_in, call.title))
+                .setContentTitle(if (call.title.isBlank()) words().getString(Res.string.in_call) else words().getString(Res.string.in_call_in, call.title))
                 .setContentText(media?.title)
                 .addAction(
                     if (call.mic) action(MIC, Res.drawable.ic_mic, Res.string.mic_off)
@@ -141,7 +142,7 @@ class KeepAliveService : Service() {
                 .build()
         }
         return builder
-            .setContentTitle(media?.title ?: getString(Res.string.playing))
+            .setContentTitle(media?.title ?: words().getString(Res.string.playing))
             .setContentText(media?.room)
             .addAction(
                 if (Session.playing) action(PAUSE, Res.drawable.ic_pause, Res.string.pause)
@@ -156,7 +157,7 @@ class KeepAliveService : Service() {
     )
 
     private fun action(what: String, icon: Int, text: Int): Notification.Action =
-        Notification.Action.Builder(Icon.createWithResource(this, icon), getString(text), intent(this, what)).build()
+        Notification.Action.Builder(Icon.createWithResource(this, icon), words().getString(text), intent(this, what)).build()
 
     companion object {
         private const val TAG = "SangKeepAlive"

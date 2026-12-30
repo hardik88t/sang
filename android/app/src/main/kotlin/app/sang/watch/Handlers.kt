@@ -49,6 +49,7 @@ class Handlers(private val activity: MainActivity, private val app: SangApp) {
         calls.on(Calls.orientation) { nothing { screen.turn(it.to) } }
         calls.on(Calls.keepOn) { nothing { screen.keepOn(it.on) } }
         calls.on(Calls.bars) { nothing { screen.paint(it) } }
+        calls.on(Calls.language) { nothing { app.speak(it.to) } }
         calls.on(Calls.backAvailable) { nothing { pageHasBack(it.on) } }
         calls.on(Calls.share) { nothing { share(it) } }
         calls.on(Calls.openSettings) { nothing { openSettings(it.page) } }

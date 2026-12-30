@@ -25,6 +25,7 @@
   { "call": "system.orientation", "args": { "to": "landscape" }, "value": {} },
   { "call": "system.keepOn", "args": { "on": true }, "value": {} },
   { "call": "system.bars", "args": { "dark": true, "colour": "#111015" }, "value": {} },
+  { "call": "system.language", "args": { "to": "gu" }, "value": {} },
   { "call": "system.backAvailable", "args": { "on": true }, "value": {} },
   {
     "call": "system.share",

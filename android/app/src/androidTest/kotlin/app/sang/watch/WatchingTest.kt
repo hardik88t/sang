@@ -69,6 +69,19 @@ class WatchingTest : OnTestPage() {
         ask("call('call.end')")
     }
 
+    @Test fun theAppSpeaksThePagesLanguage() {
+        allowCalls()
+        val notices = context.getSystemService(NotificationManager::class.java)
+        ask("call('system.language', { to: 'gu-IN' })")
+        ask("call('call.start', { title: '', mic: false, camera: false })")
+        until("the notification is in Gujarati") {
+            notices.activeNotifications.any { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == "કૉલ ચાલુ છે" }
+        }
+        ask("call('call.end')")
+        ask("call('system.language', { to: 'en' })")
+        assertEquals("Watching and calls", notices.getNotificationChannel(SangApp.CHANNEL_WATCHING).name)
+    }
+
     @Test fun leavingACallOpensTheSmallWindow() {
         allowCalls()
         playFilm(background = true)

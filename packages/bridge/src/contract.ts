@@ -276,6 +276,8 @@ export const calls = {
   'system.keepOn': call(Toggle, Empty),
   /** `dark`: the page is dark, so the bars get light icons. */
   'system.bars': call(z.object({ dark: z.boolean(), colour: z.string() }), Empty),
+  /** What the page speaks, as in its `lang`: the app's notifications and notices speak it too. */
+  'system.language': call(z.object({ to: z.string() }), Empty),
   'system.backAvailable': call(Toggle, Empty),
   'system.share': call(Share, Empty),
   'system.openSettings': call(z.object({ page: z.enum(['app', 'links', 'install', 'battery']) }), Empty),

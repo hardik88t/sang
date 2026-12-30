@@ -208,7 +208,8 @@ The English stands in the code and is the key to the Gujarati in `packages/words
   the type `Said`, and each page shows them through `heard(…)`.
 
 A text without Gujarati doesn't compile, one that skips `t` is a mistake for the linter, and `gujarati.spec.ts` in the gallery
-looks for English left on a page. The Android app's own few texts are in `res/values-gu` and follow the phone.
+looks for English left on a page. The Android app's own few texts are in `res/values-gu`, and the page tells it which language it
+is in.
 
 A third language is a folder beside `gu`, its name in `LANGUAGES`, `early.js` and `speak`, and a font in `theme.css`.
 

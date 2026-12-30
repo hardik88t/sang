@@ -75,6 +75,8 @@ export interface NativeApp {
   version: string;
   /** The page shows only the film, though nobody asked for fullscreen: the clock and the battery go away meanwhile. */
   onlyFilm(on: boolean): void;
+  /** The app's own texts are in the page's language: tell it which. */
+  language(to: string): void;
   /** Tell it whether back would close something; then `onBack` comes instead of leaving. */
   backAvailable(on: boolean): void;
   onBack(listener: () => void): () => void;
@@ -193,6 +195,7 @@ export async function appNative(bridge: Bridge): Promise<Native> {
     app: {
       version: hello.app,
       onlyFilm: (onlyFilm) => wish(setBare({ onlyFilm })),
+      language: (to) => wish(bridge.call('system.language', { to })),
       backAvailable: (on) => wish(bridge.call('system.backAvailable', { on })),
       onBack: (listener) => bridge.on('back', listener),
       onOpen: (listener) => bridge.on('open', ({ path }) => listener(path)),

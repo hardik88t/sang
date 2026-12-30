@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import app.sang.watch.R
 import app.sang.watch.Session
 import app.sang.watch.call.KeepAliveService
+import app.sang.watch.words
 import app.sang.core.bridge.PipConfigure
 import android.graphics.Rect as Box
 
@@ -92,7 +93,7 @@ class PipWindow(private val activity: ComponentActivity, private val page: View)
     }
 
     private fun button(what: String, icon: Int, text: Int): RemoteAction {
-        val label = activity.getString(text)
+        val label = activity.words().getString(text)
         return RemoteAction(Icon.createWithResource(activity, icon), label, label, KeepAliveService.intent(activity, what))
     }
 }

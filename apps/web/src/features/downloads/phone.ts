@@ -161,7 +161,8 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
       note(key, { film, version, room, used: Date.now(), who: [who] });
       renewed.delete(key);
       try {
-        await save(key, version, url, who);
+        // Without a connection nobody knows where it comes from: what the app has of it plays.
+        if (url) await save(key, version, url, who);
         const address = await phone.open({ key, version });
         playing.add(key);
         show();

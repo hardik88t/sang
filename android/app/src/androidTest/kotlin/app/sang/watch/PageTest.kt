@@ -95,6 +95,16 @@ class PageTest : OnTestPage() {
         until("it turned back") { js("innerWidth < innerHeight") == true }
     }
 
+    @Test fun whoSignedInStaysSoWhenTheAppIsClosedRightAfter() {
+        val name = "just-in-${System.nanoTime()}"
+        js("document.cookie = '$name=1; Max-Age=600'")
+        device.pressHome()
+        // Well before WebView would do it by itself, after 30 seconds.
+        until("it's on the disk", seconds = 10) {
+            context.dataDir.walk().filter { it.isFile && it.name.startsWith("Cookies") }.any { name in it.readText(Charsets.ISO_8859_1) }
+        }
+    }
+
     @Test fun aCrashedPageComesBack() {
         val before = activity.web
         instrumentation.runOnMainSync { activity.web.loadUrl("chrome://crash") }

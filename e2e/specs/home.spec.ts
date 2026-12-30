@@ -67,8 +67,30 @@ test('who can open a room: three choices, each explained, and the one that holds
   await expect(sheet.getByRole('radio')).toHaveCount(3);
   await expect(choice(/^Private.*only you/i)).not.toBeChecked();
   await expect(choice(/^Unlisted.*with the link/i)).toBeChecked();
+  // The mark moves before the server has it, and a page that's loaded in between still shows what held before.
+  const saved = asha.page.waitForResponse((answer) => answer.request().method() === 'PATCH');
   await choice(/^Public.*everyone’s Home/i).click();
   await expect(choice(/^Public/)).toBeChecked();
+  await saved;
   await asha.page.reload();
   await expect(asha.page.getByRole('button', { name: /^Who can open it/ })).toContainText('Public');
+});
+
+test('a change arrives, also when they leave right after it', async ({ person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const { id } = await asha.makeRoom();
+  const mayOpen = () => ravi.call(routes.rooms.get, { id }).then(Boolean, () => false);
+  expect(await mayOpen()).toBe(true);
+  await asha.open(`/rooms/${id}`);
+  await asha.page.getByRole('button', { name: /^Who can open it/ }).click();
+  const choice = asha.page.getByRole('radio', { name: /^Private/ });
+  await expect(choice).not.toBeChecked();
+  // The device has to connect anew first, as after a quiet while, and they're gone before it has.
+  asha.line.set('cut');
+  asha.line.set('silent');
+  await choice.click();
+  await expect(choice).toBeChecked();
+  await asha.page.goto('about:blank');
+  asha.line.set('open');
+  await expect.poll(mayOpen).toBe(false);
 });

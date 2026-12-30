@@ -142,11 +142,19 @@ test('a long list goes on by itself, and Back comes to the same place in it', as
   await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
   const far = videos(page).filter({ has: page.getByRole('heading', { name: 'Film 40', exact: true }) });
   await far.scrollIntoViewIfNeeded();
-  await choose(page, 'Film 40', 'Details');
+  await page.getByRole('button', { name: 'More for Film 40' }).click();
+  const place = () => page.evaluate(() => window.scrollY);
+  const left = await place();
+  // Not Playwright's own press: to reach a line at the menu's edge it moves the page as well, and nobody's hand does.
+  await page
+    .getByRole('menuitem', { name: 'Details' })
+    .or(page.getByRole('dialog').getByRole('button', { name: 'Details' }))
+    .dispatchEvent('click');
   await expect(page.getByRole('heading', { name: 'Film 40' }).first()).toBeVisible();
   await expect(videos(page)).not.toHaveCount(250);
   await page.goBack();
   await expect(far).toBeInViewport();
+  await expect.poll(place).toBe(left);
 });
 
 test('a tick far down a long sheet leaves the sheet where it is', async ({ world, person }) => {

@@ -2,6 +2,7 @@
 // The numbers are those of the first Sang, on its page of 14 px. Change one here only with a reason.
 import type { Locator, Page } from '@playwright/test';
 import { makeFilm } from '../kit/film.ts';
+import { notePassing } from '../kit/passing.ts';
 import type { Person } from '../kit/person.ts';
 import { comeIn } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
@@ -13,8 +14,6 @@ const box = async (what: Locator) => {
   if (!at) throw new Error('It has no place on the page');
   return { ...at, right: at.x + at.width, bottom: at.y + at.height, cx: at.x + at.width / 2, cy: at.y + at.height / 2 };
 };
-const css = (what: Locator, name: string) =>
-  what.evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), name);
 /** The ring around a circle: the first of its shadows. */
 const ring = (circle: Locator) =>
   circle
@@ -221,9 +220,6 @@ test('a button on the film puts the emoji bar away, and it stays away until it�
 });
 
 const floats = (page: Page) => film(page).locator('.sang-float');
-/** The size of its letters: 30 px times how big it is. */
-const sizeOf = (float: Locator) =>
-  float.locator('.sang-float-emoji').evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
 
 /**
  * From now on the page lets go by itself as soon as it has grown this far: seen from here, on a busy machine, it's too
@@ -247,15 +243,17 @@ test('a tap flies up small; held it grows under the finger, and flies big, then 
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   const { page } = asha;
   const bar = await withBar(asha, ravi);
+  const { flew } = await notePassing(ravi.page);
   const emoji = bar.getByRole('button', { name: '😱' });
   await emoji.click();
-  const small = await sizeOf(floats(ravi.page).last());
-  expect(small).toBeGreaterThanOrEqual(27);
-  expect(small).toBeLessThanOrEqual(37);
-  const rise = await floats(ravi.page)
-    .last()
-    .evaluate((el) => el.getAnimations().map((one) => Number(one.effect?.getTiming().duration)));
-  for (const ms of rise) expect([2650, 2700, 2800, 2900]).toContain(ms);
+  await expect.poll(flew).toHaveLength(1);
+  for (const { size, moves } of await flew()) {
+    // Its letters are 30 px times how big it is.
+    expect(size).toBeGreaterThanOrEqual(27);
+    expect(size).toBeLessThanOrEqual(37);
+    expect(moves).not.toEqual([]);
+    for (const ms of moves) expect([2650, 2700, 2800, 2900]).toContain(ms);
+  }
 
   const { cx, cy } = await box(emoji);
   const held = page.locator('.sang-held-emoji');
@@ -266,10 +264,9 @@ test('a tap flies up small; held it grows under the finger, and flies big, then 
     await page.mouse.move(cx, cy);
     await willLetGoAt(emoji, scale);
     await page.mouse.down();
-    await expect.poll(() => sizeOf(floats(ravi.page).last())).toBe(size);
+    await expect.poll(async () => (await flew()).at(-1)).toMatchObject({ size, seen: '0.7' });
     await page.mouse.up();
     await expect(held).toHaveCount(0);
-    await expect.poll(() => css(floats(ravi.page).last(), '--seen')).toBe('0.7');
   }
 });
 
@@ -326,13 +323,10 @@ test('the same from everyone at once bursts, and circles clap along', async ({ p
     await expect(circles(page)).not.toHaveCount(0);
   }
   await expect(circles(ravi.page)).toHaveCount(2);
+  const { moved } = await notePassing(ravi.page);
   await tapFast(bar.getByRole('button', { name: '👏' }), 5);
   // Each hops twice.
-  const hops = () =>
-    circles(ravi.page)
-      .last()
-      .evaluate((el) => el.getAnimations().filter((one) => one.effect?.getTiming().duration === 420).length);
-  await expect.poll(hops, { intervals: [50] }).toBe(2);
+  await expect.poll(() => moved(circles(ravi.page).last(), 420)).toBe(2);
 });
 
 test('six laughs from more than one person shake the picture', async ({ world, person, isMobile }) => {
@@ -342,18 +336,15 @@ test('six laughs from more than one person shake the picture', async ({ world, p
   const ravis = await closeChat(ravi);
   await putOn(ravi, world.films.add('Custard-pie.mp4', makeFilm('one minute').file));
   await expect.poll(async () => (await playing(asha.page)).plays).toBe(true);
-  const shakes = () =>
-    asha.page
-      .locator('[data-film]')
-      .evaluate((el) => el.getAnimations().filter((one) => one.effect?.getTiming().duration === 520).length);
+  const { flew, moved } = await notePassing(asha.page);
+  const shakes = () => moved(asha.page.locator('[data-film]'), 520);
   const laugh = (of: Locator) => of.getByRole('button', { name: '😂' });
   await tapFast(laugh(bar), 5);
-  await expect(floats(asha.page).filter({ hasText: '😂' })).not.toHaveCount(0);
+  await expect.poll(flew).toHaveLength(5);
   expect(await shakes()).toBe(0);
   await tapFast(laugh(ravis), 1);
-  await expect.poll(shakes, { intervals: [50] }).toBe(1);
+  await expect.poll(shakes).toBe(1);
   // And it lies where it lay.
-  await expect.poll(shakes).toBe(0);
   await expect(asha.page.locator('[data-film]')).toHaveCSS('transform', 'none');
 });
 

@@ -64,7 +64,8 @@ test('a page whose person is signed out by the admin shows nothing of theirs any
   await hasFilm(ravi, world, 'Harbour');
   await ravi.open('/library?tab=videos');
   await expect(ravi.page.getByRole('link', { name: 'Harbour' }).first()).toBeVisible();
-  const { people } = await asha.call(routes.admin.people, {});
+  // By name: the list comes in pages, and other tests' people are in it.
+  const { people } = await asha.call(routes.admin.people, { q: ravi.name });
   const id = people.find(({ username }) => username === ravi.name)?.id ?? 0;
   await asha.call(routes.admin.signOutPerson, { id: String(id) });
   await expect(signInButton(ravi.page)).toBeVisible();

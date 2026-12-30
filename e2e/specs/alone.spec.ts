@@ -4,7 +4,7 @@ import { routes } from '@sang/protocol';
 import { type FilmName, makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test, type World } from '../kit/test.ts';
-import { choose, filmProblems, plays, second, shows, wake } from '../kit/watching.ts';
+import { choose, filmProblems, plays, runsPast, second, shows, wake } from '../kit/watching.ts';
 
 const { library, playlists, films } = routes;
 
@@ -131,39 +131,51 @@ test('a film that isn’t there any more says so', async ({ person }) => {
   expect(await filmProblems(page)).toEqual([]);
 });
 
-test('in a room, a film picked in the Library changes nothing before they say how', async ({ world, person }) => {
-  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+/** Two are in a room and watch Harbour. One of them picks other films in the Library meanwhile. */
+async function picksInARoom(world: World, asha: Person, ravi: Person) {
   const { page } = asha;
-  const [first, other, third] = await has(asha, world, ['Harbour', 'Lighthouse', 'Ferry']);
+  const [first, ...others] = await has(asha, world, ['Harbour', 'Lighthouse', 'Ferry']);
   const { id } = await asha.makeRoom();
   await asha.open(`/r/${id}?add=${first?.key}`);
   await ravi.open(`/r/${id}`);
-  for (const who of [page, ravi.page]) await expect.poll(() => second(who)).toBeGreaterThan(1);
-
-  const pick = async (key = '') => {
+  await runsPast(1, page, ravi.page);
+  const pick = async (name: string) => {
     await wake(page);
     await button(page, 'Keep watching in a corner').click();
-    await page.evaluate((to) => {
-      history.pushState(null, '', to);
-      dispatchEvent(new PopStateEvent('popstate'));
-    }, `/watch/${key}`);
+    await page.evaluate(
+      (to) => {
+        history.pushState(null, '', to);
+        dispatchEvent(new PopStateEvent('popstate'));
+      },
+      `/watch/${others.find(({ title }) => title === name)?.key}`,
+    );
     await expect(page.getByRole('heading', { level: 1, name: /^You are in/ })).toBeVisible();
   };
-  await pick(other?.key);
+  return { id, pick };
+}
+
+test('in a room, a film picked in the Library changes nothing before they say how', async ({ world, person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const { page } = asha;
+  const { pick } = await picksInARoom(world, asha, ravi);
+  await pick('Lighthouse');
   await expect(page.getByRole('heading', { name: 'Lighthouse' })).toBeVisible();
   expect(await filmProblems(page)).toEqual([]);
   await button(page, 'Add it to the room’s queue').click();
   await expect(page.getByText('In the queue: Lighthouse')).toBeVisible();
   expect(await plays(ravi.page)).toBe(true);
+});
 
-  await asha.open(`/r/${id}`);
-  await expect.poll(() => second(page)).toBeGreaterThan(1);
-  await pick(third?.key);
+test('in a room, a film picked in the Library goes on for everyone, or for them alone', async ({ world, person }) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const { page } = asha;
+  const { id, pick } = await picksInARoom(world, asha, ravi);
+  await pick('Ferry');
   await button(page, 'Play it now for everyone').click();
   await expect(page).toHaveURL(new RegExp(`/r/${id}$`));
   await expect(ravi.page.getByText('Ferry').first()).toBeVisible();
 
-  await pick(other?.key);
+  await pick('Lighthouse');
   await button(page, 'Leave the room and watch alone').click();
   await expect(heading(page, 'Lighthouse')).toBeAttached();
   await expect.poll(() => second(page)).toBeGreaterThan(0.5);
@@ -208,9 +220,9 @@ test('into a room where others watch, it waits in the queue until someone says o
   const { id } = await ravi.makeRoom('Harbour club');
   await asha.open(`/r/${id}`); // so it's among her rooms
   await ravi.open(`/r/${id}?add=${his?.key}`);
-  await expect.poll(() => second(ravi.page)).toBeGreaterThan(1);
+  await runsPast(1, ravi.page);
   await asha.open(`/watch/${mine?.key}`);
-  await expect.poll(() => second(page)).toBeGreaterThan(1);
+  await runsPast(1, page);
   await wake(page);
   await button(page, 'Watch together').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Harbour club' }).click();

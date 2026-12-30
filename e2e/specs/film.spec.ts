@@ -17,6 +17,7 @@ import {
   plays,
   pressLine,
   putOn,
+  runsPast,
   second,
   settled,
   wake,
@@ -36,7 +37,7 @@ async function together(world: World, a: Person, b: Person, name: string, film?:
   const { id } = await a.makeRoom();
   await Promise.all([a, b].map((who) => who.open(`/r/${id}`)));
   await putOn(a, link(world, name, film));
-  for (const { page } of [a, b]) await expect.poll(() => second(page)).toBeGreaterThan(0.5);
+  await runsPast(0.5, a.page, b.page);
   return id;
 }
 

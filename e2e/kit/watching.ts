@@ -22,6 +22,17 @@ export const film = (page: Page) =>
   });
 export const second = async (page: Page) => (await film(page)).second;
 export const plays = async (page: Page) => (await film(page)).plays;
+/**
+ * The film is on and past this second, on all of these pages. To be asked after they were opened, or the film was put
+ * on: each step gets its own wait, because one alone was too short for all of them on a busy machine.
+ */
+export async function runsPast(from: number, ...pages: Page[]) {
+  for (const page of pages) {
+    await page.locator('[data-film] video').waitFor({ state: 'attached' });
+    await expect.poll(() => plays(page)).toBe(true);
+    await expect.poll(() => second(page)).toBeGreaterThan(from);
+  }
+}
 
 /** Opens a menu's line, or the button for it: a menu on a laptop, a sheet on a phone. */
 export async function choose(page: Page, name: string | RegExp) {

@@ -9,7 +9,11 @@ import config from '../playwright.config.ts';
 
 const { launchOptions } = config.use ?? {};
 const args = launchOptions?.args?.filter((one) => !one.startsWith('--autoplay-policy')) ?? [];
-test.use({ launchOptions: { ...launchOptions, args } });
+test.use({
+  launchOptions: { ...launchOptions, args },
+  // Playwright's pictures of the page count as a tap to the browser, and then nothing is ever asked for.
+  trace: { mode: 'on-first-retry', snapshots: false },
+});
 
 /** Asha watches it, and ravi comes in by the room's address. */
 async function comesLate(asha: Person, ravi: Person, link: string) {
@@ -35,6 +39,14 @@ async function tapFilm(page: Page) {
   else await page.mouse.click(x, y);
 }
 
+/** What stops a film's pictures or moves it, from now on. */
+const breaks = (page: Page) =>
+  page.locator('[data-film] video').evaluateHandle((video) => {
+    const seen: string[] = [];
+    for (const what of ['pause', 'seeking']) video.addEventListener(what, () => seen.push(what));
+    return seen;
+  });
+
 test('the film plays in step without sound, and the first tap brings the sound and nothing else', async ({
   world,
   person,
@@ -47,9 +59,11 @@ test('the film plays in step without sound, and the first tap brings the sound a
   // A busy phone starts late and catches up within seconds. That isn't the tap's doing.
   const between = async () => (await apart(asha.page, ravi.page, 500)).p95;
   await expect.poll(between).toBeLessThan(80);
+  const broke = await breaks(ravi.page);
   await tapFilm(ravi.page);
   await expect.poll(async () => (await film(ravi.page)).silent).toBe(false);
-  expect(await between()).toBeLessThan(120);
+  await expect.poll(between).toBeLessThan(80);
+  expect(await broke.jsonValue()).toEqual([]);
   expect([await plays(asha.page), await plays(ravi.page)]).toEqual([true, true]);
 });
 

@@ -53,6 +53,7 @@ Headings are Anek Latin (Ek Type, open licence, 27 kB, only the bold weights, in
 device's own font. Sizes: `display title heading body label small micro`. Nothing is smaller than `micro`, 12 px.
 
 Widths: `tablet` 600, `side` 768 (the sidebar appears, as icons), `laptop` 1024, `wide` 1200 (with names), `huge` 1600.
+`flat` is a phone on its side: big pictures get smaller there, so that the button under them stays in sight.
 Mouse and finger differ by variant, not by width: `mouse:`, `touch:`. `calm:` is reduced motion.
 
 `cx` only joins class names, so two that say the same thing (`h-10` and `h-12`) may not meet on one element: which of
@@ -64,7 +65,7 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 | Piece | Use it for |
 | --- | --- |
 | `Button`, `ButtonLink`, `IconButton` | `look` main (one a screen), plain, quiet, danger, film (over a picture). `busy` keeps its size |
-| `Sheet` | anything over a page: from the bottom on a phone, a window on a laptop. `onBack` for a step inside it. `by` for what changes the picture behind it: nothing is darkened, and a laptop shows it above that button. The phone's Back closes it |
+| `Sheet` | anything over a page: from the bottom on a phone, a window on a laptop. `onBack` for a step inside it, `actions` for its buttons: always the row at its foot. `by` for what changes the picture behind it: nothing is darkened, and a laptop shows it above that button. The phone's Back closes it |
 | `MoreMenu`, `ActionMenu` | `⋮` and other lists of things to do. A sheet on a phone, a pop-up on a laptop. `false` entries are skipped |
 | `Confirm` | only before what can't be undone. Otherwise do it and offer Undo with `say` |
 | `say(text, { action, bad })` | one message at a time, only for what the page doesn't show already |

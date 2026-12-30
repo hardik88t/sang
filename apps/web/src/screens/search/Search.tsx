@@ -106,7 +106,7 @@ export function Search({ open, onClose, q, onQ, link, recent, of }: SearchProps)
           autoFocus
           value={q}
           onValue={onQ}
-          label="Films, rooms, people, or paste a link"
+          label="Films, rooms, people or a link"
           className="sticky top-0 z-1 bg-surface pb-3"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing)

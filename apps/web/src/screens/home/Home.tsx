@@ -151,7 +151,7 @@ function Live({ rooms }: { rooms: readonly RoomView[] }) {
     return (
       <section className="mb-9">
         <h2 className="sr-only">Live now</h2>
-        <RoomDoor room={a} big className="max-w-3xl" />
+        <RoomDoor room={a} big className="max-w-3xl flat:max-w-[108dvh]" />
       </section>
     );
   }
@@ -160,7 +160,8 @@ function Live({ rooms }: { rooms: readonly RoomView[] }) {
       aria-labelledby="live"
       className={cx(
         'no-bar -mx-(--edge-x) -my-8 mb-1 grid snap-x snap-mandatory scroll-px-(--edge-x) auto-cols-[min(88vw,640px)] grid-flow-col gap-4 overflow-x-auto px-(--edge-x) py-8 *:snap-start',
-        'laptop:auto-cols-fr',
+        // On a phone's side the whole card stays in sight, its button too.
+        'flat:auto-cols-[min(88vw,108dvh)] laptop:auto-cols-fr',
       )}
     >
       <h2 id="live" className="sr-only">

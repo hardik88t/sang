@@ -69,11 +69,11 @@ function Details({
   const most = Math.min(room.maxPeople ?? site.maxPeople, site.maxPeople);
   return (
     <>
-      <div className="mb-8 flex items-center gap-4 side:gap-5">
+      <div className="mb-8 flex items-start gap-4 side:items-center side:gap-5">
         <Emblem name={r.name} size={84} />
         <div className="min-w-0 flex-1">
           <PageTitle>{r.name}</PageTitle>
-          <p className="mt-1 text-label text-muted">
+          <p className="mt-1 line-clamp-3 text-label text-muted">
             {r.here.length ? `${people(r.here)} · ${happening(r)}` : happening(r)}
             {room.owner && ` · by ${room.owner}`}
           </p>

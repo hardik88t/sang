@@ -6,6 +6,8 @@
 @custom-variant touch (@media (pointer: coarse));
 @custom-variant mouse (@media (hover: hover) and (pointer: fine));
 @custom-variant calm (@media (prefers-reduced-motion: reduce));
+/* A phone on its side. The room counts the same way: screens/room/layout.ts */
+@custom-variant flat (@media (orientation: landscape) and (max-height: 559px));
 
 @theme {
   --color-*: initial;

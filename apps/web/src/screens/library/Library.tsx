@@ -144,7 +144,7 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
       {!blank && (
         <div className="mt-3 mb-4 side:flex side:items-center side:gap-2">
           <SearchField
-            className="side:w-80"
+            className="side:min-w-40 side:max-w-80 side:flex-1"
             label="Search your Library"
             value={view.q}
             onValue={(v) => onView({ q: v })}

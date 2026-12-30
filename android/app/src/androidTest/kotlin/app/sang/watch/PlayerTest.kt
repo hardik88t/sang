@@ -64,14 +64,21 @@ class PlayerTest : WithPlayer() {
     @Test fun saysThatItPlaysOnceItMoves() {
         open("films/h264.ac3.mkv", at = 1.0)
         ask("call('player.play')")
-        until("it plays") { state().getDouble("at") > 2.5 }
+        goesOnAsItSaid(1.0)
         ask("call('player.seek', { to: 5 })")
-        until("it went on there") { state().getDouble("at") > 6.5 }
-        for ((one, next) in heard("player").zipWithNext()) {
-            if (!one.getBoolean("playing") || next.getBoolean("seeking")) continue
-            val by = one.getDouble("at") + (next.getDouble("atWall") - one.getDouble("atWall")) / 1000
-            assertEquals("$one, then $next", by, next.getDouble("at"), 0.2)
-        }
+        goesOnAsItSaid(5.0)
+    }
+
+    /** Looked at a moment later and not longer: at times an emulated phone's sound goes slower than its clock. */
+    private fun goesOnAsItSaid(from: Double) {
+        val here = from..from + 3
+        fun said() = heard("player").firstOrNull { it.getBoolean("playing") && !it.getBoolean("seeking") && it.getDouble("at") in here }
+        until("it says that it plays") { said() != null }
+        fun now() = onMain { checkNotNull(player.inside).currentPosition / 1000.0 to System.currentTimeMillis() }
+        until("it went on a little") { now().first > from + 0.3 }
+        val (at, wall) = now()
+        val said = checkNotNull(said())
+        assertEquals("$said", said.getDouble("at") + (wall - said.getLong("atWall")) / 1000.0, at, 0.2)
     }
 
     @Test fun jumpsToTheVeryPicture() = jumpsIn("films/h264.ac3.mkv")

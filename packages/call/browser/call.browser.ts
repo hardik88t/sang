@@ -122,6 +122,25 @@ describe.concurrent('a call', () => {
       expect(room.lines).toEqual(['Asha started a video call', 'Ben joined the call']);
     }));
 
+  it('pictures come in the kind that costs a device less, and in the usual one again', () =>
+    inRoom(async (_room, person) => {
+      const [a, b] = await Promise.all([person('Asha'), person('Ben')]);
+      await Promise.all([join(a, true, true), join(b)]);
+      await Promise.all([connected(a), connected(b)]);
+      await until(b, () => t.others()[0]?.video?.getVideoTracks()[0]?.muted === false);
+      expect(await a.evaluate(() => t.kinds())).toEqual(['video/VP8']);
+      await b.evaluate(() => t.call.costly(true));
+      await until(a, async () => (await t.kinds()).join() === 'video/VP9');
+      expect((await heard(b, 1_000)).video).toBeGreaterThan(3);
+      // Also over a new connection.
+      await b.evaluate(() => t.breakOne());
+      await until(a, () => t.made() === 2);
+      await until(a, async () => (await t.kinds()).join() === 'video/VP9');
+      await b.evaluate(() => t.call.costly(false));
+      await until(a, async () => (await t.kinds()).join() === 'video/VP8');
+      expect((await heard(b, 1_000)).video).toBeGreaterThan(3);
+    }));
+
   it('a lost room connection is not heard', () =>
     inRoom(async (room, person) => {
       const [a, b] = await Promise.all([person('Asha'), person('Ben')]);

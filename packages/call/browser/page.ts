@@ -78,6 +78,17 @@ const api = {
     const type = /^m=audio \d+ \S+ (\d+)/m.exec(sdp)?.[1];
     return new RegExp(`^a=rtpmap:${type} (\\w+)`, 'm').exec(sdp)?.[1];
   },
+  /** The kinds of picture it sends. */
+  async kinds() {
+    const kinds: string[] = [];
+    for (const pc of made) {
+      if (pc.connectionState === 'closed') continue;
+      const all = (await pc.getStats()) as unknown as Map<string, Record<string, unknown>>;
+      for (const s of all.values())
+        if (s.type === 'outbound-rtp' && s.kind === 'video') kinds.push(String(all.get(String(s.codecId))?.mimeType));
+    }
+    return kinds;
+  },
   /** How loud the voice it plays gets within a second, 0 to 1. */
   async loudest() {
     const ctx = new AudioContext();

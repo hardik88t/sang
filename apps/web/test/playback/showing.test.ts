@@ -49,7 +49,7 @@ function setup(o: { check?: boolean; suit?: ShowingParts['suit'] } = {}) {
     youtube,
     phone: () => phone,
     handover: {
-      known: () => known,
+      costly: { get: () => known },
       start(_: Opened, turn: number, took: (how: Suited, screen: typeof phone) => void) {
         did.push(`asks the app about ${turn}`);
         take = () => took({ ...AS_IT_IS, app: LOOK }, phone);

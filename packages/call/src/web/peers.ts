@@ -61,6 +61,7 @@ export class Peers {
   #heardByRoom = false;
   /** How many pictures a second this device can use: null is as many as there are. */
   #fps: number | null = null;
+  #vp9 = false;
 
   constructor(opts: PeersOptions) {
     this.#opts = opts;
@@ -122,7 +123,7 @@ export class Peers {
     const now = performance.now();
     const none = { video: null, spokeAt: Number.NEGATIVE_INFINITY, reached: false, through: false, roomSound: null };
     this.#peers.set(seat.id, { seat, base, link, madeAt: now, ...none });
-    if (this.#fps !== null) this.#askForPictures(seat.id);
+    if (this.#fps !== null || this.#vp9) this.#askForPictures(seat.id);
   }
 
   receive(from: string, data: Signal) {
@@ -156,6 +157,12 @@ export class Peers {
     this.#fps = fps;
     for (const id of this.#peers.keys()) this.#askForPictures(id);
   }
+  /** And in this kind, from whoever can make it. */
+  wantVp9(on: boolean) {
+    if (this.#vp9 === on) return;
+    this.#vp9 = on;
+    for (const id of this.#peers.keys()) this.#askForPictures(id);
+  }
 
   networkChanged() {
     for (const { link } of this.#peers.values()) link.networkChanged();
@@ -170,7 +177,7 @@ export class Peers {
   }
 
   #askForPictures(to: string) {
-    this.#opts.signal(to, { k: 'want', fps: this.#fps });
+    this.#opts.signal(to, { k: 'want', fps: this.#fps, ...(this.#vp9 ? { vp9: true } : {}) });
   }
 
   #moved(id: string) {

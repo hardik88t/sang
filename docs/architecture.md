@@ -114,7 +114,7 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   zoom, lock, the open settings) and `picture` (where the film is in its box). `stop()` ends it.
 - `player` takes commands and has stores: `room` (what is on, the queue), `movie` (what is shown here, and why not), `clock`,
   `volume`, `captions`, `sounds`. `player.do({ do: 'toggle' })` moves everyone, `player.ask({ do: 'add', … })` changes the
-  queue, `player.duck` and `player.strain` are for the call.
+  queue, `player.duck`, `player.strain` and `player.costly` are for the call.
 - `useFilm(…)` draws it: spread its `slots` into `RoomFrame`, and put `queue`, `over` and `sheets` in their places.
   `features/room/useRoomFilm.tsx` adds what a room has.
 - `features/queue/bring.ts` puts a link, a video or a playlist into a room. An address can bring one along:

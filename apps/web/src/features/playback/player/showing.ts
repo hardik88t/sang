@@ -151,7 +151,7 @@ export function createShowing(p: ShowingParts) {
     } else await onVideo(film);
   }
   async function onVideo(film: Opened) {
-    if (film.kind === 'file' && (film.check || how || p.handover.known())) return suit(film, run);
+    if (film.kind === 'file' && (film.check || how || p.handover.costly.get())) return suit(film, run);
     asItIs(film);
   }
   function asItIs(film: Opened) {

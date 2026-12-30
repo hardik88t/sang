@@ -12,6 +12,8 @@ export interface FilmBesideCall {
   duck: Store<number>;
   /** True while this device drops the film's frames. */
   strain: Readable<boolean>;
+  /** True once this device was found to pay too much for each picture its browser decodes. */
+  costly: Readable<boolean>;
 }
 
 /**
@@ -30,16 +32,19 @@ export function callWithFilm(call: CallSession, film: FilmBesideCall): () => voi
     call.ease();
     easing = setInterval(() => call.ease(), EASE_MS);
   };
+  const costly = () => call.costly(film.costly.get());
   const stops = [
     call.speaking.subscribe(sound),
     call.self.subscribe(sound),
     prefs.subscribe(sound),
     film.strain.subscribe(strained),
+    film.costly.subscribe(costly),
     () => clearInterval(easing),
     () => film.duck.set(1),
   ];
   sound();
   strained();
+  costly();
   return () => {
     for (const stop of stops) stop();
   };

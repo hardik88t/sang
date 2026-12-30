@@ -6,6 +6,7 @@ import {
   count,
   Empty,
   type FilmView,
+  Heading,
   LEVEL,
   type Level,
   type Loaded,
@@ -178,17 +179,22 @@ export function Playlist({
                   </Empty>
                 ) : (
                   <>
-                    {d.mine && !d.follows && films.length > 1 && (
-                      <div className="mb-1 flex justify-end">
-                        <Button small look="quiet" aria-pressed={sorting} onClick={() => setSorting((v) => !v)}>
-                          {sorting ? 'Done' : 'Reorder'}
-                        </Button>
-                      </div>
-                    )}
+                    <Heading
+                      action={
+                        d.mine &&
+                        !d.follows &&
+                        films.length > 1 && (
+                          <Button small look="quiet" aria-pressed={sorting} onClick={() => setSorting((v) => !v)}>
+                            {sorting ? 'Done' : 'Reorder'}
+                          </Button>
+                        )
+                      }
+                    >
+                      Videos
+                    </Heading>
                     {sorting && (
                       <Notice className="mb-2">Move a video by its handle, or with the arrow keys on it.</Notice>
                     )}
-                    <h2 className="sr-only">Videos</h2>
                     <ol data-moving={drag.dragging >= 0 || undefined}>
                       {rows.map((f, i) => (
                         <PickRow

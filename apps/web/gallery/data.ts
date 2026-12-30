@@ -4,6 +4,7 @@ import type { Account, AdminRoom, RoomDetails } from '@sang/protocol';
 import type { CopyView, StorageProps } from '@/screens/admin/Storage.tsx';
 import type { VideoData } from '@/screens/video/Video.tsx';
 import type { FilmView, Loaded, PlaylistView, RoomView } from '@/ui';
+import { long, person } from './long.ts';
 
 const art = (n: string) => `/art/${n}.jpg`;
 const film = (id: string, title: string, length: number, more: Partial<FilmView> = {}): FilmView => ({
@@ -16,7 +17,7 @@ const film = (id: string, title: string, length: number, more: Partial<FilmView>
   ...more,
 });
 
-export const FILMS = {
+export const FILMS = long({
   lantern: film('lantern', 'The Lantern Keeper', 6720, { at: 3300, sub: undefined }),
   tide: film('tide', 'Tidewater', 5880, { here: true }),
   orchard: film('orchard', 'A Year in the Orchard', 6140, { sub: 'YouTube' }),
@@ -30,11 +31,13 @@ export const FILMS = {
   garden: film('garden', 'Peonies', 1500, { at: 1200, sub: 'YouTube' }),
   orbit: film('orbit', 'Low Orbit', 8100, { at: 900 }),
   lost: film('lost', 'Letters from the Lighthouse', 4300, { poster: null }),
-} as const;
+} as const);
+/** Whose Sang this is. */
+export const ME = person('asha');
 const F = FILMS;
 const plain = (f: FilmView): FilmView => ({ ...f, at: 0 });
 
-export const ROOMS: RoomView[] = [
+export const ROOMS: RoomView[] = long([
   {
     id: 'friday',
     name: 'Friday night',
@@ -54,8 +57,8 @@ export const ROOMS: RoomView[] = [
   { id: 'far', name: 'Long distance', href: '/r/far', here: [], last: 'Tidewater', facts: ['Private', 'Up to 2'] },
   { id: 'matinee', name: 'Sunday matinee', href: '/r/matinee', here: [], last: 'Peonies', facts: ['Public', 'by leo'] },
   { id: 'toons', name: 'Cartoons', href: '/r/toons', here: [], last: null, facts: ['Unlisted', 'Up to 4'] },
-];
-export const PLAYLISTS: Array<PlaylistView & { films: FilmView[] }> = [
+]);
+export const PLAYLISTS: Array<PlaylistView & { films: FilmView[] }> = long([
   {
     id: 'fri',
     name: 'Friday films',
@@ -83,7 +86,7 @@ export const PLAYLISTS: Array<PlaylistView & { films: FilmView[] }> = [
     sub: 'Public',
     films: [F.paper, plain(F.orbit)],
   },
-];
+]);
 export const GOING: FilmView[] = [F.lantern, F.snowline, F.orbit, F.garden, F.ember];
 export const LOOSE: FilmView[] = [F.forest, F.neon, F.lost, F.harbour];
 export const SHARED: FilmView[] = [
@@ -96,7 +99,7 @@ export const DAY = 86_400_000;
 export const PEOPLE = ['asha', 'mira', 'leo', 'noor', 'sam', 'theo'].map(
   (username, i): Account => ({
     id: i + 1,
-    username,
+    username: person(username),
     role: i === 0 ? 'admin' : 'user',
     trusted: i === 1 || i === 2,
     createdAt: NOW - DAY * 40,
@@ -107,7 +110,7 @@ export const PEOPLE = ['asha', 'mira', 'leo', 'noor', 'sam', 'theo'].map(
 export const EVERY_ROOM = ROOMS.map(
   (r, i): AdminRoom => ({
     id: r.id,
-    owner: 'mira',
+    owner: person('mira'),
     visibility: i === 1 ? 'private' : 'public',
     inside: r.here.length,
     usedAt: NOW - i * DAY,
@@ -130,7 +133,7 @@ const copy = (id: keyof typeof FILMS, bytes: number, i: number, more: Partial<Co
   shrink: 'can',
   ...more,
 });
-const COPIES: CopyView[] = [
+const COPIES: CopyView[] = long([
   copy('lantern', 4.2e9, 0, { playing: true, libraries: 3 }),
   copy('snowline', 11.8e9, 1, { goesAt: null, keep: 'forever', by: 'mira' }),
   copy('tide', 7.1e9, 2, {
@@ -152,9 +155,9 @@ const COPIES: CopyView[] = [
     by: 'theo',
     job: { doing: '', state: 'queued', place: 2, onCancel: () => {} },
   }),
-];
+]);
 
-export const DETAILS: RoomDetails = {
+export const DETAILS: RoomDetails = long<RoomDetails>({
   id: 'friday',
   name: 'Friday night',
   visibility: 'unlisted',
@@ -170,7 +173,7 @@ export const DETAILS: RoomDetails = {
   playlists: null,
   added: ['noor'],
   blocked: [],
-};
+});
 
 export const STORAGE: StorageProps['of'] extends Loaded<infer Of> ? Of : never = {
   copies: COPIES,
@@ -180,9 +183,9 @@ export const STORAGE: StorageProps['of'] extends Loaded<infer Of> ? Of : never =
   sounds: 1.2e9,
   converting: { used: 5400, limit: 21_600 },
   people: [
-    { name: 'asha', bytes: 11.3e9 },
-    { name: 'mira', bytes: 14.4e9 },
-    { name: 'theo', bytes: 7.7e9 },
+    { name: person('asha'), bytes: 11.3e9 },
+    { name: person('mira'), bytes: 14.4e9 },
+    { name: person('theo'), bytes: 7.7e9 },
   ],
 };
 
@@ -191,7 +194,7 @@ export const SOUND: VideoData['sound'] = {
   add: 'yes',
   tracks: [
     { id: 'hi', label: 'Hindi', note: '48 MB', mine: true },
-    { id: 'ta', label: 'Tamil', note: 'From ravi', mine: false },
+    { id: 'ta', label: 'Tamil', note: `From ${person('ravi')}`, mine: false },
   ],
   coming: [{ id: 1, label: 'English', job: { doing: 'Sending', state: 'running', part: 0.6, onCancel: () => {} } }],
 };

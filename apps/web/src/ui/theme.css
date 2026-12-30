@@ -123,6 +123,12 @@
     font-size: 1rem;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+    /* Names of files have no spaces. */
+    overflow-wrap: break-word;
+  }
+  /* A page scrolls up and down only. The check `looks` finds what would stick out. */
+  #app {
+    overflow-x: clip;
   }
   button {
     cursor: pointer;

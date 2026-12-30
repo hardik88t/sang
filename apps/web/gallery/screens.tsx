@@ -16,7 +16,7 @@ import { Settings } from '@/screens/you/Settings.tsx';
 import { You } from '@/screens/you/You.tsx';
 import { type FilmView, type Level, type Loaded, say } from '@/ui';
 import { AdminScreen } from './admin.tsx';
-import { DAY, DETAILS, FILMS, GOING, LOOSE, NOW, PLAYLISTS, ROOMS, SHARED, SOUND } from './data.ts';
+import { DAY, DETAILS, FILMS, GOING, LOOSE, ME, NOW, PLAYLISTS, ROOMS, SHARED, SOUND } from './data.ts';
 import { menuOf } from './menu.ts';
 import { go } from './router.tsx';
 
@@ -90,7 +90,7 @@ export function Screen({
     if (!r) return <NotFound />;
     return (
       <RoomDetails
-        me="asha"
+        me={ME}
         of={of({ ...DETAILS, id: r.id, name: r.name, people: [...r.here], visibility: level, kept, rules })}
         onShare={() => say('Room link copied')}
         onRename={nope}
@@ -213,8 +213,8 @@ export function Screen({
                 source: { label: 'Google Drive', href: 'https://drive.google.com/' },
                 trouble: f.trouble,
                 level: 'unlisted',
-                levelFrom: 'Friday films',
-                playlists: [{ id: 'fri', name: 'Friday films', href: '/playlist/fri', mine: true }],
+                levelFrom: PLAYLISTS[0]?.name,
+                playlists: [{ id: 'fri', name: PLAYLISTS[0]?.name ?? '', href: '/playlist/fri', mine: true }],
                 copy: {
                   state: 'making',
                   job: { doing: 'Copying', state: 'running', part: 0.38, partly: 'plays up to 41 min', onCancel: nope },
@@ -242,7 +242,7 @@ export function Screen({
   if (first === 'you' && !second)
     return (
       <You
-        me={{ name: 'asha', admin: true }}
+        me={{ name: ME, admin: true }}
         downloads={{ videos: 2, bytes: 3.4e9, running: 1 }}
         app={{ label: 'Install Sang', note: 'As an app on this device, with its own icon', onPress: nope }}
         version="2026.12.29"
@@ -309,7 +309,7 @@ export function Screen({
   if (second === 'account')
     return (
       <Account
-        me={{ name: 'asha' }}
+        me={{ name: ME }}
         now={NOW}
         freshLink={false}
         of={of({

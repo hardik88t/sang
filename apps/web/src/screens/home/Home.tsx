@@ -106,7 +106,7 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
                   <h2 id="ways" className="sr-only">
                     More to start with
                   </h2>
-                  <ul className="grid max-w-3xl gap-3 tablet:grid-cols-2">
+                  <ul className="grid max-w-3xl grid-cols-1 gap-3 tablet:grid-cols-2">
                     <MoreWays {...first} />
                   </ul>
                 </section>
@@ -219,7 +219,7 @@ function FirstTime({ onNewRoom, ...others }: { onNewRoom: () => void } & Ways) {
       <p className="mt-2 max-w-prose text-body text-muted">
         A room keeps everyone on the same second of the same film. You talk, react and laugh in it.
       </p>
-      <ul className="mt-6 grid gap-3 tablet:grid-cols-3">
+      <ul className="mt-6 grid grid-cols-1 gap-3 tablet:grid-cols-3">
         <Way
           icon={Sofa}
           title="Make a room"

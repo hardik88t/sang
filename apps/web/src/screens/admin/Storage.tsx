@@ -16,6 +16,7 @@ import {
   bytes,
   count,
   Empty,
+  Filters,
   JobLine,
   type JobView,
   type Loaded,
@@ -190,7 +191,7 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                     What you keep for 30 days or for good stays.
                   </p>
                 )}
-                <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-small">
+                <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-small *:min-w-0">
                   {d.people.map((p) => (
                     <li key={p.name}>
                       <span className="text-muted">{p.name ?? GONE}</span>{' '}
@@ -206,7 +207,7 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                   </p>
                 )}
               </section>
-              <div className="mb-2 flex flex-wrap gap-2">
+              <Filters className="mb-2">
                 <Pick label="Order" value={view.sort} onChange={(e) => onView({ sort: e.target.value as StorageSort })}>
                   <option value="new">Newest</option>
                   <option value="old">Oldest</option>
@@ -233,7 +234,7 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                 >
                   Pinned
                 </Button>
-              </div>
+              </Filters>
               {!d.copies.length ? (
                 view.by || view.pinned ? (
                   <Empty

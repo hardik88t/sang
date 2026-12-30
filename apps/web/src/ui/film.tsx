@@ -144,7 +144,7 @@ export function FilmRow({
           <p className="line-clamp-2 text-muted text-small">{line(film, true)}</p>
         )}
       </div>
-      {!onPick && menu && <MoreMenu name={film.title} groups={menu} className="z-1" />}
+      {!onPick && menu && <MoreMenu name={film.title} groups={menu} className={cx('z-1', !tail && '-mr-2')} />}
       {tail}
     </li>
   );

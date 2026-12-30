@@ -109,7 +109,7 @@ export function RoomRow({ room, children }: { room: RoomView; children?: ReactNo
         {room.facts?.length ? <p className="truncate text-faint text-small">{room.facts.join(' · ')}</p> : null}
       </div>
       {live && <Faces names={room.here} size={32} max={3} className="hidden tablet:flex" />}
-      {children && <div className="z-1 flex shrink-0">{children}</div>}
+      {children && <div className="-mr-2 z-1 flex shrink-0">{children}</div>}
     </li>
   );
 }

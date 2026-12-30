@@ -1,6 +1,8 @@
 package app.sang.watch
 
 import android.graphics.Color
+import androidx.webkit.WebViewCompat
+import app.sang.watch.page.webViewVersion
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -20,6 +22,9 @@ abstract class WithPlayer : OnTestPage() {
         js("document.documentElement.style.background = document.body.style.background = 'transparent'; film.remove(); p.style.cssText = 'margin: 240px 0 0; height: 100vh; background: #111015'; 0")
         ask("call('player.open', { turn: ${++turn}, url: '${address(film)}', at: $at, rate: 1 })")
         ask("call('player.place', { stage: { x: 0, y: 40, w: innerWidth, h: 200 }, picture: { x: 0, y: 40, w: innerWidth, h: 200 } })")
+        // The emulated Android 11 has a WebView from 2020. On a busy phone that one often went on showing the page as it
+        // was before it turned clear, until something else had it drawn. The app asks for a newer one (MainActivity).
+        if (webViewVersion(context).major < 111) onMain { WebViewCompat.postVisualStateCallback(web, 0) { web.invalidate() } }
         onMain {
             val inside = checkNotNull(player.inside)
             player.onPicture = { from, due ->

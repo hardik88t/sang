@@ -18,8 +18,22 @@ export class ConverterBucket extends WorkerEntrypoint<Env, Reach> {
     if (!FILMS || !mayReach(this.ctx.props, request.method, key)) return said(403);
     switch (request.method) {
       case 'GET': {
-        const object = await FILMS.get(key);
-        return object ? new Response(object.body, { headers: { 'content-length': `${object.size}` } }) : said(404);
+        const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('range') ?? '') ?? [];
+        if (!first || !last) {
+          const object = await FILMS.get(key);
+          return object ? new Response(object.body, { headers: { 'content-length': `${object.size}` } }) : said(404);
+        }
+        const offset = Number(first);
+        const object = await FILMS.get(key, { range: { offset, length: Number(last) - offset + 1 } });
+        if (!object) return said(404);
+        const length = Math.min(Number(last) + 1, object.size) - offset;
+        return new Response(object.body, {
+          status: 206,
+          headers: {
+            'content-length': `${length}`,
+            'content-range': `bytes ${offset}-${offset + length - 1}/${object.size}`,
+          },
+        });
       }
       case 'PUT': {
         const length = Number(request.headers.get('content-length') ?? Number.NaN);

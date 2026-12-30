@@ -162,6 +162,18 @@ describe('what the converter reaches of the bucket', () => {
     expect(await files()).toEqual(before);
   });
 
+  it('gives a part of an object, for films of gigabytes in one', async () => {
+    await env.FILMS?.put('films/big/film-2.mp4', 'a long film');
+    const part = (range: string) =>
+      exports
+        .ConverterBucket({ props: reach })
+        .fetch(`http://${BUCKET_HOST}/films/big/film-2.mp4`, { headers: { range } });
+    const some = await part('bytes=2-5');
+    expect([some.status, some.headers.get('content-range'), await some.text()]).toEqual([206, 'bytes 2-5/11', 'long']);
+    const end = await part('bytes=7-99');
+    expect([end.headers.get('content-range'), await end.text()]).toEqual(['bytes 7-10/11', 'film']);
+  });
+
   it('takes nothing bigger than two parts of a film', async () => {
     expect((await ask('PUT', 'work/job/1/00000', new Uint8Array(16 * MB + 1))).status).toBe(413);
     expect(await files()).toEqual([]);

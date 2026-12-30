@@ -34,6 +34,10 @@ export interface TestBucket {
   memory: MemoryBucket;
   /** The next this many requests are answered with an error. */
   failing: number;
+  /** The parts of objects that were asked for. */
+  ranges: string[];
+  /** The next this many are answered with all of an object, though a part was asked. */
+  whole: number;
   /** Hears of a request (`GET films/a/00000`) before it's answered, and may keep it waiting. */
   before: (asked: string) => Promise<void> | void;
   stop(): void;
@@ -55,13 +59,20 @@ export async function testBucket(): Promise<TestBucket> {
     if (req.method === 'DELETE') memory.files.delete(key);
     const found = memory.files.get(key);
     if (req.method === 'GET' && !found) res.writeHead(404).end();
-    else res.end(req.method === 'GET' ? found : undefined);
+    else if (req.method === 'GET' && req.headers.range) {
+      bucket.ranges.push(req.headers.range);
+      const [from = 0, to = 0] = req.headers.range.slice('bytes='.length).split('-').map(Number);
+      if (bucket.whole-- > 0) res.end(found);
+      else res.writeHead(206).end(found?.subarray(from, to + 1));
+    } else res.end(req.method === 'GET' ? found : undefined);
   });
   await once(server.listen(0, '127.0.0.1'), 'listening');
   const bucket: TestBucket = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     memory,
     failing: 0,
+    ranges: [],
+    whole: 0,
     before: () => {},
     stop: () => {
       server.closeAllConnections();

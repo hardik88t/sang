@@ -29,9 +29,15 @@ export class Bucket {
     this.moved = moved;
   }
 
-  /** A whole object, `size` bytes of it. */
-  get(key: string, size: number): Promise<Buffer> {
-    return this.ask('Couldn’t read a part of the film', key, { method: 'GET' }, async (res) => {
+  /** A whole object, `size` bytes of it. With `from`: only the `size` bytes from there on. */
+  get(key: string, size: number, from?: number): Promise<Buffer> {
+    const headers: Record<string, string> = from === undefined ? {} : { range: `bytes=${from}-${from + size - 1}` };
+    return this.ask('Couldn’t read a part of the film', key, { method: 'GET', headers }, async (res) => {
+      // All of it instead would be gigabytes, and not the bytes that were asked for.
+      if (res.ok && from !== undefined && res.status !== 206) {
+        await res.body?.cancel();
+        throw new Error('it sent another part');
+      }
       const bytes = Buffer.from(await res.arrayBuffer());
       if (res.ok && bytes.length < size) throw new Error('it came short');
       return bytes;
@@ -55,7 +61,7 @@ export class Bucket {
   private async ask<T>(
     what: string,
     key: string,
-    init: { method: string; body?: Uint8Array<ArrayBuffer> },
+    init: { method: string; headers?: Record<string, string>; body?: Uint8Array<ArrayBuffer> },
     take: (res: Response) => Promise<T>,
   ): Promise<T> {
     const address = `${this.url}/${key.split('/').map(encodeURIComponent).join('/')}`;

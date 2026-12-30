@@ -151,12 +151,12 @@ export function createEngine({ client, timers, ahead = () => 0 }: EngineHooks) {
   }
 
   return {
-    /** The player for this film, or none. */
-    use(next: Driver | null, forTurn = -1) {
+    /** The player for this film, or none. `along`: it's in step with the room already. */
+    use(next: Driver | null, forTurn = -1, along = false) {
       if (next === driver && forTurn === turn) return;
       driver = next;
       turn = forTurn;
-      follower = createFollower(next?.limits);
+      follower = createFollower(next?.limits, along ? client.view()?.cue : undefined);
       readiness = createReadiness();
       lengthTold = false;
       endTold = -1;

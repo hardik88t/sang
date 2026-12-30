@@ -130,10 +130,10 @@ export function createShowing(p: ShowingParts) {
 
   // ---------- Onto a screen ----------
 
-  function use(screen: Screen, on: On) {
+  function use(screen: Screen, on: On, along = false) {
     clearScreens(on);
     arrived = false;
-    engine.use(screen, turn);
+    engine.use(screen, turn, along);
     set({ stage: 'on', on, pct: null, failed: null });
     handedOver();
   }
@@ -371,7 +371,7 @@ export function createShowing(p: ShowingParts) {
       if (now.stage !== 'on' || now.on !== 'video' || now.opened?.kind !== 'file' || strained || gaveUp) return;
       strained = p.handover.start(now.opened, turn, (found, phone) => {
         how = found;
-        use(phone, 'app');
+        use(phone, 'app', true);
         p.suited(found);
       });
     },

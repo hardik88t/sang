@@ -75,8 +75,8 @@ function towards(off: Secs, rate: number, starting: boolean, steps?: readonly nu
 }
 const middle = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0;
 
-export function createFollower(limits: FollowLimits = VIDEO) {
-  let cue = -1;
+/** `cue`: the player goes along already, since that cue. Then it isn't sent there first. */
+export function createFollower(limits: FollowLimits = VIDEO, cue = -1) {
   let jumpedAt: Ms = Number.NEGATIVE_INFINITY;
   let measured = true; // where the last jump landed has been looked at
   let lead = FIRST_LEAD_S;

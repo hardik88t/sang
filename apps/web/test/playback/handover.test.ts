@@ -6,7 +6,7 @@ import { createHandover } from '../../src/features/playback/player/handover.ts';
 import { type Suited, type SuitTools, suit } from '../../src/features/playback/player/inside/suit.ts';
 import { createPhoneScreen, type PhoneScreen } from '../../src/features/playback/player/phone.ts';
 import type { Opened, Screen } from '../../src/features/playback/player/types.ts';
-import { App, LOOK } from './app.ts';
+import { App, BRIDGE_MS, LOOK } from './app.ts';
 
 const FILM: Opened = { key: 'yt:film', title: 'Night', kind: 'file', url: '/film/night.mp4' };
 const settled = () => new Promise((done) => setTimeout(done));
@@ -15,7 +15,7 @@ beforeEach(() => vi.stubGlobal('location', { href: 'https://sang.test/r/night' }
 afterEach(() => vi.unstubAllGlobals());
 
 /** Asha's browser and Ravi's phone are two minutes into a film. Ravi's page has it so far. */
-async function room({ how = { app: LOOK } as Partial<Suited>, app: isApp = true, kept: was = '' } = {}) {
+async function room({ how = { app: LOOK } as Partial<Suited>, app: isApp = true, kept: was = '', hangs = 0 } = {}) {
   const world = new World();
   const app = new App(world);
   const house = new House(world);
@@ -62,7 +62,13 @@ async function room({ how = { app: LOOK } as Partial<Suited>, app: isApp = true,
       ravi.player = Object.defineProperty(screen, 'time', {
         get: () => app.film?.time ?? 0,
       }) as unknown as FakePlayer;
-      ravi.engine.use(screen, must(ravi.client.view()).turn);
+      const use = () => ravi.engine.use(screen, must(ravi.client.view()).turn, true);
+      if (!hangs) return use();
+      app.film?.stall(hangs, true);
+      world.in(hangs, () => {
+        app.say();
+        world.in(BRIDGE_MS, use);
+      });
     });
     await settled();
     return began;
@@ -122,6 +128,16 @@ it('goes over on a busy phone too, whose place wavers', async () => {
   expect(waits(15_000)).toBe(false);
   expect(onPage()).toBe(false);
   expect(apart(asha, ravi)).toBeLessThan(0.1);
+});
+
+it('catches up without a jump when the phone hangs for a moment just then', async () => {
+  const { world, app, asha, ravi, start, waits, onPage } = await room({ hangs: 100 });
+  await start();
+  while (onPage()) expect(waits(50)).toBe(false);
+  const seen = app.asked.length;
+  expect(waits(5_000)).toBe(false);
+  expect(app.asked.slice(seen).filter((one) => one.startsWith('seek'))).toEqual([]);
+  expect(worst(world, 10_000, asha, ravi)).toBeLessThan(0.05);
 });
 
 it('goes along with whatever the room does meanwhile', async () => {

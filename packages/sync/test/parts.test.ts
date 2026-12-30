@@ -145,6 +145,16 @@ describe('catching up by speed', () => {
   });
 });
 
+it('a player that goes along already isn’t sent anywhere first, only when the room jumps', () => {
+  const room = { pos: 100, running: true, startsIn: -5_000, rate: 1, cue: 7 };
+  const player = { time: 99.9, paused: false, seeking: false, ready: true, ended: false, length: 600, rate: 1 };
+  const does = (f: ReturnType<typeof createFollower>, r = room) => f.step(r, player, 0).map((order) => order.do);
+  expect(does(createFollower())).toEqual(['seek']);
+  const along = createFollower(undefined, 7);
+  expect(does(along)).toEqual(['rate']);
+  expect(does(along, { ...room, pos: 300, cue: 8 })).toEqual(['seek']);
+});
+
 describe('YouTube, which only takes its own speeds', () => {
   it('two that stand still never show places further apart than two that move [Q-350]', () => {
     // One a little behind the room, one a little ahead, each as far off as it may stay.

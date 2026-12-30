@@ -34,12 +34,19 @@ function setup(o: { check?: boolean; suit?: ShowingParts['suit'] } = {}) {
   const now = { film: { key: 'a', title: 'A' } as Film, turn: 1 };
   const tv = createStore<{ name: string | null }>({ name: null });
   let driver: Driver | null = null;
+  let along = false;
   let known = false;
   let take: (() => void) | null = null;
   const open = new Map<string, { signal: AbortSignal; give(film: Opened): void; refuse(error: Error): void }>();
   const parts = {
     client: { view: () => ({ turn: now.turn }), film: () => now.film, position: () => 100, ask() {} },
-    engine: { use: (next: Driver | null) => (driver = next), time: () => 100 },
+    engine: {
+      use(next: Driver | null, _: number, inStep = false) {
+        driver = next;
+        along = inStep;
+      },
+      time: () => 100,
+    },
     source: {
       open: (film: Film, { signal }: { signal: AbortSignal }) =>
         new Promise<Opened>((give, refuse) => open.set(film.version ?? film.key, { signal, give, refuse })),
@@ -84,6 +91,7 @@ function setup(o: { check?: boolean; suit?: ShowingParts['suit'] } = {}) {
     showing,
     put,
     driver: () => driver,
+    along: () => along,
     /** The app's own player is in step. */
     takes: () => take?.(),
     knows: () => (known = true),
@@ -160,7 +168,7 @@ it('a film that breaks in the page goes to the app, or says why it can’t play'
 });
 
 it('a film whose pictures the page drops goes to the app once, and its finished copy may again', async () => {
-  const { did, showing, put, opens, takes, driver, phone } = setup();
+  const { did, showing, put, opens, takes, driver, along, phone } = setup();
   put({ version: '1' });
   await opens('1');
   showing.struggles();
@@ -168,7 +176,7 @@ it('a film whose pictures the page drops goes to the app once, and its finished 
   expect(did).toEqual(['video loads', 'asks the app about 1']);
   expect(showing.get().on).toBe('video');
   takes();
-  expect([showing.get().on, driver()]).toEqual(['app', phone]);
+  expect([showing.get().on, driver(), along()]).toEqual(['app', phone, true]);
   expect(did.slice(2)).toEqual(['video off', 'suited']);
   showing.struggles(); // the app has it already
   put({ version: '2' });

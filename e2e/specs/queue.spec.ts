@@ -28,6 +28,7 @@ test('a pasted Drive folder opens in the order of its episodes, and its films wa
   await sheet.getByRole('button', { name: 'Play all for everyone' }).click();
   await expect.poll(() => plays(page)).toBe(true);
 
+  await wake(page);
   await page.getByRole('main').getByRole('button', { name: 'Queue, 2 waiting' }).first().click();
   const next = page.getByRole('region', { name: 'Next' });
   await expect(next.getByRole('listitem')).toHaveCount(2);

@@ -153,6 +153,7 @@ test('the queue goes on by itself, and someone who comes late sees what waits [Q
 });
 
 test('someone who comes late sees the film’s own picture until theirs is there', async ({ world, person }) => {
+  test.setTimeout(60_000); // its two longest waits alone may take more than the usual half minute
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi', { line: SLOW_4G })]);
   const { page } = ravi;
   const { id } = await asha.makeRoom();
@@ -166,11 +167,21 @@ test('someone who comes late sees the film’s own picture until theirs is there
   await page.addInitScript(() => {
     const seen = { bare: 0, there: false };
     Object.assign(window, { seen });
+    let asked: HTMLVideoElement | null = null;
+    let drawn = 0; // the last picture anyone saw of it, in seconds of the film
     const look = () => {
       const video = document.querySelector<HTMLVideoElement>('[data-film] video');
+      if (video && asked !== video) {
+        asked = video;
+        asked.requestVideoFrameCallback(function again(_now, { mediaTime }) {
+          drawn = mediaTime;
+          video.requestVideoFrameCallback(again);
+        });
+      }
       if (video?.currentSrc && !document.querySelector('[data-cover]')) {
-        // Asked of the film itself: its events come a moment after what they tell of.
-        if (video.readyState > 1 && !video.seeking && video.currentTime > 15) seen.there = true;
+        // A picture stays while the film jumps on from it. One that is about to be drawn counts too.
+        const next = video.readyState > 1 && !video.seeking ? video.currentTime : 0;
+        if (Math.max(drawn, next) > 15) seen.there = true;
         else seen.bare++;
       }
       if (!seen.there) requestAnimationFrame(look);

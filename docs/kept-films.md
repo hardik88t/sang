@@ -89,9 +89,10 @@ with every sound track. Its captions come out as files of their own. The picture
   time, and reads and writes the bucket in parts, so a film never has to fit on its disk.
 - **It is never bigger than today's Sang's**: 1 processor for copying things over, 4 or 8 for making pictures. A bigger one
   costs more, so the owner says so first.
-- **The month has a limit**, `HOURS.month` in `kept/hours.ts`: about 6 hours of one processor are in Cloudflare's plan, and
-  an hour more costs $0.07. Four fifths are for making pictures, the rest for quick work. When it's used up, the converter
-  stops, films are kept as they come, and the video's page and Storage say so. The first of the month starts anew.
+- **The month has a limit**, `HOURS.month` in `kept/hours.ts`: 40 hours of one processor. About 6 are in Cloudflare's plan
+  and an hour more costs $0.07, so that's $3 a month at most. More is for the owner to say. Four fifths are for making
+  pictures, the rest for quick work. When it's used up, the converter stops, films are kept as they come, and the video's
+  page and Storage say so. The first of the month starts anew.
 - Films come from strangers, and so does what ffmpeg reads. That's why the container has no internet and no keys: all it
   reaches is `ConverterBucket`, which reads the film it works on and changes only what this job made.
 - The deploy finds its image by what's in it, and builds it only when that changed or a new month began, for the fixes of

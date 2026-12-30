@@ -1,6 +1,6 @@
 // A phone turned on its side shows nothing but Sang: the browser's address and the phone's clock go away.
 import type { Page } from '@playwright/test';
-import { comeIn } from '../kit/room.ts';
+import { box, comeIn } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
 
 test.skip(({ isMobile }) => !isMobile, 'A phone only');
@@ -40,4 +40,38 @@ test('who takes the bars back has them until the next turn, and a room follows t
   await expect.poll(() => full(page)).toBe(false);
   // Upright, the room is a room again: not only its film, in the middle of the screen.
   await expect(page.getByRole('textbox', { name: 'Chat message' })).toBeVisible();
+});
+
+test('a finger may miss an emoji by a few pixels, and the bar is no wider for it', async ({ person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await comeIn((await asha.makeRoom()).id, asha);
+  await page.setViewportSize(SIDE);
+  const bar = page.getByRole('region', { name: 'Reactions' });
+  const emoji = bar.getByRole('button', { name: '😂' });
+  /** Whether a finger there presses the emoji. */
+  const pressed = (x: number, y: number) =>
+    emoji.evaluate((button, at) => document.elementFromPoint(at.x, at.y) === button, { x, y });
+  for (const side of ['right', 'bottom', 'left'] as const) {
+    if (side !== 'right') {
+      await bar.getByRole('button', { name: /^Move the reactions bar/ }).focus();
+      await page.keyboard.press(side === 'left' ? 'ArrowLeft' : 'ArrowDown');
+      await expect(bar).toHaveAttribute('data-side', side);
+    }
+    await expect(bar).toHaveCSS('transform', 'none'); // it has come in
+    const { cx, cy, width, height } = await box(emoji);
+    expect([width, height]).toEqual([31.5, 31.5]);
+    const around = await box(bar);
+    expect(side === 'bottom' ? around.height : around.width).toBeCloseTo(40.5, 1);
+    for (const off of [-21, 21])
+      expect(await (side === 'bottom' ? pressed(cx, cy + off) : pressed(cx + off, cy)), `${side}, ${off}`).toBe(true);
+    // Nothing in it moves the other way.
+    const slack = await bar
+      .locator('.sang-bar-list')
+      .evaluate(
+        (list, lies) => (lies ? list.scrollHeight - list.clientHeight : list.scrollWidth - list.clientWidth),
+        side === 'bottom',
+      );
+    expect(slack).toBe(0);
+  }
 });

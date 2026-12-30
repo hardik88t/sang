@@ -4,16 +4,11 @@ import type { Locator, Page } from '@playwright/test';
 import { makeFilm } from '../kit/film.ts';
 import { notePassing } from '../kit/passing.ts';
 import type { Person } from '../kit/person.ts';
-import { comeIn } from '../kit/room.ts';
+import { box, comeIn } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
 import { film as playing, putOn } from '../kit/watching.ts';
 
 const film = (page: Page) => page.locator('[data-stage]');
-const box = async (what: Locator) => {
-  const at = await what.boundingBox();
-  if (!at) throw new Error('It has no place on the page');
-  return { ...at, right: at.x + at.width, bottom: at.y + at.height, cx: at.x + at.width / 2, cy: at.y + at.height / 2 };
-};
 /** The ring around a circle: the first of its shadows. */
 const ring = (circle: Locator) =>
   circle

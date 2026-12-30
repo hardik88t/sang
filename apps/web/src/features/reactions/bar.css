@@ -144,6 +144,35 @@
   outline-offset: -2px;
 }
 
+/* A finger may miss an emoji by some pixels across the bar, up to its edge and a little more. Nothing of it shows. */
+@media (pointer: coarse) {
+  .sang-bar {
+    --more: max(0px, (44px - var(--cell)) / 2);
+  }
+  .sang-bar .sang-bar-cell {
+    position: relative;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 calc(-1 * var(--more));
+    }
+  }
+  /* The list cuts off what sticks out of it, so it's as wide as that. */
+  .sang-bar .sang-bar-list {
+    margin-inline: calc(-1 * var(--more));
+    padding-inline: var(--more);
+  }
+  .sang-bar:is([data-side="bottom"], [data-side="float"]) {
+    .sang-bar-cell::before {
+      inset: calc(-1 * var(--more)) 0;
+    }
+    .sang-bar-list {
+      margin: calc(-1 * var(--more)) 0;
+      padding: var(--more) 1.75px;
+    }
+  }
+}
+
 .sang-bar-handle {
   color: rgb(255 255 255 / 0.7);
   cursor: grab;

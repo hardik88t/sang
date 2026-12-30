@@ -234,6 +234,12 @@ html:not(:lang(gu)) .hello > [lang="gu"],
     display: none;
   }
 }
+/* A row that is pushed sideways goes on to the edges of the glass, beside a camera cutout too. It begins where the page does. */
+@utility bleed {
+  margin-inline: calc(-1 * var(--edge-l)) calc(-1 * var(--edge-r));
+  padding-inline: var(--edge-l) var(--edge-r);
+  scroll-padding-inline: var(--edge-l) var(--edge-r);
+}
 /* Words straight on a film, with no box: they can be read on white and on black. */
 @utility words-on-film {
   color: var(--on-film);

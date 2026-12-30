@@ -45,7 +45,7 @@ export function ToastList() {
       <Toast.Portal>
         <Toast.Viewport
           aria-label={t('Notifications')}
-          className="fixed inset-x-(--edge-x) bottom-[calc(var(--bar-h)+var(--safe-b)+12px)] z-60 mx-auto max-w-md outline-none"
+          className="fixed right-(--edge-r) left-(--edge-l) bottom-[calc(var(--bar-h)+var(--safe-b)+12px)] z-60 mx-auto max-w-md outline-none"
         >
           <List />
         </Toast.Viewport>

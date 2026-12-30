@@ -29,7 +29,8 @@ export interface RoomFrameProps {
   /** `Controls`. In sight while `awake`. */
   controls?: ReactNode;
   /** Over the controls, and there while they are gone: the emoji bar, the chat's pop-ups. `--foot` is how much of
-      the picture's lower edge the controls take just now. */
+      the picture's lower edge the controls take just now, `--cut-l` and `--cut-r` how much of its sides the camera of a
+      phone on its side. */
   over?: ReactNode;
   /** One line on the film: "Waiting for leo", "Coming back". */
   notice?: ReactNode;
@@ -168,13 +169,17 @@ export function RoomFrame(p: RoomFrameProps) {
             style={
               look === 'mini'
                 ? {
-                    [corner.x]: 12,
+                    [corner.x]: `calc(12px + var(--safe-${corner.x === 'left' ? 'l' : 'r'}))`,
                     [corner.y]:
                       corner.y === 'top'
                         ? 'calc(var(--header-h) + var(--safe-t) + 8px)'
                         : 'calc(var(--bar-h) + var(--safe-b) + 12px)',
                   }
-                : ({ '--foot': `${foot}px` } as CSSProperties)
+                : ({
+                    '--foot': `${foot}px`,
+                    '--cut-l': look === 'side' ? 'var(--safe-l)' : '0px',
+                    '--cut-r': look === 'side' && !side ? 'var(--safe-r)' : '0px',
+                  } as CSSProperties)
             }
             onPointerMove={(e) => !p.mini && e.pointerType === 'mouse' && wake()}
             onPointerLeave={(e) => !p.mini && !stay && e.pointerType === 'mouse' && rest()}
@@ -211,7 +216,7 @@ export function RoomFrame(p: RoomFrameProps) {
                   <div
                     role="status"
                     className={cx(
-                      'words-on-film absolute left-3 flex items-center gap-2 font-medium text-label transition-[top,bottom] duration-(--enter)',
+                      'words-on-film absolute left-[max(12px,var(--cut-l))] flex items-center gap-2 font-medium text-label transition-[top,bottom] duration-(--enter)',
                       // On an upright phone the circles reach across the top, so it lies above the time instead,
                       // on one line: there is no room for more under the pause button.
                       look === 'upright'

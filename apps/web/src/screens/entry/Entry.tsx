@@ -20,7 +20,7 @@ function Door({
   }, [title]);
   const poster = room?.film?.poster;
   return (
-    <main className="relative isolate grid min-h-dvh place-items-center overflow-hidden px-(--edge-x) py-10">
+    <main className="relative isolate grid min-h-dvh place-items-center overflow-hidden py-10 pr-(--edge-r) pl-(--edge-l)">
       {poster && (
         <img
           src={poster}

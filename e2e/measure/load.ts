@@ -1,6 +1,6 @@
 // How fast a page comes up, on a phone with a slow connection, with nothing kept from before.
 import { gzipSync } from 'node:zlib';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Page, Response } from '@playwright/test';
 
 export interface Load {
   /** Milliseconds until something is on screen. */
@@ -75,11 +75,11 @@ export async function measureLoad(
   await session.send('Network.enable');
   const kinds = new Map<string, string>();
   const bytes = { style: 0, all: 0 };
-  const scripts = new Map<string, Promise<Buffer>>();
+  const scripts = new Map<string, Response>();
   const workers: string[] = [];
   page.on('worker', (worker) => workers.push(worker.url()));
   page.on('response', (answer) => {
-    if (answer.request().resourceType() === 'script') scripts.set(answer.url(), answer.body());
+    if (answer.request().resourceType() === 'script') scripts.set(answer.url(), answer);
   });
   session.on('Network.responseReceived', ({ requestId, type }) => kinds.set(requestId, type));
   session.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => {
@@ -92,7 +92,8 @@ export async function measureLoad(
   await page.waitForLoadState('networkidle');
   const seen = await page.evaluate(() => (window as unknown as { seen: Seen }).seen);
   const { up, needed, late, early } = await page.evaluate(untilUp, { ahead: seen.ahead, workers });
-  const bodies = await Promise.all(needed.flatMap((address) => scripts.get(address) ?? []));
+  // Only of these: one that's still on its way when the page closes would never have a body.
+  const bodies = await Promise.all(needed.flatMap((address) => scripts.get(address)?.body() ?? []));
   const script = bodies.reduce((sum, body) => sum + gzipSync(body, { level: 9 }).length, 0);
   await page.close();
   const kb = (count: number) => Math.round(count / 1000);

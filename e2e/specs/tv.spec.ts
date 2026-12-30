@@ -93,6 +93,7 @@ test('the TV stops when they leave, and is found from the next room too', async 
   await expect.poll(() => second(page)).toBeGreaterThan(0.5);
   await playOnTv(page);
   await expect.poll(async () => (await onTv(page)).second).toBeGreaterThan(1);
+  await wake(page);
   await page.getByRole('button', { name: 'Keep watching in a corner' }).click();
   // Its page stays the same one: only a page that loads again would ask for the TV anew.
   await page

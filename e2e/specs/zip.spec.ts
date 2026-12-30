@@ -43,11 +43,12 @@ test('a link to a zip becomes a playlist, and its films play together, one after
   const episodes = [/^Episode 1Lantern/, /^Episode 2Lantern/, /^Episode 10Lantern/];
   await expect(sheet.getByRole('listitem')).toHaveText(episodes);
   await sheet.getByRole('button', { name: 'Play all for everyone' }).click();
+  await expect.poll(() => plays(page)).toBe(true);
 
   const now = page.getByRole('region', { name: 'Playing now' });
+  await wake(page);
   await page.getByRole('main').getByRole('button', { name: 'Queue, 2 waiting' }).first().click();
   await expect(now).toContainText('Episode 1');
-  await expect.poll(() => plays(page)).toBe(true);
   await jump(page, 0.5);
   await together(page, ravi.page);
   expect(await second(ravi.page)).toBeGreaterThan(29);

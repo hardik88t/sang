@@ -17,18 +17,23 @@ exactly the same files does it go on at once. The checks still run then, to be s
 5. `/api/health` is asked until the new version answers, for five minutes at most: some days Cloudflare takes minutes to
    bring it to all its machines. If it doesn't come, or is broken for a minute, the version before is put back.
 
-Until the switch (`SHARED` in `config.ts` is `false`) the beta has its own Worker, database, rooms and bucket. It shares
-nothing with the Sang on `main`, whose nightly job deletes every film in its bucket that its own database doesn't know. The
-one thing the beta asks there is whether a name and password are right, at someone's first sign-in: the deploy looks up the
-Worker behind `SANG_WORKER_DOMAIN` and binds it as `LIVE`.
-
 ## Stable
 
 The workflow **Stable** (`.github/workflows/stable.yml`), run by hand on the base branch, puts the version the beta runs live
-as `sang-stable`. After the switch that is what the main address shows. `docs/switch.md` has the steps to get there.
+as `sang-stable`, which the main address shows. `docs/switch.md` says how it got there, and the way back.
 
-Both then use one database, and the beta's deploy brings the migrations. So a migration may only add: stable still runs the
-version before. The beta's film jobs run in stable too: after a change to what a job is asked, put stable live soon.
+Both use one database and one bucket, so what one does, the other has at once:
+
+- **A migration only adds.** The beta's deploy changes the database while stable still runs the version before.
+  `apps/server/scripts/migrations.test.ts` refuses one that takes away, renames or changes rows. That comes later, once
+  stable no longer reads the old, in a migration that says so.
+- **Only stable has the timer**, and neither deletes files it doesn't know (`SWEEPS` in `config.ts`).
+- The beta's film jobs run in stable too: after a change to what a job is asked, put stable live soon.
+
+**Going back in time.** Cloudflare keeps the database as it was at any minute of the last 30 days, always and at no cost:
+`npx wrangler d1 time-travel restore sang-beta --timestamp=<time>`. The time of a deploy is in its run on GitHub. It
+puts the whole database back, for both addresses, so what people did since is lost. It first says how to undo itself.
+Files that were erased from the bucket don't come back.
 
 ## What the repository needs
 

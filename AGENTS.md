@@ -16,7 +16,7 @@ pnpm test:server   routes, sockets, database (Workers runtime)
 pnpm test:converter  films made by the real ffmpeg, which has to be installed
 pnpm test:browser  what people do, on phone and laptop sizes, after pnpm build: e2e/README.md
 pnpm behaviours    which promises of the old Sang a test holds. GitHub's check wants all of them
-pnpm db:generate   the next migration, after a change in apps/server/src/db/schema
+pnpm db:generate   the next migration, after a change in apps/server/src/db/schema. It only adds: docs/deploy.md
 ```
 
 After a failure run only what failed until it passes, then everything once.

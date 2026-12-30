@@ -23,7 +23,10 @@ export function createInApp(app: NativePlayer | null, { box, whole, came, ...opt
     if (!app || over) throw new Error('Nobody to ask');
     if (!screen) {
       const under = createUnder(app);
-      screen = createPhoneScreen(app, { ...options, seen: (on) => (on ? under.show(box, whole) : under.hide()) });
+      screen = createPhoneScreen(app, {
+        ...options,
+        seen: (how) => (how === 'no' ? under.hide() : under.show(box, whole, how === 'yes')),
+      });
       came();
     }
     return screen.look(url, mime);

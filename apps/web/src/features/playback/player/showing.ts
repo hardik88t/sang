@@ -7,6 +7,7 @@ import { t } from '@sang/words';
 import { Unfetched } from '@/ui';
 import type { TvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
+import type { Handover } from './handover.ts';
 import type { Suited } from './inside/suit.ts';
 import type { PhoneScreen } from './phone.ts';
 import { LACKS, type Lack, type Reason, reasonText } from './reasons.ts';
@@ -40,6 +41,7 @@ export interface ShowingParts {
   youtube: YouTubeScreen;
   /** The app's own player, once a film was asked about there. */
   phone(): PhoneScreen | null;
+  handover: Handover;
   share: Share;
   /** The TV it can go to, and what keeps that in time. */
   tv: { device: Tv; engine: TvEngine } | null;
@@ -77,6 +79,7 @@ export function createShowing(p: ShowingParts) {
   let turn = -1;
   let run = 0;
   let looked = false; // inside this film
+  let strained = false; // it was to go over to the app's player
   let how: Suited | null = null; // and this is how it's played here
   let arrived = false; // on its screen, with a first picture from where the room is
   let opening: AbortController | null = null;
@@ -92,6 +95,7 @@ export function createShowing(p: ShowingParts) {
   );
 
   function clearScreens(but?: On) {
+    p.handover.stop();
     if (but !== 'video') video.clear();
     if (but !== 'youtube') youtube.clear();
     if (but !== 'app') p.phone()?.clear();
@@ -146,7 +150,7 @@ export function createShowing(p: ShowingParts) {
     } else await onVideo(film);
   }
   async function onVideo(film: Opened) {
-    if (film.kind === 'file' && (film.check || how)) return suit(film, run);
+    if (film.kind === 'file' && (film.check || how || p.handover.known())) return suit(film, run);
     asItIs(film);
   }
   function asItIs(film: Opened) {
@@ -242,7 +246,7 @@ export function createShowing(p: ShowingParts) {
       return;
     }
     if (me !== run) return;
-    looked = false;
+    looked = strained = false;
     how = null;
     set({ opened: got });
     p.opened(got, true);
@@ -356,6 +360,15 @@ export function createShowing(p: ShowingParts) {
       if (!looked) return void suit(now.opened, run);
       if (how?.unread) p.said(t(LACKS[what]));
       if (how) how.unread = false; // said once
+    },
+    /** The page drops too many of its pictures. */
+    struggles() {
+      if (now.stage !== 'on' || now.on !== 'video' || now.opened?.kind !== 'file' || strained) return;
+      strained = p.handover.start(now.opened, turn, (found, phone) => {
+        how = found;
+        use(phone, 'app');
+        p.suited(found);
+      });
     },
     again() {
       if (now.film) {

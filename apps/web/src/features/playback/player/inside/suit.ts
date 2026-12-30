@@ -32,6 +32,8 @@ export interface SuitTools {
   language: string | null;
   /** Asks the app's own player, where there is one. */
   askApp?: ((url: string, mime?: string) => Promise<PlayerLook>) | null;
+  /** The page can't keep up with a film here: whatever the app's own player shows goes there. */
+  weak?: boolean;
   tools?: MediaTools;
   can?: Can;
 }
@@ -42,8 +44,14 @@ export interface SuitTools {
  */
 export async function suit(
   { url, file, mime, captions, length = null }: Pick<Opened, 'url' | 'file' | 'mime' | 'captions' | 'length'>,
-  { language, askApp = null, tools = webTools, can = browserCan() }: SuitTools,
+  { language, askApp = null, weak = false, tools = webTools, can = browserCan() }: SuitTools,
 ): Promise<Suited> {
+  // The app gets no file that only this page has.
+  const asked = askApp && !file ? askApp(url, mime).catch(() => null) : null;
+  if (weak) {
+    const app = await asked;
+    if (app && isForApp(app, null, false)) return { ...AS_IT_IS, app };
+  }
   let missing: Unfetched | null = null;
   const [inside, app]: [Inside | null, PlayerLook | null] = await Promise.all([
     // null: its site lets only a player in, or this isn't a kind of file the page can read.
@@ -51,8 +59,7 @@ export async function suit(
       if (error instanceof Unfetched) missing = error;
       return null;
     }),
-    // The app gets no file that only this page has.
-    askApp && !file ? askApp(url, mime).catch(() => null) : null,
+    asked,
   ]);
   const plan = inside && planFor(inside, can, language);
   if (app && isForApp(app, plan, Boolean(captions?.length))) return { ...AS_IT_IS, app };

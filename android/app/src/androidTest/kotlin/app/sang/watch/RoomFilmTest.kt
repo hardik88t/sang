@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A film no page can play, in a real room: the app's picture lies under the room's own people, effects and buttons. */
+/** Films in the app's own player, on the real pages: its picture lies under the room's own people, effects and buttons. */
 class RoomFilmTest : OnRealSite() {
     override fun after() {
         super.after()
@@ -51,6 +51,28 @@ class RoomFilmTest : OnRealSite() {
         until("it goes on there") { second() > small + 2 }
         picture("room-film-small-window")
     }
+
+    @Test fun aFilmWhosePicturesThePageDropsGoesOverToTheAppsPlayer() = TestSite(instrumentation.context.assets, port = 5174).use {
+        send("http://localhost:5173/watch/${filmOf("dina")}")
+        until("the page plays it", 60) { inPage() > 1 }
+        // As on a phone whose browser shows one picture of two. On a busy computer this one may do so by itself.
+        js(
+            "(() => { const real = HTMLVideoElement.prototype.getVideoPlaybackQuality; HTMLVideoElement.prototype.getVideoPlaybackQuality = function () { " +
+                "const { totalVideoFrames } = real.call(this); return { totalVideoFrames, droppedVideoFrames: Math.floor(totalVideoFrames / 2) } } })()",
+        )
+        until("the app has the film", 60) { js("document.documentElement.hasAttribute('data-under')") == true }
+        val there = second()
+        until("it's heard there") { onPlayer { volume } == 1f }
+        until("its picture is on the page") { filmShows() }
+        until("it goes on there") { second() > there + 2 }
+        assertEquals("the page let go of it", 0.0, inPage(), 0.0)
+        picture("film-went-over")
+
+        send("http://localhost:5173/watch/${filmOf("dina", "film.mkv")}")
+        until("the next one starts there", 60) { second().let { it > 1 && it < there } && filmShows() }
+    }
+
+    private fun inPage() = (js("document.querySelector('[data-film] video')?.currentTime ?? 0") as? Number)?.toDouble() ?: 0.0
 
     private fun <T> onPlayer(what: androidx.media3.exoplayer.ExoPlayer.() -> T): T? {
         var result: T? = null

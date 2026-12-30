@@ -10,6 +10,7 @@ import { createAct } from './act.ts';
 import { createBox, seenPicture, wholePicture } from './box.ts';
 import { type CaptionState, createCaptions } from './captions/captions.ts';
 import { createFields } from './fields.ts';
+import { createHandover } from './handover.ts';
 import { createInApp } from './inApp.ts';
 import { captionsIn } from './inside/captions.ts';
 import { whatLacks } from './inside/missing.ts';
@@ -22,8 +23,8 @@ import { createSmallWindow, smallRefusal } from './small.ts';
 import { createSounds, type SoundState } from './sound/sounds.ts';
 import { type FilmClock, type Keep, type Movie, NO_MOVIE, NO_QUALITIES, type RoomNow } from './state.ts';
 import { createStrain } from './strain.ts';
-import { commandOf, createSystem } from './system.ts';
-import type { FilmSource, Range } from './types.ts';
+import { commandOf, createSystem, nowPlaying } from './system.ts';
+import type { FilmSource, Opened, Range } from './types.ts';
 import { createVideoScreen } from './video.ts';
 import { watchWindow } from './window.ts';
 import { createYouTubeScreen } from './youtube.ts';
@@ -106,12 +107,25 @@ export function createPlayer(options: PlayerOptions) {
   };
   const video = createVideoScreen(parts.video, filmHooks);
   const phone = createInApp(native.player, {
-    hooks: filmHooks,
+    hooks: { ...filmHooks, failed: (why) => handover.broke() || showing.broke(why) },
     timers,
     words: (said) => captions.heard(said),
     box: parts.box,
     whole: () => picture(wholePicture),
     came: () => loudness.again(),
+  });
+  async function suited(film: Opened, weak = handover.known()) {
+    const { suit } = await fetched(() => import('./inside/suit.ts'));
+    return suit(film, { language: keep.get('sound-language'), askApp: phone.look, weak });
+  }
+  const handover = createHandover({
+    client,
+    timers,
+    ahead: () => ahead,
+    keep,
+    page: video,
+    phone: phone.screen,
+    ask: phone.look && ((film) => suited(film, true)),
   });
   const youtube = createYouTubeScreen(parts.youtube, {
     ...screenHooks,
@@ -160,6 +174,7 @@ export function createPlayer(options: PlayerOptions) {
     video,
     youtube,
     phone: phone.screen,
+    handover,
     share,
     tv: tv && tvEngine && { device: tv, engine: tvEngine },
     el: parts.video,
@@ -172,10 +187,7 @@ export function createPlayer(options: PlayerOptions) {
       captions.reset(film.captions ?? []);
       sounds.reset(film.audio ?? [], inFile && film.kind === 'file' ? (film.file ?? film.url) : null);
     },
-    async suit(film) {
-      const { suit } = await fetched(() => import('./inside/suit.ts'));
-      return suit(film, { language: keep.get('sound-language'), askApp: phone.look });
-    },
+    suit: (film) => suited(film),
     suited({ sound, mute, app }) {
       sounds.usualIs(sound);
       const player = app && phone.screen();
@@ -194,6 +206,7 @@ export function createPlayer(options: PlayerOptions) {
     movie.set({ small: on });
   });
   const strain = createStrain(timers);
+  strain.state.subscribe(() => strain.state.get() && showing.struggles());
   const sleep = createSleep(() => {
     act({ do: 'pause' });
     said(t('Sleep timer paused playback'));
@@ -228,6 +241,7 @@ export function createPlayer(options: PlayerOptions) {
   /** What the page shows, from what each part says. */
   function look() {
     if (stopped) return;
+    handover.look();
     const v = client.view();
     const s = showing.get();
     const screen = showing.screen();
@@ -256,20 +270,8 @@ export function createPlayer(options: PlayerOptions) {
     clock.set({ time, length, running, loaded: sameRanges(loaded, before) ? before : loaded });
     sounds.follow(s.on === 'tv' ? undefined : at); // a TV sounds by itself
     drawCaptions(time, running && v ? v.rate : 0);
-    const from = room.room.get()?.name;
-    system.show(
-      film && v && !companion
-        ? {
-            title: film.title,
-            from: `${s.on === 'youtube' ? t('YouTube') : 'Sang'}${from && !alone ? ` · ${from}` : ''}`,
-            poster: s.opened?.poster ?? film.thumb ?? null,
-            playing: running,
-            pos: time,
-            length: live ? null : length,
-            rate: v.rate,
-          }
-        : null,
-    );
+    const where = alone ? undefined : room.room.get()?.name;
+    system.show(film && v && !companion ? nowPlaying(film, movie.get(), clock.get(), v.rate, where) : null);
   }
 
   let looks = 0;
@@ -279,13 +281,13 @@ export function createPlayer(options: PlayerOptions) {
     if (!v) return;
     sleep.look({ running: v.playing, pos: client.position(), length: v.length });
     looks += 1;
-    if (looks % 4 || showing.get().on !== 'video' || document.hidden) return;
+    if (document.hidden) return strain.reset(); // out of sight nothing is drawn, and that's no trouble
+    if (looks % 4 || showing.get().on !== 'video') return;
     const lack = whatLacks(parts.video);
     if (lack) showing.lacks(lack);
     const streams = video.streamSounds();
     if (streams.list.length > 1) sounds.streamHas({ ...streams, pick: video.setStreamSound });
-    const q = clock.get().running ? parts.video.getVideoPlaybackQuality?.() : null;
-    if (q) strain.sample(q.droppedVideoFrames, q.totalVideoFrames);
+    if (clock.get().running) strain.look(parts.video);
   }, LOOK_MS);
 
   // ---- The browser around it ----

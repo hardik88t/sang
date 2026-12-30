@@ -1,0 +1,103 @@
+// Some phones drop half of a film's pictures inside a page: there each one costs the browser too much. The app's own
+// player may show them all, and then the film goes over to it while it plays. That player first goes along unseen and
+// without a sound, and takes over once it's in step. So the room doesn't wait, and nothing jumps.
+import type { Timers } from '@sang/kit';
+import { createEngine, type PlaybackClient, type Secs } from '@sang/sync';
+import type { Suited } from './inside/suit.ts';
+import type { PhoneScreen } from './phone.ts';
+import type { Keep } from './state.ts';
+import type { Opened, Screen } from './types.ts';
+
+/** So much of the film has to be loaded in the page, since for a while it comes twice. */
+const SPARE_S = 10;
+/** Not in step by then: it stays where it is. */
+const MOST_MS = 30_000;
+/** Further off than this it jumps, as long as nobody sees it. */
+const JUMP_S = 0.2;
+/** Kept on this device: films start in the app's own player. */
+const KEPT = 'pictures';
+
+export interface HandoverParts {
+  client: PlaybackClient;
+  timers: Timers;
+  ahead(): Secs;
+  keep: Keep;
+  /** The page's own player, which has the film now. */
+  page: Screen;
+  /** The app's, once it was asked. */
+  phone(): PhoneScreen | null;
+  /** How the app would play it. null: there's no app. */
+  ask: ((film: Opened) => Promise<Suited>) | null;
+}
+
+export function createHandover({ client, timers, ahead, keep, page, phone, ask }: HandoverParts) {
+  // It follows the room like any player. Only the room doesn't hear of it yet.
+  const along = createEngine({ client: { ...client, online: () => true, tell: () => true }, timers, ahead });
+  let next: { screen: PhoneScreen; take(): void } | null = null;
+  let turns = 0;
+  let stopTimer: (() => void) | null = null;
+
+  function stop() {
+    turns += 1;
+    stopTimer?.();
+    if (next) along.use(null);
+    next = stopTimer = null;
+  }
+  function giveUp() {
+    const screen = next?.screen;
+    stop();
+    screen?.clear();
+  }
+
+  return {
+    /** Films start in the app's own player here: the page couldn't keep up with one. */
+    known: () => ask !== null && keep.get(KEPT) === 'app',
+    /** false: not now. `took`: the app's player has it from here on, and is seen and heard. */
+    start(film: Opened, turn: number, took: (how: Suited, screen: PhoneScreen) => void): boolean {
+      if (!ask || film.file || !page.read().loadedAt(client.position() + SPARE_S)) return false;
+      stop();
+      const me = turns;
+      ask(film).then(
+        (how) => {
+          const screen = phone();
+          if (me !== turns || !screen) return;
+          if (!how.app) return screen.clear(); // it was only asked
+          screen.load({ url: film.url, mime: film.mime, look: how.app, at: client.position() }, false);
+          next = {
+            screen,
+            take() {
+              keep.set(KEPT, 'app');
+              screen.show();
+              took(how, screen);
+            },
+          };
+          stopTimer = timers.after(MOST_MS, giveUp);
+          along.use({ ...screen, limits: { ...screen.limits, jump: JUMP_S } }, turn);
+        },
+        () => me === turns && phone()?.clear(),
+      );
+      return true;
+    },
+    /** Call now and then, and when either of them changed. */
+    look() {
+      const room = client.view();
+      if (!next || !room) return;
+      const { ready, seeking, paused } = next.screen.read();
+      const off = Math.abs(along.time() - client.position());
+      if (!ready || seeking || paused === room.running || off > next.screen.limits.nudge.from) return;
+      if (page.read().paused === room.running) return; // paused on this device only
+      const { take } = next;
+      stop();
+      take();
+    },
+    /** The app's player gave up. true: nobody saw it yet, and the page goes on. */
+    broke(): boolean {
+      const unseen = next !== null;
+      if (unseen) giveUp();
+      return unseen;
+    },
+    /** Another film, or another screen for this one. */
+    stop,
+  };
+}
+export type Handover = ReturnType<typeof createHandover>;

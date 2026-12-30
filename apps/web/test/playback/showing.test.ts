@@ -34,6 +34,8 @@ function setup(o: { check?: boolean; suit?: () => Promise<Suited> } = {}) {
   const now = { film: { key: 'a', title: 'A' } as Film, turn: 1 };
   const tv = createStore<{ name: string | null }>({ name: null });
   let driver: Driver | null = null;
+  let known = false;
+  let take: (() => void) | null = null;
   const open = new Map<string, { signal: AbortSignal; give(film: Opened): void; refuse(error: Error): void }>();
   const parts = {
     client: { view: () => ({ turn: now.turn }), film: () => now.film, position: () => 100, ask() {} },
@@ -46,6 +48,17 @@ function setup(o: { check?: boolean; suit?: () => Promise<Suited> } = {}) {
     video,
     youtube,
     phone: () => phone,
+    handover: {
+      known: () => known,
+      start(_: Opened, turn: number, took: (how: Suited, screen: typeof phone) => void) {
+        did.push(`asks the app about ${turn}`);
+        take = () => took({ ...AS_IT_IS, app: LOOK }, phone);
+        return true;
+      },
+      stop: () => {
+        take = null;
+      },
+    },
     share: { state: createStore({ role: null }), stop() {}, watch() {} },
     tv: {
       device: { state: tv, start() {}, clear() {}, leave: () => tv.set({ name: null }) },
@@ -71,6 +84,9 @@ function setup(o: { check?: boolean; suit?: () => Promise<Suited> } = {}) {
     showing,
     put,
     driver: () => driver,
+    /** The app's own player is in step. */
+    takes: () => take?.(),
+    knows: () => (known = true),
     async opens(name: string, more: Partial<Opened> = {}) {
       const film = { key: 'a', title: 'A', kind: 'file', url: `/${name}`, check: o.check ?? false, ...more } as Opened;
       open.get(name)?.give(film);
@@ -141,6 +157,38 @@ it('a film that breaks in the page goes to the app, or says why it can’t play'
   alone.showing.broke('format');
   await settled();
   expect(alone.showing.get()).toMatchObject({ stage: 'failed', failed: { why: 'format' } });
+});
+
+it('a film whose pictures the page drops goes to the app once, and its finished copy may again', async () => {
+  const { did, showing, put, opens, takes, driver, phone } = setup();
+  put({ version: '1' });
+  await opens('1');
+  showing.struggles();
+  showing.struggles();
+  expect(did).toEqual(['video loads', 'asks the app about 1']);
+  expect(showing.get().on).toBe('video');
+  takes();
+  expect([showing.get().on, driver()]).toEqual(['app', phone]);
+  expect(did.slice(2)).toEqual(['video off', 'suited']);
+  showing.struggles(); // the app has it already
+  put({ version: '2' });
+  await opens('2');
+  expect(showing.get().on).toBe('video');
+  showing.struggles();
+  expect(did.at(-1)).toBe('asks the app about 1');
+  // Another film: nobody goes along with this one any more.
+  put({ key: 'b' }, 2);
+  takes();
+  expect(showing.get().on).toBe('none');
+});
+
+it('where the page couldn’t keep up with a film, the next one is looked into and starts in the app', async () => {
+  const { showing, put, opens, knows, did } = setup({ suit: async () => ({ ...AS_IT_IS, app: LOOK }) });
+  knows();
+  put({});
+  await opens('a');
+  expect(showing.get().on).toBe('app');
+  expect(did).toEqual(['app loads', 'suited']);
 });
 
 it('a finished copy takes over, and only then is what played until now let go', async () => {

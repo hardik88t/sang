@@ -140,7 +140,9 @@ class FilmPlayer(
 
         override fun onEvents(player: Player, events: Player.Events) {
             if (loaded !== this) return
-            val still = player.playbackState == Player.STATE_READY && (drawn || !shows)
+            // In its last moment a film may have no picture left to wait for, and nothing says so.
+            val atEnd = player.duration != C.TIME_UNSET && player.duration - player.currentPosition < LAST
+            val still = player.playbackState == Player.STATE_READY && (drawn || !shows || atEnd)
             if (still || player.playbackState == Player.STATE_ENDED) seeking = false
             say()
         }
@@ -329,6 +331,9 @@ class FilmPlayer(
 
         /** Further than this from where it stood, in milliseconds: it moves. */
         const val SURELY = 300
+
+        /** The end of a film, in milliseconds: longer than any picture stays. */
+        const val LAST = 500
 
         val Double.ms get() = (this * 1000).toLong().coerceAtLeast(0)
 

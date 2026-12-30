@@ -88,6 +88,18 @@ class PlayerTest : WithPlayer() {
         jumpsIn("films/hevc.eac3.mkv")
     }
 
+    /** As it does for who left it there. After its last picture no other one comes. */
+    @Test fun opensAtTheVeryEnd() {
+        onMain { player.alwaysByItself = true }
+        open("films/hevc.eac3.mkv", at = 0.0)
+        val end = state().getDouble("length") - 0.001
+        open("films/hevc.eac3.mkv", at = end)
+        assertEquals(end, state().getDouble("at"), 0.05)
+        ask("call('player.seek', { to: 3 })")
+        until("it's at 3") { state().run { !getBoolean("seeking") && getDouble("at") in 2.95..3.05 } }
+        assertEquals(3.0, shown, 1.0 / 24 + 0.001)
+    }
+
     /** Its dots aren't square: it is stored wider than it's shown. */
     @Test fun knowsTheShapeOfAnOldFilm() {
         open("films/mpeg2.ac3.ts", at = 0.0)

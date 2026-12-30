@@ -66,7 +66,7 @@ Nothing may be deleted by hand in the new Sang between 5 and 8: the films are th
 - Films saved on a device with today's Sang are gone, and so is the space they took: the new one keeps them in another way.
   The page does that by itself the first time it opens (`apps/web/src/sw/shell.ts`).
 - Chat and the queue of today's rooms stay behind. Rooms, who is in them, and their links come along.
-- `/r/…`, `/l/…` and `/playlist/…` go on working. `/saved`, `/settings`, `/libraries` and `/login` lead to the new pages.
+- `/r/…` and `/l/…` go on working: a room keeps its link, a playlist its share link. `/saved`, `/settings`, `/libraries` and `/login` lead to the new pages.
   Invites and sign-in links made before the switch don't work; make new ones.
 - **The Android app**: an installed one gets the next version by itself, from the beta address as always, and that version
   shows the main address. They sign in again, and films downloaded in the app have to be downloaded again: whose they

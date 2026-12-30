@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -100,13 +101,27 @@ class FilmsTest {
         val have = state().have
         films.close()
         site.slow = 0
+        val before = site.asked.size
         films = start()
         assertEquals(FilmPhase.PAUSED, state().state)
         assertEquals(have, state().have)
         films.resume(ref)
         done()
         assertArrayEquals(film, films.file(ref).bytesFile().readBytes())
-        assertEquals(have, site.asked.last().first)
+        assertEquals(have, site.asked[before].first)
+    }
+
+    /** The app may be closed the moment after. */
+    @Test fun `a film that rests is on the disk`() = runBlocking {
+        site.slow = 5
+        val root = folder.newFolder()
+        val file = FilmFile.create(root, FilmRecord(ref.key, ref.version, "A film", site.url))
+        val job = scope.launch { FilmFetcher(file, host, times).run() }
+        until("some of it") { file.state().have > 100_000 }
+        file.change { it.copy(paused = true) }
+        until("it rests") { file.state().state == FilmPhase.PAUSED }
+        assertEquals(file.state().have, FilmFile.read(root.listFiles().orEmpty().single())?.state()?.have)
+        job.cancel()
     }
 
     @Test fun `loads what the player jumps to first`() = runBlocking {
@@ -142,14 +157,10 @@ class FilmsTest {
     }
 
     @Test fun `a changed film starts again`() = runBlocking {
-        site.troubles += Site.Trouble.CUT
-        host.network = CompletableDeferred(Unit)
+        site.troubles += listOf(Site.Trouble.CUT, Site.Trouble.EXPIRED)
         films.save(ask())
-        until("some of it") { state().have >= 1_000_000 }
-        films.pause(ref)
-        until("paused") { state().state == FilmPhase.PAUSED }
+        until("some of it, and no more") { state().run { have > 0 && why == ErrorCode.EXPIRED } }
         films.close()
-        if (films.file(ref).done) return@runBlocking
         site.film = Site.film(2_000_000, seed = 2)
         site.etag = "\"two\""
         films = start()

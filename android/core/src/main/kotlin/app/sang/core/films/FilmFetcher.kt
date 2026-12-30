@@ -78,7 +78,7 @@ class FilmFetcher(private val film: FilmFile, private val host: FetchHost, priva
                 host.awaitNetwork(film.record.wifiOnly && !playing)
                 val before = film.state().have
                 val result = withContext(Dispatchers.IO) { load(gap) }
-                film.busy = false
+                if (next() == null) settle() else film.busy = false
                 val got = film.state().have - before
                 if (got > 0) tries = 0
                 when (if (result == Result.More && got == 0L) Result.Again() else result) {
@@ -93,10 +93,16 @@ class FilmFetcher(private val film: FilmFile, private val host: FetchHost, priva
                 }
             }
         } finally {
-            film.busy = false
-            film.close()
+            settle()
             host.changed(film)
         }
+    }
+
+    /** On the disk first: whoever hears that a film rests may close the app right after. */
+    private fun settle() = try {
+        film.close()
+    } finally {
+        film.busy = false
     }
 
     private fun fail(code: ErrorCode) {

@@ -26,7 +26,9 @@ export interface ChatProps extends Omit<MessageActions, 'onReact' | 'onAgain'> {
   film: { id: string /** Seconds, now. */; position: () => number } | null;
   /** The row of reactions over the box is out. */
   row: boolean;
-  onRow: () => void;
+  /** That row, or the bar over the film, is out: the button beside the box brings it and puts it away. */
+  reacting: boolean;
+  onReacting: () => void;
   onSend: (emoji: string, size: ReactionSize) => void;
   onCustomize: () => void;
   /** Lies over the corner of the messages. */
@@ -40,7 +42,8 @@ export function Chat({
   off,
   film,
   row,
-  onRow,
+  reacting,
+  onReacting,
   onSend,
   onCustomize,
   onSeek,
@@ -103,10 +106,10 @@ export function Chat({
             className="sang-chat-round tap"
             title={t('Reactions (r)')}
             aria-label={t('Reactions')}
-            aria-pressed={row}
-            onClick={onRow}
+            aria-pressed={reacting}
+            onClick={onReacting}
           >
-            {row ? <SolidFace /> : <SmilePlus />}
+            {reacting ? <SolidFace /> : <SmilePlus />}
           </button>
         }
       />

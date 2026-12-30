@@ -11,14 +11,14 @@ export function reactionOfKey(e: Pressed, { emojis }: Pick<ReactionSettings, 'em
   return place ? (emojis.slice(0, ON_KEYS)[Number(place[1]) - 1] ?? null) : null;
 }
 
-/** Those, and `r` for the row in an open chat, or else the bar over the film. Returns how to stop. */
-export function listenForReactionKeys(send: (emoji: string) => void, chatOpen: boolean): () => void {
+/** Those, and `r` for the bar over the film, or for the chat's row (`row`). Returns how to stop. */
+export function listenForReactionKeys(send: (emoji: string) => void, row: boolean): () => void {
   const press = (e: KeyboardEvent) => {
     if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable]')) return;
     const emoji = reactionOfKey(e, reactionSettings.get());
     if (emoji) send(emoji);
     else if (e.key === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
-      if (chatOpen) chatRow.set(!chatRow.get());
+      if (row) chatRow.set(!chatRow.get());
       else reactionSettings.set({ bar: !reactionSettings.get().bar });
     } else return;
     e.preventDefault();

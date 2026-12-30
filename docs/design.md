@@ -106,6 +106,8 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 - **All shapes are the same elements**, with other classes. Moving the film to another parent would start it anew.
 - From the bottom up: `stage`, `floating` (reactions, effects; can't be touched), the bar and `controls`, `notice`, `over`
   (emoji bar, pop-ups), and `circles` over the whole window.
+- The emoji bar stays when the chat opens, except held upright. With only the film (`side`, `tall`) reactions are nowhere
+  else: the chat's own button is for the same bar. Pressing it brings neither the title nor the controls.
 - **Nothing lies at the film's top right**: the circles start there. Lock, settings and captions sit along the bottom.
 - The frame decides when the controls go (2.2 s, never while `running` is false or `busy`) and what is open beside the film.
   The parts read it: `useStage()` gives `layout awake wake rest side setSide mini`, `--foot` the height the controls take now.

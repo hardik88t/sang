@@ -44,6 +44,7 @@ export const film = {
   'This film has no captions. Add your own in the film’s settings': 'આ ફિલ્મમાં કૅપ્શન નથી. ફિલ્મના સેટિંગમાં તમારાં ઉમેરો',
   'No TV found. It needs Google Cast (a Chromecast, or a TV with it built in) and the same Wi-Fi as this device':
     'કોઈ ટીવી મળ્યું નહીં. એને Google Cast (Chromecast, અથવા જેમાં એ હોય તેવું ટીવી) અને આ ડિવાઇસનું જ Wi-Fi જોઈએ',
+  '{pct}% of the film is on this device': 'ફિલ્મનો {pct}% ભાગ આ ડિવાઇસ પર છે',
   'Playing at {rate}×. Back to normal, for everyone': '{rate}× ઝડપે ચાલે છે. બધા માટે સામાન્ય કરો',
   'Stop playing on {name}': '{name} પર ચલાવવાનું બંધ કરો',
   'Play on a TV': 'ટીવી પર ચલાવો',

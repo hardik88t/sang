@@ -9,6 +9,9 @@ import { native } from '@/app/native.ts';
     `wide`: a laptop: the film, with the chat in a card beside it. */
 export type RoomLayout = 'upright' | 'side' | 'tall' | 'wide';
 
+/** The film has all of the screen, or all that the chat beside it leaves. */
+export const onlyFilm = (layout: RoomLayout) => layout === 'side' || layout === 'tall';
+
 const WIDE = '(min-width: 1000px) and (min-height: 560px)';
 const FLAT = '(orientation: landscape) and (max-height: 559px)';
 const LYING = '(orientation: landscape)';

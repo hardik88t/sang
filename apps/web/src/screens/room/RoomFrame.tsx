@@ -15,6 +15,10 @@ export interface RoomFrameProps {
   running: boolean;
   /** Somebody is seeking, or a menu of the player is open: the controls stay. */
   busy?: boolean;
+  /** The screen is locked: neither the title nor the controls come, whatever is touched. */
+  locked?: boolean;
+  /** How much of the film is on this device. Beside its title, where that lies on the film. */
+  onDevice?: ReactNode;
   /** In a corner of another page. Everything on the stage stays the same element, so the film never starts anew. */
   mini: boolean;
   /** The whole window is the app's small one, over other apps. */
@@ -100,7 +104,8 @@ export function RoomFrame(p: RoomFrameProps) {
   useAppHeight(look === 'upright');
   useOnlyFilm(look === 'side');
   const stay = !p.running || p.busy === true;
-  const { awake, wake, rest } = useAwake(stay);
+  const { awake: up, wake, rest } = useAwake(stay);
+  const awake = up && !p.locked;
   const { side, setSide } = useSide(layout, p.room ? 'chat' : 'queue');
   const { corner, pull } = useCorner();
   const name = p.room?.name ?? p.film?.title ?? t('Watching alone');
@@ -198,7 +203,7 @@ export function RoomFrame(p: RoomFrameProps) {
                       seen,
                     )}
                   >
-                    <FilmBar room={p.room} film={p.film} onSmall={p.onSmall} />
+                    <FilmBar room={p.room} film={p.film} onDevice={p.onDevice} onSmall={p.onSmall} />
                   </div>
                 )}
                 {p.controls && (

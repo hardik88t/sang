@@ -18,6 +18,7 @@ import { FilmControls } from './FilmControls.tsx';
 import { useFilmNotice } from './FilmNotice.tsx';
 import { FilmStage } from './FilmStage.tsx';
 import { setFull } from './full.ts';
+import { OnDevice } from './OnDevice.tsx';
 import { SeekBar } from './SeekBar.tsx';
 import type { SoundButton } from './Sound.tsx';
 import { useFilmMenu } from './useFilmMenu.ts';
@@ -53,7 +54,18 @@ export interface FilmOptions {
 
 type Slots = Pick<
   RoomFrameProps,
-  'film' | 'filmMenu' | 'running' | 'busy' | 'queued' | 'stage' | 'controls' | 'notice' | 'next' | 'onToggle'
+  | 'film'
+  | 'filmMenu'
+  | 'locked'
+  | 'onDevice'
+  | 'running'
+  | 'busy'
+  | 'queued'
+  | 'stage'
+  | 'controls'
+  | 'notice'
+  | 'next'
+  | 'onToggle'
 >;
 
 /** The film's share of `RoomFrame`: spread it, and put `queue`, `over` and `sheets` in their places. */
@@ -72,6 +84,7 @@ export function useFilm(o: FilmOptions): {
   const { view, film, queue } = useStore(player.room);
   const opening = view?.opening ?? null;
   const busy = useSelect(look, (l) => l.settings !== null || l.keys || l.finding !== null);
+  const locked = useSelect(look, (l) => l.locked);
   const pausedHere = useSelect(player.movie, (m) => m.pausedHere || m.stage === 'failed');
   const notice = useFilmNotice(playback);
   const cards = useCards(queue, o.room);
@@ -111,6 +124,8 @@ export function useFilm(o: FilmOptions): {
     slots: {
       film: head,
       filmMenu,
+      locked,
+      onDevice: film && <OnDevice player={player} />,
       running: Boolean(view?.running) && !pausedHere,
       busy: busy || adding !== null,
       queued: queue?.items.length ?? 0,

@@ -16,7 +16,7 @@ const ATTACH: Record<BarEdge, Phrase> = { left: 'Attach left', right: 'Attach ri
 const EDGES: { [key: string]: BarEdge } = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'bottom' };
 
 export interface EmojiBarProps {
-  /** Not on an upright phone, nor beside an open chat. */
+  /** Not on an upright phone. */
   show: boolean;
   onSend: (emoji: string, size: ReactionSize) => void;
   onCustomize: () => void;
@@ -158,6 +158,9 @@ export function EmojiBar({ show, onSend, onCustomize }: EmojiBarProps) {
             data-leaving={leaving || undefined}
             style={floating ? undefined : floatStyle(place)}
             onClick={(e) => e.stopPropagation()}
+            // Nor does it bring the film's title and controls: a reaction leaves the picture as it is.
+            onFocus={(e) => e.stopPropagation()}
+            onPointerMove={(e) => e.stopPropagation()}
           >
             <button
               type="button"

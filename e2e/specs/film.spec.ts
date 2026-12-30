@@ -166,12 +166,14 @@ test('someone who comes late sees the film’s own picture until theirs is there
   await page.addInitScript(() => {
     const seen = { bare: 0, there: false };
     Object.assign(window, { seen });
-    document.addEventListener('canplay', () => (seen.there = true), { capture: true, once: true });
     const look = () => {
       const video = document.querySelector<HTMLVideoElement>('[data-film] video');
-      if (seen.there) return;
-      if (video?.currentSrc && !document.querySelector('[data-cover]')) seen.bare++;
-      requestAnimationFrame(look);
+      if (video?.currentSrc && !document.querySelector('[data-cover]')) {
+        // Asked of the film itself: its events come a moment after what they tell of.
+        if (video.readyState > 1 && !video.seeking && video.currentTime > 15) seen.there = true;
+        else seen.bare++;
+      }
+      if (!seen.there) requestAnimationFrame(look);
     };
     look();
   });

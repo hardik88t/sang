@@ -24,7 +24,8 @@ const SAYS: Partial<Record<FailureCode, string>> = {
 
 /** What went wrong at a link, for people. */
 export function problemOf(error: unknown): unknown {
-  if (error instanceof Trouble) return new Problem('busy', 'That link didn’t answer. Try again in a while.');
+  if (error instanceof Trouble)
+    return new Problem('busy', 'That link’s site doesn’t answer as it should. Try again in a while.');
   if (!(error instanceof Fail)) return error;
   if (error.code === 'zip_too_big')
     return new Problem(

@@ -61,6 +61,9 @@ of its films is copied straight out of it, and nothing copies the zip itself. Fr
   whether Sang should keep a copy. For four minutes a `FilmJob` holds the connection it was looked at with, and takes a
   little of it now and then so the site doesn't hang up. The copy then comes from that connection. When nobody taps, Sang
   lets go of it, and nothing was kept.
+- **Some sites change their mind**: they say that they send parts, and now and then answer with the whole file. Such a site
+  is asked again at once (`packages/film-jobs/src/site.ts`), a copy then waits a little longer each time, and its link isn't
+  taken for one that opens only once.
 - **When a film doesn't play on a device**, because of its kind or because its site turns pages away, the player itself
   offers the copy (`features/kept/followCopy.ts` in the web app). Whoever sees the film may ask for it, and it goes on by
   itself for all who waited.

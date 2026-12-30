@@ -61,3 +61,10 @@ it('is only done for a site that sends films in one go, and for a link that come
   expect((await ann.call(library.add, { links: [parts, LINK] })).held).toBeNull();
   await eventually(() => once.isShut, 'it to be let go');
 });
+
+it('isn’t done for a site that sends parts, and only this once sent the whole film', async () => {
+  const moody = 'https://films.example/moody.mp4';
+  net.zips.set(moody, film);
+  net.moods.set(moody, 2);
+  expect((await ann.call(library.add, { links: [moody] })).held).toBeNull();
+});

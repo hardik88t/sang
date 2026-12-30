@@ -126,6 +126,11 @@ describe('a zip', () => {
     await expect(list()).rejects.toMatchObject({ code });
   });
 
+  it('is asked again when its site sends all of it for a part', async () => {
+    site.films.set('/show.zip', { bytes: zip(show()), behave: (_, n) => ({ whole: n < 3 || n === 4 }) });
+    expect(await list()).toHaveLength(3);
+  });
+
   it('has each of its films copied straight out of it, the squeezed one too [Q-264]', async () => {
     site.films.set('/show.zip', { bytes: zip(show()) });
     const films = await list();

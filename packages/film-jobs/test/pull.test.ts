@@ -86,6 +86,13 @@ describe('parts in lanes', () => {
     expect(site.asked.length).toBeLessThanOrEqual(3 + 2); // only the first part has nothing to be compared with
   });
 
+  it('goes on after a site sent the whole file for a part, once or for a while', async () => {
+    const { bytes, file, pull } = setUp({ behave: (_, n) => ({ whole: n === 2 || (n > 5 && n < 14) }) });
+    await pullLanes({ ...pull, clock: hurried(50) });
+    expect(sum(file())).toBe(sum(bytes));
+    expect(site.asked).toHaveLength(partsIn(bytes.length, PART) + 9);
+  });
+
   it('asks more gently when the site says slow down [Q-269]', async () => {
     let refused = 0;
     const { bytes, file, pull } = setUp({
@@ -202,6 +209,25 @@ describe('asking a site', () => {
     expect(await say(401)).toBe('link_gone');
     expect(await say(429)).toBe('busy');
     expect(await say(503)).toBe('busy');
+  });
+
+  it('asks again when a site that sends parts sends the whole file, and says so when it goes on doing that', async () => {
+    let wholes = 2;
+    site.films.set('/x', { bytes: bytesOf(5000, 3), behave: () => ({ whole: wholes-- > 0 }) });
+    const some = async (from: number, to: number | null) => {
+      const { whole, body } = await open('/x').ask(from, to, never());
+      return { whole, size: (await new Taker(body).take(9999)).length };
+    };
+    expect(await some(1000, 1999)).toEqual({ whole: false, size: 1000 });
+    wholes = 2;
+    expect(await some(1000, null)).toEqual({ whole: false, size: 4000 });
+    wholes = 3;
+    await expect(some(1000, 1999)).rejects.toMatchObject({ from: 'link', busy: true });
+    // Whoever wants all of what's left can do with the whole file, and from the start nothing is wrong with it.
+    wholes = 3;
+    expect(await some(1000, null)).toEqual({ whole: true, size: 5000 });
+    wholes = 1;
+    expect(await some(0, null)).toEqual({ whole: true, size: 5000 });
   });
 
   it('tells Google’s limit from a file that isn’t shared', async () => {

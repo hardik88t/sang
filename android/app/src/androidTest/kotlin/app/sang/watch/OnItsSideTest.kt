@@ -3,6 +3,7 @@ package app.sang.watch
 import android.view.WindowInsets.Type
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,9 +70,18 @@ class OnItsSideTest(private val navigation: String) : OnTestPage() {
     @Test fun oneSwipeGoesBackOnItsSide() {
         assumeTrue(navigation == "gestural")
         ask("call('system.backAvailable', { on: true })")
+        // Android has only just been given its line, and a busy one takes a moment until it hears the first swipe.
+        until("a swipe goes back at all") { goesBack() }
         device.setOrientationLeft()
         until("the clock is gone") { !shows(Type.statusBars()) && js("innerWidth > innerHeight") == true }
+        device.waitForIdle()
+        assertTrue("one is enough", goesBack())
+    }
+
+    /** Whether the page hears of one swipe from the edge. */
+    private fun goesBack(): Boolean {
+        val before = heard("back").size
         device.swipe(0, device.displayHeight / 2, device.displayWidth / 2, device.displayHeight / 2, 20)
-        until("the page hears it") { heard("back").size == 1 }
+        return runCatching { until("the page hears it", seconds = 3) { heard("back").size > before } }.isSuccess
     }
 }

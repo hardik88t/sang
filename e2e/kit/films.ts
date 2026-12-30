@@ -12,6 +12,8 @@ export type Trouble =
   /** It sends this many bytes and hangs up. */
   | { kind: 'breaks'; after: number }
   | { kind: 'refuses'; status: number }
+  /** It lets a player in, but no page read what it sends, as many sites do. */
+  | { kind: 'shut' }
   /** It ignores the range and sends the whole file from the start, as some sites do. */
   | { kind: 'whole' };
 
@@ -59,6 +61,11 @@ export class FilmSite {
         return new Promise(() => {});
       case 'refuses':
         return new Response('No', { status: trouble.status, headers: OPEN_TO_ALL });
+      case 'shut': {
+        const answer = serve(request, found.file, found.type);
+        for (const name of Object.keys(OPEN_TO_ALL)) answer.headers.delete(name);
+        return answer;
+      }
       case 'stops':
       case 'breaks':
         return serve(request, found.file, found.type, {

@@ -127,6 +127,7 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   So a film the server marks `ready: 'check'`, or one that plays without its picture or sound, is looked into (`player/inside`).
   What can be helped is handed to the `<video>` in pieces (`player/pieces`): the picture as it is, the sound made into AAC on the
   device, all from one reading of the file. What can't be helped is said. The picture is never encoded again on a device.
+  Many sites let a player in, but no page read their files. Then the film plays as it is, and Sang says what seems to be missing.
 - A film comes from a `FilmSource` (`source.ts`: the server). A made-up player and room for tests: `@sang/sync/testing`.
 
 ## On the device

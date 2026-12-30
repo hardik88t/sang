@@ -138,6 +138,17 @@ test('a sound nothing here can play: the picture plays, and Sang says why it’s
   await expect.poll(() => second(asha.page)).toBeGreaterThan(1);
 });
 
+test('on a site that lets only players in, a film starts soon, and Sang says that its sound is missing', async ({
+  world,
+  person,
+}) => {
+  const asha = await person('asha');
+  world.films.trouble = () => ({ kind: 'shut' });
+  await roomWith([asha], link(world, 'MKV with AC-3'));
+  await expect(asha.page.getByText('There’s no sound. This film may have none')).toBeVisible();
+  await expect.poll(() => second(asha.page)).toBeGreaterThan(1);
+});
+
 test('an MKV from this device reaches a friend', async ({ person }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   const { id } = await asha.makeRoom();

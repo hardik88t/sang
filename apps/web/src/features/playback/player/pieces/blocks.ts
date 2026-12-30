@@ -58,12 +58,20 @@ interface Wait {
 }
 type Get = (url: string, init: RequestInit) => Promise<Response>;
 
+/** A site that lets only a player in sounds just like a broken line. But an answer nobody may read still comes. */
+const isThere = (url: string, get: Get): Promise<boolean> =>
+  get(url, { method: 'HEAD', mode: 'no-cors', signal: AbortSignal.timeout(SILENT_MS) }).then(
+    ({ type }) => type === 'opaque',
+    () => false,
+  );
+
 function openBlocks(url: string, get: Get) {
   const blocks = new Map<number, Block>(); // the one read last comes last
   const loads = new Set<Load>();
   const waits = new Set<Wait>();
   const readers = new Set<Reader>();
   let stopped = false;
+  let answered = false; // so a page may read here
   let size: number | null = null;
 
   /**
@@ -82,6 +90,7 @@ function openBlocks(url: string, get: Get) {
   /** Each block is handed over as soon as it's whole. */
   async function fetchAll(load: Load) {
     let tries = 0;
+    let there = false; // the site, though it let nothing be read
     let rest: Uint8Array[] = []; // of the block that isn't whole yet
     let have = 0;
     const whole = (bytes: number) => {
@@ -130,6 +139,7 @@ function openBlocks(url: string, get: Get) {
           headers: { Range: `bytes=${start}-${(load.to + 1) * BLOCK - 1}` },
           signal: asked.signal,
         });
+        answered = true;
         if (res.status !== 206) {
           void res.body?.cancel();
           throw new NoFile(res.status);
@@ -152,7 +162,11 @@ function openBlocks(url: string, get: Get) {
         if (load.over) return;
         const wait = AGAIN_MS[tries++];
         const { status } = error instanceof NoFile ? error : new NoFile();
-        const passing = status === 0 || status === 429 || status >= 500;
+        const unheard = status === 0 && !answered;
+        const shut = unheard && there;
+        if (unheard && !shut) there = await isThere(url, get);
+        if (load.over) return;
+        const passing = !shut && (status === 0 || status === 429 || status >= 500);
         if (!passing || stopped || wait === undefined) {
           drop(load, new NoFile(status));
           return;

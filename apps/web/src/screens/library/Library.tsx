@@ -7,9 +7,11 @@ import {
   count,
   Empty,
   type FilmView,
+  Filters,
   Grid,
   Heading,
   IconButton,
+  List,
   type Loaded,
   type Many,
   type MenuGroups,
@@ -65,7 +67,7 @@ const TABS: ReadonlyArray<{ id: LibraryTab; label: string }> = [
   { id: 'playlists', label: 'Playlists' },
   { id: 'videos', label: 'Videos' },
   { id: 'history', label: 'History' },
-  { id: 'shared', label: 'Shared with you' },
+  { id: 'shared', label: 'Shared' },
 ];
 const NONE: Record<LibraryTab, [string, string]> = {
   playlists: ['No playlists yet', 'Put films in order, or let a playlist follow a Drive folder or a YouTube playlist.'],
@@ -140,41 +142,43 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
     >
       <TabLinks label="Library" current={view.tab} tabs={TABS.map((t) => ({ ...t, href: hrefFor({ tab: t.id }) }))} />
       {!blank && (
-        <div className="mt-4 mb-5 flex flex-wrap items-center gap-2">
+        <div className="mt-3 mb-4 side:flex side:items-center side:gap-2">
           <SearchField
-            className="min-w-52 flex-1 side:max-w-80"
+            className="side:w-80"
             label="Search your Library"
             value={view.q}
             onValue={(v) => onView({ q: v })}
           />
           {view.tab !== 'history' && (
-            <Pick label="Order" value={view.sort} onChange={(e) => onView({ sort: e.target.value as LibrarySort })}>
-              <option value="new">Newest</option>
-              <option value="az">A to Z</option>
-              <option value="za">Z to A</option>
-            </Pick>
-          )}
-          {(view.tab === 'videos' || view.tab === 'playlists') && (
-            <Pick
-              label="Who can see it"
-              value={view.level}
-              onChange={(e) => onView({ level: e.target.value as LibraryView['level'] })}
-            >
-              <option value="any">Any level</option>
-              <option value="private">Private</option>
-              <option value="unlisted">Unlisted</option>
-              <option value="public">Public</option>
-            </Pick>
-          )}
-          {view.tab === 'videos' && (
-            <Button
-              small
-              aria-pressed={view.loose}
-              onClick={() => onView({ loose: !view.loose })}
-              look={view.loose ? 'chosen' : 'plain'}
-            >
-              Not in a playlist
-            </Button>
+            <Filters className="mt-2 side:mt-0">
+              <Pick label="Order" value={view.sort} onChange={(e) => onView({ sort: e.target.value as LibrarySort })}>
+                <option value="new">Newest</option>
+                <option value="az">A to Z</option>
+                <option value="za">Z to A</option>
+              </Pick>
+              {(view.tab === 'videos' || view.tab === 'playlists') && (
+                <Pick
+                  label="Who can see it"
+                  value={view.level}
+                  onChange={(e) => onView({ level: e.target.value as LibraryView['level'] })}
+                >
+                  <option value="any">Any level</option>
+                  <option value="private">Private</option>
+                  <option value="unlisted">Unlisted</option>
+                  <option value="public">Public</option>
+                </Pick>
+              )}
+              {view.tab === 'videos' && (
+                <Button
+                  small
+                  aria-pressed={view.loose}
+                  onClick={() => onView({ loose: !view.loose })}
+                  look={view.loose ? 'chosen' : 'plain'}
+                >
+                  Not in a playlist
+                </Button>
+              )}
+            </Filters>
           )}
         </div>
       )}
@@ -225,7 +229,7 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
                     <h2 className="sr-only">Videos</h2>
                   )}
                   <p className="numbers mb-2 text-muted text-small">{count(d.total, 'video')}</p>
-                  <ul className="grid gap-x-8 laptop:grid-cols-2">
+                  <List>
                     {rows.map((f) => (
                       <PickRow
                         key={f.id}
@@ -236,7 +240,7 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
                         onPick={picking.pick}
                       />
                     ))}
-                  </ul>
+                  </List>
                   {d.more && <More onMore={d.more} busy={d.loadingMore} after={rows.length} />}
                 </>
               ) : (

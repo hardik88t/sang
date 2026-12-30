@@ -4,6 +4,7 @@ import {
   Empty,
   Heading,
   IconButton,
+  List,
   type Loaded,
   type MenuGroups,
   MoreMenu,
@@ -57,7 +58,7 @@ export function Rooms({ of, menuOf, onNewRoom }: RoomsProps) {
           return (
             <>
               {live.length > 0 && (
-                <section className="mb-9 grid gap-5 tablet:grid-cols-2 wide:grid-cols-3">
+                <section className="mb-9 grid grid-cols-1 gap-5 tablet:grid-cols-2 wide:grid-cols-3">
                   <h2 className="sr-only">Live now</h2>
                   {live.map((r) => (
                     <RoomDoor key={r.id} room={r} />
@@ -67,13 +68,13 @@ export function Rooms({ of, menuOf, onNewRoom }: RoomsProps) {
               {quiet.length > 0 && (
                 <section>
                   {live.length > 0 ? <Heading>Nobody inside</Heading> : <h2 className="sr-only">Your rooms</h2>}
-                  <ul className="grid gap-x-8 gap-y-1 laptop:grid-cols-2">
+                  <List>
                     {quiet.map((r) => (
                       <RoomRow key={r.id} room={r}>
                         <MoreMenu name={r.name} groups={menuOf(r)} />
                       </RoomRow>
                     ))}
-                  </ul>
+                  </List>
                 </section>
               )}
             </>

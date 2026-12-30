@@ -40,6 +40,30 @@ test('a new room is on nobody else’s Home until they came by its link [Q-231]'
   await expect(await onHome(ravi, name)).toBeVisible();
 });
 
+test('a long name makes no page wider than the phone, and the bar stays in sight', async ({ person, isMobile }) => {
+  test.skip(!isMobile, 'only phones lay a page out as wide as what is in it');
+  const asha = await person('asha');
+  const { page } = asha;
+  const title = 'The keeper of the lantern at the far end of the bay, and what the fog left there one winter';
+  const { videos } = await asha.call(routes.library.add, {
+    links: ['https://films.test/long.mp4'],
+    title,
+    anyway: true,
+  });
+  const { id } = await asha.makeRoom('Friday night with everybody we ever knew');
+  for (const path of ['/rooms', `/rooms/${id}`, '/library?tab=videos', `/video/${videos[0]?.key}`]) {
+    await asha.open(path);
+    await expect(page.getByText(path.startsWith('/rooms') ? /^Friday night with/ : title).last()).toBeVisible();
+    const bar = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+    const seen = await page.evaluate(() => ({ width: visualViewport?.width, height: visualViewport?.height }));
+    expect({ path, width: bar?.width, foot: (bar?.y ?? 0) + (bar?.height ?? 0) }).toEqual({
+      path,
+      width: seen.width,
+      foot: seen.height,
+    });
+  }
+});
+
 test('made private, the others are sent out and it is gone for them [Q-234] [Q-235]', async ({ person }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   const name = `Harbour ${asha.name}`;

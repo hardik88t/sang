@@ -24,7 +24,8 @@ import { RoomFrame } from '@/screens/room/RoomFrame.tsx';
 import { useStage } from '@/screens/room/stage.ts';
 import { UpNext } from '@/screens/room/UpNext.tsx';
 import { Button, cx, Face, FilmRow, IconButton, say } from '@/ui';
-import { FILMS } from './data.ts';
+import { FILMS, ME, ROOMS } from './data.ts';
+import { person } from './long.ts';
 import { go } from './router.tsx';
 
 const nope = () => {};
@@ -38,7 +39,7 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
   const ended = query.get('ended') as Ending | null;
   if (ended) return <RoomEnded why={ended} onAgain={nope} />;
   const film = F.lantern as (typeof FILMS)[keyof typeof FILMS];
-  const here = query.get('alone') === null ? ['asha', 'mira', 'leo', 'noor'] : ['asha'];
+  const here = query.get('alone') === null ? ['asha', 'mira', 'leo', 'noor'].map(person) : [ME];
   const share = () => say('Room link copied');
   const solo = query.get('solo') !== null;
   return (
@@ -48,9 +49,9 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
           ? null
           : {
               id: 'friday',
-              name: 'Friday night',
+              name: ROOMS[0]?.name ?? '',
               here,
-              me: 'asha',
+              me: ME,
               line: query.get('notice') === 'lost' ? 'coming' : 'good',
             }
       }
@@ -70,7 +71,9 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
         settings: () => go('/you/settings'),
         leave: () => go('/'),
       })}
-      stage={on ? <FakeFilm src={film.poster ?? ''} /> : <NoFilm room="Friday night" onPick={nope} onLink={nope} />}
+      stage={
+        on ? <FakeFilm src={film.poster ?? ''} /> : <NoFilm room={ROOMS[0]?.name ?? ''} onPick={nope} onLink={nope} />
+      }
       controls={on && <FakeControls playing={playing} onToggle={() => setPlaying((p) => !p)} />}
       over={on && <Over />}
       notice={
@@ -227,7 +230,7 @@ function FakeCircles({ names }: { names: readonly string[] }) {
     const el = document.querySelector('[data-stage]');
     if (!el) return;
     // Small in a corner, the film leaves them where they were.
-    const look = () => el.clientWidth > 330 && setBox(el.getBoundingClientRect());
+    const look = () => !document.querySelector('[data-corner]') && setBox(el.getBoundingClientRect());
     const watch = new ResizeObserver(look);
     watch.observe(el);
     watch.observe(document.body);

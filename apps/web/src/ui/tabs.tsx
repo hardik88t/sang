@@ -25,7 +25,7 @@ export function TabLinks({
     <nav
       ref={row}
       aria-label={label}
-      className="no-bar relative -mx-(--edge-x) flex gap-2 overflow-x-auto px-(--edge-x) py-1"
+      className="no-bar relative -mx-(--edge-x) flex gap-1.5 overflow-x-auto px-(--edge-x) py-1"
     >
       {tabs.map((t) => (
         <Link
@@ -33,7 +33,7 @@ export function TabLinks({
           href={t.href}
           aria-current={t.id === current ? 'page' : undefined}
           className={cx(
-            'tap flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 font-semibold text-label',
+            'tap flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-semibold text-label tablet:px-4',
             t.id === current ? 'bg-text text-bg' : 'bg-raised text-text mouse:hover:bg-pressed',
           )}
         >
@@ -58,7 +58,7 @@ export function Pick({
     <span className={cx('relative inline-flex shrink-0 items-center', className)}>
       <select
         aria-label={label}
-        className="touch:-my-1 h-9 cursor-pointer appearance-none rounded-full border-transparent bg-raised bg-clip-padding pr-9 pl-4 font-semibold text-label touch:h-11 touch:border-y-4 mouse:hover:bg-pressed [&>option]:bg-surface"
+        className="touch:-my-1 field-sizing-content h-9 cursor-pointer appearance-none rounded-full border-transparent bg-raised bg-clip-padding pr-9 pl-4 font-semibold text-label touch:h-11 touch:border-y-4 mouse:hover:bg-pressed [&>option]:bg-surface"
         {...rest}
       >
         {children}

@@ -83,8 +83,9 @@ export function Page({ title, mark, back, note, actions, hero, width = 'full', c
 }
 
 /** The title as a page with a picture draws it. Page itself says it, in every state, so this one is silent. */
-export const PageTitle = ({ children }: { children: ReactNode }) => (
-  <p aria-hidden className="text-balance break-words font-voice text-display">
+export const PageTitle = ({ children }: { children: string }) => (
+  // A file's name is long. As large as a film's it would fill a phone.
+  <p aria-hidden className={cx('text-balance font-voice', children.length > 48 ? 'text-title' : 'text-display')}>
     {children}
   </p>
 );
@@ -152,6 +153,24 @@ export function Shelf({
     </section>
   );
 }
+
+/** Rows of films or rooms: under each other, on a laptop two side by side. Each is as wide as the page allows, never as
+    wide as the longest name in it (a grid without `grid-cols-1` is). */
+export const List = ({ children }: { children: ReactNode }) => (
+  <ul className="grid grid-cols-1 gap-x-8 laptop:grid-cols-2">{children}</ul>
+);
+
+/** What narrows a page down, in one line. On a phone it can be pushed sideways, as the tabs above it. */
+export const Filters = ({ className, children }: { className?: string; children: ReactNode }) => (
+  <div
+    className={cx(
+      'no-bar -mx-(--edge-x) flex items-center gap-2 overflow-x-auto px-(--edge-x) py-1 *:shrink-0 side:mx-0 side:flex-wrap side:overflow-visible side:px-0',
+      className,
+    )}
+  >
+    {children}
+  </div>
+);
 
 export const Grid = ({ children }: { children: ReactNode }) => (
   <div className="grid grid-cols-[repeat(auto-fill,minmax(min(44%,216px),1fr))] gap-x-3 gap-y-6 tablet:gap-x-4">
@@ -274,7 +293,7 @@ export const RowBones = ({ n = 6 }: { n?: number }) => (
   <>
     {Array.from({ length: n }, (_, i) => (
       <div key={i} className="flex items-center gap-3 py-2">
-        <Bone round="field" className="aspect-video w-28 tablet:w-36" />
+        <Bone round="field" className="aspect-video w-[min(28vw,112px)] tablet:w-36" />
         <div className="flex-1">
           <Bone className="h-3.5 w-3/5" />
           <Bone className="mt-2 h-3 w-1/3" />

@@ -1,39 +1,10 @@
 import { createRequire } from 'node:module';
 import { expect, type Page, test } from '@playwright/test';
+import { SCREENS } from './addresses.ts';
 import { clashes } from './clashes.ts';
+import { asWideAsTheWindow, sticksOut } from './fits.ts';
 
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
-const SCREENS = [
-  '/',
-  '/rooms',
-  '/rooms/friday',
-  '/library',
-  '/library?tab=videos',
-  '/library?tab=history',
-  '/library?tab=shared',
-  '/playlist/fri',
-  '/playlist/slow',
-  '/video/lantern',
-  '/you',
-  '/you/downloads',
-  '/you/settings',
-  '/you/account',
-  '/admin',
-  '/admin?key=wrong',
-  '/admin?key=spent',
-  '/admin/storage',
-  '/admin/log',
-  '/signin',
-  '/invite/room',
-  '/invite/plain',
-  '/invite/used',
-  '/nowhere',
-  '/r/friday?paused=1&notice=wait',
-  '/r/friday?film=none',
-  '/r/friday?solo&paused',
-  '/r/friday?ended=full',
-  '/library?mini=1',
-];
 const WITH_STATES = ['/', '/rooms', '/library', '/playlist/fri', '/you/downloads', '/admin'];
 const PHONE = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
 const LAPTOP = { viewport: { width: 1366, height: 768 } };
@@ -100,10 +71,8 @@ for (const [name, use] of [
         const wrong = await open(page, path);
         expect(await clashes(page), 'no class against another').toEqual([]);
         expect(await page.locator('h1').count(), 'one h1').toBe(1);
-        expect(
-          await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-          'no sideways scroll',
-        ).toBeLessThanOrEqual(0);
+        expect(await sticksOut(page), 'nothing sticks out').toEqual([]);
+        expect(await asWideAsTheWindow(page), 'as wide as the window').toBe(true);
         if (path !== '/') expect(await page.title()).toMatch(/.+ · Sang$/);
         if (name === 'phone') expect(await small(page), 'nothing smaller than a finger').toEqual([]);
         expect(await axe(page), 'dark').toEqual([]);

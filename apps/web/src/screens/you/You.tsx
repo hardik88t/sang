@@ -1,6 +1,6 @@
 import { Download, HardDrive, KeyRound, LogOut, Settings2, ShieldCheck, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Button, bytes, count, Face, LinkRow, Notice, Page, PageTitle, Rows, Tag } from '@/ui';
+import { Button, bytes, count, Face, LinkRow, Notice, Page, Rows, Tag } from '@/ui';
 
 /** What makes Sang an app on this device. */
 export interface AppOffer {
@@ -24,11 +24,11 @@ export interface YouProps {
 
 export function You({ me, downloads: d, app, version, leaving, onSignOut, children }: YouProps) {
   return (
-    <Page title="You" hero width="list">
-      <div className="mb-8 flex items-center gap-4 side:-mt-2">
-        <Face name={me.name} size={72} />
+    <Page title="You" width="list">
+      <div className="mb-6 flex items-center gap-4">
+        <Face name={me.name} size={64} />
         <div className="min-w-0">
-          <PageTitle>{me.name}</PageTitle>
+          <h2 className="font-voice text-title">{me.name}</h2>
           {me.admin && <Tag>Admin</Tag>}
         </div>
       </div>

@@ -7,7 +7,7 @@ import { NewRoom } from '@/screens/rooms/NewRoom.tsx';
 import { type Found, Search } from '@/screens/search/Search.tsx';
 import { Frame } from '@/shell/Frame.tsx';
 import { LinkProvider, pageIsUp, say, Toasts } from '@/ui';
-import { FILMS, PLAYLISTS, ROOMS } from './data.ts';
+import { FILMS, ME, PLAYLISTS, ROOMS } from './data.ts';
 import { EntryScreen } from './entry.tsx';
 import { RoomScreen } from './room.tsx';
 import { go, RouterLink, useUrl } from './router.tsx';
@@ -84,7 +84,7 @@ function App() {
     <>
       <Frame
         path={path}
-        me={{ name: 'asha', admin: true }}
+        me={{ name: ME, admin: true }}
         rooms={state === 'empty' ? [] : ROOMS}
         playlists={state === 'empty' ? [] : PLAYLISTS}
         downloading={1}

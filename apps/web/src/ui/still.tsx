@@ -25,7 +25,8 @@ export interface StillProps {
 
 const SIZE = {
   full: 'aspect-video rounded-film',
-  row: 'aspect-video w-28 shrink-0 rounded-field tablet:w-36',
+  // Smaller where the words beside it would have no room.
+  row: 'aspect-video w-[min(28vw,112px)] shrink-0 rounded-field tablet:w-36',
   tiny: 'aspect-video w-18 shrink-0 rounded-chip',
   fill: 'size-full',
 };

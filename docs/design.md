@@ -4,7 +4,7 @@ A living room at night. The page is dark and quiet and the film is the lamp. The
 hand-made and stay as they are; everything around them is calm so that they stand out.
 
 See every screen on made-up data: `pnpm --filter @sang/web gallery`, then http://localhost:5180. Add `?theme=light` or
-`?state=loading`, `empty`, `failed`, `offline`. It isn't part of the built app.
+`?state=loading`, `empty`, `failed`, `offline`, and `?long` for names as long as people's own. It isn't part of the built app.
 
 ## Rules
 
@@ -17,7 +17,10 @@ See every screen on made-up data: `pnpm --filter @sang/web gallery`, then http:/
 6. **Every page has five states**: loading (grey shapes, and after 8 s "it is slow"), empty, failed with Try again, offline, full.
    `PageState` draws the first four. A failed request never looks like an empty list.
 7. **What a page shows is in its address**: tab, order, filter, search words.
-8. **No glow but the film's** (`shadow-lamp`), no gradients but the shade under words on a picture.
+8. **A page is as wide as the window, whatever is in it.** One name that pushes it wider makes a phone open it zoomed in,
+   with the bar out of sight. Lists are `List`, a grid names its columns (`grid-cols-1` too), and what stands beside
+   something in a row may shrink (`min-w-0`).
+9. **No glow but the film's** (`shadow-lamp`), no gradients but the shade under words on a picture.
 
 ## Where things are
 
@@ -72,6 +75,7 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 | `Still`, `FilmCard`, `FilmRow`, `PlaylistCard`, `PlaylistCover` | films and playlists. With no picture, the title on its own colour |
 | `RoomDoor`, `RoomChip`, `RoomRow` | a room with people in it, one without, one in a list |
 | `JobLine` | anything being made or fetched: queued with its place, running, waiting to try again, partly here, failed, cancelled |
+| `List`, `Filters` | rows of films or rooms, side by side on a laptop; what narrows a page down, in one line |
 | `Page`, `PageTitle`, `Shelf`, `Grid`, `Heading`, `PageState`, `Empty`, `Bone` | the frame of a page. `Page` sets the browser's title and always says the h1 |
 | `usePicking`, `PickBar`, `Tick` | picking many |
 | `useHold`, `useRowDrag`, `useSideSwipe`, `useBackLayer`, `installTouchHold` | gestures, as they have always felt |
@@ -114,5 +118,6 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 
 `pnpm --filter @sang/web looks` opens every screen, on a phone and a laptop, dark and light, and fails when axe finds
 something, a finger can't hit a control (44 px), the page scrolls sideways, there isn't exactly one h1, or the console has an
-error. `moves.spec.ts` walks through sheets, menus, Back, picking, reordering and search with the keyboard. `room.spec.ts` turns
+error. `fits.spec.ts` opens them again with long names, on a phone of 320 px, with larger text, on its side and on a tablet,
+and names what sticks out. `moves.spec.ts` walks through sheets, menus, Back, picking, reordering and search with the keyboard. `room.spec.ts` turns
 the phone, makes the room small and wide, and checks that the film is still the same one.

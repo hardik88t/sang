@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.Build.VERSION.SDK_INT
 import android.os.Build.VERSION_CODES.S
 import android.os.Build.VERSION_CODES.TIRAMISU
@@ -19,6 +20,7 @@ class Sound(context: Context, private val changed: (AudioState) -> Unit) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var last: AudioState? = null
+    private val echoes by lazy { !AcousticEchoCanceler.isAvailable() }
 
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<AudioDeviceInfo>) = look()
@@ -53,6 +55,7 @@ class Sound(context: Context, private val changed: (AudioState) -> Unit) {
             name = out?.takeIf { kind(it.type) != SoundOut.SPEAKER }?.productName?.toString()?.ifBlank { null },
             mics = audio.getDevices(AudioManager.GET_DEVICES_INPUTS).mapNotNull { mic(it.type) }.distinct(),
             callMode = audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_IN_CALL,
+            echoes = echoes,
         )
     }
 

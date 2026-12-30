@@ -152,9 +152,14 @@ enum class Mic {
     @SerialName("bluetooth") BLUETOOTH,
 }
 
-/** `callMode`: the phone treats its sound as a phone call now, which makes a film flat. */
+/**
+ * `callMode`: the phone treats its sound as a phone call now, which makes a film flat.
+ * `echoes`: it has no echo canceller of its own, so what its speaker plays, its mic hears.
+ */
 @Serializable
-data class AudioState(val out: SoundOut, val name: String? = null, val mics: List<Mic>, val callMode: Boolean)
+data class AudioState(
+    val out: SoundOut, val name: String? = null, val mics: List<Mic>, val callMode: Boolean, val echoes: Boolean? = null,
+)
 
 // --- media session and small window
 

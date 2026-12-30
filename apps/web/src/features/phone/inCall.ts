@@ -1,5 +1,9 @@
 import type { Native } from '@sang/bridge/web';
 import type { CallSession } from '@sang/call/web';
+import type { Readable } from '@sang/kit';
+import { t } from '@sang/words';
+import { say } from '@/ui';
+import type { Movie } from '../playback/player/state.ts';
 
 type Switches = { mic: boolean; camera: boolean };
 
@@ -59,4 +63,38 @@ export function phoneInCall(phone: Native, call: CallSession, room: () => string
     for (const stop of stops) stop?.();
     if (told) phone.call.end();
   };
+}
+
+/** Set on a phone where that was said. */
+const SAID = 'sang-headphones';
+
+/** What decides whether a film sounds from this device. */
+export interface FilmHeard {
+  movie: Readable<Pick<Movie, 'stage' | 'on'>>;
+  volume: Readable<{ muted: boolean }>;
+}
+
+/**
+ * On a phone without an echo canceller the friends hear the film a second time, from its speaker: the
+ * browser's own canceller only knows the friends' voices. Said once on that phone, the first time it's so.
+ * Returns how to stop.
+ */
+export function headphonesHelp(phone: Native, call: CallSession, film: FilmHeard): () => void {
+  if (localStorage.getItem(SAID)) return () => {};
+  const look = () => {
+    const sound = phone.call.audio.get();
+    const { inCall, mic } = call.self.get();
+    const { stage, on } = film.movie.get();
+    if (sound?.out !== 'speaker' || !sound.echoes || !inCall || !mic) return;
+    if (stage !== 'on' || on === 'tv' || film.volume.get().muted) return;
+    stop();
+    say(t('With headphones your friends won’t hear the film twice'));
+    localStorage.setItem(SAID, 'yes');
+  };
+  const stops = [phone.call.audio, call.self, film.movie, film.volume].map((part) => part.subscribe(look));
+  const stop = () => {
+    for (const each of stops) each();
+  };
+  look();
+  return stop;
 }

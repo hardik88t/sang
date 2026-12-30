@@ -3,7 +3,7 @@ import { routes } from '@sang/protocol';
 import { makeFilm } from '../kit/film.ts';
 import { Phone } from '../kit/phone.ts';
 import { expect, test } from '../kit/test.ts';
-import { plays, second } from '../kit/watching.ts';
+import { plays, putOn, second } from '../kit/watching.ts';
 
 test('a call in the app: the phone knows of it, its buttons work, and leaving the app leaves only the faces', async ({
   person,
@@ -43,6 +43,22 @@ test('a call in the app: the phone knows of it, its buttons work, and leaving th
   await asha.page.getByRole('button', { name: 'Leave the call' }).click();
   await expect.poll(() => phone.asked('call.end')).toEqual({});
   await expect.poll(() => phone.asked('pip.configure')).toMatchObject({ auto: false });
+});
+
+test('a phone that can’t take the film’s echo away: the person is told of headphones when a call begins', async ({
+  world,
+  person,
+}) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await Phone.around(page, { 'call.start': { out: 'speaker', mics: ['phone'], callMode: false, echoes: true } });
+  const { id } = await asha.makeRoom();
+  await asha.open(`/r/${id}`);
+  await putOn(asha, world.films.add('Harbour.mp4', makeFilm('one minute').file));
+  await expect.poll(() => plays(page)).toBe(true);
+  await page.getByRole('button', { name: 'Start a call' }).click();
+  await expect(page.getByText('With headphones your friends won’t hear the film twice')).toBeVisible();
+  await page.screenshot({ path: 'test-results/headphones.png' });
 });
 
 test('a film watched alone goes on in the small window, and nothing else is in it', async ({ world, person }) => {

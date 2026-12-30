@@ -1,5 +1,14 @@
 package app.sang.watch
 
+import android.os.SystemClock
+import android.view.InputDevice.SOURCE_TOUCHSCREEN
+import android.view.MotionEvent
+import android.view.MotionEvent.ACTION_DOWN
+import android.view.MotionEvent.ACTION_MOVE
+import android.view.MotionEvent.ACTION_UP
+import android.view.MotionEvent.PointerCoords
+import android.view.MotionEvent.PointerProperties
+import android.view.MotionEvent.TOOL_TYPE_FINGER
 import android.view.WindowInsets.Type
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +23,8 @@ import org.junit.runners.Parameterized.Parameters
 @RunWith(Parameterized::class)
 class OnItsSideTest(private val navigation: String) : OnTestPage() {
     companion object {
+        private const val STEPS = 20
+        private const val STEP_MS = 10L
         private val WAYS = mapOf("0" to "threebutton", "1" to "twobutton", "2" to "gestural")
         @JvmStatic @Parameters(name = "{0}") fun ways() = listOf("threebutton", "gestural")
     }
@@ -81,7 +92,33 @@ class OnItsSideTest(private val navigation: String) : OnTestPage() {
     /** Whether the page hears of one swipe from the edge. */
     private fun goesBack(): Boolean {
         val before = heard("back").size
-        device.swipe(0, device.displayHeight / 2, device.displayWidth / 2, device.displayHeight / 2, 20)
+        swipeFromTheEdge()
         return runCatching { until("the page hears it", seconds = 3) { heard("back").size > before } }.isSuccess
+    }
+
+    /**
+     * A finger's quick swipe. The times are written on it here: to Android a finger that rests for a quarter of a
+     * second isn't going back, and on an emulated phone that has just turned a swipe's first steps can lie that far apart.
+     */
+    private fun swipeFromTheEdge() {
+        val finger = PointerProperties().apply {
+            id = 0
+            toolType = TOOL_TYPE_FINGER
+        }
+        val down = SystemClock.uptimeMillis() - STEPS * STEP_MS
+        for (step in 0..STEPS) {
+            val action = if (step == 0) ACTION_DOWN else if (step == STEPS) ACTION_UP else ACTION_MOVE
+            val place = PointerCoords().apply {
+                x = device.displayWidth / 2f * step / STEPS
+                y = device.displayHeight / 2f
+                pressure = 1f
+                size = 1f
+            }
+            val event = MotionEvent.obtain(
+                down, down + step * STEP_MS, action, 1, arrayOf(finger), arrayOf(place), 0, 0, 1f, 1f, 0, 0, SOURCE_TOUCHSCREEN, 0,
+            )
+            check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Android didn't take the swipe" }
+            event.recycle()
+        }
     }
 }

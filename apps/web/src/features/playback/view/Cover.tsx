@@ -40,6 +40,7 @@ export function Cover({ playback: { player }, said }: { playback: Playback; said
   const { stage, on, covered, loading, pct, tap } = movie;
   const away = on === 'tv' || movie.small;
   const hidden = stage === 'opening' || stage === 'failed' || covered || away || (stage === 'none' && opening);
+  const comingIn = stage === 'none' && !view;
   const words = opening ? `Opening ${opening.title}` : pct !== null ? `Getting it ready to play here · ${pct}%` : null;
   return (
     <div className="pointer-events-none absolute inset-0">
@@ -48,8 +49,8 @@ export function Cover({ playback: { player }, said }: { playback: Playback; said
           {poster && <img src={poster} alt="" className="size-full object-contain opacity-55" />}
         </div>
       )}
-      {(stage === 'opening' || (loading && stage === 'on' && !said && !tap) || opening) && (
-        <Slowly ms={stage === 'on' ? 700 : 250} key={stage}>
+      {(stage === 'opening' || (loading && stage === 'on' && !said && !tap) || opening || comingIn) && (
+        <Slowly ms={stage === 'on' || comingIn ? 700 : 250} key={stage}>
           <div className="absolute inset-0 grid place-items-center">
             <Spinner size={mini ? 24 : 84} />
             {!mini && words && (

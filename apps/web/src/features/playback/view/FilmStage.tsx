@@ -35,6 +35,8 @@ export function FilmStage({ playback, empty, said, onFull, onSmall, onPick, keys
   const boost = useSelect(player.room, (r) => r.view?.boost?.name ?? null);
   const nothing = useSelect(player.movie, (m) => m.stage === 'none');
   const opening = useSelect(player.room, (r) => r.view?.opening ?? null);
+  // Until the room has said what's on, nobody knows that it's nothing.
+  const known = useSelect(player.room, (r) => r.view !== null);
   const { zoom, fill, locked } = useStore(look);
   const [asked, setAsked] = useState(0); // a touch while it's locked
 
@@ -66,6 +68,7 @@ export function FilmStage({ playback, empty, said, onFull, onSmall, onPick, keys
       <div
         ref={place}
         data-film
+        aria-busy={!known || undefined}
         className="absolute inset-0 transition-[translate,scale] duration-(--quick)"
         style={wide ? undefined : { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` }}
       />
@@ -73,7 +76,7 @@ export function FilmStage({ playback, empty, said, onFull, onSmall, onPick, keys
       {!mini && <Captions playback={playback} />}
       {/* Every touch on the film lands here. YouTube's own frame gets none. */}
       <div ref={hands} className={cx('absolute inset-0 touch-none select-none', (nothing || mini) && 'hidden')} />
-      {nothing && !opening && <div className="absolute inset-0">{empty}</div>}
+      {nothing && known && !opening && <div className="absolute inset-0">{empty}</div>}
       <CoverButtons playback={playback} onPick={onPick} />
       {keys}
 

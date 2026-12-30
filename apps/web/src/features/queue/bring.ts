@@ -95,8 +95,8 @@ export function queueUp(player: Player, brought: Brought) {
 async function then(player: Player, find: Promise<Brought>, act: typeof putOn): Promise<boolean> {
   try {
     const brought = await find;
-    if (brought.items.length && act(player, brought)) return true;
-    say(brought.items.length ? 'No connection just now' : 'There are no videos in it', { bad: true });
+    if (brought.items.length) return act(player, brought); // the player says when there's no connection
+    say('There are no videos in it', { bad: true });
   } catch (error) {
     say(error instanceof Error && error.constructor === Error ? error.message : sentence(error), { bad: true });
   }

@@ -58,6 +58,8 @@ export async function addToQueue({ page }: Person, link: string) {
   await page.getByRole('button', { name: 'Add it to the queue' }).click();
 }
 export async function openAdd(page: Page) {
+  // First the room says what's on: perhaps nothing.
+  await page.locator('[data-film]:not([aria-busy])').waitFor({ state: 'attached' });
   const first = page.getByRole('button', { name: 'Paste a link' });
   if (await first.isVisible()) return first.click();
   await page.getByRole('main').getByRole('button', { name: /^More/ }).first().click();

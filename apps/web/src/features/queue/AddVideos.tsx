@@ -57,21 +57,22 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
   const name = shelves.find((s) => s.id === shelf)?.name;
   const everyone = alone ? '' : ' for everyone';
 
-  const told = (sent: boolean, words: string) => (sent ? say(words) : say('No connection just now', { bad: true }));
-  const add = (item: Item, first = false) =>
-    told(
-      player.ask({ do: 'add', items: [item], ...(first ? { first } : {}) }),
-      first ? `Next: ${item.title}` : `In the queue: ${item.title}`,
-    );
+  // Without a connection nothing is sent, and the player says so.
+  const add = (item: Item, first = false): boolean => {
+    const sent = player.ask({ do: 'add', items: [item], ...(first ? { first } : {}) });
+    if (sent) say(first ? `Next: ${item.title}` : `In the queue: ${item.title}`);
+    return sent;
+  };
   /** Puts it on. From a playlist, the ones after it come next. */
-  const play = (item: Item, from: readonly VideoCard[] = []) => {
+  const play = (item: Item, from: readonly VideoCard[] = []): boolean => {
     const at = from.findIndex((v) => v.key === item.key);
     const rest = shelf && at >= 0 ? from.map(itemOf) : null;
     const queued = rest && {
       queue: { items: rest.slice(at + 1), earlier: rest.slice(0, at), ...(name ? { name } : {}) },
     };
-    if (player.ask({ do: 'put', item, play: true, ...queued })) onClose();
-    else told(false, '');
+    const sent = player.ask({ do: 'put', item, play: true, ...queued });
+    if (sent) onClose();
+    return sent;
   };
 
   async function takeLink(what: 'play' | 'add') {
@@ -81,9 +82,8 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
       const [video] = got.videos;
       const [list] = got.playlists;
       if (video) {
-        if (what === 'play') play(itemOf(video));
-        else add(itemOf(video));
-        setText('');
+        const sent = what === 'play' ? play(itemOf(video)) : add(itemOf(video));
+        if (sent) setText(''); // or they press once more
       } else if (list) {
         setText('');
         setShelf(list.id);

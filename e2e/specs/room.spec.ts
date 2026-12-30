@@ -1,7 +1,9 @@
 // Coming into a room, and staying the same person in it through everything a connection can do.
 import type { Page } from '@playwright/test';
+import { makeFilm } from '../kit/film.ts';
 import { enter, people, row, showPeople } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
+import { choose, runsPast } from '../kit/watching.ts';
 
 /** Everything the page is told about the people from now on, so that a blink is seen as well. */
 async function writeDownPeople(page: Page): Promise<() => Promise<string[]>> {
@@ -35,6 +37,45 @@ test('makes a room, sends its link, and a friend signs in and lands in it', asyn
     await showPeople(page, 'Monsoon night');
     await expect(people(page)).toHaveCount(2);
   }
+});
+
+test('until the room has said what’s on, nobody hears that nothing is, and a film that can’t be put on yet isn’t lost', async ({
+  world,
+  person,
+}) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  let letIn = () => {};
+  const isIn = new Promise<void>((done) => {
+    letIn = done;
+  });
+  await page.routeWebSocket(/\/ws\/rooms\//, (socket) => {
+    const room = socket.connectToServer();
+    room.onMessage(async (said) => {
+      await isIn;
+      socket.send(said);
+    });
+  });
+  const { id } = await asha.makeRoom('Monsoon night');
+  await asha.open(`/r/${id}`);
+  await expect(page.getByRole('heading', { name: 'Monsoon night' })).toBeVisible();
+  const nothing = page.getByText('What are we watching?');
+
+  await page.getByRole('main').getByRole('button', { name: /^More/ }).first().click();
+  await choose(page, 'Add videos to the queue');
+  const link = page.getByRole('searchbox', { name: 'Search, or paste a link' });
+  const pasted = world.films.add('asha/Harbour.mp4', makeFilm('one minute').file);
+  await link.fill(pasted);
+  const play = page.getByRole('button', { name: 'Play it now for everyone' });
+  await play.click();
+  await expect(page.getByText('That didn’t get through').first()).toBeVisible();
+  await expect(link).toHaveValue(pasted);
+  await expect(nothing).toBeHidden();
+
+  letIn();
+  await expect(nothing).toBeVisible();
+  await play.click();
+  await runsPast(0, page);
 });
 
 test('a connection that breaks comes back as the same person [Q-144]', async ({ person }) => {

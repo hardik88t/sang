@@ -33,7 +33,7 @@ test('right after the time: the speed, and how much of the film is on this devic
   await page.keyboard.press('Escape');
   const speed = button(page, /^Playing at 1.5×/);
   await expect(speed).toBeVisible();
-  const time = await box(main.getByText(/^\d+:\d\d( \/ 2:00)?$/));
+  const time = await box(main.getByText('/ 2:00').last());
   const chip = await box(speed);
   expect(chip.x - time.right).toBeGreaterThanOrEqual(0);
   expect(chip.x - time.right).toBeLessThan(12);

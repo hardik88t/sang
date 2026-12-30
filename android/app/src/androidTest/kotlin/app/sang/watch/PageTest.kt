@@ -3,6 +3,7 @@ package app.sang.watch
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
+import androidx.test.uiautomator.By
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,6 +104,19 @@ class PageTest : OnTestPage() {
         until("it's on the disk", seconds = 10) {
             context.dataDir.walk().filter { it.isFile && it.name.startsWith("Cookies") }.any { name in it.readText(Charsets.ISO_8859_1) }
         }
+    }
+
+    @Test fun aPageThatCouldNotBeReachedComesBackByItself() {
+        val notice = By.text(context.getString(R.string.offline_title))
+        js("window.mark = 1")
+        site.close()
+        js("location.reload()")
+        until("the app says so") { device.hasObject(notice) }
+        picture("cant-reach")
+        site = TestSite(instrumentation.context.assets)
+        until("it's there again, without a press") { !device.hasObject(notice) }
+        page()
+        assertEquals(null, js("window.mark ?? null"))
     }
 
     @Test fun aCrashedPageComesBack() {

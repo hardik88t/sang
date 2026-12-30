@@ -21,7 +21,7 @@
     <string name="percent">%1$d%%</string>
 
     <string name="offline_title">Can\'t reach Sang</string>
-    <string name="offline_text">Check your internet connection, then try again.</string>
+    <string name="offline_text">Check your internet connection. Sang keeps trying by itself.</string>
     <string name="try_again">Try again</string>
     <string name="old_webview_title">One update needed</string>
     <string name="old_webview_text">Sang uses Android System WebView to show its pages, and the one on this phone is too old. Update it, then open Sang again.</string>

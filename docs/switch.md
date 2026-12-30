@@ -1,5 +1,7 @@
 # The switch from today's Sang
 
+Steps 1 to 8 were done on 2026-12-30. Left are the app's update, and what is under **Last**.
+
 Today's Sang (`main`, the Worker `sang`) has the main address, a database and the bucket `sang-films`. This one has the
 beta address. After the switch the main address shows this Sang, as a Worker of its own, `sang-stable`. It and the beta
 share one database (the one made for the beta, `sang-beta`) and one bucket (`sang-films`, where today's films stay as they

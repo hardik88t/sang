@@ -34,7 +34,13 @@ export function cloudflare(env: NodeJS.ProcessEnv = process.env, ask: Ask = fetc
       return found.find((one) => one.hostname === hostname)?.service ?? null;
     },
     async moveAddress(hostname, worker) {
-      await workers('Moving the address', 'domains', { hostname, service: worker });
+      // As wrangler does it when someone says yes: `domains` refuses an address that another Worker has.
+      await workers('Moving the address', `scripts/${worker}/domains/records`, {
+        override_scope: true,
+        override_existing_origin: true,
+        override_existing_dns_record: false,
+        origins: [{ hostname }],
+      });
     },
     async timersOf(worker) {
       const { schedules } = await workers<{ schedules: { cron: string }[] }>('Timers', timers(worker));

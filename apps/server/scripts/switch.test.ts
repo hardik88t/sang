@@ -59,7 +59,16 @@ it('tells Cloudflare which Worker gets the address, and says nothing of the acco
   await cloudflare(env, ask(200)).moveAddress(ADDRESS, 'sang-stable');
   await cloudflare(env, ask(200)).setTimers('sang', []);
   expect(asked).toEqual([
-    ['PUT /client/v4/accounts/123/workers/domains', { hostname: ADDRESS, service: 'sang-stable' }],
+    [
+      'PUT /client/v4/accounts/123/workers/scripts/sang-stable/domains/records',
+      // Without the second, Cloudflare refuses an address that another Worker has.
+      {
+        override_scope: true,
+        override_existing_origin: true,
+        override_existing_dns_record: false,
+        origins: [{ hostname: ADDRESS }],
+      },
+    ],
     ['PUT /client/v4/accounts/123/workers/scripts/sang/schedules', []],
   ]);
   await expect(cloudflare(env, ask(403)).timersOf('sang')).rejects.toThrow(/^Timers: 403$/);

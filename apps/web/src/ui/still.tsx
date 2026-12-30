@@ -59,10 +59,15 @@ export function Still(props: StillProps) {
         !bare && (
           <span
             aria-hidden
-            className="absolute inset-0 overflow-hidden p-3 font-voice text-heading text-white [container-type:size]"
+            className={cx(
+              'absolute inset-x-0 bottom-0 overflow-hidden p-3 font-voice text-heading text-white [container-type:size]',
+              watched ? 'top-7' : 'top-0', // under the badge
+            )}
           >
             {/* Whole lines only, however small the picture is. */}
-            <span className="line-clamp-2 [@container_(min-height:72px)]:line-clamp-3">{title}</span>
+            <span className="line-clamp-1 [@container_(min-height:48px)]:line-clamp-2 [@container_(min-height:72px)]:line-clamp-3">
+              {title}
+            </span>
           </span>
         )
       )}

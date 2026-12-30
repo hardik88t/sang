@@ -8,7 +8,7 @@ pnpm build                                   the page the tests open
 pnpm test:browser                            everything, both screens
 pnpm test:browser room --project phone       one file, one screen
 pnpm test:browser room --headed --debug      watch it
-bash e2e/part.sh phone 2 6                   the second of the six parts GitHub makes of a screen's tests
+node e2e/part.ts phone 2/7                   the second of the seven parts GitHub makes of the phone's tests
 ```
 
 Needs `ffmpeg` and `openssl`, and Chrome. Films and a certificate are made on first use and kept in `e2e/.cache`.

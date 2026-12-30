@@ -2,6 +2,7 @@
 // If it doesn't, the version before goes back. Used by .github/workflows/deploy-beta.yml and stable.yml.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { checked } from './checked.ts';
 import { cloudflare } from './cloudflare.ts';
 import { betaDomain, DATABASE, SHARED, WORKER, writeConfig } from './config.ts';
 import { imageOf } from './converter-image.ts';
@@ -99,9 +100,11 @@ const config = writeConfig({
   converter: which === 'beta' && SHARED ? null : await converter(),
 });
 const before = liveVersion(config);
-wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', config]);
 // One Google key does for both addresses. A key that stable has for itself comes first.
 const keys = { ...(which === 'stable' ? await keysOf('beta') : {}), ...(await keysOf(which)) };
+// Up to here nothing was changed. Stable takes what the beta runs, which has passed.
+if (which === 'beta') await checked();
+wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', config]);
 if (Object.keys(keys).length) deployWith(keys, config);
 else wrangler(['deploy', '-c', config]);
 if (

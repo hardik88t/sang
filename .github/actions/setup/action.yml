@@ -1,12 +1,36 @@
 name: Set up
-description: Node, pnpm and the packages, from caches where there are any
+description: Node, pnpm and the packages, in a few seconds. Every check waits for this, so it does nothing twice
 runs:
   using: composite
   steps:
-    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+    # GitHub's machines have it already, and setup-node takes three seconds to say so.
+    - id: node
+      shell: bash
+      run: |
+        node="$(ls -d "${RUNNER_TOOL_CACHE:-/none}"/node/24.*/x64/bin 2> /dev/null | sort -V | tail -1)"
+        if [ -n "$node" ]; then echo "$node" >> "$GITHUB_PATH"; else echo "missing=yes" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.node.outputs.missing
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
-        cache: pnpm
-    - shell: bash
-      run: pnpm install --frozen-lockfile --prefer-offline
+    # As they were put in place, pnpm too: putting them there again takes longer than fetching them.
+    - id: packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/setup-pnpm
+          node_modules
+          e2e/node_modules
+          tools/node_modules
+          apps/*/node_modules
+          packages/*/node_modules
+        key: packages-${{ runner.os }}-${{ hashFiles('.github/actions/setup/action.yml', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '*/package.json', '*/*/package.json') }}
+    - if: steps.packages.outputs.cache-hit
+      shell: bash
+      run: echo "$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
+    - if: steps.packages.outputs.cache-hit != 'true'
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - if: steps.packages.outputs.cache-hit != 'true'
+      shell: bash
+      # The store stays out of ~/setup-pnpm, or everything would be kept twice.
+      run: pnpm install --frozen-lockfile --store-dir "$RUNNER_TEMP/pnpm-store"

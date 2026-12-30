@@ -11,16 +11,33 @@ permissions:
 concurrency:
   group: checks-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
+# GitHub gives us twenty machines at a time, and a deploy needs one of them. So there are nineteen checks, each about as
+# long as the others: one more would only make another wait. .github/took.sh says how long each took.
+# What may stand here is what apps/server/scripts/checked.ts understands: a deploy waits for every one by its name.
 jobs:
   code:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # All of it, because keys are looked for in every commit there ever was.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup
       - run: bash .github/together.sh 'pnpm lint' 'pnpm typecheck' 'pnpm test'
       - run: pnpm -s behaviours --all
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+  # Routes, sockets and the database, in the Workers runtime.
   server:
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - 1/2
+          - 2/2
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -28,9 +45,10 @@ jobs:
       - uses: ./.github/actions/setup
       # The Worker serves the page's folder, so there has to be one.
       - run: mkdir -p apps/web/dist && echo '<!doctype html>' > apps/web/dist/index.html
-      - run: pnpm test:server
-  # Short films through the real ffmpeg.
-  converter:
+      - run: pnpm test:server --shard ${{ matrix.part }}
+  # Short films through the real ffmpeg, and pages in a real browser that call each other, over a road that gets cut:
+  # packages/call/README.md.
+  media:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -38,15 +56,29 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/ffmpeg
       - run: pnpm test:converter
+      - run: pnpm --filter @sang/call test:browser
+        env:
+          SANG_CHROMIUM: /usr/bin/google-chrome
   # What people do, in real browsers against the real Worker: e2e/README.md. Each part builds the page, which takes two
   # seconds, so no other job has to.
   browser:
     strategy:
       fail-fast: false
       matrix:
-        screen: [laptop, phone]
-        part: [1, 2, 3, 4, 5, 6]
-    name: browser (${{ matrix.screen }}, ${{ matrix.part }} of 6)
+        part:
+          - laptop 1/6
+          - laptop 2/6
+          - laptop 3/6
+          - laptop 4/6
+          - laptop 5/6
+          - laptop 6/6
+          - phone 1/7
+          - phone 2/7
+          - phone 3/7
+          - phone 4/7
+          - phone 5/7
+          - phone 6/7
+          - phone 7/7
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -66,47 +98,31 @@ jobs:
       - if: steps.films.outputs.cache-hit != 'true'
         run: pnpm --filter @sang/e2e films
       - run: pnpm build
-      - run: bash e2e/part.sh ${{ matrix.screen }} ${{ matrix.part }} 6
+      - run: node e2e/part.ts ${{ matrix.part }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-${{ matrix.screen }}-${{ matrix.part }}
+          name: browser-${{ strategy.job-index }}
           path: playwright-report
           retention-days: 7
-  # Pages in a real browser that call each other, over a road that gets cut: packages/call/README.md.
-  call:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - run: pnpm --filter @sang/call test:browser
-        env:
-          SANG_CHROMIUM: /usr/bin/google-chrome
   # Every screen in all its states, on made-up data: docs/design.md.
   screens:
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - 1/2
+          - 2/2
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: pnpm --filter @sang/web looks
-  # Keys, in every commit there ever was.
-  secrets:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
+      - run: pnpm --filter @sang/web looks --shard ${{ matrix.part }}
   # The one to wait for. A job that was left out on purpose is fine, a stopped one isn't.
   all:
     if: always()
-    needs: [code, server, converter, browser, call, screens, secrets]
+    needs: [code, server, media, browser, screens]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

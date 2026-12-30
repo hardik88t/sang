@@ -25,8 +25,8 @@ export class App implements NativePlayer {
   opened: Parameters<NativePlayer['open']>[0] | null = null;
   /** Its film never comes. */
   stuck = false;
-  /** After a jump its sound starts this much later, and the film with it. */
-  late = 0;
+  /** After a jump its sound starts this much later, and the film with it. A list: each time the next of them. */
+  late: number[] = [];
   #states = new Set<(state: PlayerState) => void>();
   #words = new Set<(words: PlayerWords) => void>();
   #last = '';
@@ -104,7 +104,10 @@ export class App implements NativePlayer {
   seek = (to: number) => this.#hears(`seek ${to}`, () => this.#jump(to));
   #jump(to: number) {
     this.film?.seek(to);
-    if (this.late) this.film?.stall(350 + this.late, true);
+    const late = this.late.shift();
+    if (late === undefined) return;
+    this.late.push(late);
+    this.film?.stall(350 + late, true);
   }
   rate = (rate: number) => this.#hears(`rate ${rate}`, () => this.film?.setRate(rate));
   sound: NativePlayer['sound'] = (to) => void this.asked.push(`sound ${JSON.stringify(to)}`);

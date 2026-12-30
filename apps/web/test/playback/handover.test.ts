@@ -98,9 +98,9 @@ it('goes over in the middle of the film: nobody waits, nothing jumps, and it sta
   expect(handover.known()).toBe(true);
 });
 
-it.each([300, 350, 400, 450, 500])(
-  'takes over only once it is surely in step: a phone’s sound can start %i ms after a jump',
-  async (late) => {
+it.each([[300], [350], [400], [450], [500], [1000, 0, 500]])(
+  'takes over only once it is surely in step: a phone’s sound can start %i ms after a jump, or later one time than the next',
+  async (...late) => {
     const { world, app, asha, ravi, start, waits, onPage } = await room();
     app.late = late;
     await start();

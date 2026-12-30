@@ -2,7 +2,7 @@
 // player may show them all, and then the film goes over to it while it plays. That player first goes along unseen and
 // without a sound, and takes over once it's in step. So the room doesn't wait, and nothing jumps.
 import type { Timers } from '@sang/kit';
-import { createEngine, type Ms, type PlaybackClient, type Secs } from '@sang/sync';
+import { createEngine, type Driver, type Ms, type PlaybackClient, type Secs } from '@sang/sync';
 import type { Suited } from './inside/suit.ts';
 import type { PhoneScreen } from './phone.ts';
 import type { Keep } from './state.ts';
@@ -14,6 +14,8 @@ const SPARE_S = 10;
 const MOST_MS = 30_000;
 /** Further off than this it jumps, as long as nobody sees it. */
 const JUMP_S = 0.2;
+/** Then no more: a busy phone lands somewhere else each time. It catches up by its speed, as a player that's seen does. */
+const MOST_JUMPS = 4;
 /** And it's in step when it was for this long: a player says its place once a second, and where it just landed it may still
     wait for its sound. */
 const SURE_MS = 1_200;
@@ -31,6 +33,18 @@ export interface HandoverParts {
   phone(): PhoneScreen | null;
   /** How the app would play it. null: there's no app. */
   ask: ((film: Opened) => Promise<Suited>) | null;
+}
+
+/** It gets near by a few jumps, and the rest of the way without. */
+function landing(screen: PhoneScreen): Driver {
+  const limits = { ...screen.limits, jump: JUMP_S };
+  let jumps = 0;
+  const seek = (to: Secs) => {
+    jumps += 1;
+    if (jumps === MOST_JUMPS) limits.jump = screen.limits.jump;
+    screen.seek(to);
+  };
+  return { ...screen, limits, seek };
 }
 
 export function createHandover({ client, timers, ahead, keep, page, phone, ask }: HandoverParts) {
@@ -76,7 +90,7 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
             },
           };
           stopTimer = timers.after(MOST_MS, giveUp);
-          along.use({ ...screen, limits: { ...screen.limits, jump: JUMP_S } }, turn);
+          along.use(landing(screen), turn);
         },
         () => me === turns && phone()?.clear(),
       );

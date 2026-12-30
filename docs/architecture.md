@@ -155,9 +155,10 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   takes them along: it asks. Deleting the account always takes them.
 - **A film's site can change** while it's the same file, as when Sang's own copy takes over. What's here goes on from there:
   the version, which Sang gives, says whether it's the same, and a site's tag (`etag`) counts only on that site.
-- **The app**: `src/sw` keeps each build as a whole. The server's page opens when it comes within 400 ms, so a new Sang is
+- **The app**: `src/sw` keeps each build as a whole. The server's page opens when it comes within a second, so a new Sang is
   there right after a deploy; else the kept one does. "A new version is ready" is for a tab that's of an older build than
-  the one kept. The service worker is built after the app (`vite/serviceWorker.ts`), since it has to know every file's
+  the one kept; the way to another page brings the new one by itself, unless a film, a room or something being sent would be
+  lost. The service worker is built after the app (`vite/serviceWorker.ts`), since it has to know every file's
   name. The last answers of the server are kept for a slow connection, and who is signed in also for none.
   `forgetEverything()` (`app/whoIsHere.ts`) clears them. There is no service worker in `pnpm dev`. The first time, the whole app comes only once
   a film that starts can play to its end (`comesFirst` in `ui/quiet.ts`): on a slow line it held the film up for seconds.

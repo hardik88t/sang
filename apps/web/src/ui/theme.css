@@ -93,7 +93,8 @@
   line-gap-override: 0%;
 }
 /* All Gujarati, large and small, is Google Sans: every device shows the same letters. Fetched when there's some to show, so
-   signs that other scripts and emoji use too (the joiner of a family) stay out of its range. */
+   signs that other scripts and emoji use too (the joiner of a family) stay out of its range. The sentence in index.html
+   asks for it, long before the first page is drawn. */
 @font-face {
   font-family: "Sang Gujarati";
   src: url("./fonts/google-sans-gujarati.woff2") format("woff2");

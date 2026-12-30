@@ -36,7 +36,4 @@ function draw() {
 // In the Android app, first hear from it what it can do. A browser loads that code only with a room.
 const native = window.sangNative && import('./native.ts').then((it) => it.startNative(router.history));
 // The words of another language are there before the first drawing. English, which stands in the code, takes no time.
-const { lang } = document.documentElement;
-Promise.allSettled([native, speak(lang)]).then(draw);
-// Its letters come along with the words. Without them the device's own do.
-if (lang.startsWith('gu')) document.fonts.load('1em "Sang Gujarati"', 'ગ').catch(() => {});
+Promise.allSettled([native, speak(document.documentElement.lang)]).then(draw);

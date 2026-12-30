@@ -2,8 +2,8 @@
 
 A push to the rebuild's base branch starts `.github/workflows/deploy-beta.yml`: the checks, each on a machine of its own, and
 beside them the deploy. That gets everything ready and then waits (`apps/server/scripts/checked.ts`): nothing changes, neither
-the database nor the Worker, before every check in `checks.yml` has passed. Only when the pull request had passed them all on
-exactly the same files does it go on at once. The checks still run then, to be sure: when one fails after all, look why.
+the database nor the Worker, before every check in `checks.yml` has passed. When a pull request brought exactly the same files,
+its checks are the ones that count and none run here: the deploy goes on at once, or as soon as they are over.
 
 1. `apps/server/scripts/config.ts` writes `apps/server/wrangler.deploy.jsonc` from `wrangler.jsonc`: the address, the
    database's id and the version. That file is never committed.

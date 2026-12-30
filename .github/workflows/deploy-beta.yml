@@ -15,7 +15,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Did a pull request bring these very files? Then its checks count, and they don't run here a second time.
+  known:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      run: ${{ steps.known.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: known
+        run: node apps/server/scripts/checked.ts >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
   checks:
+    needs: known
+    # Also when that couldn't be found out.
+    if: ${{ !cancelled() && !needs.known.outputs.run }}
     uses: ./.github/workflows/checks.yml
 
   # Gets ready while the checks run, and waits for them before it changes anything: apps/server/scripts/checked.ts.

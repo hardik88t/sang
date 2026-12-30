@@ -43,8 +43,9 @@ account or zone ids, logs or media. Made-up people and films in tests and pictur
 ## Fast checks
 
 From a push to the beta address in two minutes, and in under one when the pull request passed on exactly the same files: so
-bring the base branch into yours before its last check. A slow test is split or made faster, never skipped, weakened or tried
-again until it passes. `.github/workflows/checks.yml` says how the checks are dealt out, `docs/deploy.md` what a deploy waits for.
+bring the base branch into yours before its last check, and merge when that is over. A slow test is split or made faster,
+never skipped, weakened or tried again until it passes. `.github/workflows/checks.yml` says how the checks are dealt out,
+`docs/deploy.md` what a deploy waits for.
 
 ## Going live
 

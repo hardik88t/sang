@@ -6,7 +6,7 @@ import http from 'node:http';
 import http2 from 'node:http2';
 import type { Socket } from 'node:net';
 import { type Duplex, duplexPair, Readable } from 'node:stream';
-import { text } from 'node:stream/consumers';
+import { buffer, text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import { constants, createZstdCompress } from 'node:zlib';
@@ -29,6 +29,8 @@ export class Internet {
   readonly strangers = new Set<string>();
   readonly #sites = new Map<string, Site>();
   readonly #servers = new Map<string, { to: URL; edit?: Edit | undefined; down?: boolean }>();
+  /** Parts of a page that never change under their name, zipped, as Cloudflare keeps them near the people who ask. */
+  readonly #lasting = new Map<string, { headers: http.IncomingHttpHeaders; bytes: Buffer }>();
   readonly #sockets = new Set<Socket>();
   readonly #server: http2.Http2SecureServer;
 
@@ -139,6 +141,12 @@ export class Internet {
     const asked = headersOf(req);
     // Its tags are those of the files as they were.
     if (edit) delete asked['if-none-match'];
+    const name = `${host}${req.url}`;
+    const kept = !edit && req.method === 'GET' && takesZstd(req) && this.#lasting.get(name);
+    if (kept) {
+      res.writeHead(200, kept.headers).end(kept.bytes);
+      return;
+    }
     const onward = http.request(
       new URL(edit?.path(req.url ?? '/') ?? req.url ?? '/', to),
       {
@@ -162,6 +170,16 @@ export class Internet {
         if (zip) {
           delete headers['content-length'];
           headers['content-encoding'] = 'zstd';
+        }
+        if (zip && /\bimmutable\b/.test(headers['cache-control'] ?? '')) {
+          buffer(answer.pipe(createZstdCompress(AS_CLOUDFLARE))).then(
+            (bytes) => {
+              this.#lasting.set(name, { headers, bytes });
+              res.writeHead(status, headers).end(bytes);
+            },
+            () => res.destroy(),
+          );
+          return;
         }
         res.writeHead(status, headers);
         const sent = zip ? pipeline(answer, createZstdCompress(AS_CLOUDFLARE), res) : pipeline(answer, res);

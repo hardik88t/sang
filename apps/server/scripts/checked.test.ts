@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { checksIn, passedBefore, verdict } from './checked.ts';
+import { checksIn, runBefore, together, verdict } from './checked.ts';
 
 const root = `${import.meta.dirname}/../../..`;
 const workflow = readFileSync(`${root}/.github/workflows/checks.yml`, 'utf8');
@@ -48,23 +48,39 @@ test('one that failed, was stopped, left out or never came means no', () => {
   expect(say(job('a'), job('c'))).toBeNull();
   for (const how of ['failure', 'cancelled', 'skipped', 'timed_out'])
     expect(say(job('a', null), job('b', how))).toEqual({ why: `b: ${how}` });
+  expect(say(job('checks', 'skipped'))).toEqual({ why: 'checks: skipped' });
   expect(verdict([], [job('a')])).toBeNull();
 });
 
 test('a pull request’s own checks count only for exactly the same files', async () => {
-  const known = ({ files = 'same', parents = ['base', 'branch'], runs = [['completed', 'success']] }) =>
-    passedBefore('merge', async <T>(address: string) => {
+  const run = { id: 7, status: 'completed', conclusion: 'success' };
+  const known = ({ files = 'same', parents = ['base', 'branch'], runs = [run] }) =>
+    runBefore('merge', async <T>(address: string) => {
       const answer = address.startsWith('actions')
-        ? { workflow_runs: runs.map(([status, conclusion]) => ({ status, conclusion })) }
+        ? { workflow_runs: runs }
         : address === 'git/commits/merge'
           ? { tree: { sha: 'same' }, parents: parents.map((sha) => ({ sha })) }
           : { tree: { sha: address === 'git/commits/branch' ? files : 'older' }, parents: [] };
       return answer as T;
     });
-  expect(await known({})).toBe(true);
-  expect(await known({ files: 'others' })).toBe(false);
-  expect(await known({ parents: ['branch'] }), 'pushed without a pull request').toBe(false);
-  expect(await known({ runs: [] })).toBe(false);
-  expect(await known({ runs: [['completed', 'failure']] })).toBe(false);
-  expect(await known({ runs: [['in_progress', '']] })).toBe(false);
+  expect(await known({})).toEqual(run);
+  expect(await known({ files: 'others' })).toBeNull();
+  expect(await known({ parents: ['branch'] }), 'pushed without a pull request').toBeNull();
+  expect(await known({ runs: [] })).toBeNull();
+});
+
+test('either the pull request’s checks or its own have to pass', () => {
+  const run = (status: string, conclusion: string | null = null) => ({ id: 7, status, conclusion });
+  const bad = { why: 'checks: skipped' };
+  expect(together(run('completed', 'success'), bad)).toBe('passed');
+  expect(together(run('completed', 'success'), null)).toBe('passed');
+  expect(together(run('in_progress'), bad), 'its own were left out').toBeNull();
+  expect(together(run('queued'), null)).toBeNull();
+  for (const how of ['failure', 'cancelled']) {
+    expect(together(run('completed', how), bad)).toEqual(bad);
+    expect(together(run('completed', how), null)).toBeNull();
+    expect(together(run('completed', how), 'passed')).toBe('passed');
+  }
+  expect(together(null, bad)).toEqual(bad);
+  expect(together(null, null)).toBeNull();
 });

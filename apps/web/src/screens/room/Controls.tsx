@@ -50,6 +50,8 @@ export interface ControlsProps {
   onToggle: () => void;
   /** "0:42 / 1:52:10" */
   time: string;
+  /** Right after the time: the speed, when it isn't the usual one. */
+  beside?: ReactNode;
   /** The line to seek on. On an upright phone it lies on the film's lower edge, from side to side. */
   seek: ReactNode;
   /** After play on a laptop: the volume. */
@@ -60,7 +62,7 @@ export interface ControlsProps {
 }
 
 /** Everything one does to the film, along its lower edge. */
-export function Controls({ playing, over, alone, covered, onToggle, time, seek, start, end }: ControlsProps) {
+export function Controls({ playing, over, alone, covered, onToggle, time, beside, seek, start, end }: ControlsProps) {
   const { layout, awake, side } = useStage();
   const finger = useMedia('(pointer: coarse)');
   const upright = layout === 'upright';
@@ -91,7 +93,7 @@ export function Controls({ playing, over, alone, covered, onToggle, time, seek, 
       )}
       <div
         className={cx(
-          'absolute inset-x-0 flex',
+          'absolute inset-x-0 flex [container-type:inline-size]',
           // Upright, the film's line lies just below these buttons, and wins wherever there is none.
           upright ? 'pointer-events-none! z-1 flex-col-reverse' : 'flex-col',
           under ? 'top-full pt-2' : 'bottom-0',
@@ -103,7 +105,8 @@ export function Controls({ playing, over, alone, covered, onToggle, time, seek, 
         <div className={cx(!awake && 'invisible')}>{seek}</div>
         <div
           className={cx(
-            'flex items-center',
+            // The narrowest rows: once the film's length is gone, the buttons move closer together.
+            'flex items-center [&>button[title]]:min-w-9 [&>button[title]]:shrink',
             upright ? 'mb-2 h-11 pr-1 pl-3' : 'h-12',
             // Only while they can be seen: a tap on a hidden button would press it.
             upright && awake && '*:pointer-events-auto',
@@ -111,11 +114,18 @@ export function Controls({ playing, over, alone, covered, onToggle, time, seek, 
         >
           {!middle && <FilmButton label={label} icon={playing ? Pause : over ? RotateCcw : Play} onClick={onToggle} />}
           {start}
+          {/* One line high: where there is no room for the film's length, it falls into a second line that nobody sees. */}
           <span
-            className={cx('words-on-film numbers pointer-events-none! min-w-0 truncate text-small', !upright && 'px-2')}
+            className={cx(
+              'words-on-film numbers pointer-events-none! flex h-[1lh] min-w-min shrink-9999 flex-wrap overflow-hidden whitespace-pre text-small',
+              !upright && 'px-2',
+            )}
           >
-            {time}
+            {time.split(/(?= \/ )/).map((part) => (
+              <span key={part}>{part}</span>
+            ))}
           </span>
+          {beside}
           <span className="pointer-events-none! flex-1" />
           {end}
         </div>

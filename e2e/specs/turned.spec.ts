@@ -1,7 +1,9 @@
 // A phone turned on its side shows nothing but Sang: the browser's address and the phone's clock go away.
 import type { Page } from '@playwright/test';
+import { makeFilm } from '../kit/film.ts';
 import { box, comeIn } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
+import { putOn, shows, wake } from '../kit/watching.ts';
 
 test.skip(({ isMobile }) => !isMobile, 'A phone only');
 
@@ -74,4 +76,59 @@ test('a finger may miss an emoji by a few pixels, and the bar is no wider for it
       );
     expect(slack).toBe(0);
   }
+});
+
+test('a reaction leaves the picture as it is, also while the screen is locked', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await comeIn((await asha.makeRoom()).id, asha);
+  await putOn(asha, world.films.add('Tightrope.mp4', makeFilm('two minutes').file));
+  await page.setViewportSize(SIDE);
+  const main = page.getByRole('main');
+  const settings = main.getByRole('button', { name: 'Film settings' });
+  const title = main.getByRole('button', { name: /^Tightrope/ });
+  const react = async (emoji: string) => {
+    await page.getByRole('region', { name: 'Reactions' }).getByRole('button', { name: emoji }).tap();
+    await expect(page.locator('.sang-float').filter({ hasText: emoji })).toHaveCount(1);
+  };
+  await expect.poll(() => shows(settings)).toBe(false);
+  await react('😂');
+  expect(await shows(settings)).toBe(false);
+  expect(await shows(title)).toBe(false);
+
+  await wake(page);
+  await main.getByRole('button', { name: 'Lock the screen' }).tap();
+  await expect.poll(() => shows(title)).toBe(false);
+  await react('😱');
+  expect(await shows(title)).toBe(false);
+  await expect(page.getByRole('button', { name: 'Tap to unlock' })).toHaveCount(0);
+  // The film itself still says how to unlock it, and then all of it is back.
+  const { cx, cy } = await box(page.locator('[data-stage]'));
+  await page.touchscreen.tap(cx, cy);
+  await page.getByRole('button', { name: 'Tap to unlock' }).tap();
+  await expect.poll(() => shows(title)).toBe(true);
+});
+
+test('the emoji bar stays over the film when the chat opens, and the chat has no second row of them', async ({
+  person,
+}) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await comeIn((await asha.makeRoom()).id, asha);
+  await page.setViewportSize(SIDE);
+  const bar = page.getByRole('region', { name: 'Reactions' });
+  await expect(bar).toBeVisible();
+  await page.getByRole('button', { name: 'Chat', exact: true }).tap();
+  await expect(page.getByRole('textbox', { name: 'Chat message' })).toBeVisible();
+  await expect(bar).toBeVisible();
+  const film = await box(page.locator('[data-stage]'));
+  await expect.poll(async () => (await box(bar)).right).toBeLessThan(film.right);
+  // The chat's own button is for the same bar.
+  const smiley = page.getByRole('button', { name: 'Reactions', exact: true });
+  await expect(smiley).toHaveAttribute('aria-pressed', 'true');
+  await smiley.tap();
+  await expect(bar).toBeHidden();
+  await smiley.tap();
+  await expect(bar).toBeVisible();
+  await expect(page.locator('[data-emoji-row]')).toHaveCount(0);
 });

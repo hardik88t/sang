@@ -153,7 +153,7 @@ test('a reaction flies over everyone’s film, with the name of who sent it', as
       page.locator('[data-stage]').getByText(asha.name, { exact: true }).waitFor({ state: 'visible' }),
     ),
   );
-  await asha.page.getByRole('button', { name: '😱', exact: true }).click();
+  await asha.page.locator('[data-emoji-row]').getByRole('button', { name: '😱', exact: true }).click();
   await seen;
 });
 

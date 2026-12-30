@@ -6,7 +6,7 @@ import { notePassing } from '../kit/passing.ts';
 import type { Person } from '../kit/person.ts';
 import { box, comeIn } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
-import { film as playing, putOn } from '../kit/watching.ts';
+import { film as playing, putOn, shows } from '../kit/watching.ts';
 
 const film = (page: Page) => page.locator('[data-stage]');
 /** The ring around a circle: the first of its shadows. */
@@ -146,7 +146,7 @@ test('holding your own circle while muted talks, until you let go', async ({ per
   expect([after.cx, after.cy]).toEqual([cx, cy]);
 });
 
-/** The bar is there while the chat isn’t. */
+/** With the whole film for the bar: the chat is closed. */
 async function withBar(who: Person, ...others: Person[]) {
   const { id } = await who.makeRoom();
   await comeIn(id, who, ...others);
@@ -212,6 +212,28 @@ test('a button on the film puts the emoji bar away, and it stays away until it�
   await page.getByRole('button', { name: 'Close, and make the film bigger' }).click();
   await page.getByRole('button', { name: 'Show the reactions bar' }).click();
   await expect(bar).toBeVisible();
+});
+
+test('the emoji bar stays when the chat opens, and pressing it doesn’t bring the controls', async ({
+  world,
+  person,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'With a mouse');
+  const asha = await person('asha');
+  const { page } = asha;
+  const bar = await withBar(asha);
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Chat message' })).toBeVisible();
+  await expect(bar).toBeVisible();
+  await putOn(asha, world.films.add('Tightrope.mp4', makeFilm('two minutes').file));
+  const settings = page.getByRole('main').getByRole('button', { name: 'Film settings' });
+  const emoji = bar.getByRole('button', { name: '😂' });
+  await emoji.hover();
+  await expect.poll(() => shows(settings)).toBe(false);
+  await emoji.click();
+  await expect(floats(page).filter({ hasText: '😂' })).toHaveCount(1);
+  expect(await shows(settings)).toBe(false);
 });
 
 const floats = (page: Page) => film(page).locator('.sang-float');

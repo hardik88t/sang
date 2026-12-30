@@ -14,11 +14,12 @@ import type { ReactNode } from 'react';
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { Controls, FilmButton } from '@/screens/room/Controls.tsx';
 import { useStage } from '@/screens/room/stage.ts';
-import { clock as clockText, say, useMedia } from '@/ui';
+import { clock as clockText, cx, say, useMedia } from '@/ui';
 import type { TvState } from '../../cast/tv.ts';
 import type { Playback } from '../playback.ts';
 import type { Player } from '../player/player.ts';
 import { saysSomething } from './Cover.tsx';
+import { OnDevice } from './OnDevice.tsx';
 import { SeekBar } from './SeekBar.tsx';
 import { Sound, type SoundButton } from './Sound.tsx';
 
@@ -76,6 +77,8 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
   const { player, look } = playback;
   const { layout, side, setSide } = useStage();
   const { view } = useStore(player.room);
+  const rate = view && view.rate !== 1 && !view.boost ? view.rate : null;
+  const upright = layout === 'upright';
   const time = useTime(playback, layout === 'tall');
   const pausedHere = useSelect(player.movie, (m) => m.pausedHere);
   const caption = useSelect(player.captions.state, (c) => c.on !== null);
@@ -87,7 +90,6 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
   const finger = useMedia('(pointer: coarse)');
   if (locked) return null;
 
-  const upright = layout === 'upright';
   const wide = layout === 'wide';
   const full = layout === 'side' || layout === 'tall';
   const playing = Boolean(view?.playing) && !view?.over && !view?.hold && !pausedHere;
@@ -100,19 +102,23 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
       onToggle={() => player.do({ do: 'toggle' })}
       time={time}
       seek={!upright && <SeekBar playback={playback} marks={marks} />}
-      start={
+      start={!remote && <Sound player={player} slider={wide} button={soundButton} />}
+      beside={
         <>
-          {!remote && <Sound player={player} slider={wide} button={soundButton} />}
-          {view && view.rate !== 1 && !view.boost && (
+          {rate !== null && (
             <button
               type="button"
-              aria-label={t('Playing at {rate}×. Back to normal, for everyone', { rate: view.rate })}
+              aria-label={t('Playing at {rate}×. Back to normal, for everyone', { rate })}
               onClick={() => player.do({ do: 'rate', rate: 1 })}
-              className="tap numbers order-last ml-1 h-7 rounded-full bg-film-shade px-2.5 font-semibold text-on-film text-small"
+              className={cx(
+                'tap numbers h-7 shrink-0 rounded-full bg-film-shade px-2.5 font-semibold text-on-film text-small',
+                upright && 'ml-2',
+              )}
             >
-              {view.rate}×
+              {rate}×
             </button>
           )}
+          {wide && <OnDevice player={player} className="ml-2 [@container_(max-width:600px)]:hidden" />}
         </>
       }
       end={

@@ -22,7 +22,7 @@ test('a big reaction leaves its mark on the film’s line, and typing shows [Q-4
 
   await ravi.page.getByRole('button', { name: 'Reactions', exact: true }).click();
   const big = asha.page.locator('[data-stage]').getByText(ravi.name, { exact: true }).waitFor();
-  await ravi.page.getByRole('button', { name: '😱', exact: true }).click({ delay: 1_100 });
+  await ravi.page.locator('[data-emoji-row]').getByRole('button', { name: '😱', exact: true }).click({ delay: 1_100 });
   await big;
   for (const { page } of [asha, ravi]) {
     await wake(page);

@@ -171,10 +171,12 @@ export function RoomLine({
 export function FilmBar({
   room,
   film,
+  onDevice,
   onSmall,
 }: {
   room: RoomHead | null;
   film: FilmHead | null;
+  onDevice?: ReactNode;
   onSmall: () => void;
 }) {
   const { layout, side, setSide } = useStage();
@@ -198,6 +200,7 @@ export function FilmBar({
           <span className="block truncate text-small">{under(room, film)}</span>
         </button>
       )}
+      {onDevice}
     </div>
   );
 }

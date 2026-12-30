@@ -2,9 +2,10 @@ import type { ReactionSize } from '@sang/protocol/room';
 import { useCallback, useEffect } from 'react';
 import type { RoomSession } from '@/app/room.ts';
 import { useSelect, useStore } from '@/app/useStore.ts';
+import { onlyFilm } from '@/screens/room/layout.ts';
 import { useStage } from '@/screens/room/stage.ts';
 import { useMedia } from '@/ui';
-import { chatRow } from '../reactions/settings.ts';
+import { chatRow, reactionSettings } from '../reactions/settings.ts';
 import { Chat, type ChatProps } from './Chat.tsx';
 import { KeyboardHelp } from './keyboard/KeyboardHelp.tsx';
 
@@ -21,8 +22,10 @@ export function RoomChat({
   const id = useStore(client.me);
   const me = useSelect(client.people, (people) => people.find((p) => p.id === id)?.account ?? '');
   const row = useStore(chatRow);
+  const { bar } = useStore(reactionSettings);
   const onSend = useCallback((emoji: string, size: ReactionSize) => reactions.send(emoji, size), [reactions]);
   const { side, mini, layout } = useStage();
+  const over = onlyFilm(layout); // then reactions are over the film, and nowhere else
   const open = side === 'chat' && !mini;
   const off = room?.rules.chat === false;
   const finger = useMedia('(pointer: coarse)');
@@ -37,8 +40,9 @@ export function RoomChat({
       me={me}
       off={off}
       help={<KeyboardHelp fits={open && finger && !off && layout === 'side'} />}
-      row={row}
-      onRow={() => chatRow.set(!row)}
+      row={row && !over}
+      reacting={over ? bar : row}
+      onReacting={() => (over ? reactionSettings.set({ bar: !bar }) : chatRow.set(!row))}
       onSend={onSend}
       onCustomize={onCustomize}
     />

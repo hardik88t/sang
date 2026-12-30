@@ -2,11 +2,44 @@
 import type { Page } from '@playwright/test';
 import { hasFilm, isWhole, settles } from '../kit/device.ts';
 import { type FilmName, makeFilm } from '../kit/film.ts';
+import { box } from '../kit/room.ts';
 import { expect, test, type World } from '../kit/test.ts';
 import { addToQueue, film, line, plays, pointAtLine, pressLine, putOn, second, shows, wake } from '../kit/watching.ts';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('main').getByRole('button', { name });
 const link = (world: World, name: string, film: FilmName = 'one minute') => world.films.add(name, makeFilm(film).file);
+
+test('right after the time: the speed, and how much of the film is on this device', async ({
+  world,
+  person,
+  isMobile,
+}) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { id } = await asha.makeRoom();
+  await asha.open('/');
+  await settles(asha);
+  await asha.open(`/r/${id}`);
+  // Its site gives a part of it and no more.
+  world.films.trouble = () => ({ kind: 'stops', after: 1_500_000 });
+  await putOn(asha, link(world, 'Tightrope.mp4', 'two minutes'));
+  const main = page.getByRole('main');
+  const part = main.getByText(/^\d+% of the film is on this device$/);
+  await expect(part).toHaveCount(1);
+  await wake(page);
+  await button(page, 'Film settings').click();
+  await page.getByRole('dialog').or(page.getByRole('menu')).getByText('Playback speed').click();
+  await page.getByText('1.5×', { exact: true }).click();
+  await page.keyboard.press('Escape');
+  const speed = button(page, /^Playing at 1.5×/);
+  await expect(speed).toBeVisible();
+  const time = await box(main.getByText('/ 2:00').last());
+  const chip = await box(speed);
+  expect(chip.x - time.right).toBeGreaterThanOrEqual(0);
+  expect(chip.x - time.right).toBeLessThan(12);
+  expect(Math.abs(chip.cy - time.cy)).toBeLessThan(2);
+  if (!isMobile) expect((await box(part.locator('..'))).x - chip.right).toBeLessThan(12);
+});
 
 test.describe('with a finger', () => {
   test.skip(({ isMobile }) => !isMobile, 'A phone only');

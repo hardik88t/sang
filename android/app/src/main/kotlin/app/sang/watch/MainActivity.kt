@@ -257,7 +257,8 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
 
     // --- the page
 
-    override fun onPageStarted() {
+    override fun onNewPage() {
+        nextTry?.cancel()
         bridge.lost()
         letGoOfFilm()
         pageHasBack = false
@@ -280,10 +281,10 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     override fun onPageMoved() = refreshBack()
 
     override fun onPageUnreachable() {
+        onNewPage() // and it's none of ours
         shown = true
         show(Notice(this, R.string.offline_title, R.string.offline_text, R.string.try_again) { load() })
         // Counted from the end of one try to the start of the next, so a slow one isn't cut off.
-        nextTry?.cancel()
         nextTry = lifecycleScope.launch {
             delay(TRY_AGAIN)
             lifecycle.withStarted { web.reload() }

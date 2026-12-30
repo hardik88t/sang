@@ -16,7 +16,7 @@ import app.sang.watch.words
 /** Keeps our own pages inside and everything else out. */
 class PageClient(private val origin: String, private val events: Events) : WebViewClient() {
     interface Events {
-        fun onPageStarted()
+        fun onNewPage()
         fun onPageShown()
         /** To another screen of the page, or back: its history is another one now. */
         fun onPageMoved()
@@ -24,6 +24,10 @@ class PageClient(private val origin: String, private val events: Events) : WebVi
         fun onPageCrashed(page: WebView)
     }
 
+    /** WebView also says that a page started and failed when only the service worker asked ahead for it, and shows the one it
+        keeps: before that one is there, or long after. So a page is new once it's in the history, and gone once what's shown
+        isn't ours. */
+    private var begun = false
     private var failed = false
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -33,20 +37,28 @@ class PageClient(private val origin: String, private val events: Events) : WebVi
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-        failed = false
-        events.onPageStarted()
+        begun = true
     }
-
-    override fun onPageCommitVisible(view: WebView, url: String) {
-        if (!failed) events.onPageShown()
-    }
-
-    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = events.onPageMoved()
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (!request.isForMainFrame) return
+        begun = false
         failed = true
-        events.onPageUnreachable()
+    }
+
+    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+        if (begun) {
+            begun = false
+            failed = false
+            events.onNewPage()
+        }
+        events.onPageMoved()
+    }
+
+    override fun onPageCommitVisible(view: WebView, url: String) {
+        if (!failed) return events.onPageShown()
+        // In place of a page that couldn't be reached there's one of WebView's own, at no address.
+        view.evaluateJavascript("location.origin") { if (it == "\"$origin\"") events.onPageShown() else events.onPageUnreachable() }
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

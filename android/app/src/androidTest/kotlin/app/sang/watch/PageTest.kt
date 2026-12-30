@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
 import androidx.test.uiautomator.By
+import java.util.concurrent.CountDownLatch
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +35,30 @@ class PageTest : OnTestPage() {
         page()
         ask("navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((one) => one.unregister()))).then(() => 1)")
         for (path in listOf("/", "/from-the-worker")) assertTrue("${site.who}", "sang-app=1" in site.who[path].orEmpty())
+    }
+
+    @Test fun aPageKeptOnThePhoneStaysWhenTheSiteIsAway() {
+        ask("new Promise((r) => { navigator.serviceWorker.oncontrollerchange = () => r(1); navigator.serviceWorker.register('/keeper.js') })")
+        val reload = {
+            js("window.mark = 1; location.reload()")
+            until("the kept page is there") { js("window.mark") == null }
+            page()
+        }
+        // The site says no at once.
+        site.close()
+        reload()
+        assertFalse(device.hasObject(By.text(context.getString(R.string.offline_title))))
+        // It says nothing until long after the page is there.
+        val silence = CountDownLatch(1)
+        site = TestSite(instrumentation.context.assets).also { it.silence = silence }
+        reload()
+        js("navigator.serviceWorker.onmessage = () => { window.unanswered = true }")
+        ask("call('system.backAvailable', { on: true })")
+        silence.countDown()
+        until("the worker had no answer") { js("window.unanswered") == true }
+        device.pressBack()
+        until("the app still knows its page") { heard("back").size == 1 }
+        ask("caches.delete('kept').then(() => navigator.serviceWorker.getRegistrations()).then((all) => Promise.all(all.map((one) => one.unregister()))).then(() => 1)")
     }
 
     @Test fun framesNeverSeeTheApp() {
@@ -117,6 +142,18 @@ class PageTest : OnTestPage() {
         until("it's there again, without a press") { !device.hasObject(notice) }
         page()
         assertEquals(null, js("window.mark ?? null"))
+    }
+
+    @Test fun saysSoWhenItOpensWithoutTheSite() {
+        val notice = By.text(context.getString(R.string.offline_title))
+        instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
+        until("the app is closed") { activity.isDestroyed }
+        site.close()
+        activity = start(Intent(context, MainActivity::class.java))
+        until("the app says so") { device.hasObject(notice) }
+        site = TestSite(instrumentation.context.assets)
+        until("the page comes") { !device.hasObject(notice) }
+        page()
     }
 
     @Test fun aCrashedPageComesBack() {

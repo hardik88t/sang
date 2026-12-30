@@ -8,6 +8,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 
 /** Stands in for Sang's own site, at the address a test build shows. */
@@ -19,6 +20,8 @@ class TestSite(private val assets: AssetManager, port: Int = 5173) : Closeable {
     val asked = CopyOnWriteArrayList<String>()
     /** Who asked for a path the last time: its user agent and its cookies. */
     val who: MutableMap<String, String> = ConcurrentHashMap()
+    /** With one, it takes every call, says nothing until this opens, and hangs up. */
+    @Volatile var silence: CountDownLatch? = null
 
     init {
         thread(isDaemon = true) {
@@ -35,15 +38,17 @@ class TestSite(private val assets: AssetManager, port: Int = 5173) : Closeable {
         while (true) lines += reader.readLine()?.ifEmpty { null } ?: break
         val path = lines.firstOrNull()?.split(' ')?.getOrNull(1) ?: return
         asked += path
+        silence?.run { return await() }
         who[path] = lines.filter { it.startsWith("user-agent:", true) || it.startsWith("cookie:", true) }.joinToString("\n")
         if (path.startsWith("/film")) return film(client, path.drop(1).substringBefore('?'), lines.firstOrNull { it.startsWith("range:", true) })
         val body = when {
             path == "/frame" -> "<script>parent.postMessage(typeof sangNative, '*')</script>".toByteArray()
             path == "/favicon.ico" -> ByteArray(0)
             path == "/sw.js" -> WORKER.toByteArray()
+            path == "/keeper.js" -> KEEPER.toByteArray()
             else -> assets.open("page.html").use { it.readBytes() }
         }
-        val type = if (path == "/sw.js") "text/javascript" else "text/html"
+        val type = if (path.endsWith(".js")) "text/javascript" else "text/html"
         client.getOutputStream().run {
             write("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
             write(body)
@@ -76,5 +81,12 @@ class TestSite(private val assets: AssetManager, port: Int = 5173) : Closeable {
 
         /** Passes on what the page asks for, and asks for something itself. */
         const val WORKER = "onfetch = (e) => { e.respondWith(fetch(e.request)); if (e.request.mode === 'navigate') e.waitUntil(fetch('/from-the-worker')); };"
+
+        /** Keeps the page and shows that one always. It asks the site ahead for it as well, as Sang's own does, and tells the
+            page when that came to nothing. */
+        const val KEEPER = "oninstall = (e) => e.waitUntil(caches.open('kept').then((c) => c.add('/'))); " +
+            "onactivate = (e) => e.waitUntil(registration.navigationPreload.enable().then(() => clients.claim())); " +
+            "onfetch = (e) => { if (e.request.mode !== 'navigate') return; e.respondWith(caches.match('/')); " +
+            "e.waitUntil(e.preloadResponse.catch(() => clients.matchAll().then((all) => all.forEach((c) => c.postMessage('no answer'))))) };"
     }
 }

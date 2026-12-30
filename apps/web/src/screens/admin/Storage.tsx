@@ -242,7 +242,9 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                     action={<Button onClick={() => onView({ by: '', pinned: false })}>Show everything</Button>}
                   />
                 ) : (
-                  <Empty title="No copies">Films play straight from their links. That costs no storage.</Empty>
+                  <Empty icon={HardDriveDownload} title="No copies">
+                    Films play straight from their links. That costs no storage.
+                  </Empty>
                 )
               ) : (
                 <ul className="divide-y divide-line">

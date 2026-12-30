@@ -1,8 +1,9 @@
 import type { Account, AdminRoom, NewLink } from '@sang/protocol';
+import { Copy, Share2 } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import type { ApiError } from '@/app/api.ts';
 import { canSend, copyLink, sendLink } from '@/app/share.ts';
-import { LinkOnce, roomName } from '@/screens/admin/Admin.tsx';
+import { roomName } from '@/screens/admin/Admin.tsx';
 import { Button, Confirm, Field, PasswordField, Sheet, until } from '@/ui';
 
 export interface MadeLink extends NewLink {
@@ -16,21 +17,33 @@ export function LinkSheet({ link, onClose }: { link: MadeLink; onClose: () => vo
   const url = `${location.origin}${path}`;
   const what = whose ? `Sign-in link for ${whose}` : 'Invite link';
   const ends = `It works once and ends ${until(expiresAt, Date.now())}. It isn’t shown again.`;
-  const send = canSend()
-    ? { onShare: () => void sendLink(url, whose ? 'Sign in to Sang' : 'Join me on Sang', 'Link copied') }
-    : {};
+  const send = () => void sendLink(url, whose ? 'Sign in to Sang' : 'Join me on Sang', 'Link copied');
   return (
-    <Sheet open onClose={onClose} title={what}>
-      <LinkOnce
-        link={url}
-        note={
-          whose
-            ? `Whoever opens it is signed in as ${whose}, so send it only to them. ${ends}`
-            : `Whoever opens it can make an account. ${ends}`
-        }
-        onCopy={() => void copyLink(url, 'Link copied')}
-        {...send}
-      />
+    <Sheet
+      open
+      onClose={onClose}
+      title={what}
+      actions={
+        <>
+          {canSend() && (
+            <Button icon={Share2} onClick={send}>
+              Send it
+            </Button>
+          )}
+          <Button look="main" icon={Copy} onClick={() => void copyLink(url, 'Link copied')}>
+            Copy link
+          </Button>
+        </>
+      }
+    >
+      <p className="mb-3 select-all break-all rounded-field bg-raised px-3.5 py-3 font-mono text-label" data-hold-menu>
+        {url}
+      </p>
+      <p className="text-label text-muted">
+        {whose
+          ? `Whoever opens it is signed in as ${whose}, so send it only to them. ${ends}`
+          : `Whoever opens it can make an account. ${ends}`}
+      </p>
     </Sheet>
   );
 }

@@ -6,7 +6,7 @@ import type { VideoData, VideoProps } from './Video.tsx';
 export function Top({ of: v, onPlay, onRoom }: { of: VideoData } & Pick<VideoProps, 'onPlay' | 'onRoom'>) {
   const resumes = Boolean(v.at && v.at > 30 && !v.watched);
   return (
-    <div className="mb-8 grid grid-cols-1 items-center gap-6 laptop:grid-cols-[minmax(0,520px)_1fr] laptop:gap-9">
+    <div className="mb-8 grid grid-cols-1 items-center gap-6 tablet:flat:grid-cols-2 laptop:grid-cols-2 laptop:gap-9">
       <button
         type="button"
         onClick={() => onPlay('here')}

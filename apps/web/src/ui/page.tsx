@@ -164,7 +164,7 @@ export const List = ({ children }: { children: ReactNode }) => (
 export const Filters = ({ className, children }: { className?: string; children: ReactNode }) => (
   <div
     className={cx(
-      'no-bar -mx-(--edge-x) flex items-center gap-2 overflow-x-auto px-(--edge-x) py-1 *:shrink-0 side:mx-0 side:flex-wrap side:overflow-visible side:px-0',
+      'no-bar -mx-(--edge-x) flex items-center gap-1.5 overflow-x-auto px-(--edge-x) py-1 *:shrink-0 in-data-sheet:-mx-5 in-data-sheet:px-5 side:mx-0 side:flex-wrap side:overflow-visible side:px-0',
       className,
     )}
   >

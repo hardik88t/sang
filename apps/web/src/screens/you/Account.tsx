@@ -61,7 +61,7 @@ export function Account(p: AccountProps) {
           >
             {sessions.length ? (
               sessions.map((s) => (
-                <div key={s.id} className="flex min-h-14 items-center gap-3 py-2">
+                <div key={s.id} className="flex min-h-14 items-center gap-4 py-2">
                   <RowText
                     icon={deviceIcon(s.device)}
                     label={s.device}

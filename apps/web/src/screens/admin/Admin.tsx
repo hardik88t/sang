@@ -1,12 +1,10 @@
 import type { Account, AdminRoom, OpenInvite, SiteSettings, Sources as SourcesSaid } from '@sang/protocol';
 import {
-  Copy,
   DoorClosed,
   Link2,
   LogOut,
   MessageCircle,
   Mic,
-  Plus,
   ScrollText,
   ShieldCheck,
   ShieldMinus,
@@ -232,7 +230,7 @@ export function Admin({
                     onChange={(signUps) => onSettings({ signUps })}
                   />
                   {d.invites.map((i) => (
-                    <div key={i.id} className="flex min-h-14 items-center gap-3 py-2">
+                    <div key={i.id} className="flex min-h-14 items-center gap-4 py-2">
                       <RowText
                         icon={Link2}
                         label={i.by === me ? 'Your invite link' : `Invite link from ${i.by}`}
@@ -280,37 +278,5 @@ export function Admin({
         }}
       </PageState>
     </Page>
-  );
-}
-
-/** A link that is shown once. Copying is one press, and it says how long it lasts. */
-export function LinkOnce({
-  link,
-  note,
-  onCopy,
-  onShare,
-}: {
-  link: string;
-  note: string;
-  onCopy: () => void;
-  onShare?: () => void;
-}) {
-  return (
-    <div>
-      <p className="mb-3 select-all break-all rounded-field bg-raised px-3.5 py-3 font-mono text-label" data-hold-menu>
-        {link}
-      </p>
-      <p className="mb-4 text-label text-muted">{note}</p>
-      <div className="flex gap-2">
-        <Button look="main" icon={Copy} onClick={onCopy}>
-          Copy link
-        </Button>
-        {onShare && (
-          <Button icon={Plus} onClick={onShare}>
-            Send it
-          </Button>
-        )}
-      </div>
-    </div>
   );
 }

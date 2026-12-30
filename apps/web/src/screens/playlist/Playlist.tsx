@@ -115,9 +115,9 @@ export function Playlist({
               It was deleted, or it’s private.
             </Empty>
           ) : (
-            <div className="laptop:grid laptop:grid-cols-[320px_1fr] laptop:gap-10">
+            <div className="gap-6 tablet:flat:grid tablet:flat:grid-cols-[280px_1fr] laptop:grid laptop:grid-cols-[336px_1fr] laptop:gap-10">
               <div className="mb-6 laptop:sticky laptop:top-8 laptop:self-start">
-                <PlaylistCover name={d.name} posters={d.posters} className="mb-4 max-laptop:max-w-sm" />
+                <PlaylistCover name={d.name} posters={d.posters} className="mb-4 max-laptop:max-w-sm flat:max-w-44" />
                 <PageTitle>{d.name}</PageTitle>
                 <p className="mt-1 text-label text-muted">
                   {count(d.videos, 'video')}
@@ -139,8 +139,8 @@ export function Playlist({
                     </Button>
                   ) : (
                     d.mine && (
-                      <Button small icon={Plus} onClick={onAdd}>
-                        Add videos
+                      <Button small icon={Plus} onClick={onAdd} aria-label="Add videos">
+                        Add
                       </Button>
                     )
                   )}
@@ -236,7 +236,7 @@ export function Playlist({
 }
 
 const PlaylistBones = () => (
-  <div className="laptop:grid laptop:grid-cols-[320px_1fr] laptop:gap-10">
+  <div className="gap-6 tablet:flat:grid tablet:flat:grid-cols-[280px_1fr] laptop:grid laptop:grid-cols-[336px_1fr] laptop:gap-10">
     <div className="mb-6">
       <Bone round="film" className="aspect-video max-laptop:max-w-sm" />
       <Bone className="mt-5 h-8 w-3/4" />

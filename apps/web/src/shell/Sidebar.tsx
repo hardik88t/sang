@@ -74,12 +74,12 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
   return (
     <nav
       aria-label="Main"
-      className="no-bar fixed inset-y-0 left-0 z-30 hidden w-(--side-w) flex-col overflow-y-auto overscroll-contain border-line border-r bg-bg px-3 pt-5 pb-3 side:flex max-wide:px-2"
+      className="fixed inset-y-0 left-0 z-30 hidden w-(--side-w) flex-col border-line border-r bg-bg px-3 pt-5 pb-3 side:flex max-wide:px-2 flat:pt-3 flat:pb-2"
     >
       <Link
         href="/"
         aria-label="Sang, home"
-        className="mx-3 mb-5 flex items-center gap-2.5 self-start rounded-chip font-voice text-title max-wide:mx-auto max-wide:self-center"
+        className="mx-3 mb-5 flex items-center gap-2.5 self-start rounded-chip font-voice text-title max-wide:mx-auto max-wide:self-center flat:hidden"
       >
         <Mark size={30} />
         <span className="max-wide:hidden">Sang</span>
@@ -107,7 +107,8 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
           <Plus size={20} aria-hidden />
         </button>
       </div>
-      <div className="mt-4 flex-1">
+      {/* Only this part moves, so You is always in sight. */}
+      <div className="no-bar -mx-3 mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 max-wide:-mx-2 max-wide:px-2 flat:mt-2">
         <ul className="space-y-0.5">
           {PLACES.slice(0, 3).map((p) => (
             <Item key={p.id} href={p.href} on={p.id === place && (p.id !== 'rooms' || path === '/rooms')} icon={p.icon}>
@@ -174,7 +175,7 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
         href="/you"
         aria-current={isYou ? 'page' : undefined}
         title={me.name}
-        className={cx(ITEM, 'mt-4 h-13 shrink-0', isYou && 'bg-raised')}
+        className={cx(ITEM, 'mt-3 h-13 shrink-0 flat:mt-2', isYou && 'bg-raised')}
       >
         <Face name={me.name} size={32} />
         <span className={WORDS}>

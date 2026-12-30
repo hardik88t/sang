@@ -111,7 +111,7 @@ export function Video(p: VideoProps) {
           return (
             <>
               <Top of={v} onPlay={p.onPlay} onRoom={p.onRoom} />
-              <div className="laptop:grid laptop:grid-cols-2 laptop:gap-x-9">
+              <div className="gap-x-6 tablet:flat:grid tablet:flat:grid-cols-2 laptop:grid laptop:grid-cols-2 laptop:gap-x-9">
                 <div>
                   <Rows title="Yours">
                     <SwitchRow

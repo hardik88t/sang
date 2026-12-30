@@ -1,5 +1,5 @@
 import { NEW_ROOM_PEOPLE } from '@sang/protocol';
-import { Dices } from 'lucide-react';
+import { Dices, ListVideo, Users } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import {
   Button,
@@ -119,6 +119,7 @@ export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, erro
             onClick={() => setPart('level')}
           />
           <StepperRow
+            icon={Users}
             label="Most people"
             note={people >= mostPeople ? 'As many as Sang allows' : undefined}
             value={people}
@@ -128,6 +129,7 @@ export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, erro
           />
           {playlists.length > 0 && (
             <LinkRow
+              icon={ListVideo}
               label="Playlists to share in it"
               value={shared.length ? shared.length : 'None'}
               onClick={() => setPart('playlists')}

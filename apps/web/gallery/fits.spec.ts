@@ -28,3 +28,10 @@ for (const path of SCREENS) {
     }
   });
 }
+
+test('on a phone’s side the way to You and into a room are in sight', async ({ page }) => {
+  await page.setViewportSize({ width: 780, height: 360 });
+  await page.goto('/');
+  await expect(page.getByRole('navigation').getByTitle('asha')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('article').first()).toBeInViewport({ ratio: 1 });
+});

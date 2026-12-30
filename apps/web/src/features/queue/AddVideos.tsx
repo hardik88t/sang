@@ -8,6 +8,7 @@ import {
   count,
   cx,
   Empty,
+  Filters,
   MoreMenu,
   PageState,
   Pick,
@@ -113,20 +114,22 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
         </div>
       ) : (
         <>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Pick label="From" value={shelf ?? ''} onChange={(e) => setShelf(e.target.value || null)}>
-              <option value="">Everything of yours</option>
-              {shelves.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.videos})
-                </option>
-              ))}
-            </Pick>
-            {!alone && (
-              <Button small icon={FileVideo} onClick={() => file.current?.click()}>
-                From this device
-              </Button>
-            )}
+          <div className="mt-3">
+            <Filters>
+              <Pick label="From" value={shelf ?? ''} onChange={(e) => setShelf(e.target.value || null)}>
+                <option value="">All of yours</option>
+                {shelves.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.videos})
+                  </option>
+                ))}
+              </Pick>
+              {!alone && (
+                <Button small icon={FileVideo} onClick={() => file.current?.click()}>
+                  From this device
+                </Button>
+              )}
+            </Filters>
             <input
               ref={file}
               type="file"
@@ -237,6 +240,7 @@ function VideoRow({
       </button>
       <MoreMenu
         name={title}
+        className="-mr-2"
         groups={[
           [
             { label: `Play it now${everyone}`, icon: Play, onSelect: onPlay },

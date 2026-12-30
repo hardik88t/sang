@@ -10,7 +10,9 @@ import { makeZip } from '../kit/zip.ts';
 
 const together = async (a: Page, b: Page) => {
   await expect.poll(async () => (await plays(a)) && (await plays(b))).toBe(true);
-  await expect.poll(async () => (await apart(a, b)).p95).toBeLessThan(120);
+  // Who comes in the middle can be a second behind, and makes up for it by going faster, by a twentieth or so: that can
+  // take longer than the ten seconds a test waits for other things.
+  await expect.poll(async () => (await apart(a, b)).p95, { timeout: 20_000 }).toBeLessThan(120);
 };
 /** To a part of a film of one minute. */
 async function jump(page: Page, to: number) {

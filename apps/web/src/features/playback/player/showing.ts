@@ -53,8 +53,8 @@ export interface ShowingParts {
   changed(): void;
   /** A film was opened: its captions and sounds are known. */
   opened(film: Opened, inFile: boolean): void;
-  /** Looks inside the film for how this browser can play it. Throws when it can't. */
-  suit(film: Opened): Promise<Suited>;
+  /** Looks inside the film for how this device can play it. Throws when it can't. `here`: without the app's own player. */
+  suit(film: Opened, here: boolean): Promise<Suited>;
   /** It goes on like this. */
   suited(how: Suited): void;
   said(text: string): void;
@@ -80,6 +80,7 @@ export function createShowing(p: ShowingParts) {
   let run = 0;
   let looked = false; // inside this film
   let strained = false; // it was to go over to the app's player
+  let gaveUp = false; // one player couldn't play it: the other has it for good
   let how: Suited | null = null; // and this is how it's played here
   let arrived = false; // on its screen, with a first picture from where the room is
   let opening: AbortController | null = null;
@@ -158,15 +159,16 @@ export function createShowing(p: ShowingParts) {
     use(video, 'video');
   }
 
-  /** The way this device can play it. `broke`: by itself the <video> didn't. */
+  /** The way this device can play it. `broke`: the player that had it can't, the <video> by itself or the app's own. */
   async function suit(film: Opened, me: number, broke: Reason | null = null) {
+    const back = broke !== null && now.on === 'app';
     looked = true;
     let found: Suited;
     try {
-      found = how ?? (await p.suit(film));
+      found = (!back && how) || (await p.suit(film, back));
     } catch (err) {
       if (me !== run) return;
-      if (err instanceof CannotOpen) fail(err.why, err.message);
+      if (err instanceof CannotOpen && !back) fail(err.why, err.message);
       else if (!(err instanceof Unfetched)) fail(broke ?? 'unknown');
       else if (broke) fail(err.replaced ? 'update' : 'offline');
       else if (now.stage === 'on')
@@ -180,12 +182,13 @@ export function createShowing(p: ShowingParts) {
     }
     if (me !== run) return;
     const { feed, app, mute } = found;
-    if (broke && !feed && !app) {
+    if (broke && !back && !feed && !app) {
       fail(broke);
       return;
     }
-    const first = !how;
+    const first = back || !how;
     how = found;
+    if (back) p.opened(film, true); // what the app found in it isn't there in the page
     const phone = p.phone();
     if (app && phone) {
       phone.load({ url: film.url, mime: film.mime, look: app, at: client.position() });
@@ -246,7 +249,7 @@ export function createShowing(p: ShowingParts) {
       return;
     }
     if (me !== run) return;
-    looked = strained = false;
+    looked = strained = gaveUp = false;
     how = null;
     set({ opened: got });
     p.opened(got, true);
@@ -303,7 +306,7 @@ export function createShowing(p: ShowingParts) {
     letGo(swap);
     turn = next;
     if (!swap) {
-      looked = false;
+      looked = gaveUp = false;
       how = null;
       clearScreens();
       now = { ...NOTHING, film, stage: film ? 'opening' : 'none' };
@@ -348,11 +351,13 @@ export function createShowing(p: ShowingParts) {
       run += 1;
       void show(now.opened);
     },
-    /** What's on now is broken for good: the screen says so. */
+    /** What's on now is broken for good: the other player may still have it, or the screen says so. */
     broke(why: Reason) {
       if (now.stage !== 'on' || now.on === 'tv') return;
-      if (why === 'format' && now.opened?.kind === 'file' && !looked) void suit(now.opened, run, why);
-      else fail(why);
+      const other = !gaveUp && (now.on === 'app' || !looked);
+      if (why !== 'format' || now.opened?.kind !== 'file' || !other) return fail(why);
+      gaveUp = true;
+      void suit(now.opened, run, why);
     },
     /** It plays without its sound or its picture. Perhaps it only has to be handed over in another way. */
     lacks(what: Lack) {
@@ -363,7 +368,7 @@ export function createShowing(p: ShowingParts) {
     },
     /** The page drops too many of its pictures. */
     struggles() {
-      if (now.stage !== 'on' || now.on !== 'video' || now.opened?.kind !== 'file' || strained) return;
+      if (now.stage !== 'on' || now.on !== 'video' || now.opened?.kind !== 'file' || strained || gaveUp) return;
       strained = p.handover.start(now.opened, turn, (found, phone) => {
         how = found;
         use(phone, 'app');

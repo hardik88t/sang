@@ -75,7 +75,8 @@ circles, reactions, lights, controls, words. So the page says where the picture 
   screen at which moment. It never starts by itself.
 - Words from the file come to the page ahead of their time (`player.words`). Pictures of words (PGS, VobSub, DVB) are drawn by the app.
 - A jump lands on the very picture, not on the nearest key picture.
-- When the phone's decoder gives up on a film, it's opened once more with the app's own.
+- When the phone's decoder gives up on a film, it's opened once more with the app's own. When that one can't either, the page
+  has the film from the same place, if it plays it.
 
 `FormatsTest.kt` tries every kind from `test/films.sh`, in the page and in the player, and writes what it measured into the notes.
 

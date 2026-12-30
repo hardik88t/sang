@@ -114,9 +114,9 @@ export function createPlayer(options: PlayerOptions) {
     whole: () => picture(wholePicture),
     came: () => loudness.again(),
   });
-  async function suited(film: Opened, weak = handover.known()) {
+  async function suited(film: Opened, weak: boolean, askApp = phone.look) {
     const { suit } = await fetched(() => import('./inside/suit.ts'));
-    return suit(film, { language: keep.get('sound-language'), askApp: phone.look, weak });
+    return suit(film, { language: keep.get('sound-language'), askApp, weak });
   }
   const handover = createHandover({
     client,
@@ -187,7 +187,7 @@ export function createPlayer(options: PlayerOptions) {
       captions.reset(film.captions ?? []);
       sounds.reset(film.audio ?? [], inFile && film.kind === 'file' ? (film.file ?? film.url) : null);
     },
-    suit: (film) => suited(film),
+    suit: (film, here) => suited(film, handover.known(), here ? null : phone.look),
     suited({ sound, mute, app }) {
       sounds.usualIs(sound);
       const player = app && phone.screen();

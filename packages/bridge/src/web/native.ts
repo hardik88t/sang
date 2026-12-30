@@ -73,7 +73,7 @@ export interface Native {
 
 export interface NativeApp {
   version: string;
-  /** The page shows only the film, though nobody asked for fullscreen: the clock and the battery go away meanwhile. */
+  /** The page shows only the film, though nobody asked for fullscreen: nothing of Android stays on the screen meanwhile. */
   onlyFilm(on: boolean): void;
   /** The app's own texts are in the page's language: tell it which. */
   language(to: string): void;

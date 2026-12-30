@@ -3,6 +3,7 @@
 #include "colours.h"
 #include <libavutil/imgutils.h>
 #include <math.h>
+#include <pthread.h>
 
 /** An empty picture as large as `like`, in memory that was used for an earlier one. */
 static int make_room(Plainer *p, AVFrame *to, const AVFrame *like, enum AVPixelFormat format) {
@@ -106,9 +107,19 @@ static int fill_table(Plainer *p, const AVFrame *film) {
   return 0;
 }
 
-static void from_table(const Colour *table, AVFrame *to, const AVFrame *from) {
+typedef struct {
+  const Colour *table;
+  AVFrame *to;
+  const AVFrame *from;
+  int row, end;
+} Rows;
+
+static void *from_table(void *some) {
+  const Rows *of = some;
+  const Colour *table = of->table;
+  const AVFrame *to = of->to, *from = of->from;
   const int half = 1 << (BITS - 1), last = from->height - 1;
-  for (int row = 0; row < from->height; row += 2) {
+  for (int row = of->row; row < of->end; row += 2) {
     // The last row twice when there is no pair for it.
     const int rows[2] = {row, FFMIN(row + 1, last)};
     const uint16_t *y[2], *u = (const uint16_t *)(from->data[1] + row / 2 * from->linesize[1]), *v = (const uint16_t *)(from->data[2] + row / 2 * from->linesize[2]);
@@ -147,6 +158,22 @@ static void from_table(const Colour *table, AVFrame *to, const AVFrame *from) {
       }
     }
   }
+  return NULL;
+}
+
+/** One processor of a phone takes longer for this than there is between two pictures. */
+static void all_from_table(const Plainer *p, AVFrame *to, const AVFrame *from) {
+  Rows part[8];
+  pthread_t thread[8];
+  const int parts = av_clip(p->threads, 1, 8), each = FFALIGN((from->height + parts - 1) / parts, 2);
+  int helpers = 0;
+  for (int i = 0; i < parts; i++) {
+    part[i] = (Rows){p->table, to, from, i * each, FFMIN((i + 1) * each, from->height)};
+    // The last part, and what nobody else can take, is done here.
+    if (i == parts - 1 || pthread_create(&thread[helpers], NULL, from_table, &part[i])) from_table(&part[i]);
+    else helpers++;
+  }
+  for (int i = 0; i < helpers; i++) pthread_join(thread[i], NULL);
 }
 
 int make_plainer(Plainer *p, AVFrame *to, const AVFrame *from) {
@@ -159,7 +186,7 @@ int make_plainer(Plainer *p, AVFrame *to, const AVFrame *from) {
     to_eight_bits(to, from);
     return 1;
   }
-  from_table(p->table, to, from);
+  all_from_table(p, to, from);
   to->colorspace = AVCOL_SPC_RGB;
   to->color_range = AVCOL_RANGE_JPEG;
   to->color_primaries = AVCOL_PRI_BT709;

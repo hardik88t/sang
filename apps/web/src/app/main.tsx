@@ -35,7 +35,7 @@ function draw() {
     </StrictMode>,
   );
 }
-// In the Android app, first hear from it what it can do. A browser loads that code only with a room.
-const native = window.sangNative && import('./native.ts').then((it) => it.startNative(router.history));
+// In the Android app, first hear from it what it can do. A browser never needs that part.
+const native = window.sangNative && import('./startNative.ts').then((it) => it.startNative(router.history));
 // The words of another language are there before the first drawing. English, which stands in the code, takes no time.
 Promise.allSettled([native, speak(document.documentElement.lang)]).then(draw);

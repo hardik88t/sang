@@ -60,16 +60,13 @@ class RoomFilmTest : OnRealSite() {
             "(() => { const real = HTMLVideoElement.prototype.getVideoPlaybackQuality; HTMLVideoElement.prototype.getVideoPlaybackQuality = function () { " +
                 "const { totalVideoFrames } = real.call(this); return { totalVideoFrames, droppedVideoFrames: Math.floor(totalVideoFrames / 2) } } })()",
         )
-        val apart = ArrayList<Int>()
-        try {
-            until("the app has the film", 60) {
-                apart += ((second() - inPage()) * 1000).roundToInt()
-                js("document.documentElement.hasAttribute('data-under')") == true
-            }
-        } finally {
-            note("Before a film went over, the app's player was this many ms from the page's: $apart")
-        }
+        until("the app's player has the film too, and goes along unseen", 60) { second() > 1 }
+        // Standing still the two get in step however long this phone hangs. A film that runs goes over too: handover.test.ts
+        // has slow and wavering phones for that, app-player.spec.ts a browser.
+        press("Pause")
+        until("the app has the film", 60) { js("document.documentElement.hasAttribute('data-under')") == true }
         val there = second()
+        press("Play")
         until("it's heard there") { onPlayer { volume } == 1f }
         until("its picture is on the page") { filmShows() }
         until("it goes on there") { second() > there + 2 }

@@ -90,6 +90,7 @@ FROM_KOTLIN(jlong, open)(JNIEnv *env, jobject self, jstring name, jbyteArray ext
     if (!d->early || !d->painter || !d->screen) goto wrong;
     d->painter->flags = SWS_BILINEAR;
     d->painter->threads = threads;
+    d->plainer.threads = threads;
     d->codec->thread_count = threads;
     d->codec->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
     d->codec->pkt_timebase = (AVRational){1, 1000000};

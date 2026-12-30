@@ -172,7 +172,6 @@ it('a film whose pictures the page drops goes to the app once, and its finished 
   put({ version: '1' });
   await opens('1');
   showing.struggles();
-  showing.struggles();
   expect(did).toEqual(['video loads', 'asks the app about 1']);
   expect(showing.get().on).toBe('video');
   takes();

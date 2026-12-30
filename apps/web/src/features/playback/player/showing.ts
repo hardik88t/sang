@@ -79,7 +79,6 @@ export function createShowing(p: ShowingParts) {
   let turn = -1;
   let run = 0;
   let looked = false; // inside this film
-  let strained = false; // it was to go over to the app's player
   let gaveUp = false; // one player couldn't play it: the other has it for good
   let how: Suited | null = null; // and this is how it's played here
   let arrived = false; // on its screen, with a first picture from where the room is
@@ -249,7 +248,7 @@ export function createShowing(p: ShowingParts) {
       return;
     }
     if (me !== run) return;
-    looked = strained = gaveUp = false;
+    looked = gaveUp = false;
     how = null;
     set({ opened: got });
     p.opened(got, true);
@@ -368,8 +367,8 @@ export function createShowing(p: ShowingParts) {
     },
     /** The page drops too many of its pictures. */
     struggles() {
-      if (now.stage !== 'on' || now.on !== 'video' || now.opened?.kind !== 'file' || strained || gaveUp) return;
-      strained = p.handover.start(now.opened, turn, (found, phone) => {
+      if (now.stage !== 'on' || now.on !== 'video' || now.opened?.kind !== 'file' || gaveUp) return;
+      p.handover.start(now.opened, turn, (found, phone) => {
         how = found;
         use(phone, 'app', true);
         p.suited(found);

@@ -3,6 +3,8 @@
 
 /** Makes plainer pictures of those that few screens, and no fast way to the screen, can take. */
 typedef struct {
+  /** How many of them may work on one picture. */
+  int threads;
   AVBufferPool *room;
   size_t size;
   // For HDR: what each brightness and colour becomes, and which film's colours it was made for.

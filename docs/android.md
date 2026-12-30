@@ -66,8 +66,9 @@ decoders of its own for what a phone lacks. Films the page plays well stay in th
 Some phones show only half of a film's pictures in a page, whatever the film: on one with a MediaTek chip the graphics driver took
 65 ms to let go of each. The app's own player showed them all. So the page counts (`strain.ts`), and when a fifth is dropped twice
 in a row the film goes over to the app's player while it plays (`handover.ts`): that one first goes along unseen and without a
-sound, and takes over once it's in step, so the room neither waits nor jumps. From then on films start there
-on this phone, and friends in a call are asked for pictures that WebView decodes by itself, not in the chip (`costly`).
+sound, and takes over once it's in step, so the room neither waits nor jumps. A phone too busy for that in half a minute
+tries again later, three times with one film. From then on films start there on this phone, and friends in a call are asked for
+pictures that WebView decodes by itself, not in the chip (`costly`).
 
 Its picture lies **under** the page (`Under.kt`). The page is clear there and draws everything else over it as always:
 circles, reactions, lights, controls, words. So the page says where the picture is (`player.place`) each time it moves.
@@ -89,7 +90,9 @@ every phone has it, before that it's up to its maker. VP9 is left to Android, wh
 
 - Their pictures go to the screen as red, green and blue. Up to Android 13 a surface refuses the colours films are stored in.
 - 10 bits and HDR have a fast way of their own (`colours.c`): no phone decodes H.264 with 10 bits by itself, so for those films
-  it's always used. HDR becomes what an ordinary screen shows.
+  it's always used. HDR becomes what an ordinary screen shows. That's a lot of work for each picture, so all processors share it:
+  with one alone a phone with eight small ones showed 9 pictures a second of an HDR film, now all 24.
+- 4K without a chip for it is too much for a small phone, whatever is left out: 4 pictures a second came on the screen.
 - Who draws on a surface keeps it, and the phone's decoder can't have it for the next film. So they hold it by a copy, and let
   that go with the film (`Renderers.kt`).
 
@@ -104,6 +107,9 @@ a changed one in, and dav1d (BSD) that its licence is shown: `/licences.txt` on 
   flat. In the app, with something in the ears, the page opens the mic with all three off and cleans the voice itself.
   `call.audio` says what is plugged in and whether the phone is in call mode. The app doesn't ask for Bluetooth, so WebView
   never picks a headset's own mic, which would do the same harm.
+- **On its side** a phone is low, so on every page Android's clock, battery and buttons go away (`Screen.kt`); a swipe from the edge
+  shows them for a moment. Where there's a line to swipe along instead of buttons it stays: it takes no room, and without it Android
+  wants two swipes to go back. A film alone on the page, or `fullscreen`, takes that away as well.
 - **Screen off.** WebView stops a film when its window is hidden. `SangWebView` doesn't tell it so while a call is on, or the
   film should play on, and `KeepAliveService` tells Android why the app is still busy.
 - **Saved films** are files the app gives to the page from `http://127.0.0.1`, behind a secret made at each start. WebView

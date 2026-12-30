@@ -4,7 +4,7 @@ import { answer, isKept, keepMe } from './answers.ts';
 import { orKept } from './extras.ts';
 import { film } from './film.ts';
 import type { Tell } from './names.ts';
-import { fill, fillForFilms, forgetOld, isPart, page, part } from './shell.ts';
+import { fill, fillForFilms, forgetBefore, forgetOld, isPart, page, part } from './shell.ts';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -15,7 +15,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   // The browser then asks for a page while this worker starts, so it costs no time.
   const ahead = self.registration.navigationPreload?.enable();
-  event.waitUntil(Promise.allSettled([forgetOld(), ahead]).then(() => self.clients.claim()));
+  event.waitUntil(Promise.allSettled([forgetOld(), forgetBefore(), ahead]).then(() => self.clients.claim()));
 });
 self.addEventListener('message', (event) => {
   const told = event.data as Tell;

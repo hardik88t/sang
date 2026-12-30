@@ -1,6 +1,6 @@
 // The app itself, kept on the device: Sang opens at once, also with a poor connection or none. Every build is kept as a
 // whole, so a page never gets half of one and half of another.
-import { SHELLS } from './names.ts';
+import { isBefore, SHELLS } from './names.ts';
 
 /** Written in by the build (vite/serviceWorker.ts). */
 declare const SHELL: {
@@ -50,6 +50,16 @@ export const fillForFilms = async () => fetchInto(await caches.open(mine), SHELL
 export async function forgetOld(): Promise<void> {
   const others = (await caches.keys()).filter((name) => isShell(name) && name !== mine);
   await Promise.all(others.slice(0, -1).map((name) => caches.delete(name)));
+}
+
+/**
+ * The Sang before this one kept its app and films under this address too, up to gigabytes that nothing here can play.
+ * Its worker keeps its app anew as long as it's the one that answers, so this waits until that is over.
+ */
+export async function forgetBefore(): Promise<void> {
+  await Promise.all((await caches.keys()).filter(isBefore).map((name) => caches.delete(name)));
+  const files = await navigator.storage?.getDirectory?.();
+  await files?.removeEntry('sang-prepared', { recursive: true }).catch(() => {}); // most devices have none
 }
 
 /** The page of the newest build that's here whole. Names come in the order they were made. */

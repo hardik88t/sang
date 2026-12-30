@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readOwn } from '../../src/auth/sessions.ts';
 import { signIn } from '../../src/auth/signin.ts';
+import { toText } from '../../src/core/bytes.ts';
 import { database } from '../../src/core/db.ts';
 import { users } from '../../src/db/schema/index.ts';
 import { PASSWORD, SITE, theSiteBefore } from '../before.ts';
@@ -36,6 +37,30 @@ describe('the first sign-in of someone from the Sang before', () => {
     expect(await signIn(db, { username: 'ana', password }, from, T, live)).toHaveProperty('word');
     expect(await signIn(db, { username: 'ana', password: 'wrong horse' }, from, T, live)).toEqual({ why: 'wrong' });
     expect(asked).toHaveLength(3);
+  });
+
+  it('isn’t asked about someone who is here already with the password they had there', async () => {
+    const { live, asked } = theSiteBefore();
+    const salt = new Uint8Array(16);
+    const typed = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, [
+      'deriveBits',
+    ]);
+    const how = { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100_000 };
+    const hash = new Uint8Array(await crypto.subtle.deriveBits(how, typed, 256));
+    await db.insert(users).values({
+      username: 'ana',
+      passHash: `pbkdf2$100000$${toText(salt)}$${toText(hash)}`,
+      role: 'user',
+      createdAt: T,
+      bringing: 'none',
+    });
+    expect(await signIn(db, { username: 'ana', password: 'wrong horse' }, from, T, live)).toEqual({ why: 'wrong' });
+    expect(await signIn(db, { username: 'ana', password }, from, T, live)).toHaveProperty('word');
+    // It's kept the new way from then on, and still the same password.
+    const [now] = await db.select({ passHash: users.passHash }).from(users);
+    expect(now?.passHash).toMatch(/^scrypt\$/);
+    expect(await signIn(db, { username: 'ana', password }, from, T, live)).toHaveProperty('word');
+    expect(asked).toEqual([]);
   });
 
   it('keeps the admin the admin', async () => {

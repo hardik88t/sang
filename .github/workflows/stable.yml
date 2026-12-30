@@ -1,0 +1,56 @@
+name: Stable
+# By hand only, on the rebuild's base branch. `deploy` puts the version that is on the beta live as stable: its checks
+# have passed, and people have used it. The other steps are for the switch from today's Sang: docs/switch.md.
+on:
+  # Does nothing: GitHub lets a workflow outside the default branch be started by hand only once it ran there.
+  push:
+    branches: ["claude/project-thread-jhenbk"]
+    paths: [".github/workflows/stable.yml"]
+  workflow_dispatch:
+    inputs:
+      step:
+        description: What to do
+        type: choice
+        options: [deploy, timer-off, address-to-stable, address-back, timer-on]
+        default: deploy
+
+permissions:
+  contents: read
+
+# Not beside a deploy of the beta: they share the database.
+concurrency:
+  group: deploy-beta
+  cancel-in-progress: false
+
+jobs:
+  stable:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/claude/project-thread-jhenbk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # as in deploy-beta.yml
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SANG_WORKER_DOMAIN: ${{ secrets.SANG_WORKER_DOMAIN }}
+      INFISICAL_PROJECT: ${{ secrets.INFISICAL_PROJECT }}
+      INFISICAL_IDENTITY: ${{ secrets.INFISICAL_IDENTITY }}
+      STEP: ${{ inputs.step }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - if: inputs.step == 'deploy'
+        name: Take what the beta runs
+        run: |
+          version="$(node apps/server/scripts/on-beta.ts)"
+          git checkout --quiet "${version##*-}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+      - if: inputs.step == 'deploy'
+        run: pnpm build
+      - if: inputs.step == 'deploy'
+        run: node apps/server/scripts/deploy.ts stable
+      - if: inputs.step != 'deploy'
+        run: node apps/server/scripts/switch.ts "$STEP"

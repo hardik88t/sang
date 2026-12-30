@@ -61,6 +61,13 @@ describe('a film in a row of objects', () => {
     expect(countOf(evenly('f', 40, 20))).toBe(2);
     expect(countOf(evenly('f', 0, 20))).toBe(1);
   });
+
+  it('or is one object by itself', () => {
+    const file = { base: 'f/film.mp4', size: 100, head: 100, chunk: 100, one: true as const };
+    expect([countOf(file), keysOf(file)]).toEqual([1, ['f/film.mp4']]);
+    expect(slices(file, 25, 99)).toEqual([{ key: 'f/film.mp4', offset: 25, length: 75 }]);
+    expect(slices(file, 0, -1)).toEqual([]);
+  });
 });
 
 describe('a stream', () => {

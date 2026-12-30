@@ -33,6 +33,17 @@ function read(stored: string): Stored | null {
   return { log2N: Number(log2N), r: Number(r), p: Number(p), salt: toBytes(salt), hash: toBytes(hash) };
 }
 
+/** As the Sang before this one kept them. It took a password as it was typed. */
+async function isOldMatch(password: string, stored: string): Promise<boolean | null> {
+  const [, iterations, salt, hash] = /^pbkdf2\$(\d+)\$([\w-]+)\$([\w-]{43})$/.exec(stored) ?? [];
+  if (!salt || !hash) return null;
+  const typed = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
+  const how = { name: 'PBKDF2', hash: 'SHA-256', salt: toBytes(salt), iterations: Number(iterations) };
+  return timingSafeEqual(new Uint8Array(await crypto.subtle.deriveBits(how, typed, BYTES * 8)), toBytes(hash));
+}
+
 export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const hash = await derive(password, salt, COST);
@@ -41,6 +52,8 @@ export async function hashPassword(password: string): Promise<string> {
 
 /** `stored`: the account's hash, or null when there's no such account: then it's false, after the same work. */
 export async function checkPassword(password: string, stored: string | null): Promise<boolean> {
+  const old = stored === null ? null : await isOldMatch(password, stored);
+  if (old !== null) return old;
   // Nobody's password, so that the time an answer takes doesn't tell which names exist.
   const nobody: Stored = { ...COST, salt: new Uint8Array(16), hash: new Uint8Array(BYTES) };
   const known = stored === null ? null : read(stored);
@@ -49,7 +62,7 @@ export async function checkPassword(password: string, stored: string | null): Pr
   return same && known !== null;
 }
 
-/** Was it made with less than today's cost? Then it's made again the next time the password is right. */
+/** Was it made with less than today's cost, or by the Sang before? Then it's made again the next time the password is right. */
 export function isOldHash(stored: string): boolean {
   const known = read(stored);
   return !known || known.log2N < COST.log2N || known.r < COST.r || known.p < COST.p;

@@ -164,6 +164,25 @@ const storage = createRoute({
   component: page(() => import('@/features/kept/StoragePage.tsx'), 'StoragePage'),
 });
 
+/** Addresses of the Sang before this one that people may have kept. Links to rooms and to shared things are the same. */
+const moved = (
+  [
+    ['/login', '/'],
+    ['/solo', '/'],
+    ['/libraries', '/library'],
+    ['/saved', '/you/downloads'],
+    ['/settings', '/you/settings'],
+  ] as const
+).map(([path, to]) =>
+  createRoute({
+    getParentRoute: () => root,
+    path,
+    beforeLoad: () => {
+      throw redirect({ to, replace: true });
+    },
+  }),
+);
+
 /** The room has the whole window to itself. */
 const room = createRoute({
   getParentRoute: () => inside,
@@ -208,6 +227,7 @@ export const router = createRouter({
   routeTree: root.addChildren([
     signIn,
     invite,
+    ...moved,
     inside.addChildren([
       framed.addChildren([
         home,

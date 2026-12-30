@@ -37,4 +37,4 @@ jobs:
       - name: Name the version
         run: echo "VERSION=$(TZ=Asia/Kolkata date +%Y.%m.%d.%H%M)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
       - run: pnpm build
-      - run: node apps/server/scripts/deploy.ts
+      - run: node apps/server/scripts/deploy.ts beta

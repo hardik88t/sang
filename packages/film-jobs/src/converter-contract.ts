@@ -2,7 +2,7 @@
 //
 // The converter has no internet and knows no address but the bucket's: it reads
 // and writes objects by their key at BUCKET_HOST, which the job's Durable Object
-// answers for that job's own keys only.
+// answers for that job's own keys only. A large object it reads in parts, with a Range.
 //
 //   PUT  /tasks/<id>   { do: …, … }  starts it. The same id again changes nothing.
 //   GET  /tasks/<id>                 how far it is, or 404 when this container never heard of it

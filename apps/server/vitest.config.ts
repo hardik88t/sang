@@ -11,6 +11,7 @@ export default defineConfig({
           DEV_SIGN_IN: 'yes',
           SITE_SECRET: 'only for tests',
           DRIVE_KEY: 'a key',
+          SWEEPS: 'yes',
           SETUP_CODE: 'the setup code',
           RELEASES_FROM: '7 refs/heads/base',
           TEST_MIGRATIONS: await readD1Migrations(`${import.meta.dirname}/migrations`),

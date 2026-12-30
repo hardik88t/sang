@@ -43,6 +43,12 @@ describe('password hashes', () => {
   it('take an accent typed either way', async () => {
     expect(await checkPassword('cafe\u0301 noir', await hashPassword('caf\u00e9 noir'))).toBe(true);
   });
+  it('may be of the Sang before this one, which took a password as it was typed', async () => {
+    expect(await checkPassword('correct horse', FROM_BEFORE)).toBe(true);
+    expect(await checkPassword('correct horsf', FROM_BEFORE)).toBe(false);
+    expect(await checkPassword('cafe\u0301 noir', WITH_ACCENT_BEFORE)).toBe(true);
+    expect(isOldHash(FROM_BEFORE)).toBe(true);
+  });
   it('say no when there is no account, or the hash cannot be read', async () => {
     for (const stored of [null, '', '-', 'pbkdf2$1$x']) expect(await checkPassword('anything', stored)).toBe(false);
     expect(await checkPassword('', '')).toBe(false);
@@ -103,3 +109,6 @@ describe('device names', () => {
 });
 
 const MADE_BY_PYTHON = 'scrypt$14$8$5$c29tZSBzYWx0IDE2IGJ5MQ$KvFR_uvkVRXudUs5FtM6HQHJP3uGz-eu-2zYfBagIHI';
+// Made by Python as well: 'correct horse', and 'cafe\u0301 noir' with its accent apart.
+const FROM_BEFORE = 'pbkdf2$100000$AAECAwQFBgcICQoLDA0ODw$V_LC8HOXSNUWQZsGKohGZjI8WD6krhZVBKgfe1PGKgk';
+const WITH_ACCENT_BEFORE = 'pbkdf2$100000$AAECAwQFBgcICQoLDA0ODw$4a_p7tF_uAs35eRC8ild0yjf6J2_uF_py8ORLUxLeg0';

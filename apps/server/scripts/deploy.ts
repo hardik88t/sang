@@ -1,13 +1,14 @@
-// Puts the built app on the beta address: database first, then the Worker, then a look whether it works.
-// If it doesn't, the version before goes back. Used by .github/workflows/deploy-beta.yml.
+// Puts the built app live, on the beta or as stable: database first, then the Worker, then a look whether it works.
+// If it doesn't, the version before goes back. Used by .github/workflows/deploy-beta.yml and stable.yml.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { betaDomain, writeConfig } from './config.ts';
+import { cloudflare } from './cloudflare.ts';
+import { betaDomain, DATABASE, SHARED, WORKER, writeConfig } from './config.ts';
 import { imageOf } from './converter-image.ts';
 import { keysOf } from './keys.ts';
 import { isLive } from './live.ts';
+import { TODAY } from './switch.ts';
 
-const NAME = 'sang-beta';
 const folder = `${import.meta.dirname}/..`;
 
 function wrangler(args: string[], input?: string): string {
@@ -32,10 +33,10 @@ const wranglerJson = <T>(args: string[]): T => JSON.parse(wrangler(args)) as T;
 
 function databaseId(): string {
   const find = () =>
-    wranglerJson<{ name: string; uuid: string }[]>(['d1', 'list', '--json']).find((d) => d.name === NAME)?.uuid;
+    wranglerJson<{ name: string; uuid: string }[]>(['d1', 'list', '--json']).find((d) => d.name === DATABASE)?.uuid;
   const found = find();
   if (found) return found;
-  wrangler(['d1', 'create', NAME, '--location', 'apac']);
+  wrangler(['d1', 'create', DATABASE, '--location', 'apac']);
   const made = find();
   if (!made) throw new Error('The database was not made');
   return made;
@@ -55,18 +56,6 @@ async function converter(): Promise<string | null> {
   }
 }
 
-/** The Worker behind an address; null when Cloudflare doesn't say. */
-async function workerAt(hostname: string): Promise<string | null> {
-  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const answer = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${account}/workers/domains?${new URLSearchParams({ hostname })}`,
-    { headers: { authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` }, signal: AbortSignal.timeout(20_000) },
-  );
-  if (!answer.ok) return null;
-  const { result } = (await answer.json()) as { result: { hostname: string; service: string }[] };
-  return result.find((d) => d.hostname === hostname)?.service ?? null;
-}
-
 /** The version that is live now; null on the very first deploy. */
 function liveVersion(config: string): string | null {
   try {
@@ -83,25 +72,35 @@ function liveVersion(config: string): string | null {
   }
 }
 
-const live = process.env.SANG_WORKER_DOMAIN;
+const main = process.env.SANG_WORKER_DOMAIN;
 const version = process.env.VERSION;
-if (!live || !version) throw new Error('Set SANG_WORKER_DOMAIN and VERSION');
+const which = process.argv[2] === 'stable' ? 'stable' : 'beta';
+if (!main || !version) throw new Error('Set SANG_WORKER_DOMAIN and VERSION');
 
-const domain = betaDomain(live);
-const worker = await workerAt(live).catch(() => null);
+const there = cloudflare();
+// Its clean-up at night deletes every film in the shared bucket that its own database doesn't know.
+if (SHARED && (await there.timersOf(TODAY)).length) throw new Error('Turn off the timer of today’s Sang first');
+
+const worker = await there.workerAt(main).catch(() => null);
+const isMoved = worker === WORKER.stable;
 if (!worker)
   console.warn('::warning::The Worker of today’s Sang was not found, so its accounts can’t sign in here yet.');
+const domain = which === 'beta' ? betaDomain(main) : isMoved ? main : null;
 const config = writeConfig({
+  which,
+  shared: SHARED,
   domain,
   databaseId: databaseId(),
   version,
-  live: worker ? { domain: live, worker } : null,
+  // Who had an account in today's Sang can sign in on the beta. Once this one has the address, there's nobody to ask.
+  live: which === 'beta' && worker && !isMoved ? { domain: main, worker } : null,
   releasesFrom: `${process.env.GITHUB_REPOSITORY_ID} ${process.env.GITHUB_REF}`,
-  converter: await converter(),
+  // The beta has none of its own once stable works on the films.
+  converter: which === 'beta' && SHARED ? null : await converter(),
 });
 const before = liveVersion(config);
 wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', '-c', config]);
-const keys = await keysOf('beta');
+const keys = await keysOf(which);
 if (Object.keys(keys).length) deployWith(keys, config);
 else wrangler(['deploy', '-c', config]);
 if (
@@ -112,6 +111,10 @@ if (
   wrangler(['secret', 'put', 'SITE_SECRET', '-c', config], randomBytes(32).toString('base64url'));
 }
 
+if (!domain) {
+  console.info(`Version ${version} is there as ${WORKER[which]}. It has no address yet: docs/switch.md.`);
+  process.exit(0);
+}
 // The first time, Cloudflare still has to make the address and its certificate.
 const wrong = await isLive(domain, version, { patience: before ? 60_000 : 300_000 });
 if (!wrong) console.info(`Version ${version} is live.`);

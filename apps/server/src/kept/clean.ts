@@ -37,9 +37,12 @@ async function everythingIn(bucket: R2Bucket): Promise<Map<string, Found>> {
 type Files = { [K in 'file' | 'poster' | 'captions' | 'half']: string | null };
 const parse = <T>(text: string | null) => (text === null ? null : (JSON.parse(text) as T));
 
-/** Files no film has and no job needs, such as what a job left behind when it broke off. */
+/**
+ * Files no film has and no job needs, such as what a job left behind when it broke off. None where the bucket may hold
+ * films that this database doesn't know: there they'd all be taken for such files.
+ */
 async function strays(env: Env): Promise<Map<string, number>> {
-  if (!env.FILMS) return new Map();
+  if (!env.FILMS || env.SWEEPS !== 'yes') return new Map();
   const found = await everythingIn(env.FILMS);
   // Read after the bucket was: a film that came in between isn't on that list.
   const [films, jobs, sounds, leaving] = await batch(database(env), [

@@ -4,7 +4,9 @@ import type { Said } from '@sang/words';
 
 const NEW_NAME = /^[a-z0-9][a-z0-9_.-]{1,23}$/;
 // Names that would read as the site itself speaking.
-const RESERVED = new Set('admin administrator moderator official root sang sang-beta support system'.split(' '));
+const RESERVED = new Set(
+  'admin administrator moderator official root sang sang-beta sang-stable support system'.split(' '),
+);
 
 /** Why this can't be a new account's name, or null. */
 export function nameProblem(username: string): Said | null {

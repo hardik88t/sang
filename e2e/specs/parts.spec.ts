@@ -4,7 +4,7 @@ import { SANG } from '../kit/beta.ts';
 import { makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
 import { expect, test } from '../kit/test.ts';
-import { plays, putOn } from '../kit/watching.ts';
+import { openAdd, plays, putOn } from '../kit/watching.ts';
 
 /** In a room, which goes on in its corner while they look at other pages. */
 async function inRoomInCorner(who: Person) {
@@ -93,6 +93,8 @@ test.describe('once a newer Sang has taken its place', () => {
     await asha.open(`/r/${(await asha.makeRoom()).id}`);
     await putOn(asha, world.films.add('Harbour.mp4', makeFilm('one minute').file));
     await expect.poll(() => plays(page)).toBe(true);
+    await openAdd(page);
+    await expect(page.getByRole('searchbox')).toBeVisible();
     await replace(page);
     await putOn(asha, world.films.add('Ferry.mkv', makeFilm('MKV with AC-3').file, 'video/x-matroska'));
     await expect(page.getByText('This film’s sound or picture can’t play yet. There’s a new Sang.')).toBeVisible();

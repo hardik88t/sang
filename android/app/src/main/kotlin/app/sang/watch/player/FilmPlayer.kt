@@ -16,6 +16,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -78,9 +79,24 @@ class FilmPlayer(
         var seeking = true
         private var drawn = false
         var failed: ErrorCode? = null
+        /** Where it stands, until it goes on from there. */
+        private var from: Long? = at.ms
+
+        /**
+         * The sound of some phones starts half a second after it's told to, and the film stands still until then. The page
+         * counts on by itself from what it hears, so it isn't told that it plays before it does. Where a film has no sound
+         * for a while nothing says that it started, but its place does.
+         */
+        val moves get() = player.isPlaying && (from?.let { player.currentPosition - it > SURELY || !player.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO) } ?: true)
 
         init {
             player.addListener(this)
+            player.addAnalyticsListener(object : AnalyticsListener {
+                override fun onAudioPositionAdvancing(eventTime: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) {
+                    from = null
+                    if (loaded === this@Loaded) say()
+                }
+            })
             player.setVideoSurfaceView(under.picture)
             player.setVideoFrameMetadataListener { from, due, _, _ ->
                 pictures.update { now -> now?.let { it.first + 1 to due } }
@@ -95,7 +111,12 @@ class FilmPlayer(
             if (abs(to.ms - player.currentPosition) < 20) return
             seeking = true
             drawn = false
+            from = to.ms
             player.seekTo(to.ms)
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) from = player.currentPosition
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -274,7 +295,7 @@ class FilmPlayer(
                     now.playbackState == Player.STATE_READY -> PlayerPhase.READY
                     else -> PlayerPhase.LOADING
                 },
-                playing = now.isPlaying,
+                playing = here.moves,
                 seeking = here.seeking && here.failed == null,
                 at = at,
                 atWall = wall,
@@ -305,6 +326,9 @@ class FilmPlayer(
         val KINDS = DefaultExtractorsFactory().setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
         val MOVIE: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
         val DECODER_ERRORS = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
+
+        /** Further than this from where it stood, in milliseconds: it moves. */
+        const val SURELY = 300
 
         val Double.ms get() = (this * 1000).toLong().coerceAtLeast(0)
 

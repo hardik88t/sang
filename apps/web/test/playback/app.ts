@@ -25,6 +25,8 @@ export class App implements NativePlayer {
   opened: Parameters<NativePlayer['open']>[0] | null = null;
   /** Its film never comes. */
   stuck = false;
+  /** After a jump its sound starts this much later, and the film with it. */
+  late = 0;
   #states = new Set<(state: PlayerState) => void>();
   #words = new Set<(words: PlayerWords) => void>();
   #last = '';
@@ -92,14 +94,18 @@ export class App implements NativePlayer {
       this.opened = film;
       this.film = new FakePlayer(this.world, 350, 60, this.stuck ? 1e9 : 400);
       this.film.length = 3600;
-      if (film.at) this.film.seek(film.at);
+      if (film.at) this.#jump(film.at);
       this.film.setRate(film.rate);
       this.#was = film.at;
     });
   }
   play = () => this.#hears('play', () => this.film?.play());
   pause = () => this.#hears('pause', () => this.film?.pause());
-  seek = (to: number) => this.#hears(`seek ${to}`, () => this.film?.seek(to));
+  seek = (to: number) => this.#hears(`seek ${to}`, () => this.#jump(to));
+  #jump(to: number) {
+    this.film?.seek(to);
+    if (this.late) this.film?.stall(350 + this.late, true);
+  }
   rate = (rate: number) => this.#hears(`rate ${rate}`, () => this.film?.setRate(rate));
   sound: NativePlayer['sound'] = (to) => void this.asked.push(`sound ${JSON.stringify(to)}`);
   captions: NativePlayer['captions'] = (to) => void this.asked.push(`captions ${JSON.stringify(to)}`);

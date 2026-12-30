@@ -2,7 +2,7 @@
 // player may show them all, and then the film goes over to it while it plays. That player first goes along unseen and
 // without a sound, and takes over once it's in step. So the room doesn't wait, and nothing jumps.
 import type { Timers } from '@sang/kit';
-import { createEngine, type PlaybackClient, type Secs } from '@sang/sync';
+import { createEngine, type Ms, type PlaybackClient, type Secs } from '@sang/sync';
 import type { Suited } from './inside/suit.ts';
 import type { PhoneScreen } from './phone.ts';
 import type { Keep } from './state.ts';
@@ -14,6 +14,9 @@ const SPARE_S = 10;
 const MOST_MS = 30_000;
 /** Further off than this it jumps, as long as nobody sees it. */
 const JUMP_S = 0.2;
+/** And it's in step when it was for this long: a player says its place once a second, and where it just landed it may still
+    wait for its sound. */
+const SURE_MS = 1_200;
 /** Kept on this device: films start in the app's own player. */
 const KEPT = 'pictures';
 
@@ -35,13 +38,14 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
   const along = createEngine({ client: { ...client, online: () => true, tell: () => true }, timers, ahead });
   let next: { screen: PhoneScreen; take(): void } | null = null;
   let turns = 0;
+  let since: Ms | null = null; // in step since then
   let stopTimer: (() => void) | null = null;
 
   function stop() {
     turns += 1;
     stopTimer?.();
     if (next) along.use(null);
-    next = stopTimer = null;
+    next = stopTimer = since = null;
   }
   function giveUp() {
     const screen = next?.screen;
@@ -84,7 +88,9 @@ export function createHandover({ client, timers, ahead, keep, page, phone, ask }
       if (!next || !room) return;
       const { ready, seeking, paused } = next.screen.read();
       const off = Math.abs(along.time() - client.position());
-      if (!ready || seeking || paused === room.running || off > next.screen.limits.nudge.from) return;
+      const inStep = ready && !seeking && paused !== room.running && off <= next.screen.limits.nudge.from;
+      since = inStep ? (since ?? timers.now()) : null;
+      if (since === null || timers.now() - since < SURE_MS) return;
       if (page.read().paused === room.running) return; // paused on this device only
       const { take } = next;
       stop();

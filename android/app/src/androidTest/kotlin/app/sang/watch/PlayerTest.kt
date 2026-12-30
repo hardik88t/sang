@@ -60,6 +60,20 @@ class PlayerTest : WithPlayer() {
         until("it's told") { js("end") == "gone" }
     }
 
+    /** The page counts on by itself from what it hears: too early a "playing" puts it ahead of the film. */
+    @Test fun saysThatItPlaysOnceItMoves() {
+        open("films/h264.ac3.mkv", at = 1.0)
+        ask("call('player.play')")
+        until("it plays") { state().getDouble("at") > 2.5 }
+        ask("call('player.seek', { to: 5 })")
+        until("it went on there") { state().getDouble("at") > 6.5 }
+        for ((one, next) in heard("player").zipWithNext()) {
+            if (!one.getBoolean("playing") || next.getBoolean("seeking")) continue
+            val by = one.getDouble("at") + (next.getDouble("atWall") - one.getDouble("atWall")) / 1000
+            assertEquals("$one, then $next", by, next.getDouble("at"), 0.2)
+        }
+    }
+
     @Test fun jumpsToTheVeryPicture() = jumpsIn("films/h264.ac3.mkv")
 
     @Test fun jumpsToTheVeryPictureWithItsOwnDecoder() {

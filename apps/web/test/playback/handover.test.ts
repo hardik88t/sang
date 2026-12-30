@@ -98,6 +98,23 @@ it('goes over in the middle of the film: nobody waits, nothing jumps, and it sta
   expect(handover.known()).toBe(true);
 });
 
+it.each([300, 350, 400, 450, 500])(
+  'takes over only once it is surely in step: a phone’s sound can start %i ms after a jump',
+  async (late) => {
+    const { world, app, asha, ravi, start, waits, onPage } = await room();
+    app.late = late;
+    await start();
+    let ms = 0;
+    while (onPage() && ms < 30_000) {
+      expect(waits(50)).toBe(false);
+      ms += 50;
+    }
+    expect(onPage()).toBe(false);
+    expect(apart(asha, ravi)).toBeLessThan(0.05);
+    expect(worst(world, 10_000, asha, ravi)).toBeLessThan(0.05);
+  },
+);
+
 it('goes along with whatever the room does meanwhile', async () => {
   const { world, asha, ravi, start, onPage } = await room();
   await start();

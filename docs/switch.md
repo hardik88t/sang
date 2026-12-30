@@ -27,7 +27,8 @@ have to use the same address. A film that is being copied tells only the pages o
 
 - `gh api -X PUT repos/<owner>/<repo>/actions/workflows/deploy.yml/disable`, or **Actions, Deploy Worker, Disable workflow**.
   Each merge to `main` would otherwise put today's Sang live again, which takes the address back and turns its clean-up on.
-- Stable's keys are in Infisical, environment `stable`: `DRIVE_KEY`. Google lets that key be used from the main address.
+- Google lets the `DRIVE_KEY` be used from the main address. Stable takes the beta's keys from Infisical, unless its own
+  environment `stable` has one.
 - The old data was turned over on a copy, and the numbers were looked at.
 - Nobody is watching, and today's Sang is copying no film: `SELECT count(*) FROM copies WHERE state NOT IN ('ready', 'failed')`
   gives 0. The beta is making none either: `SELECT count(*) FROM film_jobs WHERE ended_at IS NULL`.

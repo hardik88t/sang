@@ -1,5 +1,7 @@
 // Finds how a film can be played by this browser. Fetched only for a film that needs it: it brings the media tools.
+
 import type { PlayerLook } from '@sang/bridge';
+import { t } from '@sang/words';
 import { Unfetched } from '@/ui';
 import { type Feeding, type FeedOptions, feedPieces } from '../pieces/feed.ts';
 import { type MediaTools, webTools } from '../sound/tools.ts';
@@ -59,7 +61,9 @@ export async function suit(
   if (plan.do === 'nothing')
     throw new CannotOpen(
       'picture',
-      `This film’s picture is ${plan.picture}, which this browser can’t show. Another browser or device may.`,
+      t('This film’s picture is {picture}, which this browser can’t show. Another browser or device may.', {
+        picture: plan.picture,
+      }),
     );
   if (plan.do === 'play') return { feed: null, sound: plan.sound, mute: plan.mute };
   const { picture, sound, mute } = plan;

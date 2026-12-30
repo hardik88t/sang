@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Button, Sheet } from '@/ui';
 import { STEPS } from './steps.tsx';
 
@@ -15,12 +16,12 @@ export const KeyboardGuide = ({
   <Sheet
     open={open}
     onClose={onClose}
-    title="Keep the keyboard off the film"
+    title={t('Keep the keyboard off the film')}
     broad
     actions={
       <>
-        <p className="self-center text-muted text-small">Icons and names differ a little between keyboards.</p>
-        <Button onClick={onShow}>Show me where</Button>
+        <p className="self-center text-muted text-small">{t('Icons and names differ a little between keyboards.')}</p>
+        <Button onClick={onShow}>{t('Show me where')}</Button>
       </>
     }
   >
@@ -31,9 +32,9 @@ export const KeyboardGuide = ({
             {art}
           </svg>
           <h3 className="mt-1.5 font-semibold text-small leading-tight">
-            {i + 1}. {title}
+            {i + 1}. {t(title)}
           </h3>
-          <p className="mt-0.5 text-micro text-muted leading-snug">{text}</p>
+          <p className="mt-0.5 text-micro text-muted leading-snug">{t(text)}</p>
         </li>
       ))}
     </ol>

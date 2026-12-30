@@ -1,6 +1,7 @@
 import type { Held } from '@sang/film-jobs';
 import { randomId } from '@sang/kit';
 import { IsZip, type LinkFilm, linkFilm, Problem, type ProblemKind } from '@sang/library';
+import type { Said } from '@sang/words';
 import type { Env } from '../core/env.ts';
 import { type FoundVideo, ofLink } from '../library/sites.ts';
 import { jobOf } from './jobs.ts';
@@ -14,7 +15,7 @@ export const HOLD = { ms: 4 * 60_000, everyMs: 15_000, bytes: 256 * 1024 };
 /** What came of asking. Only plain things: an error loses what it knows on its way from one object to another. */
 export type Looked =
   | { film: LinkFilm; until: number | null }
-  | { problem: { kind: ProblemKind; text: string; maybe: boolean }; isZip: boolean };
+  | { problem: { kind: ProblemKind; text: Said; maybe: boolean }; isZip: boolean };
 
 /** Asks a link, inside the object. `hold` keeps its connection, and says until when. */
 export async function lookAt(link: string, hold: (open: Held) => Promise<number>): Promise<Looked> {

@@ -26,9 +26,9 @@ describe('what goes wrong', () => {
   });
 
   it('is told to the person when they can do something about it', async () => {
-    const answer = errorResponse(new Refused('slow_down', 'Wait a bit', { wait: 12.3 }), 'GET /x');
+    const answer = errorResponse(new Refused('slow_down', 'Sign in first', { wait: 12.3 }), 'GET /x');
     expect([answer.status, answer.headers.get('retry-after')]).toEqual([ERROR_STATUS.slow_down, '13']);
-    expect(await answer.json()).toEqual({ error: { code: 'slow_down', text: 'Wait a bit', wait: 12.3 } });
+    expect(await answer.json()).toEqual({ error: { code: 'slow_down', text: 'Sign in first', wait: 12.3 } });
   });
 
   it('is logged without the values of a failed query', async () => {

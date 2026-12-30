@@ -1,4 +1,5 @@
 import { type PlaylistDetails, routes, type VideoCard } from '@sang/protocol';
+import { heard, t } from '@sang/words';
 import { api } from '@/app/api.ts';
 import { queryClient } from '@/app/queries.ts';
 import { count, say } from '@/ui';
@@ -23,7 +24,7 @@ export function forgetPlayed(keys: readonly string[]) {
 /** Off their pages. Undo opens the links again. What's public is there for everyone, so it stays. */
 export async function takeOffShared(videos: readonly VideoCard[]) {
   const theirs = videos.filter((video) => video.visibility !== 'public');
-  if (!theirs.length) return say('What’s public is listed for everyone, so it stays', { bad: true });
+  if (!theirs.length) return say(t('What’s public is listed for everyone, so it stays'), { bad: true });
   const keys = theirs.map((video) => video.key);
   let links: (string | null)[] = [];
   const done = await doIt(async () => {
@@ -46,7 +47,9 @@ export async function takeOffPlaylist({ id, name, share }: PlaylistDetails) {
 function sayTakenOff(what: string, links: readonly (string | null)[]) {
   const all = links.filter((share) => share !== null);
   const undo = () => void doIt(() => Promise.all(all.map((share) => api(library.open, { share }))));
-  say(`${what} is off your list`, { ...(all.length ? { action: { label: 'Undo', onClick: undo } } : {}) });
+  say(t('{what} is off your list', { what }), {
+    ...(all.length ? { action: { label: t('Undo'), onClick: undo } } : {}),
+  });
 }
 
 /** Out of their Library, or by the admin out of someone else's. */
@@ -77,8 +80,8 @@ export async function takeOut(playlist: { id: string; name: string }, keys: read
       for (const key of order.filter((one) => keys.includes(one)))
         await api(playlists.move, { id: playlist.id, key, after: order[order.indexOf(key) - 1] ?? null });
     });
-  say(`Took ${count(keys.length, 'video')} out of ${playlist.name}`, {
-    ...(undoable ? { action: { label: 'Undo', onClick: undo } } : {}),
+  say(t('Took {videos} out of {name}', { videos: count(keys.length, 'video'), name: playlist.name }), {
+    ...(undoable ? { action: { label: t('Undo'), onClick: undo } } : {}),
   });
 }
 
@@ -91,15 +94,16 @@ export function hideVideos(playlist: string, keys: readonly string[], hidden: bo
 export const keepCopy = (key: string) =>
   doIt(async () => {
     const { state } = await api(kept.keep, { key });
-    say(state === 'ready' ? 'Sang has a copy of it' : 'Sang is getting a copy. Its page shows how far that is');
+    say(state === 'ready' ? t('Sang has a copy of it') : t('Sang is getting a copy. Its page shows how far that is'));
   });
 
 /** The same for all of a playlist, as far as there's room. */
 export const keepCopies = (playlist: string) =>
   doIt(async () => {
     const { kept: n, left, why } = await api(kept.keepAll, { id: playlist });
-    const reason = why ? `. ${why}` : '';
-    if (!n) say(why ?? 'There is nothing in it to keep', { bad: true });
-    else if (left) say(`Sang has ${n} of ${n + left}, or is getting them${reason}`, { bad: true });
-    else say(n === 1 ? 'Sang has a copy, or is getting it' : `Sang has all ${n}, or is getting them`);
+    const reason = why ? `. ${heard(why)}` : '';
+    if (!n) say(why ? heard(why) : t('There is nothing in it to keep'), { bad: true });
+    else if (left)
+      say(`${t('Sang has {n} of {all}, or is getting them', { n, all: n + left })}${reason}`, { bad: true });
+    else say(n === 1 ? t('Sang has a copy, or is getting it') : t('Sang has all {n}, or is getting them', { n }));
   });

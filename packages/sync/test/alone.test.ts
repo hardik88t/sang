@@ -38,7 +38,7 @@ function open(world: World, kept: Kept = { room: new Map(), resume: null }) {
       ask: (async (kind: keyof Asks, input: never) => {
         if (kind === 'progress.save') return void places.push(input);
         const { key, title } = input as Asks['film.open']['in'];
-        if (key === 'bad') return { ok: false, text: 'That link refused.' };
+        if (key === 'bad') return { ok: false, text: 'Couldn’t reach that link.' };
         return { ok: true, key, title, kind: 'film', length: 100 };
       }) as never,
     }),

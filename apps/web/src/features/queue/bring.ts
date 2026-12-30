@@ -1,5 +1,6 @@
 import { type Item, QUEUE_MAX, routes, type SPEEDS } from '@sang/protocol';
 import type { Along } from '@sang/sync';
+import { heard, t } from '@sang/words';
 import { api, sentence } from '@/app/api.ts';
 import { queryClient } from '@/app/queries.ts';
 import type { Pick } from '@/app/room.ts';
@@ -71,7 +72,7 @@ async function ofLink(link: string): Promise<Brought> {
   const { videos, playlists, problems } = await openLink(link);
   const [list] = playlists;
   if (list) return ofPlaylist(list.id);
-  if (!videos.length) throw new Error(problems[0]?.text ?? 'Sang can’t open that link');
+  if (!videos.length) throw new Error(problems[0] ? heard(problems[0].text) : t('Sang can’t open that link'));
   return { items: videos.map(itemOf) };
 }
 
@@ -87,7 +88,11 @@ export function queueUp(player: Player, brought: Brought) {
   if (!player.room.get().film && !player.room.get().view?.opening) return putOn(player, brought);
   const { items, name } = brought;
   if (!player.ask({ do: 'add', items, ...(name ? { name } : {}) })) return false;
-  say(`In the queue: ${name ?? (items.length === 1 ? items[0]?.title : count(items.length, 'video'))}`);
+  say(
+    t('In the queue: {title}', {
+      title: name ?? (items.length === 1 && items[0] ? items[0].title : count(items.length, 'video')),
+    }),
+  );
   return true;
 }
 
@@ -96,7 +101,7 @@ async function then(player: Player, find: Promise<Brought>, act: typeof putOn): 
   try {
     const brought = await find;
     if (brought.items.length && act(player, brought)) return true;
-    say(brought.items.length ? 'No connection just now' : 'There are no videos in it', { bad: true });
+    say(brought.items.length ? t('No connection just now') : t('There are no videos in it'), { bad: true });
   } catch (error) {
     say(error instanceof Error && error.constructor === Error ? error.message : sentence(error), { bad: true });
   }

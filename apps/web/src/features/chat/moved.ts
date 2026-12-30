@@ -1,10 +1,13 @@
 import type { ShownLine } from '@sang/moments/web';
+import { t } from '@sang/words';
 
 /** "mira", "mira and leo", "mira and 2 others" */
 function names(all: readonly string[]): string {
   const [first = '', second] = all;
   if (!second) return first;
-  return all.length === 2 ? `${first} and ${second}` : `${first} and ${all.length - 1} others`;
+  return all.length === 2
+    ? t('{first} and {second}', { first, second })
+    : t('{first} and {n} others', { first, n: all.length - 1 });
 }
 
 /** Everyone once, by the last thing they did: who came in, then who left. */
@@ -13,7 +16,9 @@ function inWords(run: readonly ShownLine[]): string {
   return [true, false]
     .map((here) => ({ here, who: [...last].filter(([, isIn]) => isIn === here).map(([name]) => name) }))
     .filter(({ who }) => who.length)
-    .map(({ here, who }) => `${names(who)} ${here ? 'joined' : 'left'}`)
+    .map(({ here, who }) =>
+      here ? t('{names} joined', { names: names(who) }) : t('{names} left', { names: names(who) }),
+    )
     .join(' · ');
 }
 

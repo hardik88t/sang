@@ -1,3 +1,4 @@
+import type { Said } from '@sang/words';
 import type { Film } from './playback.ts';
 
 /**
@@ -11,4 +12,4 @@ export interface Asks {
   'progress.save': { in: { accounts: string[]; key: string; at: number; length: number | null }; out: undefined };
 }
 
-export type OpenedFilm = ({ ok: true } & Omit<Film, 'host'>) | { ok: false; text: string };
+export type OpenedFilm = ({ ok: true } & Omit<Film, 'host'>) | { ok: false; text: Said };

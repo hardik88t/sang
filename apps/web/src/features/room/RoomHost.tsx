@@ -1,4 +1,5 @@
 import { CLOSE, routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { UserX } from 'lucide-react';
@@ -44,7 +45,7 @@ export function RoomHost() {
   useEffect(() => {
     if (!ended || !mini) return;
     leaveRoom();
-    if (ended !== 'left' && ended !== 'elsewhere') say('The room closed');
+    if (ended !== 'left' && ended !== 'elsewhere') say(t('The room closed'));
   }, [ended, mini]);
   if (!session || (ended && mini)) return null;
   if (ended) return <Over session={session} why={ended} />;
@@ -76,10 +77,10 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
   const { inCall } = useStore(call.self);
   const me = useQuery(meQuery).data?.viewer?.username ?? '';
   const { data: details } = useQuery(ask(routes.rooms.get, { id }));
-  const name = info?.name ?? details?.name ?? 'Room';
+  const name = info?.name ?? details?.name ?? t('Room');
   const block = useMutation({
     mutationFn: (person: string) => api(routes.rooms.block, { id, name: person }),
-    onSuccess: (_, person) => say(`${person} can’t come back in`),
+    onSuccess: (_, person) => say(t('{person} can’t come back in', { person })),
     onError: (error) => say(sentence(error), { bad: true }),
   });
 
@@ -124,7 +125,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
         }
         circles={<OverRoom session={session} />}
         call={<JoinCall call={call} nameOf={(id) => people.find((person) => person.id === id)?.name} />}
-        notice={film.slots.notice ?? (status.is === 'lost' && 'Connection lost. Coming back…')}
+        notice={film.slots.notice ?? (status.is === 'lost' && t('Connection lost. Coming back…'))}
         side={{
           chat: <RoomChat session={session} {...film.chat} onCustomize={customize} />,
           queue: film.queue,
@@ -137,7 +138,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
                   ? [
                       [
                         {
-                          label: `Block ${person.name} from this room`,
+                          label: t('Block {name} from this room', { name: person.name }),
                           icon: UserX,
                           danger: true,
                           onSelect: () => block.mutate(person.name),

@@ -1,4 +1,5 @@
 import { type RouteOutput, routes } from '@sang/protocol';
+import { heard, t } from '@sang/words';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { api, sentence } from '@/app/api.ts';
@@ -48,7 +49,7 @@ export function AddHost({
       if (choice.what === 'play') return go(watchAt(video.key, { at: momentIn(choice.link) }));
       if (choice.what === 'room')
         return onOpen({ is: 'intoRoom', bring: { title: video.title, what: { add: video.key } } });
-      if (!isOffered) say(told(got, to?.name), { action: { label: 'Open', onClick: () => go(videoAt(video.key)) } });
+      if (!isOffered) say(told(got, to?.name), { action: { label: t('Open'), onClick: () => go(videoAt(video.key)) } });
     },
   });
   // A room, an invite, a sign-in link: they lead somewhere here, and what they say is nobody else's business.
@@ -76,7 +77,11 @@ export function AddHost({
       kindOf={kindOf}
       start={text}
       busy={add.isPending ? add.variables.what : null}
-      error={add.error ? sentence(add.error) : (problem?.text ?? (none ? 'Your Library is full' : null))}
+      error={
+        add.error
+          ? sentence(add.error)
+          : ((problem && heard(problem.text)) ?? (none ? t('Your Library is full') : null))
+      }
       onAdd={take}
       onNewRoom={() => onOpen({ is: 'newRoom' })}
       {...(to ? { to: to.name } : {})}
@@ -85,14 +90,18 @@ export function AddHost({
   );
 }
 
-function told({ videos, added, left, problems }: Got, to = 'your Library'): string {
+function told({ videos, added, left, problems }: Got, list?: string): string {
   const said = added
-    ? `Added ${count(added, 'video')} to ${to}`
-    : `${videos.length > 1 ? 'They were' : 'It was'} there already`;
+    ? list
+      ? t('Added {videos} to {list}', { videos: count(added, 'video'), list })
+      : t('Added {videos} to your Library', { videos: count(added, 'video') })
+    : videos.length > 1
+      ? t('They were there already')
+      : t('It was there already');
   const missed = left
-    ? `. ${count(left, 'video')} didn’t fit`
+    ? t('{videos} didn’t fit', { videos: count(left, 'video') })
     : problems.length
-      ? `. ${count(problems.length, 'link')} didn’t open`
+      ? t('{links} didn’t open', { links: count(problems.length, 'link') })
       : '';
-  return said + missed;
+  return missed ? `${said}. ${missed}` : said;
 }

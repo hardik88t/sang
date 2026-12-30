@@ -1,4 +1,5 @@
 import type { QueueItem } from '@sang/protocol';
+import { t } from '@sang/words';
 import { ArrowUpToLine, GripVertical, History, ListPlus, ListX, Play, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
@@ -55,11 +56,11 @@ export function QueuePanel({ player, me, alone, cards, onAdd, onSave }: QueuePan
   const { now, earlier } = queue;
   const jump = (item: QueueItem) => player.ask({ do: 'jump', item: item.id });
   const added = (item: QueueItem) => (alone ? null : byWhom(item, me));
-  const does = alone ? 'Play it now' : 'Play it now for everyone';
+  const does = alone ? t('Play it now') : t('Play it now for everyone');
   return (
     <div className="flex flex-col gap-1 pt-3">
       <Button look={now ? 'plain' : 'main'} wide icon={Plus} onClick={onAdd}>
-        Add videos
+        {t('Add videos')}
       </Button>
       {earlier.length > 0 && (
         <button
@@ -68,17 +69,20 @@ export function QueuePanel({ player, me, alone, cards, onAdd, onSave }: QueuePan
           onClick={() => setBefore(!before)}
           className="mt-2 flex h-11 items-center gap-3 rounded-field text-left text-label text-muted mouse:hover:text-text"
         >
-          <History size={18} aria-hidden /> {before ? 'Hide' : 'Show'} what was on before ({earlier.length})
+          <History size={18} aria-hidden />
+          {before
+            ? t('Hide what was on before ({n})', { n: earlier.length })
+            : t('Show what was on before ({n})', { n: earlier.length })}
         </button>
       )}
       {before && (
-        <ul aria-label="Earlier" className="opacity-70">
+        <ul aria-label={t('Earlier')} className="opacity-70">
           {earlier.map((item) => (
             <Row
               key={item.id}
               item={item}
               card={cards.get(item.key)}
-              sub="Play it again"
+              sub={t('Play it again')}
               does={does}
               onPlay={() => jump(item)}
             />
@@ -86,23 +90,30 @@ export function QueuePanel({ player, me, alone, cards, onAdd, onSave }: QueuePan
         </ul>
       )}
       {now && (
-        <section aria-label="Playing now" className="mt-2">
-          <h3 className="mb-1 font-semibold text-muted text-small">Playing now</h3>
+        <section aria-label={t('Playing now')} className="mt-2">
+          <h3 className="mb-1 font-semibold text-muted text-small">{t('Playing now')}</h3>
           <ul>
             <Row item={now} card={cards.get(now.key)} sub={added(now)} on />
           </ul>
         </section>
       )}
       {rows.length > 0 ? (
-        <section aria-label="Next" className="mt-2">
+        <section aria-label={t('Next')} className="mt-2">
           <div className="flex min-h-9 items-center">
-            <h3 className="flex-1 font-semibold text-muted text-small">Next · {count(rows.length, 'video')}</h3>
+            <h3 className="flex-1 font-semibold text-muted text-small">
+              {t('Next')} · {count(rows.length, 'video')}
+            </h3>
             <MoreMenu
-              name="the queue"
+              name={t('the queue')}
               groups={[
                 [
-                  onSave && { label: 'Save as a playlist', icon: ListPlus, onSelect: onSave },
-                  { label: 'Empty the queue', icon: ListX, danger: true, onSelect: () => player.ask({ do: 'clear' }) },
+                  onSave && { label: t('Save as a playlist'), icon: ListPlus, onSelect: onSave },
+                  {
+                    label: t('Empty the queue'),
+                    icon: ListX,
+                    danger: true,
+                    onSelect: () => player.ask({ do: 'clear' }),
+                  },
                 ],
               ]}
               className="-mr-2"
@@ -124,12 +135,12 @@ export function QueuePanel({ player, me, alone, cards, onAdd, onSave }: QueuePan
                 shift={drag.shift(i)}
                 menu={[
                   [
-                    { label: 'Play it now', icon: Play, onSelect: () => jump(item) },
-                    i > 0 && { label: 'Play it next', icon: ArrowUpToLine, onSelect: () => move(i, 0) },
+                    { label: t('Play it now'), icon: Play, onSelect: () => jump(item) },
+                    i > 0 && { label: t('Play it next'), icon: ArrowUpToLine, onSelect: () => move(i, 0) },
                   ],
                   [
                     {
-                      label: 'Take out',
+                      label: t('Take out'),
                       icon: Trash2,
                       danger: true,
                       onSelect: () => player.ask({ do: 'remove', item: item.id }),
@@ -143,8 +154,10 @@ export function QueuePanel({ player, me, alone, cards, onAdd, onSave }: QueuePan
       ) : (
         <p className="mt-4 text-center text-label text-muted">
           {now
-            ? 'Nothing comes after this yet.'
-            : `Nothing is on yet. What you add plays${alone ? ' here' : ' for everyone'}.`}
+            ? t('Nothing comes after this yet.')
+            : alone
+              ? t('Nothing is on yet. What you add plays here.')
+              : t('Nothing is on yet. What you add plays for everyone.')}
         </p>
       )}
     </div>
@@ -215,7 +228,7 @@ function Row({
         <button
           type="button"
           data-row-handle
-          aria-label={`Move ${item.title}. Up and down with the arrow keys`}
+          aria-label={t('Move {title}. Up and down with the arrow keys', { title: item.title })}
           className="-mr-2 grid h-full w-11 shrink-0 cursor-grab touch-none place-items-center rounded-field text-faint active:cursor-grabbing"
           onPointerDown={(e) => handle.of.down(e, handle.at)}
           onPointerMove={handle.of.move}

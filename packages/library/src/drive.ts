@@ -1,3 +1,4 @@
+import type { Said } from '@sang/words';
 import { type Answer, askJson, type Google, listOf, Problem, type ProblemKind, record, textOf } from './ask.ts';
 import { type KeyState, keyState } from './key.ts';
 import { isDriveId } from './links.ts';
@@ -24,7 +25,7 @@ export interface DriveFilm {
 const reasonOf = ({ data }: Answer) => textOf(listOf(record(data.error).errors)[0]?.reason);
 /** Not about the film but about Sang's key, so the same for every film. */
 const REFUSED = 'Google refuses this Sang’s key for Drive. Whoever runs Sang sees what to do on the Admin page.';
-const KEY: Partial<Record<KeyState, [ProblemKind, string]>> = {
+const KEY: Partial<Record<KeyState, [ProblemKind, Said]>> = {
   wrong: ['off', REFUSED],
   site: ['off', REFUSED],
   service: ['off', REFUSED],

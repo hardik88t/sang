@@ -1,4 +1,5 @@
 import type { ChatReact } from '@sang/protocol/room';
+import { t } from '@sang/words';
 import { SmilePlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -48,14 +49,14 @@ export function MessageReacts({
         ref={smiley}
         type="button"
         className="sang-chat-smiley"
-        aria-label="React to this message"
+        aria-label={t('React to this message')}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         <SmilePlus />
       </button>
       {open && (
-        <fieldset ref={box} className="sang-chat-choices" aria-label="Pick a reaction">
+        <fieldset ref={box} className="sang-chat-choices" aria-label={t('Pick a reaction')}>
           {choices.map((emoji) => (
             <button key={emoji} type="button" onClick={() => pick(emoji)}>
               {emoji}
@@ -72,7 +73,7 @@ export function MessageReacts({
                 key={emoji}
                 type="button"
                 title={names}
-                aria-label={`${emoji} from ${names}`}
+                aria-label={t('{emoji} from {names}', { emoji, names })}
                 aria-pressed={who.some((w) => w.account === me)}
                 onClick={() => pick(emoji)}
               >

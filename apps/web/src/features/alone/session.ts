@@ -3,6 +3,7 @@ import { SITE_RULES } from '@sang/room';
 import { RoomClient } from '@sang/room-client';
 import { localRoom } from '@sang/room-client/local';
 import { makePlayback } from '@sang/sync';
+import { t } from '@sang/words';
 import { sentence } from '@/app/api.ts';
 import { native } from '@/app/native.ts';
 import { type AloneFilm, type AloneSession, currentAlone, type Pick, setAlone } from '@/app/room.ts';
@@ -60,7 +61,7 @@ export function watchAlone(me: string): AloneSession {
       const { items, name } = await following(list, key, shuffle);
       if (newest() && items.length) player.ask({ do: 'add', items, ...(name ? { name } : {}) });
     } catch {
-      if (newest()) say('What comes after it couldn’t be found', { bad: true });
+      if (newest()) say(t('What comes after it couldn’t be found'), { bad: true });
     }
   }
 

@@ -1,5 +1,6 @@
 import { derive } from '@sang/kit';
 import { routes, SHARED } from '@sang/protocol';
+import { t } from '@sang/words';
 import { QueryObserver } from '@tanstack/react-query';
 import { Info, ListPlus } from 'lucide-react';
 import { ask } from '@/app/api.ts';
@@ -28,9 +29,9 @@ export function followFilmMenu(player: Player, room: string | undefined, tell: (
     const line = download;
     tell((does) => [
       [
-        at && { label: 'Film details', icon: Info, onSelect: () => does.details(at.key) },
+        at && { label: t('Film details'), icon: Info, onSelect: () => does.details(at.key) },
         at && {
-          label: 'Save to playlist',
+          label: t('Save to playlist'),
           icon: ListPlus,
           onSelect: () => does.save({ keys: [at.key], title: at.title }),
         },

@@ -1,4 +1,5 @@
 import type { Account, AdminRoom, NewLink } from '@sang/protocol';
+import { t } from '@sang/words';
 import { Copy, Share2 } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import type { ApiError } from '@/app/api.ts';
@@ -15,9 +16,9 @@ export interface MadeLink extends NewLink {
 export function LinkSheet({ link, onClose }: { link: MadeLink; onClose: () => void }) {
   const { whose, path, expiresAt } = link;
   const url = `${location.origin}${path}`;
-  const what = whose ? `Sign-in link for ${whose}` : 'Invite link';
-  const ends = `It works once and ends ${until(expiresAt, Date.now())}. It isn’t shown again.`;
-  const send = () => void sendLink(url, whose ? 'Sign in to Sang' : 'Join me on Sang', 'Link copied');
+  const what = whose ? t('Sign-in link for {whose}', { whose }) : t('Invite link');
+  const ends = t('It works once and ends {when}. It isn’t shown again.', { when: until(expiresAt, Date.now()) });
+  const send = () => void sendLink(url, whose ? t('Sign in to Sang') : t('Join me on Sang'), t('Link copied'));
   return (
     <Sheet
       open
@@ -27,11 +28,11 @@ export function LinkSheet({ link, onClose }: { link: MadeLink; onClose: () => vo
         <>
           {canSend() && (
             <Button icon={Share2} onClick={send}>
-              Send it
+              {t('Send it')}
             </Button>
           )}
-          <Button look="main" icon={Copy} onClick={() => void copyLink(url, 'Link copied')}>
-            Copy link
+          <Button look="main" icon={Copy} onClick={() => void copyLink(url, t('Link copied'))}>
+            {t('Copy link')}
           </Button>
         </>
       }
@@ -41,8 +42,8 @@ export function LinkSheet({ link, onClose }: { link: MadeLink; onClose: () => vo
       </p>
       <p className="text-label text-muted">
         {whose
-          ? `Whoever opens it is signed in as ${whose}, so send it only to them. ${ends}`
-          : `Whoever opens it can make an account. ${ends}`}
+          ? t('Whoever opens it is signed in as {whose}, so send it only to them. {ends}', { whose, ends })
+          : t('Whoever opens it can make an account. {ends}', { ends })}
       </p>
     </Sheet>
   );
@@ -71,18 +72,20 @@ export function NewPersonSheet({
     <Sheet
       open
       onClose={onClose}
-      title="Make an account"
-      note="For someone an invite link doesn’t suit. Tell them the password yourself; they can change it under You."
+      title={t('Make an account')}
+      note={t(
+        'For someone an invite link doesn’t suit. Tell them the password yourself; they can change it under You.',
+      )}
       actions={
         <Button look="main" type="submit" form={form} busy={busy} disabled={!username.trim() || !password}>
-          Make it
+          {t('Make it')}
         </Button>
       }
     >
       <form id={form} onSubmit={submit} className="space-y-4">
         <Field
-          label="Username"
-          hint="2 to 24 letters, numbers, - _ or a dot"
+          label={t('Username')}
+          hint={t('2 to 24 letters, numbers, - _ or a dot')}
           autoComplete="off"
           autoCapitalize="none"
           autoCorrect="off"
@@ -93,8 +96,8 @@ export function NewPersonSheet({
           error={error?.field === 'password' ? null : error?.message}
         />
         <PasswordField
-          label="Password"
-          hint="At least 8 characters"
+          label={t('Password')}
+          hint={t('At least 8 characters')}
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -112,18 +115,27 @@ interface AskProps {
 }
 
 export const DeletePerson = ({ person, ...ask }: AskProps & { person: Account }) => (
-  <Confirm open title={`Delete the account of ${person.username}?`} verb="Delete the account" {...ask}>
-    Their Library, playlists, rooms and history go with it, for everyone. This can’t be undone.
+  <Confirm
+    open
+    title={t('Delete the account of {username}?', { username: person.username })}
+    verb={t('Delete the account')}
+    {...ask}
+  >
+    {t('Their Library, playlists, rooms and history go with it, for everyone. This can’t be undone.')}
   </Confirm>
 );
 
 export const CloseRoom = ({ room, ...ask }: AskProps & { room: AdminRoom }) => (
   <Confirm
     open
-    title={room.shown ? `Close ${roomName(room)}?` : `Close this room of ${room.owner}?`}
-    verb="Close the room"
+    title={
+      room.shown
+        ? t('Close {name}?', { name: roomName(room) })
+        : t('Close this room of {owner}?', { owner: room.owner })
+    }
+    verb={t('Close the room')}
     {...ask}
   >
-    Everyone inside is sent out, and the room and its chat are deleted. This can’t be undone.
+    {t('Everyone inside is sent out, and the room and its chat are deleted. This can’t be undone.')}
   </Confirm>
 );

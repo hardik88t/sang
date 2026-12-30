@@ -1,6 +1,8 @@
 // The seek bar's sums: where a finger is in the film, what the bar says, and
 // what has been loaded or saved.
 import type { Secs } from '@sang/sync';
+import { t } from '@sang/words';
+import { count } from '@/ui/words.ts';
 import type { Chapter, Range } from '../player/types.ts';
 
 /** 1:02:03, 2:05. */
@@ -14,20 +16,22 @@ export function clockText(secs: Secs): string {
 /** The same for someone who hears it: "1 hour 2 minutes 3 seconds". */
 export function spokenTime(secs: Secs): string {
   const s = Math.max(0, Math.floor(secs));
-  const parts: Array<[number, string]> = [
+  const parts = [
     [Math.floor(s / 3600), 'hour'],
     [Math.floor(s / 60) % 60, 'minute'],
     [s % 60, 'second'],
-  ];
+  ] as const;
   return (
     parts
       .filter(([n]) => n)
-      .map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`)
-      .join(' ') || '0 seconds'
+      .map(([n, one]) => count(n, one))
+      .join(' ') || count(0, 'second')
   );
 }
 export const barText = (time: Secs, length: Secs, chapter?: string): string =>
-  `${spokenTime(time)} of ${spokenTime(length)}${chapter ? `, ${chapter}` : ''}`;
+  [t('{at} of {length}', { at: spokenTime(time), length: spokenTime(length) }), ...(chapter ? [chapter] : [])].join(
+    ', ',
+  );
 
 export const placeAt = (x: number, bar: { left: number; width: number }, length: Secs): Secs =>
   Math.max(0, Math.min(1, (x - bar.left) / Math.max(1, bar.width))) * length;

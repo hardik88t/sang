@@ -1,5 +1,6 @@
 import { CallSession, iceServers, isBlocked } from '@sang/call/web';
 import type { RoomClient } from '@sang/room-client';
+import { heard, t } from '@sang/words';
 import { native } from '@/app/native.ts';
 import { prefs } from '@/app/prefs.ts';
 import { say } from '@/ui';
@@ -19,17 +20,18 @@ export function openCall(room: RoomClient): { call: CallSession; close: () => vo
     onTurnedOff: (what, by) =>
       say(
         what === 'mic'
-          ? `${by} muted you. Tap your circle and press the mic to talk again.`
-          : `${by} turned off your camera. Tap your circle to turn it back on.`,
+          ? t('{by} muted you. Tap your circle and press the mic to talk again.', { by })
+          : t('{by} turned off your camera. Tap your circle to turn it back on.', { by }),
       ),
   });
   /** In the app there are no browser settings, and it can open the right ones. */
   const tell = (error: string) => {
     const { app } = phone;
-    if (!app || !isBlocked(error)) return say(error, { bad: true });
-    say(`Android doesn’t let Sang use your ${error.startsWith('Camera') ? 'camera' : 'microphone'}`, {
+    if (!app || !isBlocked(error)) return say(heard(error), { bad: true });
+    const camera = error.startsWith('Camera');
+    say(camera ? t('Android doesn’t let Sang use your camera') : t('Android doesn’t let Sang use your microphone'), {
       bad: true,
-      action: { label: 'Settings', onClick: () => app.openSettings('app') },
+      action: { label: t('Settings'), onClick: () => app.openSettings('app') },
     });
   };
   let said = '';
@@ -44,7 +46,7 @@ export function openCall(room: RoomClient): { call: CallSession; close: () => vo
     }),
     call.blocked.subscribe(() => {
       if (!call.blocked.get()) return;
-      say('Tap anywhere to hear the call');
+      say(t('Tap anywhere to hear the call'));
       addEventListener('pointerdown', hear, { once: true, capture: true });
     }),
   ];

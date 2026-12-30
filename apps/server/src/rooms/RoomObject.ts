@@ -3,6 +3,7 @@ import { randomId } from '@sang/kit';
 import { CLOSE, PING, PONG } from '@sang/protocol';
 import { type Caller, type RoomConfig, RoomCore } from '@sang/room';
 import type { FilmNews, PlaybackRoom } from '@sang/sync/room';
+import type { Said } from '@sang/words';
 import type { Env } from '../core/env.ts';
 import { forLog } from '../core/errors.ts';
 import type { RoomNow } from '../db/schema/index.ts';
@@ -230,7 +231,7 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   /** A film nobody here may see any more. If it's on, it stops, and the chat says why. */
-  takeOff(film: string, why: string) {
+  takeOff(film: string, why: Said) {
     this.#with((core) => core.part<PlaybackRoom>('playback').takeOff(film, why));
   }
 

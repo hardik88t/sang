@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { ChevronsLeft, ChevronsRight, LockOpen } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useSelect, useStore } from '@/app/useStore.ts';
@@ -79,7 +80,7 @@ export function FilmStage({ playback, empty, said, onFull, onSmall, onPick, keys
 
       {boost !== null && !mini && (
         <p className="words-on-film pointer-events-none absolute inset-x-0 top-3 text-center font-semibold text-label">
-          2× for everyone
+          {t('2× for everyone')}
         </p>
       )}
       {text && (
@@ -101,7 +102,8 @@ export function FilmStage({ playback, empty, said, onFull, onSmall, onPick, keys
         >
           <span className="numbers flex items-center gap-1 font-semibold text-body">
             {skip.secs < 0 ? <ChevronsLeft size={24} aria-hidden /> : null}
-            {Math.abs(skip.secs)} s{skip.secs > 0 ? <ChevronsRight size={24} aria-hidden /> : null}
+            {t('{n} s', { n: Math.abs(skip.secs) })}
+            {skip.secs > 0 ? <ChevronsRight size={24} aria-hidden /> : null}
           </span>
         </div>
       )}
@@ -109,7 +111,7 @@ export function FilmStage({ playback, empty, said, onFull, onSmall, onPick, keys
         // High enough that a second tap in the same place can't skip once it's gone.
         <div className="absolute inset-x-0 bottom-[22%] grid place-items-center">
           <Button look="film" icon={LockOpen} onClick={() => look.set({ locked: false })}>
-            Tap to unlock
+            {t('Tap to unlock')}
           </Button>
         </div>
       )}

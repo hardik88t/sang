@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import type { AloneSession } from '@/app/room.ts';
 import { say } from '@/ui';
 import { goOn, joined, take } from '../queue/bring.ts';
@@ -16,7 +17,7 @@ export async function moveTo(id: string, { playback }: AloneSession, go: () => P
   if (!film || !others) return goOn(player, taken);
   const { item, queue } = taken.along;
   player.ask({ do: 'add', items: [item, ...(queue?.items ?? [])] });
-  say(`In the queue: ${item.title}`, {
-    action: { label: 'Play it now', onClick: () => void goOn(player, taken) },
+  say(t('In the queue: {title}', { title: item.title }), {
+    action: { label: t('Play it now'), onClick: () => void goOn(player, taken) },
   });
 }

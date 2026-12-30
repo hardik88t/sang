@@ -1,3 +1,4 @@
+import { type Phrase, t } from '@sang/words';
 import {
   AudioLines,
   Bluetooth,
@@ -21,7 +22,7 @@ import { SLEEP_MINUTES, type SleepChoice } from '../player/sleep.ts';
 import { pickTv } from './FilmControls.tsx';
 import { Late, Speed } from './settings-steps.tsx';
 
-const TITLES: Record<SettingsStep, string> = {
+const TITLES: Record<SettingsStep, Phrase> = {
   all: 'Film settings',
   speed: 'Playback speed',
   captions: 'Captions',
@@ -31,21 +32,25 @@ const TITLES: Record<SettingsStep, string> = {
   sleep: 'Sleep timer',
   late: 'Bluetooth delay',
 };
-const NOTES: Partial<Record<SettingsStep, string>> = {
+const NOTES: Partial<Record<SettingsStep, Phrase>> = {
   sound: 'Only you hear it. The others keep theirs.',
   size: 'Only on this device.',
   sleep: 'Pauses the film for everyone.',
   late: 'Bluetooth headphones sound a moment late. If you hear things after the others do, this device starts that much earlier.',
 };
-const SIZE_WORDS: Record<CaptionSize, string> = {
+const SIZE_WORDS: Record<CaptionSize, Phrase> = {
   small: 'Small',
   normal: 'Normal',
   large: 'Large',
   huge: 'Extra large',
 };
-const seconds = (s: number) => `${s > 0 ? '+' : '−'}${Math.abs(s).toFixed(1)} s`;
+const seconds = (s: number) => `${s > 0 ? '+' : '−'}${t('{n} s', { n: Math.abs(s).toFixed(1) })}`;
 const sleepWords = (choice: SleepChoice, left: number | null) =>
-  choice === null ? 'Off' : choice === 'end' ? 'At the end of the film' : `${left} min left`;
+  choice === null
+    ? t('Off')
+    : choice === 'end'
+      ? t('At the end of the film')
+      : t('{left} min left', { left: left ?? 0 });
 
 /** A file of their own for this film. It stays on this device. */
 function OwnFile({ label, accept, onFile }: { label: string; accept: string; onFile: (file: File) => void }) {
@@ -80,7 +85,9 @@ function Delay({ value, onChange }: { value: number; onChange: (to: number) => v
   );
   return (
     <div className="mt-4">
-      <p className="mb-2 text-label text-muted">{value ? `${seconds(value)} from its own time` : 'Out of step?'}</p>
+      <p className="mb-2 text-label text-muted">
+        {value ? t('{time} from its own time', { time: seconds(value) }) : t('Out of step?')}
+      </p>
       <div className="flex flex-wrap gap-2">
         {by(-0.5)}
         {by(-0.1)}
@@ -88,7 +95,7 @@ function Delay({ value, onChange }: { value: number; onChange: (to: number) => v
         {by(0.5)}
         {value !== 0 && (
           <Button small look="quiet" onClick={() => onChange(0)}>
-            Reset
+            {t('Reset')}
           </Button>
         )}
       </div>
@@ -127,32 +134,38 @@ export function FilmSettings({
   const { qualities } = movie;
   const quality = qualities.list[qualities.now];
   const link = (to: SettingsStep, icon: Option<string>['icon'], value: string) => (
-    <LinkRow icon={icon} label={TITLES[to]} value={value} onClick={() => show(to)} />
+    <LinkRow icon={icon} label={t(TITLES[to])} value={value} onClick={() => show(to)} />
   );
   const steps: Record<SettingsStep, () => ReactNode> = {
     all: () => (
       <Rows>
-        {link('speed', Gauge, view && view.rate !== 1 ? `${view.rate}×` : 'Normal')}
-        {link('captions', Captions, captions.loading ? 'Loading…' : (caption?.label ?? 'Off'))}
-        {link('size', TypeOutline, SIZE_WORDS[captionSize])}
+        {link('speed', Gauge, view && view.rate !== 1 ? `${view.rate}×` : t('Normal'))}
+        {link('captions', Captions, captions.loading ? t('Loading…') : (caption?.label ?? t('Off')))}
+        {link('size', TypeOutline, t(SIZE_WORDS[captionSize]))}
         {link(
           'sound',
           AudioLines,
-          sound?.label ?? (movie.mute ? 'Can’t play here' : (sounds.usual ?? 'The film’s own')),
+          sound?.label ?? (movie.mute ? t('Can’t play here') : (sounds.usual ?? t('The film’s own'))),
         )}
-        {qualities.list.length > 1 && link('quality', SignalHigh, quality ? `${quality.height}p` : 'Automatic')}
+        {qualities.list.length > 1 && link('quality', SignalHigh, quality ? `${quality.height}p` : t('Automatic'))}
         {movie.on !== 'youtube' && (
           <LinkRow
             icon={Ratio}
-            label="Picture"
-            value={zoom.scale > 1 ? `Zoomed ${zoom.scale.toFixed(1)}×` : fill ? 'Fills the screen' : 'Whole'}
+            label={t('Picture')}
+            value={
+              zoom.scale > 1
+                ? t('Zoomed {n}×', { n: zoom.scale.toFixed(1) })
+                : fill
+                  ? t('Fills the screen')
+                  : t('Whole')
+            }
             onClick={() => look.set(zoom.scale > 1 ? { zoom: FIT } : { fill: !fill })}
           />
         )}
         {player.tv && movie.on !== 'youtube' && (
           <LinkRow
             icon={Cast}
-            label="Play on a TV"
+            label={t('Play on a TV')}
             value={player.tv.state.get().name ?? undefined}
             onClick={() => {
               onClose();
@@ -161,14 +174,23 @@ export function FilmSettings({
           />
         )}
         {link('sleep', Moon, sleepWords(sleep.choice, player.sleep.left()))}
-        {link('late', Bluetooth, player.ahead.get() ? `${Math.round(player.ahead.get() * 1000)} ms` : 'Off')}
+        {link(
+          'late',
+          Bluetooth,
+          player.ahead.get() ? t('{n} ms', { n: Math.round(player.ahead.get() * 1000) }) : t('Off'),
+        )}
         {!finger && (
-          <LinkRow icon={Keyboard} label="Keys" value="?" onClick={() => look.set({ settings: null, keys: true })} />
+          <LinkRow
+            icon={Keyboard}
+            label={t('Keys')}
+            value="?"
+            onClick={() => look.set({ settings: null, keys: true })}
+          />
         )}
         <LinkRow
           icon={Settings}
-          label="More settings"
-          note="Chat pop-ups, effects, the sound of calls"
+          label={t('More settings')}
+          note={t('Chat pop-ups, effects, the sound of calls')}
           onClick={onMore}
         />
       </Rows>
@@ -177,27 +199,27 @@ export function FilmSettings({
     captions: () => (
       <>
         <ChoiceList
-          label="Captions"
+          label={t('Captions')}
           value={captions.on ?? ''}
           onChange={(id) => player.captions.pick(id || null)}
           options={[
-            { value: '', label: 'Off' },
+            { value: '', label: t('Off') },
             ...captions.list.map((c) => ({
               value: c.id,
               label: c.label,
-              ...(c.own ? { note: 'From this device' } : {}),
+              ...(c.own ? { note: t('From this device') } : {}),
             })),
           ]}
         />
         {movie.on !== 'youtube' && (
           <OwnFile
-            label="Use a file from this device"
+            label={t('Use a file from this device')}
             accept=".srt,.vtt,text/vtt"
             onFile={(file) =>
               void file
                 .arrayBuffer()
                 .then((bytes) => player.captions.addOwn(file.name, new Uint8Array(bytes)))
-                .then((read) => read || say(`There are no captions in “${file.name}”`))
+                .then((read) => read || say(t('There are no captions in “{name}”', { name: file.name })))
             }
           />
         )}
@@ -208,39 +230,39 @@ export function FilmSettings({
     ),
     size: () => (
       <ChoiceList
-        label="Caption size"
+        label={t('Caption size')}
         value={captionSize}
         onChange={playback.setCaptionSize}
-        options={(Object.keys(CAPTION_SIZES) as CaptionSize[]).map((value) => ({ value, label: SIZE_WORDS[value] }))}
+        options={(Object.keys(CAPTION_SIZES) as CaptionSize[]).map((value) => ({ value, label: t(SIZE_WORDS[value]) }))}
       />
     ),
     sound: () =>
       onTv ? (
         <p className="text-muted">
-          A TV plays the film’s own sound. Another track plays again once the film is back on this device.
+          {t('A TV plays the film’s own sound. Another track plays again once the film is back on this device.')}
         </p>
       ) : (
         <>
           <ChoiceList
-            label="Sound track"
+            label={t('Sound track')}
             value={sounds.on ?? ''}
             onChange={(id) => void player.sounds.pick(id || null)}
             options={[
-              { value: '', label: sounds.usual ?? 'The film’s own' },
+              { value: '', label: sounds.usual ?? t('The film’s own') },
               ...sounds.list.map((s) => ({
                 value: s.id,
                 label: s.label,
-                ...(s.own ? { note: 'From this device' } : {}),
+                ...(s.own ? { note: t('From this device') } : {}),
               })),
             ]}
           />
           {sounds.tracks === 'looking' && (
             <p role="status" className="mt-2 text-label text-muted">
-              Looking for more in the file…
+              {t('Looking for more in the file…')}
             </p>
           )}
           <OwnFile
-            label="Use a sound file from this device"
+            label={t('Use a sound file from this device')}
             accept="audio/*,.mka,.m4a,.ac3,.dts"
             onFile={(file) => void player.sounds.addOwn(file.name, file)}
           />
@@ -249,28 +271,28 @@ export function FilmSettings({
       ),
     quality: () => (
       <ChoiceList
-        label="Picture quality"
+        label={t('Picture quality')}
         value={String(qualities.now)}
         onChange={(n) => player.setQuality(Number(n))}
         options={[
-          { value: '-1', label: 'Automatic', note: 'As good as your connection allows' },
+          { value: '-1', label: t('Automatic'), note: t('As good as your connection allows') },
           ...qualities.list.map((q, i) => ({ value: String(i), label: `${q.height}p` })),
         ]}
       />
     ),
     sleep: () => (
       <ChoiceList
-        label="Sleep timer"
+        label={t('Sleep timer')}
         value={String(sleep.choice)}
         onChange={(to) => player.sleep.set(to === 'null' ? null : to === 'end' ? 'end' : Number(to))}
         options={[
-          { value: 'null', label: 'Off' },
+          { value: 'null', label: t('Off') },
           ...SLEEP_MINUTES.map((min) => ({
             value: String(min),
-            label: `After ${min} minutes`,
+            label: t('After {min} minutes', { min }),
             ...(sleep.choice === min ? { note: sleepWords(min, player.sleep.left()) } : {}),
           })),
-          { value: 'end', label: 'At the end of the film' },
+          { value: 'end', label: t('At the end of the film') },
         ]}
       />
     ),
@@ -279,13 +301,14 @@ export function FilmSettings({
   const last = useRef<SettingsStep>('all');
   if (step) last.current = step; // it leaves as it was
   const at = step ?? last.current;
+  const note = NOTES[at];
   return (
     <Sheet
       open={open}
       onClose={onClose}
       by={playback.corner}
-      title={TITLES[at]}
-      note={at === 'speed' && !playback.alone ? 'Changes for everyone.' : NOTES[at]}
+      title={t(TITLES[at])}
+      note={at === 'speed' && !playback.alone ? t('Changes for everyone.') : note && t(note)}
       {...(at === 'all' ? {} : { onBack: () => show('all') })}
     >
       {steps[at]()}

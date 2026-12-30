@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { ChevronDown, ListVideo, Share2, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button, cx, Emblem, IconButton, type MenuGroups, MoreMenu, people } from '@/ui';
@@ -18,15 +19,14 @@ export interface FilmHead {
   facts?: string;
 }
 
-/** What takes someone alone, and their film, into a room. */
-export const TOGETHER = 'Watch together';
-
 const DOT = { good: 'bg-ok', coming: 'bg-warn', lost: 'bg-live' } as const;
 
 /** "4 here · you, mira, leo and noor" */
 export function whoIsHere({ here, me }: Pick<RoomHead, 'here' | 'me'>): string {
   const others = here.filter((name) => name !== me);
-  return others.length ? `${others.length + 1} here · ${people(['you', ...others], 4)}` : 'Only you here';
+  return others.length
+    ? t('{n} here · {names}', { n: others.length + 1, names: people([t('you'), ...others], 4) })
+    : t('Only you here');
 }
 
 /** A number on a button: how many wait in the queue, how many are in the call. */
@@ -74,7 +74,7 @@ export function RoomBar({
   const { side, setSide } = useStage();
   return (
     <header className="flex h-14 shrink-0 items-center gap-2">
-      <IconButton label="Keep watching in a corner" icon={ChevronDown} onClick={onSmall} className="-ml-2" />
+      <IconButton label={t('Keep watching in a corner')} icon={ChevronDown} onClick={onSmall} className="-ml-2" />
       {room && (
         <button
           type="button"
@@ -92,7 +92,7 @@ export function RoomBar({
       <span className="flex-1" />
       {call}
       <Button small icon={room ? Share2 : UsersRound} onClick={onShare}>
-        {room ? 'Share link' : TOGETHER}
+        {room ? t('Share link') : t('Watch together')}
       </Button>
       <MoreMenu name={name} groups={menu} className="-mr-2" />
     </header>
@@ -101,9 +101,9 @@ export function RoomBar({
 
 /** What it says under the film's name: the room and who is in it, or what is known of the film. */
 const under = (room: RoomHead | null, film: FilmHead | null) => {
-  if (!room) return film?.facts ?? 'Only you';
+  if (!room) return film?.facts ?? t('Only you');
   if (!film) return whoIsHere(room);
-  return `${room.name} · ${room.here.length > 1 ? `${room.here.length} here` : 'only you'}`;
+  return `${room.name} · ${room.here.length > 1 ? t('{n} here', { n: room.here.length }) : t('only you')}`;
 };
 
 /** Under the film on an upright phone: one line for the film and the room, so the chat keeps the height. */
@@ -134,7 +134,7 @@ export function RoomLine({
           <p className="truncate font-voice text-heading leading-5">{film?.title}</p>
           <p className="truncate text-muted text-small">{under(room, film)}</p>
         </div>
-        <IconButton label={TOGETHER} icon={UsersRound} onClick={onShare} />
+        <IconButton label={t('Watch together')} icon={UsersRound} onClick={onShare} />
         <MoreMenu name={name} groups={menu} />
       </header>
     );
@@ -155,7 +155,7 @@ export function RoomLine({
       </button>
       {call}
       <IconButton
-        label={queued ? `Queue, ${queued} waiting` : 'Queue'}
+        label={queued ? t('Queue, {n} waiting', { n: queued }) : t('Queue')}
         icon={ListVideo}
         aria-pressed={side === 'queue'}
         onClick={swap('queue')}
@@ -187,7 +187,7 @@ export function FilmBar({
         layout === 'side' ? 'pt-[max(4px,var(--safe-t))]' : 'pt-1',
       )}
     >
-      <IconButton label="Keep watching in a corner" icon={ChevronDown} onClick={onSmall} look="clear" />
+      <IconButton label={t('Keep watching in a corner')} icon={ChevronDown} onClick={onSmall} look="clear" />
       {layout !== 'upright' && (
         <button
           type="button"

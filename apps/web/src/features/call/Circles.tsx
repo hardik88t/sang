@@ -1,4 +1,5 @@
 import type { CallSession } from '@sang/call/web';
+import { t } from '@sang/words';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
 import { Circle } from './Circle.tsx';
@@ -36,7 +37,7 @@ export function Circles({ call, me, nameOf, player, mini, alone }: CirclesProps)
   const [places, setPlaces] = useState<ReadonlyMap<string, Place>>(new Map());
   if (!self.inCall) return null;
 
-  const names = others.map((o) => nameOf(o.id) || 'Friend');
+  const names = others.map((o) => nameOf(o.id) || t('Friend'));
   const keys = [...placeKeys(names), MINE];
   const where = alone
     ? smallSpots(keys.length, win, alone)
@@ -64,7 +65,7 @@ export function Circles({ call, me, nameOf, player, mini, alone }: CirclesProps)
   if (!mine) return null;
 
   return (
-    <section className="sang-circles" data-mini={mini || undefined} aria-label="In the call">
+    <section className="sang-circles" data-mini={mini || undefined} aria-label={t('In the call')}>
       {theirs.reverse().map((at, i) => {
         const [o, name] = [others[i], names[i]];
         if (!o || !name) return null;

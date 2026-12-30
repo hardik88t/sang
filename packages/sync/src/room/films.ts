@@ -1,4 +1,5 @@
 // Which film is on: opening one, the queue moving on, the end, and a film from someone's device.
+
 import {
   type Film,
   type Item,
@@ -8,6 +9,7 @@ import {
   type QueueItem,
   SHARED,
 } from '@sang/protocol';
+import type { Said } from '@sang/words';
 import type { Ms, Secs } from '../timeline.ts';
 import { endBoost, goTo, mark } from './play.ts';
 import * as line from './queue.ts';
@@ -128,7 +130,7 @@ export function opened(d: Step, id: number, got: Extract<OpenedFilm, { ok: true 
 }
 const itemId = (o: Opening) => (o.how.from === 'new' ? '' : o.how.id);
 
-export function openFailed(d: Step, id: number, why: string) {
+export function openFailed(d: Step, id: number, why: Said) {
   const { s } = d;
   const o = s.opening;
   if (o?.id !== id) return;
@@ -143,7 +145,7 @@ export function openFailed(d: Step, id: number, why: string) {
 // ---- The queue ----
 
 /** Why not, or nothing when it is done. */
-export function changeQueue(d: Step, cmd: QueueCommand, p: Watcher): string | undefined {
+export function changeQueue(d: Step, cmd: QueueCommand, p: Watcher): Said | undefined {
   const { s } = d;
   const by = { id: p.id, account: p.account, name: p.name };
   const own = { account: p.account, name: p.name };
@@ -216,7 +218,7 @@ export function unshare(d: Step, id: string) {
 }
 
 /** A film that was deleted: out of the queue, and if it was on, what's next comes on. */
-export function leaveOut(d: Step, key: string, why: string) {
+export function leaveOut(d: Step, key: string, why: Said) {
   const { s } = d;
   s.queue = {
     ...s.queue,

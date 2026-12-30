@@ -38,6 +38,8 @@ export interface PersonOptions {
   keeps?: boolean;
   /** Has an account, and isn't signed in: `person.password`. */
   signedOut?: boolean;
+  /** What their browser asks for, `gu-IN`. English when nothing is said. */
+  language?: string;
 }
 
 export const PHONE = devices['Pixel 7'];
@@ -72,7 +74,7 @@ export const test = base.extend<
     info,
   ) => {
     const people: Person[] = [];
-    await use(async (name, { line: shape = GOOD, on, role, keeps = true, signedOut } = {}) => {
+    await use(async (name, { line: shape = GOOD, on, role, keeps = true, signedOut, language } = {}) => {
       const line = await new Line(() => world.internet.connect(), shape).open();
       const screen = on
         ? deviceOptions(on === 'phone' ? PHONE : LAPTOP)
@@ -83,6 +85,7 @@ export const test = base.extend<
         proxy: line.proxy,
         ignoreHTTPSErrors: true,
         serviceWorkers: keeps ? 'allow' : 'block',
+        ...(language && { locale: language }),
       });
       const person = new Person(`${name}${++count}w${info.workerIndex}`, context, await context.newPage(), line);
       people.push(person);

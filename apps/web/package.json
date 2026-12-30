@@ -29,6 +29,7 @@
     "@sang/room": "workspace:*",
     "@sang/room-client": "workspace:*",
     "@sang/sync": "workspace:*",
+    "@sang/words": "workspace:*",
     "@tanstack/react-query": "5.109.0",
     "@tanstack/react-router": "1.172.1",
     "hls.js": "1.7.5",

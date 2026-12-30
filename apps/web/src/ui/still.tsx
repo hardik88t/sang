@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Check, CircleArrowDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { cx } from './cx.ts';
@@ -67,12 +68,12 @@ export function Still(props: StillProps) {
       )}
       {watched && (
         <span className="absolute top-2 left-2 flex h-6 items-center gap-1 rounded-chip bg-film-shade px-1.5 font-semibold text-micro text-on-film">
-          <Check size={14} aria-hidden /> Watched
+          <Check size={14} aria-hidden /> {t('Watched')}
         </span>
       )}
       {length || here ? (
         <span className="numbers absolute right-2 bottom-2 flex items-center gap-1 rounded-chip bg-film-shade px-1.5 py-0.5 font-semibold text-micro text-on-film">
-          {here && <CircleArrowDown size={14} role="img" aria-label="On this device" />}
+          {here && <CircleArrowDown size={14} role="img" aria-label={t('On this device')} />}
           {length ? clock(length) : null}
         </span>
       ) : null}

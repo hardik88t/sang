@@ -1,6 +1,8 @@
 // Captions are read here and drawn by the page: size, timing and a person's own file work the same on every kind
 // of film.
+
 import type { Secs } from '@sang/sync';
+import { t } from '@sang/words';
 import { type Cue, createCueFinder, cuesOf, type Heard, plain, readCaptions, withHeard } from './read.ts';
 
 export interface CaptionChoice {
@@ -178,7 +180,7 @@ export function createCaptions(hooks: CaptionHooks, el: HTMLVideoElement | null 
       const id = `own-${++own}`;
       sources = [
         ...sources,
-        { id, label: name.replace(/\.[^.]+$/, '').slice(0, 36) || 'My captions', own: true, cues },
+        { id, label: name.replace(/\.[^.]+$/, '').slice(0, 36) || t('My captions'), own: true, cues },
       ];
       relist();
       void pick(id);

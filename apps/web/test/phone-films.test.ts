@@ -222,7 +222,7 @@ describe('films the app keeps', () => {
     await watch(films, 'one');
     expect(await films.toFile('one', 'Harbour')).toBeNull();
     app.says('one', { state: 'done', ranges: [[0, 100]], have: 100 });
-    expect(await films.toFile('one', 'Harbour')).toBe('is in Movies/Sang');
+    expect(await films.toFile('one', 'Harbour')).toBe('“Harbour” is in Movies/Sang');
     expect(await films.free()).toBe(5e9);
   });
 

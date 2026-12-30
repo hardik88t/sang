@@ -1,4 +1,5 @@
 import type { ReactionSize } from '@sang/protocol/room';
+import { t } from '@sang/words';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useHoldSteps } from './useHoldSteps.ts';
@@ -35,7 +36,7 @@ export function HoldEmoji({
     <button
       type="button"
       className={className}
-      title="Tap to react · Hold for a big one · Right-click to customize"
+      title={t('Tap to react · Hold for a big one · Right-click to customize')}
       {...press}
     >
       {emoji}

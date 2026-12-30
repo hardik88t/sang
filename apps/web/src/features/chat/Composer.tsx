@@ -1,4 +1,5 @@
 import type { ChatClient } from '@sang/moments/web';
+import { t } from '@sang/words';
 import { ArrowUp } from 'lucide-react';
 import { type FormEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 
@@ -42,7 +43,7 @@ export function Composer({
     <form className="sang-chat-composer" onSubmit={send}>
       {smiley}
       {off ? (
-        <p>Chat is off in this room</p>
+        <p>{t('Chat is off in this room')}</p>
       ) : (
         <>
           <label className="sang-chat-box">
@@ -51,8 +52,8 @@ export function Composer({
               rows={1}
               maxLength={1_000}
               value={text}
-              placeholder="Chat…"
-              aria-label="Chat message"
+              placeholder={t('Chat…')}
+              aria-label={t('Chat message')}
               enterKeyHint="send"
               onChange={(e) => {
                 write(e.target.value);
@@ -71,8 +72,8 @@ export function Composer({
             type="submit"
             className="sang-chat-send tap"
             disabled={!text.trim()}
-            title="Send"
-            aria-label="Send"
+            title={t('Send')}
+            aria-label={t('Send')}
             onPointerDown={(e) => e.preventDefault()}
           >
             <ArrowUp />

@@ -1,5 +1,7 @@
 // A film that's all here, as an ordinary file outside Sang.
+
 import { isDone, pieceAt } from '@sang/device-films';
+import { t } from '@sang/words';
 import { mimeOf } from './wire.ts';
 import { folder } from './worker/place.ts';
 import { rows } from './worker/rows.ts';
@@ -23,7 +25,7 @@ export function fileName(title: string, mime: string): string {
     .replace(/^[ .]+/, '')
     .slice(0, 120)
     .replace(/[ .]+$/, '');
-  return `${name || 'Film'}.${end}`;
+  return `${name || t('Film')}.${end}`;
 }
 
 /** The browser copies it from disk to disk: nothing is fetched, and nothing is held in memory. */
@@ -39,5 +41,5 @@ export async function toFile(key: string, title: string): Promise<string | null>
   link.download = fileName(title, mime);
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), DONE_MS);
-  return 'goes to your browser’s downloads';
+  return t('“{title}” goes to your browser’s downloads', { title });
 }

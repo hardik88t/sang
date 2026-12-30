@@ -1,4 +1,5 @@
 import { routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useEffect } from 'react';
@@ -23,7 +24,7 @@ export function SharedPage() {
   }, [found, go]);
   if (of.state === 'ready' && !found) return <NotFound />;
   return (
-    <Page title="Opening the link">
+    <Page title={t('Opening the link')}>
       <PageState of={of} skeleton={<Bone className="aspect-video max-w-2xl rounded-film" />}>
         {() => null}
       </PageState>

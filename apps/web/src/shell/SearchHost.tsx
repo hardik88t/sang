@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { useQuery } from '@tanstack/react-query';
 import { Moon, Settings2, Sofa, Sun } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -55,15 +56,15 @@ export function SearchHost({
   const actions = useMemo<Found[]>(() => {
     const dark = theme !== 'light';
     return [
-      { id: 'room', kind: 'do', title: 'New room', icon: Sofa, onSelect: () => onOpen({ is: 'newRoom' }) },
+      { id: 'room', kind: 'do', title: t('New room'), icon: Sofa, onSelect: () => onOpen({ is: 'newRoom' }) },
       {
         id: 'theme',
         kind: 'do',
-        title: dark ? 'Light theme' : 'Dark theme',
+        title: dark ? t('Light theme') : t('Dark theme'),
         icon: dark ? Sun : Moon,
         onSelect: () => setPref('theme', dark ? 'light' : 'dark'),
       },
-      { id: 'settings', kind: 'do', title: 'Settings', icon: Settings2, href: '/you/settings' },
+      { id: 'settings', kind: 'do', title: t('Settings'), icon: Settings2, href: '/you/settings' },
     ];
   }, [theme, onOpen]);
 
@@ -78,9 +79,9 @@ export function SearchHost({
   const hit = matcher(q);
   // What's known here answers at the first letter. The videos come when the server has looked.
   const near = [
-    { title: 'Rooms', items: rooms.filter((r) => hit(r.name, r.here.join(' '), r.film?.title)).map(asRoom) },
+    { title: t('Rooms'), items: rooms.filter((r) => hit(r.name, r.here.join(' '), r.film?.title)).map(asRoom) },
     {
-      title: 'Playlists',
+      title: t('Playlists'),
       items: (lists.data?.playlists ?? [])
         .filter((list) => hit(list.name, list.by))
         .map(playlistView)
@@ -95,11 +96,11 @@ export function SearchHost({
         ),
     },
   ];
-  const doing = { title: 'Do', items: actions.filter((action) => hit(action.title)) };
+  const doing = { title: t('Do'), items: actions.filter((action) => hit(action.title)) };
   const found = [...near, doing];
   const films = shown(videos, (data) => [
     ...near,
-    { title: 'Videos', items: data.videos.slice(0, MOST_VIDEOS).map((video) => asVideo(filmView(video))) },
+    { title: t('Videos'), items: data.videos.slice(0, MOST_VIDEOS).map((video) => asVideo(filmView(video))) },
     doing,
   ]);
   const something = found.some((group) => group.items.length > 0);
@@ -119,13 +120,13 @@ export function SearchHost({
       ]}
       link={
         own
-          ? { label: 'A link in Sang', open: 'Open', onOpen: () => go(own) }
+          ? { label: t('A link in Sang'), open: t('Open'), onOpen: () => go(own) }
           : kind && {
-              label: KIND[kind].label,
+              label: t(KIND[kind].label),
               ...(KIND[kind].list
-                ? { open: 'Add to Library', onOpen: () => onOpen({ is: 'add', text: q, now: 'add' }) }
+                ? { open: t('Add to Library'), onOpen: () => onOpen({ is: 'add', text: q, now: 'add' }) }
                 : {
-                    open: 'Play',
+                    open: t('Play'),
                     onOpen: () => onOpen({ is: 'add', text: q, now: 'play' }),
                     onAdd: () => onOpen({ is: 'add', text: q, now: 'add' }),
                   }),

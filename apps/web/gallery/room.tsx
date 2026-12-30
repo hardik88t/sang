@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import {
   ArrowUp,
   Captions,
@@ -23,7 +24,7 @@ import { type Ending, RoomEnded } from '@/screens/room/RoomEnded.tsx';
 import { RoomFrame } from '@/screens/room/RoomFrame.tsx';
 import { useStage } from '@/screens/room/stage.ts';
 import { UpNext } from '@/screens/room/UpNext.tsx';
-import { Button, cx, Face, FilmRow, IconButton, say } from '@/ui';
+import { Button, cx, Face, FilmRow, IconButton, say, span } from '@/ui';
 import { FILMS, ME, ROOMS } from './data.ts';
 import { person } from './long.ts';
 import { go } from './router.tsx';
@@ -40,7 +41,7 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
   if (ended) return <RoomEnded why={ended} onAgain={nope} />;
   const film = F.lantern as (typeof FILMS)[keyof typeof FILMS];
   const here = query.get('alone') === null ? ['asha', 'mira', 'leo', 'noor'].map(person) : [ME];
-  const share = () => say('Room link copied');
+  const share = () => say(t('Room link copied'));
   const solo = query.get('solo') !== null;
   return (
     <RoomFrame
@@ -55,7 +56,11 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
               line: query.get('notice') === 'lost' ? 'coming' : 'good',
             }
       }
-      film={on ? { title: film.title, facts: `1 h 52 min${solo ? '' : ' · added by mira'}` } : null}
+      film={
+        on
+          ? { title: film.title, facts: `${span(6720)}${solo ? '' : ` · ${t('added by {name}', { name: 'mira' })}`}` }
+          : null
+      }
       running={on && playing}
       mini={mini}
       queued={on ? NEXT.length : 0}
@@ -78,12 +83,12 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
       over={on && <Over />}
       notice={
         query.get('notice') === 'lost' ? (
-          'Coming back…'
+          t('Connection lost. Coming back…')
         ) : query.get('notice') ? (
           <>
-            Waiting for leo…
+            {t('Waiting for {names}', { names: 'leo' })}
             <Button small look="glass">
-              Play anyway
+              {t('Play anyway')}
             </Button>
           </>
         ) : null
@@ -94,7 +99,7 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
         queue: (
           <ul>
             {NEXT.map((f) => (
-              <FilmRow key={f.id} film={f} menu={[[{ label: 'Take out', icon: Trash2, onSelect: nope }]]} />
+              <FilmRow key={f.id} film={f} menu={[[{ label: t('Take out'), icon: Trash2, onSelect: nope }]]} />
             ))}
           </ul>
         ),
@@ -105,7 +110,18 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
                 <PeopleHere
                   onShare={share}
                   menuOf={(p) =>
-                    p.me ? [] : [[{ label: `Send ${p.name} out`, icon: Trash2, danger: true, onSelect: nope }]]
+                    p.me
+                      ? []
+                      : [
+                          [
+                            {
+                              label: t('Block {name} from this room', { name: p.name }),
+                              icon: Trash2,
+                              danger: true,
+                              onSelect: nope,
+                            },
+                          ],
+                        ]
                   }
                   people={here.map((name, i) => ({
                     name,
@@ -121,9 +137,9 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
       }}
       filmMenu={[
         [
-          { label: 'Film details', icon: Info, onSelect: () => go('/video/lantern') },
-          { label: 'Save to playlist', icon: ListPlus, onSelect: nope },
-          { label: 'Download', icon: Download, note: 'To watch without internet, in Sang', onSelect: nope },
+          { label: t('Film details'), icon: Info, onSelect: () => go('/video/lantern') },
+          { label: t('Save to playlist'), icon: ListPlus, onSelect: nope },
+          { label: t('Download'), icon: Download, note: t('To watch without internet, in Sang'), onSelect: nope },
         ],
       ]}
       next={<UpNext films={NEXT.map(({ id, title, poster }) => ({ id, title, poster }))} onPlay={nope} />}
@@ -164,15 +180,15 @@ function FakeControls({ playing, onToggle }: { playing: boolean; onToggle: () =>
           </span>
         </div>
       }
-      start={layout === 'wide' && <FilmButton label="Sound" icon={Volume2} onClick={nope} />}
+      start={layout === 'wide' && <FilmButton label={t('Sound')} icon={Volume2} onClick={nope} />}
       end={
         <>
-          <FilmButton label="Leave the call" icon={PhoneCall} on onClick={nope} />
+          <FilmButton label={t('Leave the call')} icon={PhoneCall} on onClick={nope} />
           {!upright && (
             <>
-              <FilmButton label="Queue" icon={ListVideo} on={side === 'queue'} onClick={swap('queue')} />
+              <FilmButton label={t('Queue')} icon={ListVideo} on={side === 'queue'} onClick={swap('queue')} />
               <FilmButton
-                label="Chat"
+                label={t('Chat')}
                 icon={MessageCircle}
                 on={side === 'chat'}
                 onClick={swap('chat')}
@@ -180,13 +196,13 @@ function FakeControls({ playing, onToggle }: { playing: boolean; onToggle: () =>
               />
             </>
           )}
-          {layout !== 'tall' && <FilmButton label="Captions" icon={Captions} onClick={nope} />}
-          <FilmButton label="Film settings" icon={Settings2} onClick={nope} />
+          {layout !== 'tall' && <FilmButton label={t('Captions')} icon={Captions} onClick={nope} />}
+          <FilmButton label={t('Film settings')} icon={Settings2} onClick={nope} />
           {(layout === 'side' || layout === 'tall') && (
-            <FilmButton label="Lock the screen" icon={Lock} onClick={nope} />
+            <FilmButton label={t('Lock the screen')} icon={Lock} onClick={nope} />
           )}
           <FilmButton
-            label="Fullscreen"
+            label={t('Fullscreen')}
             icon={Maximize}
             onClick={() =>
               void (document.fullscreenElement
@@ -269,7 +285,9 @@ function FakeChat() {
   return (
     <>
       <ol className="flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-hidden px-4 py-3">
-        <li className="text-center text-muted text-small">{'asha, mira and 2 others joined'}</li>
+        <li className="text-center text-muted text-small">
+          {t('{names} joined', { names: t('{first} and {n} others', { first: 'asha', n: 3 }) })}
+        </li>
         {SAID.map(([who, text]) => (
           <li key={text} className="flex gap-3">
             <Face name={who ?? ''} size={28} className="mt-0.5" />
@@ -281,13 +299,13 @@ function FakeChat() {
         ))}
       </ol>
       <div className="flex shrink-0 items-center gap-1 border-line border-t p-2 pb-[max(8px,var(--safe-b))]">
-        <IconButton label="Reactions" icon={SmilePlus} />
+        <IconButton label={t('Reactions')} icon={SmilePlus} />
         <input
-          aria-label="Message"
-          placeholder="Message"
+          aria-label={t('Chat message')}
+          placeholder={t('Chat…')}
           className="h-11 min-w-0 flex-1 rounded-full bg-raised px-4 text-body outline-none placeholder:text-muted mouse:h-9 mouse:text-label"
         />
-        <IconButton label="Send" icon={ArrowUp} />
+        <IconButton label={t('Send')} icon={ArrowUp} />
       </div>
     </>
   );

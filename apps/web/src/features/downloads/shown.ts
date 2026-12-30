@@ -1,6 +1,8 @@
 // The films on this device in words, for the pages that show them.
+
 import { total } from '@sang/device-films';
 import type { VideoCard } from '@sang/protocol';
+import { type Phrase, t } from '@sang/words';
 import type { DownloadsData } from '@/screens/you/Downloads.tsx';
 import { bytes, type FilmView, type JobView, span } from '@/ui';
 import { filmView } from '../library/view.ts';
@@ -8,7 +10,7 @@ import type { FilmHere, SavedFilm, Why } from './device.ts';
 import { savedView } from './saved.ts';
 
 /** Why a film doesn't come, and what happens next. */
-export const WHY: Record<Why, string> = {
+const WHY: Record<Why, Phrase> = {
   network: 'No connection to its site. It goes on when there is one.',
   limited: 'Its site wants a break. It goes on by itself in a few minutes.',
   refused: 'Its site says no for now, as Google does when a film was opened a lot today. Sang tries again in an hour.',
@@ -31,31 +33,31 @@ export function jobOf(film: FilmHere, { keep, pause }: JobActs): JobView {
   const again = why === 'closed' ? {} : { onRetry: keep };
   switch (film.state) {
     case 'waiting':
-      return { doing: 'Waiting', state: 'queued', ...part, onPause: pause, ...(why ? { why: WHY[why] } : {}) };
+      return { doing: t('Waiting'), state: 'queued', ...part, onPause: pause, ...(why ? { why: t(WHY[why]) } : {}) };
     case 'saving': {
-      const rest = size && speed > 0 ? { partly: `${span((size - film.bytes) / speed)} left` } : {};
-      const doing = film.kept ? 'Downloading' : 'Saving while it plays';
+      const rest = size && speed > 0 ? { partly: t('{time} left', { time: span((size - film.bytes) / speed) }) } : {};
+      const doing = film.kept ? t('Downloading') : t('Saving while it plays');
       return {
         ...{ doing, state: 'running', ...part, ...(film.kept ? { onPause: pause } : {}) },
-        ...(why ? { why: WHY[why] } : rest),
+        ...(why ? { why: t(WHY[why]) } : rest),
       };
     }
     case 'failed':
-      return { doing: '', state: 'failed', why: why && WHY[why], ...again };
+      return { doing: '', state: 'failed', why: why && t(WHY[why]), ...again };
     case 'paused':
-      return { doing: 'Paused', state: 'paused', ...part, onCarryOn: keep };
+      return { doing: t('Paused'), state: 'paused', ...part, onCarryOn: keep };
     default:
-      return { doing: 'Not all of it is here', state: 'paused', ...part, onCarryOn: keep };
+      return { doing: t('Not all of it is here'), state: 'paused', ...part, onCarryOn: keep };
   }
 }
 
 const DAY_MS = 24 * 3600_000;
 /** When a film that nobody asked to keep goes by itself. */
 function goes({ kept, used }: FilmHere, tidy: boolean, now: number): string {
-  if (kept) return 'Stays until you delete it';
-  if (!tidy) return 'Saved while you watched';
+  if (kept) return t('Stays until you delete it');
+  if (!tidy) return t('Saved while you watched');
   const days = Math.ceil((used + 7 * DAY_MS - now) / DAY_MS);
-  return days <= 1 ? 'Goes today' : `Goes in ${days} days if you don’t watch it`;
+  return days <= 1 ? t('Goes today') : t('Goes in {days} days if you don’t watch it', { days });
 }
 
 /** What it looks like: as the Library knows it now, if it does. */

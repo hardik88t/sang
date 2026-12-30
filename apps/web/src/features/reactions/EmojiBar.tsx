@@ -1,4 +1,5 @@
 import type { ReactionSize } from '@sang/protocol/room';
+import { type Phrase, t } from '@sang/words';
 import { GripHorizontal, GripVertical } from 'lucide-react';
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
@@ -11,6 +12,7 @@ import './bar.css';
 /** A finger must rest on the handle this long before it drags; a mouse drags at once. */
 const TOUCH_HOLD_MS = 280;
 const SLOP = 6;
+const ATTACH: Record<BarEdge, Phrase> = { left: 'Attach left', right: 'Attach right', bottom: 'Attach bottom' };
 const EDGES: { [key: string]: BarEdge } = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'bottom' };
 
 export interface EmojiBarProps {
@@ -138,7 +140,7 @@ export function EmojiBar({ show, onSend, onCustomize }: EmojiBarProps) {
     <>
       {edge && (
         <div className="sang-bar-zone" data-edge={edge}>
-          Attach {edge}
+          {t(ATTACH[edge])}
         </div>
       )}
       <Leaving show={show}>
@@ -146,7 +148,7 @@ export function EmojiBar({ show, onSend, onCustomize }: EmojiBarProps) {
           // biome-ignore lint/a11y/useKeyWithClickEvents: only keeps a tap between two emojis from reaching the film
           <section
             ref={bar}
-            aria-label="Reactions"
+            aria-label={t('Reactions')}
             className="sang-bar"
             data-own-touch
             data-side={side}
@@ -160,8 +162,8 @@ export function EmojiBar({ show, onSend, onCustomize }: EmojiBarProps) {
             <button
               type="button"
               className="sang-bar-cell sang-bar-handle"
-              aria-label="Move the reactions bar: left, right or down arrow"
-              title="Hold and drag to move · Drop near an edge to attach"
+              aria-label={t('Move the reactions bar: left, right or down arrow')}
+              title={t('Hold and drag to move · Drop near an edge to attach')}
               onPointerDown={down}
               onPointerMove={move}
               onPointerUp={end}

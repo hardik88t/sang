@@ -1,4 +1,5 @@
 import { realTimers } from '@sang/kit';
+import { t } from '@sang/words';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useStage } from '@/screens/room/stage.ts';
 import { clock } from '@/ui';
@@ -96,7 +97,7 @@ export function useHands(
         zoom(to) {
           if (look.get().locked) return;
           look.set({ zoom: to });
-          show({ text: to.scale > 1 ? `Zoom ${to.scale.toFixed(1)}×` : 'Whole picture' }, WORDS_MS);
+          show({ text: to.scale > 1 ? t('Zoom {n}×', { n: to.scale.toFixed(1) }) : t('Whole picture') }, WORDS_MS);
         },
         pull(y) {
           const film = picture.current;

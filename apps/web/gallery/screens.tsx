@@ -1,5 +1,7 @@
-import type { RoomRulesOwn } from '@sang/protocol';
 // Every screen on made-up data, by address.
+
+import type { RoomRulesOwn } from '@sang/protocol';
+import { t } from '@sang/words';
 import { Info, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Prefs } from '@/app/prefs.ts';
@@ -14,7 +16,7 @@ import { Account } from '@/screens/you/Account.tsx';
 import { Downloads } from '@/screens/you/Downloads.tsx';
 import { Settings } from '@/screens/you/Settings.tsx';
 import { You } from '@/screens/you/You.tsx';
-import { type FilmView, type Level, type Loaded, say } from '@/ui';
+import { type FilmView, type Level, type Loaded, say, span } from '@/ui';
 import { AdminScreen } from './admin.tsx';
 import { DAY, DETAILS, FILMS, GOING, LOOSE, ME, NOW, PLAYLISTS, ROOMS, SHARED, SOUND } from './data.ts';
 import { menuOf } from './menu.ts';
@@ -38,6 +40,7 @@ export function Screen({
 }) {
   const [prefs, setPrefs] = useState<Prefs>({
     theme: 'dark',
+    language: 'system',
     toasts: true,
     reactions: true,
     effects: true,
@@ -82,7 +85,7 @@ export function Screen({
       <Rooms
         of={of({ rooms: ROOMS }, { rooms: [] })}
         onNewRoom={onNewRoom}
-        menuOf={(r) => [[{ label: 'Details', icon: Info, onSelect: () => go(`/rooms/${r.id}`) }]]}
+        menuOf={(r) => [[{ label: t('Details'), icon: Info, onSelect: () => go(`/rooms/${r.id}`) }]]}
       />
     );
   if (first === 'rooms') {
@@ -92,7 +95,7 @@ export function Screen({
       <RoomDetails
         me={ME}
         of={of({ ...DETAILS, id: r.id, name: r.name, people: [...r.here], visibility: level, kept, rules })}
-        onShare={() => say('Room link copied')}
+        onShare={() => say(t('Room link copied'))}
         onRename={nope}
         onLevel={() => setLevel(level === 'public' ? 'private' : 'public')}
         onPeople={nope}
@@ -100,7 +103,7 @@ export function Screen({
         onKeep={setKept}
         onRules={(c) => setRules((x) => ({ ...x, ...c }))}
         onMost={nope}
-        onBlock={(n) => say(`Blocked ${n}`)}
+        onBlock={(n) => say(t('Blocked {name}', { name: n }))}
         onDelete={() => go('/rooms')}
       />
     );
@@ -158,21 +161,21 @@ export function Screen({
                 mine: true,
                 level: 'unlisted',
                 length: 41000,
-                follows: p.id === 'slow' ? { what: 'Google Drive folder' } : undefined,
+                follows: p.id === 'slow' ? { what: t('Google Drive folder') } : undefined,
               }
             : null,
         )}
         menu={[
           [
-            { label: 'Rename', icon: Pencil, onSelect: nope },
-            { label: 'Look for new ones', icon: RefreshCw, onSelect: nope },
+            { label: t('Rename'), icon: Pencil, onSelect: nope },
+            { label: t('Look for new ones'), icon: RefreshCw, onSelect: nope },
           ],
           [
             {
-              label: 'Delete playlist',
+              label: t('Delete playlist'),
               icon: Trash2,
               danger: true,
-              note: 'Its videos stay in your Library',
+              note: t('Its videos stay in your Library.'),
               onSelect: nope,
             },
           ],
@@ -181,7 +184,7 @@ export function Screen({
         onPlay={nope}
         onAdd={onAdd}
         onRefresh={nope}
-        download={{ label: 'Download', coming: false, onPress: nope }}
+        download={{ label: t('Download'), coming: false, onPress: nope }}
         onLevel={nope}
         onMany={nope}
         downloads
@@ -217,7 +220,13 @@ export function Screen({
                 playlists: [{ id: 'fri', name: PLAYLISTS[0]?.name ?? '', href: '/playlist/fri', mine: true }],
                 copy: {
                   state: 'making',
-                  job: { doing: 'Copying', state: 'running', part: 0.38, partly: 'plays up to 41 min', onCancel: nope },
+                  job: {
+                    doing: t('Copying'),
+                    state: 'running',
+                    part: 0.38,
+                    partly: t('plays up to {time}', { time: span(2460) }),
+                    onCancel: nope,
+                  },
                 },
                 device: { state: 'none' },
                 sound: SOUND,
@@ -244,7 +253,7 @@ export function Screen({
       <You
         me={{ name: ME, admin: true }}
         downloads={{ videos: 2, bytes: 3.4e9, running: 1 }}
-        app={{ label: 'Install Sang', note: 'As an app on this device, with its own icon', onPress: nope }}
+        app={{ label: t('Install Sang'), note: t('As an app on this device, with its own icon'), onPress: nope }}
         version="2026.12.29"
         leaving="no"
         onSignOut={nope}
@@ -256,26 +265,32 @@ export function Screen({
         of={of(
           {
             here: [
-              { ...FILMS.paper, sub: 'Stays until you delete it · 310 MB' },
-              { ...FILMS.orbit, sub: 'Goes in 7 days if you don’t watch it · 2.6 GB' },
+              { ...FILMS.paper, sub: `${t('Stays until you delete it')} · 310 MB` },
+              { ...FILMS.orbit, sub: `${t('Goes in {days} days if you don’t watch it', { days: 7 })} · 2.6 GB` },
             ],
             running: [
               {
                 film: FILMS.lantern,
-                job: { doing: 'Downloading', state: 'running', part: 0.62, partly: '4 min left', onPause: nope },
+                job: {
+                  doing: t('Downloading'),
+                  state: 'running',
+                  part: 0.62,
+                  partly: t('{time} left', { time: span(240) }),
+                  onPause: nope,
+                },
               },
             ],
             part: [
               {
                 film: FILMS.snowline,
-                job: { doing: 'Paused', state: 'paused', part: 0.4, onCarryOn: nope },
+                job: { doing: t('Paused'), state: 'paused', part: 0.4, onCarryOn: nope },
               },
               {
                 film: FILMS.desert,
                 job: {
                   doing: '',
                   state: 'failed',
-                  why: 'This device is full. It goes on when there’s space.',
+                  why: t('This device is full. It goes on when there’s space.'),
                   onRetry: nope,
                 },
               },
@@ -298,10 +313,11 @@ export function Screen({
       <Settings
         prefs={prefs}
         set={(k, v) => setPrefs((p) => ({ ...p, [k]: v }))}
+        onLanguage={(language) => setPrefs((p) => ({ ...p, language }))}
         onResetReactions={nope}
         reactions={
           <div className="grid h-24 place-items-center rounded-film bg-raised text-label text-muted">
-            The bar’s editor goes here
+            {t('My reactions')}
           </div>
         }
       />

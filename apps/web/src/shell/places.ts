@@ -1,10 +1,11 @@
+import type { Phrase } from '@sang/words';
 import { CircleUserRound, House, LibraryBig, Tv } from 'lucide-react';
 import type { Icon } from '@/ui';
 
 export type Place = 'home' | 'rooms' | 'library' | 'you';
 export interface PlaceLink {
   id: Place;
-  label: string;
+  label: Phrase;
   href: string;
   icon: Icon;
 }

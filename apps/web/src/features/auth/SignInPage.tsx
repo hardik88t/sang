@@ -1,4 +1,5 @@
 import { type Me, type RouteInput, routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Navigate, useNavigate, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -33,7 +34,7 @@ function ByPassword({ signUps }: { signUps: boolean }) {
       onSignUp={() => setJoining(true)}
       nameIsEnough={import.meta.env.DEV}
       onSignIn={(username, password) => signIn.mutate({ username, password })}
-      {...(to?.startsWith('/r/') ? { why: 'Sign in to open the room.' } : {})}
+      {...(to?.startsWith('/r/') ? { why: t('Sign in to open the room.') } : {})}
     />
   );
 }

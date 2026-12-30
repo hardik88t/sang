@@ -1,0 +1,17 @@
+language js(typescript, jsx)
+
+// What people read goes through `t`, or a page in Gujarati has English in it. "Sang" is a name in every language.
+or {
+  JsxText() as $text where {
+    $text <: r"(?s).*[A-Za-z]{2}.*",
+    ! $text <: r"(?s)\s*Sang\s*",
+    register_diagnostic(span=$text, message="A text people read: write it as {t('…')}, with its Gujarati in packages/words/src/gu")
+  },
+  JsxAttribute(name=$name, initializer=$value) as $attribute where {
+    $name <: r"^(?:title|label|note|placeholder|alt|aria-label|aria-description|aria-roledescription|aria-valuetext)$",
+    $value <: JsxAttributeInitializerClause(value=JsxString()),
+    $value <: r".*[A-Za-z]{2}.*",
+    ! $value <: r"=\"(?:Sang|https://)\"",
+    register_diagnostic(span=$attribute, message="A text people read: write it as {t('…')}, with its Gujarati in packages/words/src/gu")
+  }
+}

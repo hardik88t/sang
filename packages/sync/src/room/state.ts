@@ -1,5 +1,6 @@
 import type { Film, Item, NotReady, PlaybackState, QueueState, Someone, Timeline } from '@sang/protocol';
 import type { Member } from '@sang/room';
+import type { Said } from '@sang/words';
 import { type Ms, positionAt, type Secs } from '../timeline.ts';
 import { emptyQueue, type From } from './queue.ts';
 import { cannot, waiting } from './waiting.ts';
@@ -104,9 +105,9 @@ export interface Step {
   /** Here or held. */
   readonly people: readonly Watcher[];
   /** A line in the chat. */
-  say(text: string): void;
+  say(text: Said): void;
   /** Tells one of them that something didn't happen. */
-  no(to: string, text: string): void;
+  no(to: string, text: Said): void;
   open(what: Opening): void;
   /** Keeps how far they got, for everyone who watches or for these accounts. */
   keep(accounts?: string[]): void;

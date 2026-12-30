@@ -1,5 +1,6 @@
 import type { RoomHostIn, RoomInfo, RoomNo, RoomOut } from '@sang/protocol';
 import { CLOSE, HIDDEN_SILENT_MS, RELOAD_HOLD_MS, SILENT_MS } from '@sang/protocol';
+import type { Said } from '@sang/words';
 import * as z from 'zod/mini';
 import { Outgoing, readFrame } from './frames.ts';
 import { asMember, asPerson, Members, type Seat } from './members.ts';
@@ -66,9 +67,7 @@ export class RoomCore {
   // ---- What the adapter calls ----
 
   open(caller: Caller) {
-    this.#run(() => {
-      this.#callers.set(caller.socket, caller);
-    });
+    this.#run(() => void this.#callers.set(caller.socket, caller));
   }
 
   /** One frame from a page: a message, or a list of them. */
@@ -357,7 +356,7 @@ export class RoomCore {
     for (const socket of this.#members.sockets(to)) if (socket !== this.#greeting) this.#out.push(socket, message);
   }
 
-  #refuse(socket: string, code: RoomNo, text: string) {
+  #refuse(socket: string, code: RoomNo, text: Said) {
     this.#out.push(socket, { t: 'room.no', code, text });
   }
 

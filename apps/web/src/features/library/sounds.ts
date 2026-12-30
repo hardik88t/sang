@@ -1,5 +1,6 @@
 import { createStore, type Readable } from '@sang/kit';
 import type { RouteOutput, routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import type { VideoData } from '@/screens/video/Video.tsx';
 import { bytes, fetched, type JobView, say } from '@/ui';
 
@@ -32,7 +33,7 @@ export const soundsOf = (
   tracks: sounds.map(({ id, label, bytes: size, by }) => ({
     id,
     label,
-    note: by ? `From ${by}` : bytes(size),
+    note: by ? t('From {by}', { by }) : bytes(size),
     mine: !by,
   })),
   coming: coming.map(({ id, name, job }) => ({ id, label: name, job })),

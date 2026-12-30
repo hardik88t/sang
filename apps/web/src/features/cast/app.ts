@@ -1,6 +1,8 @@
 // A TV reached by the Android app: the phone finds it, and the page keeps it in time as with Google's own script.
+
 import type { NativeCast } from '@sang/bridge/web';
 import { derive } from '@sang/kit';
+import { t } from '@sang/words';
 import { castType } from './google.ts';
 import type { Tv, TvState } from './tv.ts';
 
@@ -14,7 +16,7 @@ export function createAppTv(cast: NativeCast, wall: () => number = Date.now): Tv
     ({ state: is, tv }): TvState => ({
       ready: is !== 'off',
       found: is !== 'off' && is !== 'none',
-      name: is === 'on' ? (tv ?? 'TV') : null,
+      name: is === 'on' ? (tv ?? t('TV')) : null,
     }),
     sameState,
   );

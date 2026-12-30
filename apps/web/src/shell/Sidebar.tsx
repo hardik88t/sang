@@ -1,3 +1,4 @@
+import { type Phrase, t } from '@sang/words';
 import { Download, HardDrive, ListVideo, Plus, Search, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cx, Emblem, Face, type Icon, Link, Mark, people, type RoomView } from '@/ui';
@@ -61,7 +62,7 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 /** For who runs this Sang. */
-const ADMIN = [
+const ADMIN: readonly { href: string; label: Phrase; icon: Icon }[] = [
   { href: '/admin', label: 'Admin', icon: ShieldCheck },
   { href: '/admin/storage', label: 'Storage', icon: HardDrive },
 ];
@@ -73,12 +74,12 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
   const isYou = place === 'you' && path !== '/you/downloads' && !shown;
   return (
     <nav
-      aria-label="Main"
+      aria-label={t('Main')}
       className="fixed inset-y-0 left-0 z-30 hidden w-(--side-w) flex-col border-line border-r bg-bg px-3 pt-5 pb-3 side:flex max-wide:px-2 flat:pt-3 flat:pb-2"
     >
       <Link
         href="/"
-        aria-label="Sang, home"
+        aria-label={t('Sang, home')}
         className="mx-3 mb-5 flex items-center gap-2.5 self-start rounded-chip font-voice text-title max-wide:mx-auto max-wide:self-center flat:hidden"
       >
         <Mark size={30} />
@@ -88,11 +89,11 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
         <button
           type="button"
           onClick={onSearch}
-          title="Search, or paste a link"
+          title={t('Search, or paste a link')}
           className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-raised px-3.5 text-label text-muted mouse:hover:bg-pressed max-wide:size-12 max-wide:flex-none max-wide:justify-center max-wide:px-0"
         >
           <Search size={18} aria-hidden className="shrink-0" />
-          <span className={WORDS}>Search</span>
+          <span className={WORDS}>{t('Search')}</span>
           <kbd aria-hidden className="rounded-chip border border-edge/60 px-1.5 font-sans text-micro max-wide:hidden">
             /
           </kbd>
@@ -100,8 +101,8 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
         <button
           type="button"
           onClick={onAdd}
-          aria-label="Play or add"
-          title="Play or add"
+          aria-label={t('Play or add')}
+          title={t('Play or add')}
           className="grid size-10 shrink-0 place-items-center rounded-full bg-raised mouse:hover:bg-pressed max-wide:size-12"
         >
           <Plus size={20} aria-hidden />
@@ -112,7 +113,7 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
         <ul className="space-y-0.5">
           {PLACES.slice(0, 3).map((p) => (
             <Item key={p.id} href={p.href} on={p.id === place && (p.id !== 'rooms' || path === '/rooms')} icon={p.icon}>
-              {p.label}
+              {t(p.label)}
             </Item>
           ))}
           <Item
@@ -127,17 +128,17 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
               ) : null
             }
           >
-            Downloads
+            {t('Downloads')}
           </Item>
           {me.admin &&
             ADMIN.map((page) => (
               <Item key={page.href} href={page.href} on={page === shown} icon={page.icon}>
-                {page.label}
+                {t(page.label)}
               </Item>
             ))}
         </ul>
         {rooms.length > 0 && (
-          <Group title="Rooms">
+          <Group title={t('Rooms')}>
             {rooms.slice(0, 6).map((r) => (
               <li key={r.id}>
                 <Link
@@ -151,7 +152,7 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
                     <span className="flex items-center gap-1.5 text-micro max-wide:absolute max-wide:top-2 max-wide:right-2">
                       <span aria-hidden className="live-dot" />
                       <span className="numbers max-wide:sr-only">{r.here.length}</span>
-                      <span className="sr-only">inside</span>
+                      <span className="sr-only">{t('inside')}</span>
                     </span>
                   )}
                 </Link>
@@ -161,7 +162,7 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
         )}
         {playlists.length > 0 && (
           <div className="max-wide:hidden">
-            <Group title="Playlists">
+            <Group title={t('Playlists')}>
               {playlists.slice(0, 12).map((p) => (
                 <Item key={p.id} href={p.href} on={path === p.href} icon={ListVideo}>
                   {p.name}
@@ -181,7 +182,7 @@ export function Sidebar({ path, place, me, rooms, playlists, downloading, onAdd,
         <span className={WORDS}>
           <span className="block truncate font-semibold leading-tight">{me.name}</span>
           <span className="block truncate text-muted text-small leading-tight">
-            {me.note ?? 'Settings and account'}
+            {me.note ?? t('Settings and account')}
           </span>
         </span>
       </Link>

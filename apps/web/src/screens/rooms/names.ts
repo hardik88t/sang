@@ -1,5 +1,7 @@
 /** Suggestions for a room with no name yet. */
-const NAMES = [
+import { type Phrase, t } from '@sang/words';
+
+const NAMES: readonly Phrase[] = [
   'Midnight Popcorn',
   'Cozy Sofa',
   'Starlight Cinema',
@@ -19,14 +21,14 @@ const NAMES = [
 ];
 /** Never the one they already have. */
 export function suggestName(not = '', random = Math.random): string {
-  const rest = NAMES.filter((n) => n !== not);
-  return rest[Math.floor(random() * rest.length)] ?? 'Cozy Sofa';
+  const rest = NAMES.map((name) => t(name)).filter((name) => name !== not);
+  return rest[Math.floor(random() * rest.length)] ?? t('Cozy Sofa');
 }
 export const ROOM_NAME_MAX = 40;
 /** Named after the film, cut where a word ends. */
 export function nameAfter(title: string, most = ROOM_NAME_MAX): string {
   const name = title.trim();
-  if (name.length <= most) return name || 'Film night';
+  if (name.length <= most) return name || t('Film night');
   const cut = name.slice(0, most + 1).replace(/\s+\S*$/, '');
   return cut.length <= most ? cut : name.slice(0, most);
 }

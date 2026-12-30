@@ -52,7 +52,7 @@ async function ask(kind: 'audio' | 'video', constraints: MediaTrackConstraints):
   } catch (err) {
     if (err instanceof DOMException && err.name === 'NotAllowedError') throw new DeviceError(`${name} ${BLOCKED}`);
   }
-  if (!track) throw new DeviceError(`No ${name.toLowerCase()} found`);
+  if (!track) throw new DeviceError(kind === 'audio' ? 'No microphone found' : 'No camera found');
   return track;
 }
 

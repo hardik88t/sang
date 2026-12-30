@@ -25,7 +25,7 @@ const PIECE = 4 * 1024 * 1024;
 /** One whose page went away while it was coming goes after this. */
 const SILENT_MS = 30 * 60_000;
 
-const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB` as const;
 const nowhere = () => refuse('off', 'This Sang has nowhere to keep sound tracks');
 const lost = () => refuse('gone', 'That sound track isn’t there any more');
 const fileOf = ({ id, bytes, piece }: { id: string; bytes: number; piece: number }) =>

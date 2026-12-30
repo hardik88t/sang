@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_target">Sangમાં ચલાવો</string>
+
+    <string name="channel_watching">જોવું અને કૉલ</string>
+    <string name="channel_films">ફિલ્મો સાચવવી</string>
+    <string name="in_call">કૉલ ચાલુ છે</string>
+    <string name="in_call_in">%1$sમાં કૉલ ચાલુ છે</string>
+    <string name="playing">ચાલે છે</string>
+    <string name="mic_on">માઇક ચાલુ કરો</string>
+    <string name="mic_off">માઇક બંધ કરો</string>
+    <string name="camera_on">કૅમેરા ચાલુ કરો</string>
+    <string name="camera_off">કૅમેરા બંધ કરો</string>
+    <string name="leave">કૉલ છોડો</string>
+    <string name="play">ચલાવો</string>
+    <string name="pause">થોભાવો</string>
+    <plurals name="saving_films">
+        <item quantity="one">%1$d ફિલ્મ સચવાય છે</item>
+        <item quantity="other">%1$d ફિલ્મો સચવાય છે</item>
+    </plurals>
+    <string name="percent">%1$d%%</string>
+
+    <string name="offline_title">Sang સુધી પહોંચાતું નથી</string>
+    <string name="offline_text">તમારું ઇન્ટરનેટ તપાસો, પછી ફરી પ્રયાસ કરો.</string>
+    <string name="try_again">ફરી પ્રયાસ કરો</string>
+    <string name="old_webview_title">એક અપડેટ જોઈએ</string>
+    <string name="old_webview_text">Sang પોતાનાં પેજ બતાવવા Android System WebView વાપરે છે, અને આ ફોન પરનું ઘણું જૂનું છે. એને અપડેટ કરો, પછી Sang ફરી ખોલો.</string>
+    <string name="update">અપડેટ કરો</string>
+    <string name="crashed_title">કંઈક બંધ પડી ગયું</string>
+    <string name="crashed_text">પેજ થોડી વારમાં બે વાર બંધ થઈ ગયું.</string>
+    <string name="no_app">આ લિંક ખોલી શકે તેવી કોઈ ઍપ નથી</string>
+</resources>

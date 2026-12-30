@@ -1,9 +1,10 @@
+import { type Phrase, t } from '@sang/words';
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cx, IconButton } from '@/ui';
 import { type Side, useStage } from './stage.ts';
 
-const NAMES: Record<Side, string> = { chat: 'Chat', queue: 'Queue', people: 'People' };
+const NAMES: Record<Side, Phrase> = { chat: 'Chat', queue: 'Queue', people: 'People' };
 
 /** Alone there is only the queue. */
 export type SideParts = Partial<Record<Side, ReactNode>>;
@@ -19,15 +20,19 @@ export function SidePanel({ parts, queued, here }: { parts: SideParts; queued: n
   const number: Record<Side, number> = { chat: 0, queue: queued, people: here };
   return (
     <>
-      {side && side === base && side !== 'chat' && <h2 className="sr-only">{NAMES[side]}</h2>}
+      {side && side === base && side !== 'chat' && <h2 className="sr-only">{t(NAMES[side])}</h2>}
       {upright || names.length === 1 ? (
         side &&
         side !== base && (
           <div className="flex h-12 shrink-0 items-center gap-2 pr-1 pl-4">
             <h2 className="flex-1 font-voice text-heading">
-              {NAMES[side]} <span className="numbers font-sans text-label text-muted">{number[side] || ''}</span>
+              {t(NAMES[side])} <span className="numbers font-sans text-label text-muted">{number[side] || ''}</span>
             </h2>
-            <IconButton label={`Close ${NAMES[side].toLowerCase()}`} icon={X} onClick={() => setSide(null)} />
+            <IconButton
+              label={t('Close {name}', { name: t(NAMES[side]).toLowerCase() })}
+              icon={X}
+              onClick={() => setSide(null)}
+            />
           </div>
         )
       ) : (
@@ -46,12 +51,12 @@ export function SidePanel({ parts, queued, here }: { parts: SideParts; queued: n
                     : 'text-muted mouse:hover:text-text',
                 )}
               >
-                {NAMES[name]}
+                {t(NAMES[name])}
                 {number[name] > 0 && <span className="numbers ml-1.5 text-muted text-small">{number[name]}</span>}
               </button>
             ))}
           </div>
-          <IconButton label="Close, and make the film bigger" icon={X} onClick={() => setSide(null)} />
+          <IconButton label={t('Close, and make the film bigger')} icon={X} onClick={() => setSide(null)} />
         </div>
       )}
       <div className={cx('min-h-0 flex-1 flex-col', side === 'chat' ? 'flex' : 'hidden')}>{parts.chat}</div>

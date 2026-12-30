@@ -1,4 +1,5 @@
 import type { VideoDetails } from '@sang/protocol';
+import { t } from '@sang/words';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useGo } from '@/app/go.ts';
@@ -60,7 +61,7 @@ export function VideoPage() {
       )}
       onDownload={(on) => (on ? keep() : void device.remove(key))}
       onCopy={(on) => void (on ? keepFilm(key) : letFilmGo(key))}
-      {...(here?.state === 'done' ? { onExport: () => void device.toFile(key, here.film?.title ?? 'Film') } : {})}
+      {...(here?.state === 'done' ? { onExport: () => void device.toFile(key, here.film?.title ?? t('Film')) } : {})}
       onSound={(what) => {
         if ('add' in what) void addSounds(key, what.add);
         else sheets.open({ is: 'removeSound', ...what.remove });
@@ -83,7 +84,10 @@ export function VideoPage() {
 function onDevice(film: FilmHere | undefined, keep: () => void): VideoData['device'] {
   if (!film) return { state: 'none' };
   if (film.state === 'done')
-    return { state: 'here', ...(film.kept ? {} : { note: 'Plays without internet. Sang saved it while you watched' }) };
+    return {
+      state: 'here',
+      ...(film.kept ? {} : { note: t('Plays without internet. Sang saved it while you watched') }),
+    };
   return { state: 'part', job: jobOf(film, { keep, pause: () => void device.pause(film.key) }) };
 }
 
@@ -97,7 +101,7 @@ function dataOf(video: VideoDetails): VideoData {
     at: video.at,
     watched: video.watched,
     mine: video.mine,
-    source: { label: SITE[video.site], ...(video.page ? { href: video.page } : {}) },
+    source: { label: t(SITE[video.site]), ...(video.page ? { href: video.page } : {}) },
     level: video.visibility ?? 'private',
     playlists: video.playlists.map((list) => ({ ...list, href: playlistAt(list.id) })),
     ...(trouble ? { trouble } : {}),

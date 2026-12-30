@@ -13,6 +13,7 @@
   "dependencies": {
     "@sang/kit": "workspace:*",
     "@sang/protocol": "workspace:*",
+    "@sang/words": "workspace:*",
     "zod": "catalog:"
   }
 }

@@ -1,5 +1,6 @@
 import { realTimers } from '@sang/kit';
 import { routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import { ApiError, api, sentence } from '@/app/api.ts';
 import { type JobView, say } from '@/ui';
 import { refresh } from './queries.ts';
@@ -41,7 +42,7 @@ function send(key: string, file: File) {
   };
   const show = (job: Pick<JobView, 'state' | 'part' | 'why' | 'onRetry'>) =>
     tellSending((all) =>
-      all.map((one) => (one.id === id ? { ...one, job: { doing: 'Sending', onCancel, ...job } } : one)),
+      all.map((one) => (one.id === id ? { ...one, job: { doing: t('Sending'), onCancel, ...job } } : one)),
     );
 
   const run = async () => {
@@ -52,7 +53,7 @@ function send(key: string, file: File) {
       await upload.go(stopped.signal, (part) => show({ state: 'running', part }));
       off();
       refresh();
-      say('Sound track added. Pick it in Film settings while the video plays');
+      say(t('Sound track added. Pick it in Film settings while the video plays'));
     } catch (error) {
       if (stopped.signal.aborted) return;
       const again = passes(error) || (error instanceof ApiError && error.code === 'gone');
@@ -67,6 +68,6 @@ function send(key: string, file: File) {
     show({ state: 'queued' });
     line = line.then(run);
   };
-  tellSending((all) => [...all, { id, key, name, job: { state: 'queued', doing: 'Sending' } }]);
+  tellSending((all) => [...all, { id, key, name, job: { state: 'queued', doing: t('Sending') } }]);
   queue();
 }

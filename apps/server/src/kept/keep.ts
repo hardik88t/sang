@@ -1,6 +1,7 @@
 import { type Ask, type FailureCode, type Half, LIMITS, type Source, type ZipFilm } from '@sang/film-jobs';
 import { randomId } from '@sang/kit';
 import type { KeptFilm, Viewer } from '@sang/protocol';
+import type { Said } from '@sang/words';
 import { sql } from 'drizzle-orm';
 import { batch, change, read } from '../core/batch.ts';
 import type { Db } from '../core/db.ts';
@@ -23,7 +24,7 @@ const FIRST_BYTES = 16 * 1024 * 1024;
 const isOn = (env: Env) => Boolean(env.FILMS && env.SITE_SECRET);
 
 /** Why this film can't be kept, whoever asks. */
-function whyNever(env: Env, { kind, info }: FilmRow): string | null {
+function whyNever(env: Env, { kind, info }: FilmRow): Said | null {
   if (kind === 'youtube') return 'YouTube doesn’t let its videos be saved';
   if (kind === 'sang') return 'This was a copy that only Sang had, and it’s deleted';
   // It comes in pieces, which have to be put together.

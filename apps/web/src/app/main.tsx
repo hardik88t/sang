@@ -1,3 +1,4 @@
+import { speak } from '@sang/words';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
@@ -32,6 +33,7 @@ function draw() {
     </StrictMode>,
   );
 }
-// In the Android app, first hear from it what it can do. A browser goes on at once, and loads that code only with a room.
-if (window.sangNative) import('./native.ts').then((it) => it.startNative(router.history)).finally(draw);
-else draw();
+// In the Android app, first hear from it what it can do. A browser loads that code only with a room.
+const native = window.sangNative && import('./native.ts').then((it) => it.startNative(router.history));
+// The words of another language are there before the first drawing. English, which stands in the code, takes no time.
+Promise.allSettled([native, speak(document.documentElement.lang)]).then(draw);

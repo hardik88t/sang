@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Play, RotateCcw, Sofa } from 'lucide-react';
 import { Button, clock, left, PageTitle, Still, span } from '@/ui';
 import type { VideoData, VideoProps } from './Video.tsx';
@@ -41,14 +42,14 @@ export function Top({ of: v, onPlay, onRoom }: { of: VideoData } & Pick<VideoPro
         {v.trouble && <p className="mt-1.5 text-label text-warn">{v.trouble}</p>}
         <div className="mt-5 flex flex-wrap gap-2">
           <Button look="main" icon={Play} onClick={() => onPlay('here')} grow="phone" className="max-side:basis-full">
-            {resumes && v.at ? `Go on from ${clock(v.at)}` : 'Play'}
+            {resumes && v.at ? t('Go on from {time}', { time: clock(v.at) }) : t('Play')}
           </Button>
           <Button icon={Sofa} onClick={onRoom} grow="phone">
-            Watch in a room
+            {t('Watch in a room')}
           </Button>
           {resumes && (
             <Button icon={RotateCcw} onClick={() => onPlay('start')} grow="phone">
-              From the start
+              {t('From the start')}
             </Button>
           )}
         </div>

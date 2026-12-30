@@ -1,4 +1,5 @@
 import { type ComponentType, useEffect, useState } from 'react';
+import { chooseLanguage } from '@/app/language.ts';
 import { native } from '@/app/native.ts';
 import { prefs, setPref } from '@/app/prefs.ts';
 import { useStore } from '@/app/useStore.ts';
@@ -27,6 +28,7 @@ export const SettingsPage = () => (
   <Settings
     prefs={useStore(prefs)}
     set={setPref}
+    onLanguage={chooseLanguage}
     app={native().app && <AboutTheApp />}
     reactions={<ReactionsSetup />}
     onResetReactions={resetReactions}

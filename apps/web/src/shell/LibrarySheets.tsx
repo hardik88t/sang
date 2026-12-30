@@ -1,4 +1,5 @@
 import { MOST_IN_PLAYLIST, routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, ask as query, sentence } from '@/app/api.ts';
@@ -71,7 +72,9 @@ const putInto = (id: string, saving: Saving) =>
 
 /** Of a room's queue, someone may only see what others brought, not keep it. */
 const notKept = (n: number) =>
-  `${count(n, 'video')} couldn’t be saved: only whoever brought ${n > 1 ? 'them' : 'it'} can`;
+  n > 1
+    ? t('{n} videos couldn’t be saved: only whoever brought them can', { n })
+    : t('1 video couldn’t be saved: only whoever brought it can');
 
 function Save({ ask: { saving }, open, onClose, onOpen }: Host<'save'>) {
   const keys = 'keys' in saving ? saving.keys : [];
@@ -84,7 +87,13 @@ function Save({ ask: { saving }, open, onClose, onOpen }: Host<'save'>) {
       const { added, already, left } = await putInto(id, saving);
       const closed = keys.length - added - already - left;
       if (closed > 0) say(notKept(closed));
-      if (left) throw new Error(`${count(left, 'video')} didn’t fit: a playlist holds up to ${MOST_IN_PLAYLIST}`);
+      if (left)
+        throw new Error(
+          t('{videos} didn’t fit: a playlist holds up to {most}', {
+            videos: count(left, 'video'),
+            most: MOST_IN_PLAYLIST,
+          }),
+        );
     },
     onMutate: ({ id, on }) => setTicked((now) => ({ ...now, [id]: on })),
     onError: (_error, { id, on }) => setTicked((now) => ({ ...now, [id]: !on })),
@@ -133,8 +142,8 @@ function NewPlaylist({ ask: { saving }, open, onClose }: Host<'newPlaylist'>) {
       onClose();
       const closed = saving && 'keys' in saving ? saving.keys.length - videos : 0;
       if (saving)
-        say(`Saved to ${name}${closed > 0 ? `. ${notKept(closed)}` : ''}`, {
-          action: { label: 'Open', onClick: () => go(playlistAt(id)) },
+        say([t('Saved to {list}', { list: name }), ...(closed > 0 ? [notKept(closed)] : [])].join('. '), {
+          action: { label: t('Open'), onClick: () => go(playlistAt(id)) },
         });
       else go(playlistAt(id));
     },
@@ -146,7 +155,7 @@ function NewPlaylist({ ask: { saving }, open, onClose }: Host<'newPlaylist'>) {
       busy={create.isPending}
       error={textOf(create.error)}
       onCreate={(name, visibility) => create.mutate({ name, visibility })}
-      {...(saving ? { saving: `With ${saving.title}` } : {})}
+      {...(saving ? { saving: t('With {title}', { title: saving.title }) } : {})}
     />
   );
 }
@@ -164,9 +173,9 @@ function RenameVideo({ ask: { video }, open, onClose }: Host<'renameVideo'>) {
     <RenameSheet
       open={open}
       onClose={onClose}
-      title="Rename this video"
+      title={t('Rename this video')}
       name={video.title}
-      note="Only its name in Sang. Leave it empty for the one it came with."
+      note={t('Only its name in Sang. Leave it empty for the one it came with.')}
       max={120}
       mayBeEmpty
       busy={rename.isPending}
@@ -192,9 +201,9 @@ function VideoLevel({ ask: { video }, open, onClose }: Host<'videoLevel'>) {
       <Sheet
         open={open}
         onClose={onClose}
-        title="Who can see this"
-        note={`It’s in ${data.levelFrom}, so whoever sees the playlist sees it. Change it there.`}
-        actions={list && <ButtonLink href={playlistAt(list.id)}>Open {list.name}</ButtonLink>}
+        title={t('Who can see this')}
+        note={t('It’s in {list}, so whoever sees the playlist sees it. Change it there.', { list: data.levelFrom })}
+        actions={list && <ButtonLink href={playlistAt(list.id)}>{t('Open {name}', { name: list.name })}</ButtonLink>}
       />
     );
   }
@@ -207,7 +216,7 @@ function VideoLevel({ ask: { video }, open, onClose }: Host<'videoLevel'>) {
       level={(change.isPending ? change.variables : data?.visibility) ?? video.visibility ?? 'private'}
       error={textOf(change.error)}
       onLevel={(level) => change.mutate(level)}
-      onCopy={() => share && void shareLink(video.title, sharedAt(share), 'Link copied')}
+      onCopy={() => share && void shareLink(video.title, sharedAt(share), t('Link copied'))}
       {...(share ? { link: sharedAt(share) } : {})}
     />
   );
@@ -223,26 +232,34 @@ function RemoveVideos({ ask: { keys, title, from, done }, open, onClose }: Host<
     return (
       <Confirm
         open={open}
-        title={`Remove ${title} from your history?`}
-        verb="Remove"
+        title={t('Remove {title} from your history?', { title })}
+        verb={t('Remove')}
         onClose={onClose}
         onConfirm={() => void remove()}
       >
-        Sang forgets how far you got in them. The videos stay in your Library.
+        {t('Sang forgets how far you got in them. The videos stay in your Library.')}
       </Confirm>
     );
-  const them = keys.length > 1 ? 'them' : 'it';
+  const many = keys.length > 1;
   return (
     <Confirm
       open={open}
-      title={by ? `Remove what ${by} shared?` : `Remove ${title} from your Library?`}
-      verb="Remove"
+      title={by ? t('Remove what {by} shared?', { by }) : t('Remove {title} from your Library?', { title })}
+      verb={t('Remove')}
       onClose={onClose}
       onConfirm={() => void remove()}
     >
       {by
-        ? `${title} goes out of ${by}’s Library and playlists, so nobody sees ${them} there any more.`
-        : `Also out of your playlists and your history, and sound tracks you added to ${them} go too. The ${keys.length > 1 ? 'videos themselves stay' : 'video itself stays'} where ${keys.length > 1 ? 'they are' : 'it is'}.`}
+        ? many
+          ? t('{title} go out of {by}’s Library and playlists, so nobody sees them there any more.', { title, by })
+          : t('{title} goes out of {by}’s Library and playlists, so nobody sees it there any more.', { title, by })
+        : many
+          ? t(
+              'Also out of your playlists and your history, and sound tracks you added to them go too. The videos themselves stay where they are.',
+            )
+          : t(
+              'Also out of your playlists and your history, and sound tracks you added to it go too. The video itself stays where it is.',
+            )}
     </Confirm>
   );
 }
@@ -253,8 +270,14 @@ function RemoveSound({ ask: { id, label }, open, onClose }: Host<'removeSound'>)
     void removeSound(id);
   };
   return (
-    <Confirm open={open} title={`Remove ${label}?`} verb="Remove" onClose={onClose} onConfirm={remove}>
-      The file is deleted from Sang, so nobody hears it any more. To have it back you’d add it again.
+    <Confirm
+      open={open}
+      title={t('Remove {label}?', { label })}
+      verb={t('Remove')}
+      onClose={onClose}
+      onConfirm={remove}
+    >
+      {t('The file is deleted from Sang, so nobody hears it any more. To have it back you’d add it again.')}
     </Confirm>
   );
 }
@@ -272,9 +295,9 @@ function RenamePlaylist({ ask: { list }, open, onClose }: Host<'renamePlaylist'>
     <RenameSheet
       open={open}
       onClose={onClose}
-      title="Rename this playlist"
+      title={t('Rename this playlist')}
       name={list.name}
-      note="Its link stays the same."
+      note={t('Its link stays the same.')}
       max={40}
       busy={rename.isPending}
       error={textOf(rename.error)}
@@ -301,7 +324,7 @@ function PlaylistLevel({ ask: { list }, open, onClose }: Host<'playlistLevel'>) 
       level={(change.isPending ? change.variables : data?.visibility) ?? list.visibility}
       error={textOf(change.error)}
       onLevel={(level) => change.mutate(level)}
-      onCopy={() => share && void shareLink(list.name, sharedAt(share), 'Playlist link copied')}
+      onCopy={() => share && void shareLink(list.name, sharedAt(share), t('Playlist link copied'))}
       {...(share ? { link: sharedAt(share) } : {})}
     />
   );
@@ -320,14 +343,16 @@ function DeletePlaylist({ ask: { list, done }, open, onClose }: Host<'deletePlay
   return (
     <Confirm
       open={open}
-      title={`Delete ${list.name}?`}
-      verb="Delete playlist"
+      title={t('Delete {name}?', { name: list.name })}
+      verb={t('Delete playlist')}
       busy={remove.isPending}
       onClose={onClose}
       onConfirm={() => remove.mutate()}
     >
-      {list.follows ? `Nothing changes in its ${FOLLOWS[list.follows]}.` : 'Its videos stay in your Library.'}
-      {list.visibility !== 'private' && ' It also goes from the pages of everyone who has it.'}
+      {list.follows
+        ? t('Nothing changes in its {source}.', { source: t(FOLLOWS[list.follows]) })
+        : t('Its videos stay in your Library.')}
+      {list.visibility !== 'private' && ` ${t('It also goes from the pages of everyone who has it.')}`}
     </Confirm>
   );
 }

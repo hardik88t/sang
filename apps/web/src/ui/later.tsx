@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { type ComponentType, useEffect, useEffectEvent, useState } from 'react';
 import { say } from './toast.tsx';
 
@@ -8,7 +9,9 @@ export class Unfetched extends Error {
 
   constructor(replaced: boolean, cause: unknown) {
     super(
-      replaced ? 'There’s a new Sang. Load the page again to go on' : 'Sang can’t be reached. Check your connection',
+      replaced
+        ? t('There’s a new Sang. Load the page again to go on')
+        : t('Sang can’t be reached. Check your connection'),
       { cause },
     );
     this.replaced = replaced;
@@ -43,7 +46,7 @@ export function later<P extends { open?: boolean; onClose?: () => void }>(
     const giveUp = useEffectEvent((error: Unfetched) => {
       say(error.message, {
         bad: true,
-        ...(error.replaced && { action: { label: 'Load again', onClick: () => window.location.reload() } }),
+        ...(error.replaced && { action: { label: t('Load again'), onClick: () => window.location.reload() } }),
       });
       props.onClose?.();
     });

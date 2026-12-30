@@ -1,5 +1,6 @@
 import type { Route, RouteChecked, RouteOutput, Viewer } from '@sang/protocol';
 import { pathNames } from '@sang/protocol';
+import type { Said } from '@sang/words';
 import type { Hono } from 'hono';
 import * as z from 'zod/mini';
 import { readViewer } from '../auth/viewer.ts';
@@ -72,5 +73,7 @@ async function readInput(route: Route, request: Request): Promise<Record<string,
   if (read.success) return read.data as Record<string, unknown>;
   const issue = read.error.issues[0];
   const field = issue?.path.join('.');
-  return refuse('bad_input', issue?.message || 'Something is missing', field ? { field } : {});
+  // The protocol says each of its own as `Said`, and zod's is 'Invalid input'.
+  const text = (issue?.message as Said | undefined) || 'Something is missing';
+  return refuse('bad_input', text, field ? { field } : {});
 }

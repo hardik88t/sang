@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Check, X } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, type Icon, IconButton } from './button.tsx';
@@ -80,22 +81,24 @@ export function PickBar({
   return (
     <div
       role="toolbar"
-      aria-label="With the picked videos"
+      aria-label={t('With the picked videos')}
       data-picking
       className="fixed inset-x-0 bottom-0 z-35 border-line border-t bg-surface pb-(--safe-b) shadow-float side:bottom-6 side:left-[calc(var(--side-w)+var(--edge-x))] side:w-fit side:rounded-full side:border side:px-2 side:pb-0"
     >
       <div className="flex flex-col side:flex-row side:items-center side:gap-1">
         <div className="flex h-12 items-center gap-1 pr-1 pl-(--edge-x) side:h-11 side:pl-3">
           <output className="numbers flex-1 font-semibold text-label side:mr-2">
-            {n} picked
+            {t('{n} picked', { n })}
             {n === 1 && (
-              <span className="ml-2 font-normal text-muted text-small side:hidden">Hold another for all between</span>
+              <span className="ml-2 font-normal text-muted text-small side:hidden">
+                {t('Hold another for all between')}
+              </span>
             )}
           </output>
           <Button small look="quiet" onClick={picking.all}>
-            All
+            {t('All')}
           </Button>
-          <IconButton label="Stop picking" icon={X} onClick={picking.stop} className="side:order-last" />
+          <IconButton label={t('Stop picking')} icon={X} onClick={picking.stop} className="side:order-last" />
         </div>
         <div className="flex border-line border-t side:border-0">
           {actions.map((a) => (

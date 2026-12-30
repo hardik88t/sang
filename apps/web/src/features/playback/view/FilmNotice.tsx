@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useSelect, useStore } from '@/app/useStore.ts';
@@ -27,29 +28,29 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
   if (!online)
     return away ? (
       <>
-        You’re offline, and the others wait
-        <Do onClick={() => player.do({ do: 'play' })}>Go on</Do>
+        {t('You’re offline, and the others wait')}
+        <Do onClick={() => player.do({ do: 'play' })}>{t('Go on')}</Do>
       </>
     ) : null;
   if (pausedHere)
     return (
       <>
-        Paused on this device only
-        <Do onClick={() => player.do({ do: 'play' })}>Catch up</Do>
+        {t('Paused on this device only')}
+        <Do onClick={() => player.do({ do: 'play' })}>{t('Catch up')}</Do>
       </>
     );
   if (view.hold)
     return (
       <>
-        {view.hold.id === me ? 'You asked to hold on' : `${view.hold.name}: hold on!`}
-        <Do onClick={() => player.do({ do: 'release' })}>Go on</Do>
+        {view.hold.id === me ? t('You asked to hold on') : t('{name}: hold on!', { name: view.hold.name })}
+        <Do onClick={() => player.do({ do: 'release' })}>{t('Go on')}</Do>
       </>
     );
   if (next)
     return (
       <>
-        <span className="min-w-0 truncate">Next: {next.title}</span>
-        <Do onClick={() => player.ask({ do: 'put', item: next, play: true })}>Play it</Do>
+        <span className="min-w-0 truncate">{t('Next: {title}', { title: next.title })}</span>
+        <Do onClick={() => player.ask({ do: 'put', item: next, play: true })}>{t('Play it')}</Do>
       </>
     );
   if (alone) return null;
@@ -57,7 +58,7 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
     return (
       <>
         {paused}
-        <Do onClick={() => player.do({ do: 'play' })}>Go on</Do>
+        <Do onClick={() => player.do({ do: 'play' })}>{t('Go on')}</Do>
       </>
     );
   if (!view.playing || view.running || !view.waiting.length) return null;
@@ -66,7 +67,7 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
     return (
       <>
         <LoaderCircle size={16} aria-hidden className="animate-spin" />
-        {company ? 'Loading here. The others wait' : 'Loading'}
+        {company ? t('Loading here. The others wait') : t('Loading')}
       </>
     );
   const [first] = others;
@@ -74,9 +75,9 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
     others.length === 1 && first?.why === 'prepare' && first.pct !== undefined ? ` · ${Math.round(first.pct)}%` : '…';
   return (
     <>
-      Waiting for {people(others.map((w) => w.name))}
+      {t('Waiting for {names}', { names: people(others.map((w) => w.name)) })}
       {why}
-      <Do onClick={() => player.do({ do: 'force' })}>Play anyway</Do>
+      <Do onClick={() => player.do({ do: 'force' })}>{t('Play anyway')}</Do>
     </>
   );
 }

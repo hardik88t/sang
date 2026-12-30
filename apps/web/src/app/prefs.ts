@@ -1,8 +1,11 @@
 import { createStore, type Readable } from '@sang/kit';
+import { LANGUAGES, type Language } from '@sang/words';
 
 /** What someone set for themselves on this device. The server never hears of it. */
 export interface Prefs {
   theme: 'system' | 'dark' | 'light';
+  /** What Sang says itself in. `system`: the first of the device's languages that Sang speaks. */
+  language: 'system' | Language;
   /** New messages over the film while the chat is closed. */
   toasts: boolean;
   /** Emoji that float over the film. */
@@ -24,6 +27,7 @@ export type SetPref = <K extends keyof Prefs>(key: K, value: Prefs[K]) => void;
 
 const FIRST: Prefs = {
   theme: 'system',
+  language: 'system',
   toasts: true,
   reactions: true,
   effects: true,
@@ -45,6 +49,7 @@ export function readPrefs(saved: string | null): Prefs {
   } catch {}
   const choices: Partial<Record<keyof Prefs, readonly unknown[]>> = {
     theme: ['system', 'dark', 'light'],
+    language: ['system', ...LANGUAGES],
     noise: ['clear', 'standard', 'original'],
   };
   const good = Object.entries(FIRST).filter(([key, first]) => {

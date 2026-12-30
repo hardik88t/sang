@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { useQuery } from '@tanstack/react-query';
 import { install, installable } from '@/app/install.ts';
 import { native } from '@/app/native.ts';
@@ -25,10 +26,12 @@ export function useAppOffer(): AppOffer | null {
   if (android && newest.isPending) return null; // one offer, and not first another
   if (newest.data)
     return {
-      label: 'Get Sang for Android',
-      note: 'Calls and films go on with the screen off, and saved films play without internet',
+      label: t('Get Sang for Android'),
+      note: t('Calls and films go on with the screen off, and saved films play without internet'),
       size: bytes(newest.data.bytes),
       onPress: () => window.location.assign('/app/sang.apk'),
     };
-  return can ? { label: 'Install Sang', note: 'As an app on this device, with its own icon', onPress: install } : null;
+  return can
+    ? { label: t('Install Sang'), note: t('As an app on this device, with its own icon'), onPress: install }
+    : null;
 }

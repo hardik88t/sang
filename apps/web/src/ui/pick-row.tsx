@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { GripVertical } from 'lucide-react';
 import { memo } from 'react';
 import { cx } from './cx.ts';
@@ -51,7 +52,7 @@ export const PickRow = memo(function PickRow(row: PickRowProps) {
         handle && (
           <button
             type="button"
-            aria-label={`Move ${film.title}, number ${i + 1} of ${of}`}
+            aria-label={t('Move {title}, number {i} of {of}', { title: film.title, i: i + 1, of: of ?? 0 })}
             className="z-1 grid size-11 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted"
             onPointerDown={(e) => handle.down(e, i)}
             onPointerMove={handle.move}

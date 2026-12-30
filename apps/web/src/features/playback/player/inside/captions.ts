@@ -1,5 +1,7 @@
 // The captions inside a film's file, as the app's own player found them.
+
 import type { PlayerLook } from '@sang/bridge';
+import { t } from '@sang/words';
 import { isSameLanguage, labelTracks } from '../sound/tracks.ts';
 import type { CaptionFile } from '../types.ts';
 
@@ -13,7 +15,7 @@ export function captionsIn({ captions }: PlayerLook, files: readonly CaptionFile
     offered.map(({ n, language = 'und', title, forced }) => ({
       number: n,
       language,
-      name: title ?? (forced ? 'only signs and foreign words' : null),
+      name: title ?? (forced ? t('only signs and foreign words') : null),
     })),
   );
   return offered.map(({ n, language }, i) => ({ app: n, label: labels[i] ?? '', ...(language ? { language } : {}) }));

@@ -1,5 +1,7 @@
 // What the queue's list shows and what it asks for.
+
 import { type QueueItem, type QueueState, SHARED } from '@sang/protocol';
+import { t } from '@sang/words';
 
 /** The rows with one moved, as it will be once the room agrees. */
 export function moved<T>(rows: readonly T[], from: number, to: number): T[] {
@@ -17,7 +19,7 @@ export const sameEntries = (a: readonly QueueItem[], b: readonly QueueItem[]): b
   a.length === b.length && a.every((row) => b.some((other) => other.id === row.id));
 
 export const byWhom = (item: QueueItem, me: string): string =>
-  item.by.account === me ? 'Added by you' : `Added by ${item.by.name}`;
+  item.by.account === me ? t('Added by you') : t('Added by {name}', { name: item.by.name });
 
 /** How far a row pulled aside has to go, or how quickly, to be taken out. */
 export const goesOut = (dx: number, ms: number, width: number): boolean =>

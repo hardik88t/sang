@@ -1,4 +1,5 @@
 import { type Account, type AdminRoom, type RouteInput, type RouteOutput, routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useRouteContext } from '@tanstack/react-router';
 import { useDeferredValue, useRef, useState } from 'react';
@@ -27,22 +28,22 @@ async function doTo({ id, username }: Account, what: Exclude<PersonDo, 'link'>):
   switch (what) {
     case 'trust':
       await api(a.changePerson, { ...who, trusted: true });
-      return `${username} is trusted`;
+      return t('{username} is trusted', { username });
     case 'untrust':
       await api(a.changePerson, { ...who, trusted: false });
-      return `${username} isn’t trusted any more`;
+      return t('{username} isn’t trusted any more', { username });
     case 'admin':
       await api(a.changePerson, { ...who, role: 'admin' });
-      return `${username} is an admin`;
+      return t('{username} is an admin', { username });
     case 'unadmin':
       await api(a.changePerson, { ...who, role: 'user' });
-      return `${username} isn’t an admin any more`;
+      return t('{username} isn’t an admin any more', { username });
     case 'signOut':
       await api(a.signOutPerson, who);
-      return `${username} is signed out everywhere`;
+      return t('{username} is signed out everywhere', { username });
     case 'delete':
       await api(a.removePerson, who);
-      return `The account of ${username} is deleted`;
+      return t('The account of {username} is deleted', { username });
   }
 }
 
@@ -84,7 +85,7 @@ export function AdminPage() {
     mutationFn: (who) => api(a.addPerson, who),
     onSuccess: (_made, { username }) => {
       setMaking(false);
-      say(`${username} has an account now`);
+      say(t('{username} has an account now', { username }));
       void again(a.people);
     },
   });
@@ -183,7 +184,7 @@ function useAdminData(q: string): Loaded<AdminData> {
       rooms: r.data.rooms,
       settings: s.data,
       sources: loaded(sources),
-      ...(films ? { storage: `${bytes(films.used)} of ${bytes(films.limit)}` } : {}),
+      ...(films ? { storage: t('{used} of {limit}', { used: bytes(films.used), limit: bytes(films.limit) }) } : {}),
     },
   };
 }

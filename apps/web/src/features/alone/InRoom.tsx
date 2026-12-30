@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { ListPlus, Play, UserRound } from 'lucide-react';
@@ -11,7 +12,7 @@ import { bring, type Way } from '../queue/bring.ts';
 export function InRoom({ room, pick, onAlone }: { room: RoomSession; pick: Pick; onAlone: () => void }) {
   const router = useRouter();
   const navigate = useNavigate();
-  const name = useStore(room.client.room)?.name ?? 'a room';
+  const name = useStore(room.client.room)?.name ?? t('a room');
   const { data: film } = useQuery(videoQuery(pick.key));
   const back = () => (router.history.canGoBack() ? router.history.back() : void navigate({ to: '/' }));
   const toRoom = useMutation({
@@ -27,23 +28,23 @@ export function InRoom({ room, pick, onAlone }: { room: RoomSession; pick: Pick;
   return (
     <main className="mx-auto max-w-md">
       <Page
-        title={`You are in ${name}`}
-        note="What should happen with this film? Nothing changes in the room until you choose."
+        title={t('You are in {name}', { name })}
+        note={t('What should happen with this film? Nothing changes in the room until you choose.')}
       >
         <div className="flex flex-col gap-3">
           <Still title={film?.title ?? ''} src={film?.thumb} />
           <h2 className="mb-2 text-center font-voice text-title">{film?.title ?? '\u00a0'}</h2>
           <Button look="main" wide icon={ListPlus} busy={busy('next')} onClick={() => toRoom.mutate('next')}>
-            Add it to the room’s queue
+            {t('Add it to the room’s queue')}
           </Button>
           <Button wide icon={Play} busy={busy('now')} onClick={() => toRoom.mutate('now')}>
-            Play it now for everyone
+            {t('Play it now for everyone')}
           </Button>
           <Button wide icon={UserRound} onClick={onAlone}>
-            Leave the room and watch alone
+            {t('Leave the room and watch alone')}
           </Button>
           <Button look="quiet" wide onClick={back}>
-            Not now
+            {t('Not now')}
           </Button>
         </div>
       </Page>

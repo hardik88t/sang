@@ -1,4 +1,5 @@
 import type { RoomCard, Visibility } from '@sang/protocol';
+import { t } from '@sang/words';
 import { LEVEL, type RoomView } from '@/ui';
 
 /** The room this page is in, and who is there at this moment. */
@@ -25,9 +26,9 @@ export function roomView(room: RoomCard & { inside?: boolean }, me: string): Roo
         : null,
     last: room.film?.title ?? null,
     facts: [
-      LEVEL[room.visibility satisfies Visibility].label,
-      ...(room.maxPeople ? [`Up to ${room.maxPeople}`] : []),
-      ...(room.owner ? [`by ${room.owner}`] : []),
+      t(LEVEL[room.visibility satisfies Visibility].label),
+      ...(room.maxPeople ? [t('Up to {n}', { n: room.maxPeople })] : []),
+      ...(room.owner ? [t('by {owner}', { owner: room.owner })] : []),
     ],
   };
 }

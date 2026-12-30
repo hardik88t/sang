@@ -1,4 +1,5 @@
 import type { OwnSession } from '@sang/protocol';
+import { heard, t } from '@sang/words';
 import { KeyRound, Laptop, Smartphone, Trash2, Tv } from 'lucide-react';
 import { useState } from 'react';
 import { ago, Button, Empty, LinkRow, type Loaded, later, Page, PageState, RowBones, Rows, RowText, Tag } from '@/ui';
@@ -38,23 +39,28 @@ export function Account(p: AccountProps) {
   };
   const close = () => setSheet(null);
   return (
-    <Page title="Account" back={{ href: '/you', label: 'You' }} note={`Signed in as ${p.me.name}.`} width="list">
+    <Page
+      title={t('Account')}
+      back={{ href: '/you', label: t('You') }}
+      note={t('Signed in as {name}.', { name: p.me.name })}
+      width="list"
+    >
       <Rows>
         <LinkRow
           icon={KeyRound}
-          label="Change password"
-          note="Signs you out everywhere else"
+          label={t('Change password')}
+          note={t('Signs you out everywhere else')}
           onClick={() => open('password')}
         />
       </Rows>
       <PageState of={p.of} skeleton={<RowBones n={2} />}>
         {({ sessions }) => (
           <Rows
-            title="Where you’re signed in"
+            title={t('Where you’re signed in')}
             action={
               sessions.length > 1 && (
                 <Button small look="quiet" onClick={() => p.onEnd('others')}>
-                  Sign out the others
+                  {t('Sign out the others')}
                 </Button>
               )
             }
@@ -64,27 +70,32 @@ export function Account(p: AccountProps) {
                 <div key={s.id} className="flex min-h-14 items-center gap-4 py-2">
                   <RowText
                     icon={deviceIcon(s.device)}
-                    label={s.device}
-                    note={s.here ? 'Now' : `Last used ${ago(s.seenAt, p.now)}`}
+                    label={heard(s.device)}
+                    note={s.here ? t('Now') : t('Last used {ago}', { ago: ago(s.seenAt, p.now) })}
                   />
                   {s.here ? (
-                    <Tag tone="good">This device</Tag>
+                    <Tag tone="good">{t('This device')}</Tag>
                   ) : (
-                    <Button small look="quiet" onClick={() => p.onEnd(s.id)} aria-label={`Sign out ${s.device}`}>
-                      Sign out
+                    <Button
+                      small
+                      look="quiet"
+                      onClick={() => p.onEnd(s.id)}
+                      aria-label={t('Sign out {device}', { device: heard(s.device) })}
+                    >
+                      {t('Sign out')}
                     </Button>
                   )}
                 </div>
               ))
             ) : (
-              <Empty title="Nowhere else" />
+              <Empty title={t('Nowhere else')} />
             )}
           </Rows>
         )}
       </PageState>
       {p.brought && <Brought {...p.brought} onBring={() => open('bring')} />}
       <Button look="danger" icon={Trash2} onClick={() => open('delete')}>
-        Delete your account
+        {t('Delete your account')}
       </Button>
       {sheet === 'password' && <PasswordSheet {...p} onClose={close} />}
       {sheet === 'delete' && <DeleteSheet {...p} onClose={close} />}

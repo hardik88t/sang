@@ -30,6 +30,7 @@ packages/         what doesn't need a page or a server around it, and is tested 
   device-films/   which bytes of which film to load next, and what goes when a device is full
   film-jobs/      copying and converting: every rule of it, without Cloudflare
   safe-url/       which links people add may be opened by our machines
+  words/          what Sang says, in English and Gujarati
   bridge/         what the page and the Android app say to each other; the page's side under src/web
 apps/
   web/src/
@@ -192,6 +193,24 @@ A deploy migrates before the new code runs, so a migration must not break the co
 ## Design
 
 Tokens are CSS variables in `apps/web/src/ui/tokens.css`, exposed to Tailwind. The circles, rings, effects and emoji bar keep today's colours and curves exactly; everything else is in `docs/design.md`.
+
+## Languages
+
+Sang speaks English and Gujarati: the first of the device's languages that it knows, or the one picked in Settings. `early.js`
+decides before the first drawing and `main.tsx` waits for the words, so nobody sees a flash of the other language. Gujarati
+is fetched only by who reads it. A page keeps its language until it's opened again.
+
+The English stands in the code and is the key to the Gujarati in `packages/words/src/gu`:
+
+- **The page** says `t('Close {name}?', { name })`, or `mix(…)` with something drawn in a hole. Outside a function, where the
+  words aren't there yet, a text is a `Phrase`, and goes through `t` where it's drawn.
+- **The server, the rooms and the packages** speak English, since one room holds people of several languages. Their texts have
+  the type `Said`, and each page shows them through `heard(…)`.
+
+A text without Gujarati doesn't compile, one that skips `t` is a mistake for the linter, and `gujarati.spec.ts` in the gallery
+looks for English left on a page. The Android app's own few texts are in `res/values-gu` and follow the phone.
+
+A third language is a folder beside `gu`, its name in `LANGUAGES`, `early.js` and `speak`, and a font in `theme.css`.
 
 ## Tests
 

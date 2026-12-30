@@ -1,3 +1,4 @@
+import { heard } from '@sang/words';
 import { DeadLink, Join, SignIn, SignInLink } from '@/screens/entry/Entry.tsx';
 import { ME, ROOMS } from './data.ts';
 import { person } from './long.ts';
@@ -12,12 +13,7 @@ export function EntryScreen({ path, query }: { path: string; query: URLSearchPar
   if (path === '/invite/used') return <DeadLink why="used" onSignIn={nope} />;
   if (path === '/invite/plain')
     return (
-      <Join
-        from={ME}
-        busy={false}
-        error={{ on: 'name', text: 'Someone here is called that already. Try another.' }}
-        onJoin={nope}
-      />
+      <Join from={ME} busy={false} error={{ on: 'name', text: heard('Someone already has that name') }} onJoin={nope} />
     );
   return <SignInLink name={person('leo')} current={ME} busy={false} onUse={nope} onStay={nope} />;
 }

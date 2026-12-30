@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { SmilePlus } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { useStore } from '@/app/useStore.ts';
@@ -11,7 +12,7 @@ export function BarButton(rest: Omit<ComponentProps<typeof IconButton>, 'label' 
   return (
     <IconButton
       {...rest}
-      label={bar ? 'Hide the reactions bar (r)' : 'Show the reactions bar (r)'}
+      label={bar ? t('Hide the reactions bar (r)') : t('Show the reactions bar (r)')}
       icon={bar ? SolidFace : SmilePlus}
       aria-pressed={bar}
       onClick={() => reactionSettings.set({ bar: !bar })}

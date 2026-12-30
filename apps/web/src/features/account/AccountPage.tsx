@@ -1,4 +1,5 @@
 import { routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouteContext } from '@tanstack/react-router';
 import { ApiError, api, ask, sentence } from '@/app/api.ts';
@@ -23,7 +24,7 @@ export function AccountPage() {
     mutationFn: ({ now, next }: { now: string | null; next: string }) =>
       api(a.changePassword, { next, ...(now === null ? {} : { password: now }) }),
     onSuccess: () => {
-      say('Password changed');
+      say(t('Password changed'));
       void again();
       void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
     },
@@ -44,7 +45,7 @@ export function AccountPage() {
       await device.removeAll(viewer.username);
       forgetEverything();
       await navigate({ to: '/signin', replace: true });
-      say('Your account is deleted');
+      say(t('Your account is deleted'));
     },
   });
   const bring = useMutation({

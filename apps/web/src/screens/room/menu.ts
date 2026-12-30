@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import {
   Info,
   Link2,
@@ -34,26 +35,26 @@ export function roomMenu(d: RoomDoings): MenuGroups {
   const { companion } = d;
   return [
     [
-      d.addVideos && { label: 'Add videos to the queue', icon: Plus, onSelect: d.addVideos },
-      d.playLink && { label: 'Play a link', icon: Link2, onSelect: d.playLink },
-      d.saveQueue && { label: 'Save the queue as a playlist', icon: ListPlus, onSelect: d.saveQueue },
+      d.addVideos && { label: t('Add videos to the queue'), icon: Plus, onSelect: d.addVideos },
+      d.playLink && { label: t('Play a link'), icon: Link2, onSelect: d.playLink },
+      d.saveQueue && { label: t('Save the queue as a playlist'), icon: ListPlus, onSelect: d.saveQueue },
     ],
     [
-      { label: 'Room details', icon: Info, onSelect: d.details },
-      { label: 'Share link', icon: Share2, onSelect: d.share },
-      d.level && { label: 'Who can open it', icon: UserLock, onSelect: d.level },
+      { label: t('Room details'), icon: Info, onSelect: d.details },
+      { label: t('Share link'), icon: Share2, onSelect: d.share },
+      d.level && { label: t('Who can open it'), icon: UserLock, onSelect: d.level },
     ],
     [
-      d.reactions && { label: 'My reactions', icon: SmilePlus, onSelect: d.reactions },
+      d.reactions && { label: t('My reactions'), icon: SmilePlus, onSelect: d.reactions },
       companion && {
-        label: companion.on ? 'Play the film here' : 'Use as a second screen',
-        note: companion.on ? undefined : 'Chat, reactions and the call here, the film on your other device',
+        label: companion.on ? t('Play the film here') : t('Use as a second screen'),
+        note: companion.on ? undefined : t('Chat, reactions and the call here, the film on your other device'),
         icon: TabletSmartphone,
         onSelect: () => companion.set(!companion.on),
       },
-      d.sleep && { label: 'Sleep timer', icon: Moon, onSelect: d.sleep },
-      d.settings && { label: 'Settings', icon: Settings2, onSelect: d.settings },
-      { label: 'Leave the room', icon: LogOut, danger: true, onSelect: d.leave },
+      d.sleep && { label: t('Sleep timer'), icon: Moon, onSelect: d.sleep },
+      d.settings && { label: t('Settings'), icon: Settings2, onSelect: d.settings },
+      { label: t('Leave the room'), icon: LogOut, danger: true, onSelect: d.leave },
     ],
   ];
 }

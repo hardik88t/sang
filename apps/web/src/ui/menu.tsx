@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { EllipsisVertical } from 'lucide-react';
 import { type ReactElement, type ReactNode, useRef, useState } from 'react';
 import { type Icon, IconButton } from './button.tsx';
@@ -45,7 +46,9 @@ export function MoreMenu({
       title={name}
       groups={groups}
       header={header}
-      trigger={<IconButton label={`More for ${name}`} icon={EllipsisVertical} look={look} className={className} />}
+      trigger={
+        <IconButton label={t('More for {name}', { name })} icon={EllipsisVertical} look={look} className={className} />
+      }
     />
   );
 }

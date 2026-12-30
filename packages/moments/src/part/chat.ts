@@ -1,5 +1,6 @@
 import { type ChatIn, type ChatLine, type ChatReact, chatAccepts, type Who } from '@sang/protocol/room';
 import type { LeaveReason, MakePart, Member, RoomPart } from '@sang/room';
+import type { Said } from '@sang/words';
 import { clockText } from '../clock.ts';
 import { oneEmoji } from '../emojis.ts';
 import { onNow } from './onNow.ts';
@@ -65,7 +66,8 @@ export const makeChat: MakePart = (ctx) => {
     greet: () => [{ t: 'chat.all', lines: [...lines] }],
     said: (text) => add({ text }),
     join: (member) => {
-      if (!elsewhere(member)) add({ text: `${member.name} joined`, moved: { name: member.name, in: true } });
+      if (!elsewhere(member))
+        add({ text: `${member.name} joined` satisfies Said, moved: { name: member.name, in: true } });
     },
     leave: (member, why) => {
       const { name } = member;
@@ -86,7 +88,7 @@ export const makeChat: MakePart = (ctx) => {
   return part;
 };
 
-function goodbye(name: string, why: LeaveReason, stillHere: boolean, call: 'left' | 'ended' | null): string | null {
+function goodbye(name: string, why: LeaveReason, stillHere: boolean, call: 'left' | 'ended' | null): Said | null {
   if (stillHere) return call && `${name} ${call} the call`;
   if (why === 'removed') return `${name} was removed from the room`;
   return `${name} left${call === 'ended' ? ', which ended the call' : call ? ' (and the call)' : ''}`;

@@ -1,4 +1,5 @@
 import { NEW_ROOM_PEOPLE } from '@sang/protocol';
+import { t } from '@sang/words';
 import { Dices, ListVideo, Users } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import {
@@ -53,9 +54,9 @@ export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, erro
   };
   if (part === 'level') {
     return (
-      <Sheet open={open} onClose={onClose} onBack={() => setPart('main')} title="Who can open this room">
+      <Sheet open={open} onClose={onClose} onBack={() => setPart('main')} title={t('Who can open this room')}>
         <ChoiceList
-          label="Who can open this room"
+          label={t('Who can open this room')}
           value={level}
           options={levelOptions('room')}
           onChange={(l) => {
@@ -84,15 +85,15 @@ export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, erro
     <Sheet
       open={open}
       onClose={onClose}
-      title="New room"
+      title={t('New room')}
       note={
         film
-          ? `It opens with ${film}. It’s gone soon after everyone has left, unless you keep it on its page.`
+          ? t('It opens with {film}. It’s gone soon after everyone has left, unless you keep it on its page.', { film })
           : undefined
       }
       actions={
         <Button look="main" type="submit" form={form} busy={busy} disabled={!name.trim()}>
-          Make the room
+          {t('Make the room')}
         </Button>
       }
     >
@@ -101,27 +102,27 @@ export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, erro
           <Emblem name={name} size={76} />
           <Field
             className="min-w-0 flex-1"
-            label="Name"
+            label={t('Name')}
             value={name}
             maxLength={ROOM_NAME_MAX}
             onChange={(e) => setName(e.target.value)}
             onFocus={(e) => e.target.select()}
             autoComplete="off"
             enterKeyHint="done"
-            end={<IconButton label="Another name" icon={Dices} onClick={() => setName(suggestName(name))} />}
+            end={<IconButton label={t('Another name')} icon={Dices} onClick={() => setName(suggestName(name))} />}
           />
         </div>
         <Rows>
           <LinkRow
             icon={LEVEL[level].icon}
-            label="Who can open it"
-            value={LEVEL[level].label}
+            label={t('Who can open it')}
+            value={t(LEVEL[level].label)}
             onClick={() => setPart('level')}
           />
           <StepperRow
             icon={Users}
-            label="Most people"
-            note={people >= mostPeople ? 'As many as Sang allows' : undefined}
+            label={t('Most people')}
+            note={people >= mostPeople ? t('As many as Sang allows') : undefined}
             value={people}
             min={2}
             max={mostPeople}
@@ -130,8 +131,8 @@ export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, erro
           {playlists.length > 0 && (
             <LinkRow
               icon={ListVideo}
-              label="Playlists to share in it"
-              value={shared.length ? shared.length : 'None'}
+              label={t('Playlists to share in it')}
+              value={shared.length ? shared.length : t('None')}
               onClick={() => setPart('playlists')}
             />
           )}

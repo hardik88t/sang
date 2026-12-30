@@ -1,10 +1,12 @@
 // A made-up world to test a room in: one clock that only moves when told, the real room and the real page's
 // side, devices whose own clocks are wrong, networks that are slow, uneven or cut, and players that take time
 // to jump and to load.
+
 import { FakeTimers, type Timers } from '@sang/kit';
 import type { Asks, Item, OpenedFilm, PlaybackOut, PlaybackState, QueueOut } from '@sang/protocol';
 import { type Caller, type MakePart, type Member, RoomCore, SITE_RULES } from '@sang/room';
 import { type ConnectionEvents, RoomClient } from '@sang/room-client';
+import type { Said } from '@sang/words';
 import { connectPlayback, createEngine, createPlaybackClient, makePlayback, type PlaybackRoom } from '../index.ts';
 import { FakePlayer } from './player.ts';
 
@@ -71,7 +73,7 @@ export class House {
   sockets = 0;
   /** How long opening a film takes, by key. */
   openMs = (_key: string) => 50;
-  film = (item: Item): Omit<Extract<OpenedFilm, { ok: true }>, 'ok'> | string => ({
+  film = (item: Item): Omit<Extract<OpenedFilm, { ok: true }>, 'ok'> | Said => ({
     ...item,
     kind: 'film',
     length: 3600,

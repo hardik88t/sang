@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { ChevronRight, Minus, Plus } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { IconButton } from './button.tsx';
@@ -114,7 +115,7 @@ export function StepperRow({
       <div className="flex shrink-0 items-center gap-1">
         <IconButton
           look="plain"
-          label={`Fewer: ${text.label}`}
+          label={t('Fewer: {label}', { label: text.label })}
           icon={Minus}
           disabled={disabled || value <= min}
           onClick={() => onChange(value - 1)}
@@ -122,7 +123,7 @@ export function StepperRow({
         <output className="numbers w-8 text-center font-semibold text-body">{value}</output>
         <IconButton
           look="plain"
-          label={`More: ${text.label}`}
+          label={t('More: {label}', { label: text.label })}
           icon={Plus}
           disabled={disabled || value >= max}
           onClick={() => onChange(value + 1)}

@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Download, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -49,27 +50,27 @@ export interface DownloadsProps {
 export function Downloads({ of, can, menuOf, tidy, onTidy, wifiOnly, onDeleteAll }: DownloadsProps) {
   const [asking, setAsking] = useState(false);
   return (
-    <Page title="Downloads" back={{ href: '/you', label: 'You' }} width="list">
+    <Page title={t('Downloads')} back={{ href: '/you', label: t('You') }} width="list">
       <PageState of={of} skeleton={<RowBones n={5} />}>
         {(d) => {
           const none = !d.here.length && !d.running.length && !d.part.length;
           return (
             <>
               {!can ? (
-                <Empty icon={Download} title="This browser can’t keep films">
-                  In a private window none can. Open Sang in an ordinary one, or in its Android app.
+                <Empty icon={Download} title={t('This browser can’t keep films')}>
+                  {t('In a private window none can. Open Sang in an ordinary one, or in its Android app.')}
                 </Empty>
               ) : none ? (
                 <Empty
                   icon={Download}
-                  title="Nothing downloaded yet"
+                  title={t('Nothing downloaded yet')}
                   action={
                     <ButtonLink look="main" href="/library?tab=videos">
-                      Pick a film
+                      {t('Pick a film')}
                     </ButtonLink>
                   }
                 >
-                  Choose Download in a film’s ⋮ menu. It then plays without internet, in here.
+                  {t('Choose Download in a film’s ⋮ menu. It then plays without internet, in here.')}
                 </Empty>
               ) : (
                 <section className="mb-8 rounded-film bg-surface p-4">
@@ -77,23 +78,23 @@ export function Downloads({ of, can, menuOf, tidy, onTidy, wifiOnly, onDeleteAll
                     <span className="font-semibold">
                       {count(d.here.length, 'video')}, {bytes(d.used)}
                     </span>
-                    {d.free !== null && <span className="text-muted">{bytes(d.free)} free</span>}
+                    {d.free !== null && <span className="text-muted">{t('{size} free', { size: bytes(d.free) })}</span>}
                   </p>
                   {d.free !== null && (
                     <Meter
                       value={d.used + d.others}
                       max={d.used + d.others + d.free}
-                      label="What Sang may use on this device"
+                      label={t('What Sang may use on this device')}
                       tone={d.free < 1e9 ? 'warn' : undefined}
                       className="mt-2.5"
                     />
                   )}
                 </section>
               )}
-              <Going title="Downloading" items={d.running} menuOf={menuOf} />
+              <Going title={t('Downloading')} items={d.running} menuOf={menuOf} />
               {d.here.length > 0 && (
                 <section className="mb-8">
-                  <Heading>On this device</Heading>
+                  <Heading>{t('On this device')}</Heading>
                   <ul>
                     {d.here.map((f) => (
                       <FilmRow key={f.id} film={f} menu={menuOf(f)} />
@@ -101,47 +102,54 @@ export function Downloads({ of, can, menuOf, tidy, onTidy, wifiOnly, onDeleteAll
                   </ul>
                 </section>
               )}
-              <Going title="Not finished" items={d.part} menuOf={menuOf} />
+              <Going title={t('Not finished')} items={d.part} menuOf={menuOf} />
               {can && (
-                <Rows title="Space" note="Films save whole while you watch, so they play again without internet.">
+                <Rows
+                  title={t('Space')}
+                  note={t('Films save whole while you watch, so they play again without internet.')}
+                >
                   <SwitchRow
-                    label="Delete films not watched in 7 days"
-                    note="The ones you downloaded yourself stay"
+                    label={t('Delete films not watched in 7 days')}
+                    note={t('The ones you downloaded yourself stay')}
                     checked={tidy}
                     onChange={onTidy}
                   />
                   {wifiOnly && (
                     <SwitchRow
-                      label="Only over Wi-Fi"
-                      note="On mobile data a film plays without being saved whole"
+                      label={t('Only over Wi-Fi')}
+                      note={t('On mobile data a film plays without being saved whole')}
                       checked={wifiOnly.on}
                       onChange={wifiOnly.set}
                     />
                   )}
                   {d.others > 0 && (
                     <p className="numbers py-3 text-muted text-small">
-                      Other accounts on this device: {bytes(d.others)}
+                      {t('Other accounts on this device: {size}', { size: bytes(d.others) })}
                     </p>
                   )}
                 </Rows>
               )}
               {!none && (
                 <Button look="danger" icon={Trash2} onClick={() => setAsking(true)}>
-                  Delete all downloads
+                  {t('Delete all downloads')}
                 </Button>
               )}
               <Confirm
                 open={asking}
-                title="Delete all downloads?"
-                verb="Delete all"
+                title={t('Delete all downloads?')}
+                verb={t('Delete all')}
                 onClose={() => setAsking(false)}
                 onConfirm={() => {
                   setAsking(false);
                   onDeleteAll();
                 }}
               >
-                They come off this device only, and give back {bytes(d.used)}. Your Library and playlists stay as they
-                are.
+                {t(
+                  'They come off this device only, and give back {size}. Your Library and playlists stay as they are.',
+                  {
+                    size: bytes(d.used),
+                  },
+                )}
               </Confirm>
             </>
           );

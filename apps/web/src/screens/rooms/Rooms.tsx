@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Plus, Sofa } from 'lucide-react';
 import {
   Button,
@@ -26,13 +27,13 @@ export interface RoomsProps {
 export function Rooms({ of, menuOf, onNewRoom }: RoomsProps) {
   return (
     <Page
-      title="Rooms"
+      title={t('Rooms')}
       actions={
         <>
           <Button look="main" icon={Plus} onClick={onNewRoom} className="max-side:hidden">
-            New room
+            {t('New room')}
           </Button>
-          <IconButton label="New room" icon={Plus} onClick={onNewRoom} className="side:hidden" />
+          <IconButton label={t('New room')} icon={Plus} onClick={onNewRoom} className="side:hidden" />
         </>
       }
     >
@@ -44,14 +45,14 @@ export function Rooms({ of, menuOf, onNewRoom }: RoomsProps) {
             return (
               <Empty
                 icon={Sofa}
-                title="No rooms yet"
+                title={t('No rooms yet')}
                 action={
                   <Button look="main" onClick={onNewRoom}>
-                    Make the first one
+                    {t('Make the first one')}
                   </Button>
                 }
               >
-                A room is a link. Everyone who opens it watches the same moment.
+                {t('A room is a link. Everyone who opens it watches the same moment.')}
               </Empty>
             );
           }
@@ -59,7 +60,7 @@ export function Rooms({ of, menuOf, onNewRoom }: RoomsProps) {
             <>
               {live.length > 0 && (
                 <section className="mb-9 grid grid-cols-1 gap-5 tablet:grid-cols-2 wide:grid-cols-3">
-                  <h2 className="sr-only">Live now</h2>
+                  <h2 className="sr-only">{t('Live now')}</h2>
                   {live.map((r) => (
                     <RoomDoor key={r.id} room={r} />
                   ))}
@@ -67,7 +68,11 @@ export function Rooms({ of, menuOf, onNewRoom }: RoomsProps) {
               )}
               {quiet.length > 0 && (
                 <section>
-                  {live.length > 0 ? <Heading>Nobody inside</Heading> : <h2 className="sr-only">Your rooms</h2>}
+                  {live.length > 0 ? (
+                    <Heading>{t('Nobody inside')}</Heading>
+                  ) : (
+                    <h2 className="sr-only">{t('Your rooms')}</h2>
+                  )}
                   <List>
                     {quiet.map((r) => (
                       <RoomRow key={r.id} room={r}>

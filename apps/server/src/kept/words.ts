@@ -1,7 +1,8 @@
 import type { FailureCode } from '@sang/film-jobs';
+import type { Said } from '@sang/words';
 
 /** What went wrong with a film, for whoever asked for it. */
-export const WORDS: Record<FailureCode, string> = {
+export const WORDS: Record<FailureCode, Said> = {
   link_gone: 'The link doesn’t open any more',
   link_silent: 'The link kept dropping. Try again later',
   link_changed: 'The link gives a different file now',

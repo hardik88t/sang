@@ -1,5 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { Drawer } from '@base-ui/react/drawer';
+import { t } from '@sang/words';
 import { ArrowLeft, X } from 'lucide-react';
 import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useState } from 'react';
 import { IconButton } from './button.tsx';
@@ -63,12 +64,12 @@ export function Sheet({ open, onClose, title, note, onBack, actions, tall, broad
   const inside = (Title: typeof Dialog.Title, Note: typeof Dialog.Description) => (
     <>
       <header className="flex shrink-0 items-start gap-3 pt-2 pr-2 pb-3 pl-5 side:pt-4 side:pr-3">
-        {onBack && <IconButton label="Back" icon={ArrowLeft} onClick={onBack} className="-ml-3" />}
+        {onBack && <IconButton label={t('Back')} icon={ArrowLeft} onClick={onBack} className="-ml-3" />}
         <div className="min-w-0 flex-1 pt-1.5">
           <Title className="font-voice text-title">{title}</Title>
           {note && <Note className="mt-1 text-label text-muted">{note}</Note>}
         </div>
-        <IconButton label="Close" icon={X} onClick={onClose} />
+        <IconButton label={t('Close')} icon={X} onClick={onClose} />
       </header>
       {/* `relative`: a choice's hidden box stays in what scrolls. Else touching one far down moves the whole sheet out of sight. */}
       <div data-sheet className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">

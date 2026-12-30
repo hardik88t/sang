@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { meQuery, queryClient } from '@/app/queries.ts';
@@ -16,13 +17,15 @@ export function Arriving() {
   useEffect(() => {
     if (before.current === 'waiting' && bringing === 'done') {
       void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== meQuery.queryKey[0] });
-      say(stayed ? 'Your Library is here. A few things couldn’t come: see Account' : 'Your Library is here');
+      say(stayed ? t('Your Library is here. A few things couldn’t come: see Account') : t('Your Library is here'));
     }
     before.current = bringing;
   }, [bringing, stayed]);
 
   if (bringing === 'waiting')
-    return <Notice className="mb-6">Your Library from the old Sang is on its way. It takes a minute at most.</Notice>;
+    return (
+      <Notice className="mb-6">{t('Your Library from the old Sang is on its way. It takes a minute at most.')}</Notice>
+    );
   if (bringing !== 'failed') return null;
   return (
     <Notice
@@ -30,11 +33,11 @@ export function Arriving() {
       className="mb-6"
       action={
         <ButtonLink small href="/you/account">
-          Bring it
+          {t('Bring it')}
         </ButtonLink>
       }
     >
-      Your Library from the old Sang didn’t come over yet.
+      {t('Your Library from the old Sang didn’t come over yet.')}
     </Notice>
   );
 }

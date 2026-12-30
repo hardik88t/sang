@@ -1,3 +1,4 @@
+import { type Phrase, t } from '@sang/words';
 import { type FormEvent, useRef, useState } from 'react';
 import { Button, Empty, Face, Field, Sheet } from '@/ui';
 
@@ -13,7 +14,7 @@ export interface PeopleSheetProps {
   onAdd: (name: string, then: () => void) => void;
   onRemove: (name: string) => void;
 }
-const SAY = {
+const SAY: Record<PeopleSheetProps['which'], Record<'title' | 'note' | 'add' | 'off' | 'none', Phrase>> = {
   added: {
     title: 'People added',
     note: 'They can open this room even when it’s private.',
@@ -44,12 +45,12 @@ export function PeopleSheet({ open, onClose, which, names, busy, error, onAdd, o
     });
   };
   return (
-    <Sheet open={open} onClose={onClose} title={say.title} note={say.note} tall>
+    <Sheet open={open} onClose={onClose} title={t(say.title)} note={t(say.note)} tall>
       <form onSubmit={submit} className="mb-4 flex items-end gap-3">
         <Field
           ref={field}
           className="flex-1"
-          label="Their Sang username"
+          label={t('Their Sang username')}
           value={name}
           error={error}
           onChange={(e) => setName(e.target.value)}
@@ -59,7 +60,7 @@ export function PeopleSheet({ open, onClose, which, names, busy, error, onAdd, o
           maxLength={24}
         />
         <Button type="submit" busy={busy} disabled={!name.trim()} tall>
-          {say.add}
+          {t(say.add)}
         </Button>
       </form>
       {names.length ? (
@@ -68,14 +69,19 @@ export function PeopleSheet({ open, onClose, which, names, busy, error, onAdd, o
             <li key={n} className="flex min-h-14 items-center gap-3">
               <Face name={n} />
               <span className="min-w-0 flex-1 truncate">{n}</span>
-              <Button small look="quiet" onClick={() => onRemove(n)} aria-label={`${say.off} ${n}`}>
-                {say.off}
+              <Button
+                small
+                look="quiet"
+                onClick={() => onRemove(n)}
+                aria-label={which === 'added' ? t('Remove {name}', { name: n }) : t('Unblock {name}', { name: n })}
+              >
+                {t(say.off)}
               </Button>
             </li>
           ))}
         </ul>
       ) : (
-        <Empty title={say.none} />
+        <Empty title={t(say.none)} />
       )}
     </Sheet>
   );

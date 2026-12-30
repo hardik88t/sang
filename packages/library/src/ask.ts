@@ -1,15 +1,18 @@
 // Asking Google, YouTube or a link about a video.
 
+import type { Said } from '@sang/words';
+
 /** `gone`: the video itself doesn't open. The rest says nothing about the video: it's asked again another time. */
 export type ProblemKind = 'gone' | 'busy' | 'refused' | 'off' | 'wrong';
 
 /** What a site said, in words for people. */
 export class Problem extends Error {
+  declare message: Said;
   readonly kind: ProblemKind;
   /** It may still open in someone's own browser: some sites turn servers away. */
   readonly maybe: boolean;
 
-  constructor(kind: ProblemKind, text: string, { maybe = false } = {}) {
+  constructor(kind: ProblemKind, text: Said, { maybe = false } = {}) {
     super(text);
     this.kind = kind;
     this.maybe = maybe;

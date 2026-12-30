@@ -1,4 +1,5 @@
 import { SPEEDS } from '@sang/protocol';
+import { t } from '@sang/words';
 import { useState } from 'react';
 import { Button, ChoiceList } from '@/ui';
 import type { Player } from '../player/player.ts';
@@ -6,7 +7,7 @@ import type { Player } from '../player/player.ts';
 export function Speed({ player, rate, alone }: { player: Player; rate: number; alone: boolean }) {
   return (
     <ChoiceList
-      label="Playback speed"
+      label={t('Playback speed')}
       value={String(rate)}
       onChange={(to) => {
         const next = SPEEDS.find((s) => String(s) === to);
@@ -14,8 +15,8 @@ export function Speed({ player, rate, alone }: { player: Player; rate: number; a
       }}
       options={SPEEDS.map((s) => ({
         value: String(s),
-        label: s === 1 ? 'Normal' : `${s}×`,
-        ...(s === 2 && !alone ? { note: 'Or hold a finger on the film' } : {}),
+        label: s === 1 ? t('Normal') : `${s}×`,
+        ...(s === 2 && !alone ? { note: t('Or hold a finger on the film') } : {}),
       }))}
     />
   );
@@ -34,11 +35,11 @@ export function Late({ player }: { player: Player }) {
   };
   return (
     <div>
-      <output className="numbers block text-center font-voice text-display">{ms} ms</output>
+      <output className="numbers block text-center font-voice text-display">{t('{n} ms', { n: ms })}</output>
       <input
         type="range"
-        aria-label="How late the sound comes"
-        aria-valuetext={`${ms} milliseconds`}
+        aria-label={t('How late the sound comes')}
+        aria-valuetext={t('{n} milliseconds', { n: ms })}
         min={-MOST_MS}
         max={MOST_MS}
         step={STEP_MS}
@@ -48,13 +49,13 @@ export function Late({ player }: { player: Player }) {
       />
       <div className="flex justify-center gap-2">
         <Button small onClick={() => set(ms - STEP_MS)}>
-          −{STEP_MS} ms
+          −{t('{n} ms', { n: STEP_MS })}
         </Button>
         <Button small onClick={() => set(ms + STEP_MS)}>
-          +{STEP_MS} ms
+          +{t('{n} ms', { n: STEP_MS })}
         </Button>
         <Button small look="quiet" disabled={!ms} onClick={() => set(0)}>
-          Reset
+          {t('Reset')}
         </Button>
       </div>
     </div>

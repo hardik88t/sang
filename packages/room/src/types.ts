@@ -1,4 +1,5 @@
 import type { Accepts, Asks, RoomNo, RoomOut, RoomRules, RoomRulesOwn } from '@sang/protocol';
+import type { Said } from '@sang/words';
 
 export interface RoomConfig {
   /** What its link ends with. It can change. */
@@ -51,9 +52,9 @@ export interface RoomContext {
   changed(): void;
   readonly rules: RoomRules;
   /** Tells one member that what they asked for didn't happen. */
-  no(to: Member, code: RoomNo, text: string): void;
+  no(to: Member, code: RoomNo, text: Said): void;
   /** A line in the chat from the room itself. */
-  say(text: string): void;
+  say(text: Said): void;
   /** Another part's public side. */
   part<T>(name: string): T;
   /** What only the server can do. Answers later: check that the room still wants it. */

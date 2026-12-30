@@ -1,7 +1,7 @@
 import type { Film } from '@sang/protocol';
 import type { Driver, FollowLimits, Secs } from '@sang/sync';
 import type { Size } from './box.ts';
-import { type Reason, WORDS } from './reasons.ts';
+import { type Reason, reasonText } from './reasons.ts';
 
 export type Range = readonly [from: Secs, to: Secs];
 
@@ -58,7 +58,7 @@ export interface FilmSource {
 /** Why a film couldn't be opened. `message` is for the person. */
 export class CannotOpen extends Error {
   readonly why: Reason;
-  constructor(why: Reason, message: string = WORDS[why]) {
+  constructor(why: Reason, message: string = reasonText(why)) {
     super(message);
     this.why = why;
   }

@@ -1,4 +1,5 @@
 import { Toast } from '@base-ui/react/toast';
+import { t } from '@sang/words';
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
 import { IconButton } from './button.tsx';
@@ -21,17 +22,17 @@ function add({ text, action, bad, stay }: Said): void {
 
 function List() {
   const { toasts } = Toast.useToastManager();
-  return toasts.map((t) => (
+  return toasts.map((toast) => (
     <Toast.Root
-      key={t.id}
-      toast={t}
+      key={toast.id}
+      toast={toast}
       swipeDirection={['down', 'left', 'right']}
       className="absolute inset-x-0 bottom-0 mx-auto w-fit max-w-full rounded-film bg-text text-bg shadow-float transition-[translate,opacity] duration-(--enter) ease-out [translate:var(--toast-swipe-movement-x)_var(--toast-swipe-movement-y)] data-ending-style:opacity-0 data-starting-style:[translate:0_24px] data-starting-style:opacity-0 data-limited:hidden [&:not(:first-child)]:hidden"
     >
       <Toast.Content className="flex min-h-12 items-center gap-2 py-1 pr-1 pl-4">
         <Toast.Title className="min-w-0 flex-1 font-medium text-label" />
         <Toast.Action className="tap h-9 rounded-full px-3 font-semibold text-label underline underline-offset-3" />
-        <Toast.Close render={<IconButton label="Close" icon={X} look="toast" />} />
+        <Toast.Close render={<IconButton label={t('Close')} icon={X} look="toast" />} />
       </Toast.Content>
     </Toast.Root>
   ));
@@ -42,7 +43,10 @@ export function ToastList() {
   return (
     <Toast.Provider toastManager={manager} limit={1}>
       <Toast.Portal>
-        <Toast.Viewport className="fixed inset-x-(--edge-x) bottom-[calc(var(--bar-h)+var(--safe-b)+12px)] z-60 mx-auto max-w-md outline-none">
+        <Toast.Viewport
+          aria-label={t('Notifications')}
+          className="fixed inset-x-(--edge-x) bottom-[calc(var(--bar-h)+var(--safe-b)+12px)] z-60 mx-auto max-w-md outline-none"
+        >
           <List />
         </Toast.Viewport>
       </Toast.Portal>

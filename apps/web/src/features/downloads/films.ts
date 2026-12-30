@@ -1,8 +1,10 @@
 // The part that keeps films on this device: the player asks it for them, and people tell it what to download. Pages
 // know of it through device.ts, which brings it when it's needed.
+
 import type { NativeFilms } from '@sang/bridge/web';
 import { derive } from '@sang/kit';
 import type { PlayableFilm } from '@sang/protocol';
+import { t } from '@sang/words';
 import { native } from '@/app/native.ts';
 import { prefs } from '@/app/prefs.ts';
 import { meQuery, queryClient } from '@/app/queries.ts';
@@ -96,11 +98,12 @@ export const deviceFilms = {
   },
   async toFile(key: string, title: string) {
     // The app answers when the copy is there. A browser only starts it, and shows how far it is itself.
-    if (native().films) say(`“${title}” is being copied. A long film takes a while`);
+    if (native().films) say(t('“{title}” is being copied. A long film takes a while', { title }));
     const here = await keeper();
     const where = await here?.toFile(key, title).catch(() => null);
-    if (where) say(`“${title}” ${where}`);
-    else say(`“${title}” couldn’t be saved as a file. Is there enough space on this device?`, { bad: true });
+    if (where) say(where);
+    else
+      say(t('“{title}” couldn’t be saved as a file. Is there enough space on this device?', { title }), { bad: true });
   },
   free: async () => (await (await keeper())?.free()) ?? null,
 };

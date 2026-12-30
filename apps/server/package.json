@@ -18,6 +18,7 @@
     "@sang/room": "workspace:*",
     "@sang/safe-url": "workspace:*",
     "@sang/sync": "workspace:*",
+    "@sang/words": "workspace:*",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.6",
     "zod": "catalog:"

@@ -57,16 +57,17 @@ export async function managePlaylist(db: Db, me: Viewer, id: string): Promise<Fo
     : refuse('not_allowed', 'Only whoever made the playlist can change it');
 }
 
-const WHAT = { drive_folder: 'its Drive folder', youtube_playlist: 'the YouTube playlist', zip: 'the zip' };
+const WHAT = { drive_folder: 'its Drive folder', youtube_playlist: 'the YouTube playlist' } as const;
 /** One whose videos they may choose: not one that follows something. */
 export async function ownList(db: Db, me: Viewer, id: string): Promise<FoundPlaylist> {
   const found = await managePlaylist(db, me, id);
   const { follows } = found.row;
   if (!follows) return found;
-  const change = follows === 'zip' ? 'it can’t be changed here' : 'change it there';
   return refuse(
     'not_allowed',
-    `This playlist shows what’s in ${WHAT[follows]}, so ${change}. To make a list of your own, save its videos to one of your playlists`,
+    follows === 'zip'
+      ? 'This playlist shows what’s in the zip, so it can’t be changed here. To make a list of your own, save its videos to one of your playlists'
+      : `This playlist shows what’s in ${WHAT[follows]}, so change it there. To make a list of your own, save its videos to one of your playlists`,
   );
 }
 

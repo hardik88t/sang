@@ -1,4 +1,5 @@
 import type { Clearing } from '@sang/protocol';
+import { t } from '@sang/words';
 import { type CopyView, copyName } from '@/screens/admin/Storage.tsx';
 import { bytes, Confirm, count } from '@/ui';
 
@@ -25,7 +26,7 @@ export function AskFirst({
   const how = { open: true, ...props };
   if (asking.what === 'clear')
     return (
-      <Confirm {...how} title={`Get ${bytes(asking.clearing.bytes)} back?`} verb="Clean up">
+      <Confirm {...how} title={t('Get {size} back?', { size: bytes(asking.clearing.bytes) })} verb={t('Clean up')}>
         <ul className="space-y-1">
           {asking.clearing.groups.map((group) => (
             <li key={group.why} className="numbers flex justify-between gap-4">
@@ -38,14 +39,20 @@ export function AskFirst({
     );
   const name = copyName(asking.copy);
   return asking.what === 'mine' ? (
-    <Confirm {...how} title={`Only in your Library: ${name}?`} verb="Only in mine">
-      It goes out of everyone else’s Library, playlists and history, and the copy is yours. They can add it again by its
-      link.
+    <Confirm {...how} title={t('Only in your Library: {name}?', { name })} verb={t('Only in mine')}>
+      {t(
+        'It goes out of everyone else’s Library, playlists and history, and the copy is yours. They can add it again by its link.',
+      )}
     </Confirm>
   ) : (
-    <Confirm {...how} title={asking.copy.hidden ? 'Delete this private film?' : `Delete ${name}?`} verb="Delete">
-      Sang’s copy goes, and the film goes out of every Library, playlist and history. Where it’s on, it stops. This
-      can’t be undone.
+    <Confirm
+      {...how}
+      title={asking.copy.hidden ? t('Delete this private film?') : t('Delete {name}?', { name })}
+      verb={t('Delete')}
+    >
+      {t(
+        'Sang’s copy goes, and the film goes out of every Library, playlist and history. Where it’s on, it stops. This can’t be undone.',
+      )}
     </Confirm>
   );
 }

@@ -13,7 +13,7 @@ const MAY_LOAD: Record<string, readonly string[]> = {
   // Others' scripts are named to their path: a whole site could hold anything.
   'script-src': [
     "'self'",
-    "'sha256-A0K5tQwo90xm8iT2x553oNYfkEx200/CS9u487EOQ1k='", // the page's own first script: apps/web/src/app/early.js
+    "'sha256-cklUd0WRkdskNkn5syb87c7IbbqB1k+Sq90IUk9lMsw='", // the page's own first script: apps/web/src/app/early.js
     "'wasm-unsafe-eval'", // converters that run on the device are WebAssembly
     'https://www.youtube.com/iframe_api',
     'https://www.youtube.com/s/player/',

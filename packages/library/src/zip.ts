@@ -1,4 +1,5 @@
 import { Fail, type FailureCode, listZip, siteOf, Trouble, type ZipFilm } from '@sang/film-jobs';
+import type { Said } from '@sang/words';
 import { type Fetch, Problem } from './ask.ts';
 import type { Listed } from './drive.ts';
 import { filmName, nameOfLink } from './names.ts';
@@ -14,7 +15,7 @@ export interface ZippedFilm {
   entry: ZipFilm;
 }
 
-const SAYS: Partial<Record<FailureCode, string>> = {
+const SAYS: Partial<Record<FailureCode, Said>> = {
   zip_broken: 'That isn’t a zip file, or it’s damaged',
   zip_empty: 'There are no videos in that zip',
   link_whole_only: 'That link doesn’t let Sang read part of the zip, which it needs to look inside',

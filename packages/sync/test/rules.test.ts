@@ -20,7 +20,7 @@ function setup(sleepy: boolean, length: number | null = 100) {
     asks: {
       'film.open': ({ key, title, account }) =>
         key === 'url:bad'
-          ? { ok: false, text: 'That link refused.' }
+          ? { ok: false, text: 'Couldn’t reach that link.' }
           : {
               ok: true,
               key,
@@ -119,7 +119,7 @@ describe.each([
     const [ann, bob] = [s.room.join('ann'), s.room.join('bob')];
     s.ask(ann, { do: 'put', item: { key: 'url:bad', title: '' } });
     await answers();
-    expect(ann.last('room.no')).toMatchObject({ text: 'That link refused.' });
+    expect(ann.last('room.no')).toMatchObject({ text: 'Couldn’t reach that link.' });
     expect(bob.last('room.no')).toBeUndefined();
     expect(ann.last('pb.state')?.opening).toBeNull();
   });

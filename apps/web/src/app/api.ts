@@ -1,7 +1,8 @@
 import type { ErrorBody, ErrorCode, Route, RouteInput, RouteOutput } from '@sang/protocol';
+import { heard, type Phrase, t } from '@sang/words';
 import { queryOptions } from '@tanstack/react-query';
 
-/** What went wrong, as the server says it. `offline`: no answer at all. */
+/** What went wrong, as the server says it, in this page's language. `offline`: no answer at all. */
 export class ApiError extends Error {
   readonly code: ErrorCode | 'offline';
   readonly field: string | undefined;
@@ -22,12 +23,12 @@ export class ApiError extends Error {
 
 /** Whatever went wrong, as a sentence for the person. */
 export const sentence = (error: unknown): string =>
-  error instanceof ApiError ? error.message : 'That didn’t work. Try again';
+  error instanceof ApiError ? error.message : t('That didn’t work. Try again');
 
 /** Letters in one change that may outlive its page. All that do so at a time share 64 kB; past that a browser refuses. */
 const MOST_KEPT_ALIVE = 8_000;
 
-const OFFLINE = 'Sang can\u2019t be reached. Check your connection';
+const OFFLINE: Phrase = 'Sang can’t be reached. Check your connection';
 
 /** What a call takes. A route for a piece of a file takes that too. */
 type Given<R> = RouteInput<R> & (R extends { bytes: true } ? { body: Blob } : unknown);
@@ -60,14 +61,14 @@ export async function api<R extends Route>(route: R, input: Given<R>, signal?: A
     });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new ApiError('offline', OFFLINE);
+    throw new ApiError('offline', t(OFFLINE));
   }
   if (answer.status === 204) return undefined as RouteOutput<R>;
   // Anything that isn't JSON didn't come from Sang: a hotel's sign-in page, a proxy, an outage.
   const said = (await answer.json().catch(() => null)) as (RouteOutput<R> & Partial<ErrorBody>) | null;
   if (answer.ok && said) return said;
   const error = said?.error;
-  throw error ? new ApiError(error.code, error.text, error) : new ApiError('offline', OFFLINE);
+  throw error ? new ApiError(error.code, heard(error.text), error) : new ApiError('offline', t(OFFLINE));
 }
 
 /**

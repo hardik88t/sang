@@ -1,9 +1,11 @@
 // The films the Android app keeps. It saves them by itself, also while the app isn't open, and plays them from an
 // address inside the phone. Whose they are, and what they look like, it doesn't know: that is written down here.
+
 import type { PhoneFilm } from '@sang/bridge';
 import type { NativeFilms } from '@sang/bridge/web';
 import { stale, type Why } from '@sang/device-films';
 import { createStore } from '@sang/kit';
+import { t } from '@sang/words';
 import type { Beside } from './extras.ts';
 import type { FilmInfo, Keeper, KeepRules, KnownFilm, Playing, SavedFilm, ToPlay } from './keeper.ts';
 import { isOpened, joined, nameFor, without } from './wire.ts';
@@ -210,7 +212,10 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
     async toFile(key, name) {
       const film = here.get(key);
       if (film?.state !== 'done') return null;
-      return `is in ${await phone.toGallery({ key, version: film.version, name })}`;
+      return t('“{title}” is in {folder}', {
+        title: name,
+        folder: await phone.toGallery({ key, version: film.version, name }),
+      });
     },
     free: async () => (await phone.list()).free,
     rule(to) {

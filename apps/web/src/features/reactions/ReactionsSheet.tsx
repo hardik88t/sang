@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Button, Sheet } from '@/ui';
 import { ReactionsSetup } from './ReactionsSetup.tsx';
 import { resetReactions } from './settings.ts';
@@ -7,11 +8,11 @@ export const ReactionsSheet = ({ open, onClose }: { open: boolean; onClose: () =
   <Sheet
     open={open}
     onClose={onClose}
-    title="My reactions"
-    note="The bar over the film and the row in the chat. Only on this device."
+    title={t('My reactions')}
+    note={t('The bar over the film and the row in the chat. Only on this device.')}
     actions={
       <Button look="quiet" onClick={resetReactions}>
-        Reset
+        {t('Reset')}
       </Button>
     }
   >

@@ -1,3 +1,4 @@
+import { type Phrase, t } from '@sang/words';
 import {
   Brush,
   CalendarDays,
@@ -95,75 +96,75 @@ export interface StorageProps {
   cleaning?: boolean;
 }
 
-const GONE = 'an account that’s gone';
+const GONE: Phrase = 'an account that’s gone';
 export const copyName = ({ hidden, by, title }: Pick<CopyView, 'hidden' | 'by' | 'title'>) =>
-  hidden ? `Private to ${by ?? GONE}` : title;
+  !hidden ? title : by ? t('Private to {name}', { name: by }) : t('Private to an account that’s gone');
 
 export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProps) {
   const menu = (c: CopyView): MenuGroups => [
     [
-      !c.hidden && !c.unfinished && { label: 'Play', icon: Play, onSelect: () => act.onPlay(c.id) },
+      !c.hidden && !c.unfinished && { label: t('Play'), icon: Play, onSelect: () => act.onPlay(c.id) },
       c.shrink === 'going'
         ? {
-            label: 'Stop making it smaller',
+            label: t('Stop making it smaller'),
             icon: Square,
-            note: 'The film stays as it is',
+            note: t('The film stays as it is'),
             onSelect: () => act.onStopShrink(c.id),
           }
         : c.shrink === 'can' && {
-            label: 'Shrink',
+            label: t('Shrink'),
             icon: Shrink,
-            note: 'Make it take less space',
+            note: t('Make it take less space'),
             onSelect: () => act.onShrink(c.id),
           },
     ],
     [
       {
-        label: 'Keep a week from now',
+        label: t('Keep a week from now'),
         icon: CalendarDays,
-        note: 'Can go sooner if space runs low',
+        note: t('Can go sooner if space runs low'),
         onSelect: () => act.onKeep(c.id, 'week'),
       },
       {
-        label: 'Keep 30 days from now',
+        label: t('Keep 30 days from now'),
         icon: Pin,
-        note: 'Never cleared to make room',
+        note: t('Never cleared to make room'),
         onSelect: () => act.onKeep(c.id, 'month'),
       },
       c.keep !== 'forever' && {
-        label: 'Keep for good',
+        label: t('Keep for good'),
         icon: Forever,
-        note: 'Until you delete it',
+        note: t('Until you delete it'),
         onSelect: () => act.onKeep(c.id, 'forever'),
       },
     ],
     [
       !c.hidden && {
-        label: 'Only in my Library',
+        label: t('Only in my Library'),
         icon: UserRound,
-        note: 'Out of everyone else’s Library and playlists',
+        note: t('Out of everyone else’s Library and playlists'),
         onSelect: () => act.onOnlyMine(c.id),
       },
       {
-        label: 'Delete the copy',
+        label: t('Delete the copy'),
         icon: HardDriveDownload,
-        note: 'The film stays, and plays from its own link',
+        note: t('The film stays, and plays from its own link'),
         onSelect: () => act.onRemove(c.id),
       },
       {
-        label: 'Delete the film',
+        label: t('Delete the film'),
         icon: Trash2,
         danger: true,
-        note: 'The copy too, and from every Library',
+        note: t('The copy too, and from every Library'),
         onSelect: () => act.onDelete(c.id),
       },
     ],
   ];
   return (
     <Page
-      title="Storage"
-      back={{ href: '/you', label: 'You' }}
-      note="Films play from their own links. Sang keeps a copy only when someone asks for one."
+      title={t('Storage')}
+      back={{ href: '/you', label: t('You') }}
+      note={t('Films play from their own links. Sang keeps a copy only when someone asks for one.')}
       width="detail"
     >
       <PageState of={of} skeleton={<RowBones n={8} />}>
@@ -176,25 +177,33 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                   <p className="numbers min-w-0 flex-1">
                     <span className="font-voice text-title">{bytes(d.used)}</span>{' '}
                     <span className="text-label text-muted">
-                      of {bytes(d.limit)} · {count(d.total, 'copy', 'copies')}
-                      {d.sounds > 0 && ` · ${bytes(d.sounds)} of sound tracks`}
+                      {t('of {size}', { size: bytes(d.limit) })} · {count(d.total, 'copy', 'copies')}
+                      {d.sounds > 0 && ` · ${t('{size} of sound tracks', { size: bytes(d.sounds) })}`}
                     </span>
                   </p>
                   <Button small icon={Brush} busy={cleaning} onClick={act.onCleanUp}>
-                    Clean up
+                    {t('Clean up')}
                   </Button>
                 </div>
-                <Meter value={d.used} max={d.limit} label="Storage used" tone={part > 0.8 ? 'warn' : undefined} big />
+                <Meter
+                  value={d.used}
+                  max={d.limit}
+                  label={t('Storage used')}
+                  tone={part > 0.8 ? 'warn' : undefined}
+                  big
+                />
                 {part > 0.8 && (
                   <p className="mt-2.5 text-small text-warn">
-                    {part >= 1 ? 'It’s full, so no new copies are made.' : 'Nearly full. The oldest copies go first.'}{' '}
-                    What you keep for 30 days or for good stays.
+                    {part >= 1
+                      ? t('It’s full, so no new copies are made.')
+                      : t('Nearly full. The oldest copies go first.')}{' '}
+                    {t('What you keep for 30 days or for good stays.')}
                   </p>
                 )}
                 <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-small *:min-w-0">
                   {d.people.map((p) => (
                     <li key={p.name}>
-                      <span className="text-muted">{p.name ?? GONE}</span>{' '}
+                      <span className="text-muted">{p.name ?? t(GONE)}</span>{' '}
                       <span className="numbers">{bytes(p.bytes)}</span>
                     </li>
                   ))}
@@ -202,21 +211,32 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                 {d.converting && (
                   <p className="numbers mt-3 text-muted text-small">
                     {d.converting.used >= d.converting.limit
-                      ? 'This month’s time for converting is used up. Until the next, only films that play everywhere are kept.'
-                      : `Converting used ${d.converting.used ? span(d.converting.used) : 'nothing'} of ${span(d.converting.limit)} this month`}
+                      ? t(
+                          'This month’s time for converting is used up. Until the next, only films that play everywhere are kept.',
+                        )
+                      : d.converting.used
+                        ? t('Converting used {used} of {limit} this month', {
+                            used: span(d.converting.used),
+                            limit: span(d.converting.limit),
+                          })
+                        : t('Converting used nothing of {limit} this month', { limit: span(d.converting.limit) })}
                   </p>
                 )}
               </section>
               <Filters className="mb-2">
-                <Pick label="Order" value={view.sort} onChange={(e) => onView({ sort: e.target.value as StorageSort })}>
-                  <option value="new">Newest</option>
-                  <option value="old">Oldest</option>
-                  <option value="large">Largest</option>
-                  <option value="small">Smallest</option>
-                  <option value="who">By who added it</option>
+                <Pick
+                  label={t('Order')}
+                  value={view.sort}
+                  onChange={(e) => onView({ sort: e.target.value as StorageSort })}
+                >
+                  <option value="new">{t('Newest')}</option>
+                  <option value="old">{t('Oldest')}</option>
+                  <option value="large">{t('Largest')}</option>
+                  <option value="small">{t('Smallest')}</option>
+                  <option value="who">{t('By who added it')}</option>
                 </Pick>
-                <Pick label="Added by" value={view.by} onChange={(e) => onView({ by: e.target.value })}>
-                  <option value="">Added by anyone</option>
+                <Pick label={t('Added by')} value={view.by} onChange={(e) => onView({ by: e.target.value })}>
+                  <option value="">{t('Added by anyone')}</option>
                   {d.people.map(({ name }) =>
                     name === null ? null : (
                       <option key={name} value={name}>
@@ -232,18 +252,18 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                   onClick={() => onView({ pinned: !view.pinned })}
                   look={view.pinned ? 'chosen' : 'plain'}
                 >
-                  Pinned
+                  {t('Pinned')}
                 </Button>
               </Filters>
               {!d.copies.length ? (
                 view.by || view.pinned ? (
                   <Empty
-                    title="Nothing here like that"
-                    action={<Button onClick={() => onView({ by: '', pinned: false })}>Show everything</Button>}
+                    title={t('Nothing here like that')}
+                    action={<Button onClick={() => onView({ by: '', pinned: false })}>{t('Show everything')}</Button>}
                   />
                 ) : (
-                  <Empty icon={HardDriveDownload} title="No copies">
-                    Films play straight from their links. That costs no storage.
+                  <Empty icon={HardDriveDownload} title={t('No copies')}>
+                    {t('Films play straight from their links. That costs no storage.')}
                   </Empty>
                 )
               ) : (
@@ -255,9 +275,9 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                         <p className="line-clamp-2 font-semibold text-label tablet:text-body">{copyName(c)}</p>
                         <p className="numbers text-muted text-small">
                           {c.bytes ? `${bytes(c.bytes)} · ` : ''}
-                          {c.by ?? GONE}, {ago(c.addedAt, now)}
-                          {c.playing && ' · Playing lately'}
-                          {c.zip && ` · From ${c.zip}`}
+                          {c.by ?? t(GONE)}, {ago(c.addedAt, now)}
+                          {c.playing && ` · ${t('Playing lately')}`}
+                          {c.zip && ` · ${t('From {zip}', { zip: c.zip })}`}
                         </p>
                         {c.job ? (
                           <JobLine job={c.job} className="mt-1.5 max-w-md" />
@@ -265,11 +285,13 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
                           <p className="flex items-center gap-1.5 text-small">
                             {c.goesAt === null ? (
                               <>
-                                <Forever size={15} aria-hidden /> Kept for good
+                                <Forever size={15} aria-hidden /> {t('Kept for good')}
                               </>
                             ) : (
                               <span className={c.goesAt - now < 86_400_000 ? 'text-warn' : 'text-muted'}>
-                                {c.half ? 'Stopped partway · goes' : 'Goes'} {until(c.goesAt, now)}
+                                {c.half
+                                  ? t('Stopped partway · goes {when}', { when: until(c.goesAt, now) })
+                                  : t('Goes {when}', { when: until(c.goesAt, now) })}
                               </span>
                             )}
                           </p>
@@ -283,12 +305,12 @@ export function Storage({ of, view, onView, now, cleaning, ...act }: StorageProp
               )}
               {d.more && (
                 <Button className="mt-4" busy={d.loadingMore} onClick={d.more}>
-                  Show more
+                  {t('Show more')}
                 </Button>
               )}
               {part >= 1 && (
                 <Notice tone="warn" className="mt-6">
-                  New copies wait until there is space.
+                  {t('New copies wait until there is space.')}
                 </Notice>
               )}
             </>

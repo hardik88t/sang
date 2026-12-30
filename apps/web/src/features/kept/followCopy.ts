@@ -1,4 +1,5 @@
 import type { KeptFilm } from '@sang/protocol';
+import { heard, t } from '@sang/words';
 import { QueryObserver } from '@tanstack/react-query';
 import { queryClient } from '@/app/queries.ts';
 import { currentRoom } from '@/app/room.ts';
@@ -22,11 +23,13 @@ export interface Copy {
 function copyOf({ state, work, why }: KeptFilm, keep: () => void): Copy {
   if (state === 'coming') {
     const far = work?.state === 'running' && work.pct ? ` · ${Math.floor(work.pct)}%` : '';
-    return { coming: `Sang is getting a copy. The film goes on here when it’s ready${far}` };
+    return { coming: `${t('Sang is getting a copy. The film goes on here when it’s ready')}${far}` };
   }
-  if (state === 'failed') return why ? { why: `Sang couldn’t copy it: ${why}${why.endsWith('?') ? '' : '.'}` } : {};
+  if (state === 'failed') return why ? { why: t('Sang couldn’t copy it: {why}', { why: sentenceOf(heard(why)) }) } : {};
   return state === 'none' ? { keep } : {};
 }
+
+const sentenceOf = (why: string) => (/[.?]$/.test(why) ? why : `${why}.`);
 
 /** Tells how it stands with that copy until the signal. `here`: it came while someone waited for it. */
 export function followCopy(

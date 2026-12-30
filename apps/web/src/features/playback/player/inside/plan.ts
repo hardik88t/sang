@@ -1,4 +1,5 @@
 // What to do with a film, from what's in it and what this browser can play.
+import { t } from '@sang/words';
 import type { AudioCodec } from 'mediabunny';
 import { isSameLanguage } from '../sound/tracks.ts';
 import type { Inside, SoundInside } from './look.ts';
@@ -49,7 +50,8 @@ const NAMES: Record<string, string> = {
   truehd: 'Dolby TrueHD',
 };
 /** What people call a kind of picture or sound. */
-export const nameOf = (codec: string | null): string => NAMES[codec ?? ''] ?? codec?.toUpperCase() ?? 'an unknown kind';
+export const nameOf = (codec: string | null): string =>
+  NAMES[codec ?? ''] ?? codec?.toUpperCase() ?? t('an unknown kind');
 
 /** Files call the same HEVC picture by two names, and browsers may know only one. */
 const spellings = (exact: string) => (exact.startsWith('hev1') ? [exact, exact.replace('hev1', 'hvc1')] : [exact]);

@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Volume1, Volume2, VolumeX } from 'lucide-react';
 import type { ComponentType, HTMLAttributes, MouseEvent, ReactNode } from 'react';
 import { useStore } from '@/app/useStore.ts';
@@ -29,14 +30,14 @@ export function Sound({
   return (
     <div className="group/sound flex items-center">
       <Button
-        label={muted ? 'Sound on' : 'Mute'}
+        label={muted ? t('Sound on') : t('Mute')}
         icon={heard === 0 ? VolumeX : heard < 0.5 ? Volume1 : Volume2}
         onClick={() => player.setMuted(!muted)}
       />
       {slider && (
         <input
           type="range"
-          aria-label="Volume"
+          aria-label={t('Volume')}
           min={0}
           max={1}
           step={0.05}

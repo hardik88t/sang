@@ -1,10 +1,11 @@
+import { type Phrase, t } from '@sang/words';
 import { Info } from 'lucide-react';
 import { useState } from 'react';
 import { Button, later } from '@/ui';
 
 const KeyboardGuide = later(async () => (await import('./KeyboardGuide.tsx')).KeyboardGuide);
 
-const TITLE = 'Keep the keyboard off the film';
+const TITLE: Phrase = 'Keep the keyboard off the film';
 
 /** Beside the film on a touch screen, a keyboard that isn't floating covers half of both. An i at the chat's
     corner opens the guide, and the guide can mark the place on the chat. `fits`: that is how things lie now. The
@@ -17,8 +18,8 @@ export function KeyboardHelp({ fits }: { fits: boolean }) {
     <>
       <button
         type="button"
-        title={TITLE}
-        aria-label={TITLE}
+        title={t(TITLE)}
+        aria-label={t(TITLE)}
         onClick={() => setHelp('guide')}
         className="tap absolute top-0.5 right-0.5 z-10 grid size-11 place-items-center text-muted"
       >
@@ -38,11 +39,11 @@ const Place = ({ onDone }: { onDone: () => void }) => (
   <div className="pointer-events-none absolute inset-x-[5px] -top-8 z-20 text-center">
     <div className="grid aspect-[3/2] place-items-center rounded-film border-2 border-link border-dashed bg-link/16 p-3">
       <span className="rounded-field bg-surface px-3 py-1.5 font-medium text-small leading-snug shadow-float">
-        Fit the letters and the handle in here
+        {t('Fit the letters and the handle in here')}
       </span>
     </div>
     <Button small onClick={onDone} className="pointer-events-auto mt-1.5 shadow-float">
-      Done
+      {t('Done')}
     </Button>
   </div>
 );

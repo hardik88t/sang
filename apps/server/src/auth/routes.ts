@@ -1,4 +1,5 @@
 import { type LinkIs, type Me, routes, type Viewer } from '@sang/protocol';
+import type { Said } from '@sang/words';
 import { removeAccount } from '../admin/remove.ts';
 import { readSettings } from '../admin/settings.ts';
 import { bringThings } from '../bring/bring.ts';
@@ -22,16 +23,14 @@ import { closeSockets } from './sockets.ts';
 import { sameWord } from './words.ts';
 
 const AWAY = 'We couldn’t check that name just now. Try again in a minute';
-type NotOpen = Record<LinkIs['is'], string>;
-const NO_INVITE: NotOpen = {
-  invite: '',
+type NotOpen<Right extends LinkIs['is']> = Record<Exclude<LinkIs['is'], Right>, Said>;
+const NO_INVITE: NotOpen<'invite'> = {
   signin: 'This link signs someone in. It isn’t an invite',
   used: 'This invite was already used. Ask for a new one',
   expired: 'This invite has run out. Ask for a new one',
   unknown: 'This invite doesn’t work. Check that the whole link was copied',
 };
-const NO_LINK: NotOpen = {
-  signin: '',
+const NO_LINK: NotOpen<'signin'> = {
   invite: 'This link is an invite. Use it to make an account',
   used: 'This link was already used. Ask the admin for a new one',
   expired: 'This link has run out. Ask the admin for a new one',
@@ -65,7 +64,8 @@ export function authRoutes(app: App) {
     const { db, input, request } = asked;
     const got = await signInByLink(db, input.word, from(request), Date.now());
     if (got) return welcome(asked, got);
-    return refuse('gone', NO_LINK[(await lookAtLink(db, input.word, Date.now())).is]);
+    const { is } = await lookAtLink(db, input.word, Date.now());
+    return refuse('gone', NO_LINK[is === 'signin' ? 'unknown' : is]);
   });
 
   implement(app, routes.auth.signUp, async (asked) => {
@@ -134,7 +134,7 @@ const from = (request: Request) => ({
 });
 
 const before = (env: Env) => (env.LIVE && env.LIVE_SITE ? liveSang(env.LIVE_SITE, env.LIVE) : null);
-function notLet(no: NotLet, wrong: string, field?: string): never {
+function notLet(no: NotLet, wrong: Said, field?: string): never {
   if (no.why === 'wait') slowDown(no.ms);
   if (no.why === 'away') return refuse('unreachable', AWAY);
   return refuse('not_allowed', wrong, field ? { field } : {});
@@ -202,6 +202,6 @@ function mustBeGoodPassword(password: string, username: string, field: string) {
 
 function slowDown(ms: number): never {
   const seconds = Math.ceil(ms / 1000);
-  const long = seconds < 90 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`;
+  const long = seconds < 90 ? (`${seconds} seconds` as const) : (`${Math.ceil(seconds / 60)} minutes` as const);
   return refuse('slow_down', `Too many tries. Wait ${long}, then try again`, { wait: seconds });
 }

@@ -101,7 +101,10 @@ class OnItsSideTest(private val navigation: String) : OnTestPage() {
      * second isn't going back, and on an emulated phone that has just turned a swipe's first steps can lie that far apart.
      */
     private fun swipeFromTheEdge() {
-        val finger = arrayOf(PointerProperties().apply { toolType = TOOL_TYPE_FINGER })
+        val finger = PointerProperties().apply {
+            id = 0
+            toolType = TOOL_TYPE_FINGER
+        }
         val down = SystemClock.uptimeMillis() - STEPS * STEP_MS
         for (step in 0..STEPS) {
             val action = if (step == 0) ACTION_DOWN else if (step == STEPS) ACTION_UP else ACTION_MOVE
@@ -112,7 +115,7 @@ class OnItsSideTest(private val navigation: String) : OnTestPage() {
                 size = 1f
             }
             val event = MotionEvent.obtain(
-                down, down + step * STEP_MS, action, 1, finger, arrayOf(place), 0, 0, 1f, 1f, 0, 0, SOURCE_TOUCHSCREEN, 0,
+                down, down + step * STEP_MS, action, 1, arrayOf(finger), arrayOf(place), 0, 0, 1f, 1f, 0, 0, SOURCE_TOUCHSCREEN, 0,
             )
             check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Android didn't take the swipe" }
             event.recycle()

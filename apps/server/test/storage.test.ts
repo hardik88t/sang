@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { routes, type Storage, type StoredFilm } from '@sang/protocol';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { doChores } from '../src/kept/chores.ts';
+import { clearing } from '../src/kept/clean.ts';
 import { reset, Visitor } from './helpers.ts';
 import { filmOf, Internet, zipOf } from './internet.ts';
 import { add, files, keep as keepIt, MB, putOn, rows, settled } from './keeping.ts';
@@ -232,4 +233,14 @@ it('does the same by itself once a night, and only makes room in the other hours
   await doChores(env, Date.UTC(2027, 0, 1, 22, 2));
   expect((await look()).total).toBe(2);
   expect((await files()).filter((name) => /nobody|gone/.test(name))).toEqual([]);
+});
+
+it('leaves files it doesn’t know alone in a bucket that isn’t its own, and still deletes what is past its time', async () => {
+  await makeMess();
+  const { SWEEPS: _, ...shared } = env;
+  const { groups } = await clearing(shared);
+  expect(groups.map(({ why }) => why)).toEqual(['past', 'twice', 'unwanted']);
+  await doChores(shared, Date.UTC(2027, 0, 1, 22, 2));
+  expect((await look()).total).toBe(2);
+  expect((await files()).filter((name) => /nobody|gone/.test(name))).toHaveLength(2);
 });

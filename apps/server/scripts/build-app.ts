@@ -1,15 +1,15 @@
-// Builds the Android app for the beta and signs it. release-app.ts puts it out.
+// Builds the Android app and signs it. release-app.ts puts it out.
 // They are two, because this one has the signing key and that one the key to the site: neither ever sees the other's.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { type Latest, newest, nextCode, versionOf } from './app-version.ts';
-import { ANDROID, betaSite, need, OUT } from './release.ts';
+import { ANDROID, appSite, need, OUT } from './release.ts';
 
 /** Raise it only when the site stops working with older apps: they then ask to be updated before anything else. */
 const OLDEST_USABLE = 0;
 
-const site = betaSite();
+const site = appSite();
 for (const name of ['SANG_KEYSTORE', 'SANG_KEYSTORE_PASSWORD']) need(name);
 const before = await newest(site);
 const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format().replaceAll('-', '');

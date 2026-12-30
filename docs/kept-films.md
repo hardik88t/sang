@@ -50,7 +50,8 @@ of its films is copied straight out of it, and nothing copies the zip itself. Fr
   one that stays), copies nobody has in their Library, and files no film knows. It runs by itself at night. The page says
   first what goes and how much comes back, and deletes nothing that wasn't on that list.
 - The admin sees that a private film is there, whose it is and how big, never what it is. They can delete it, not take it.
-- The bucket belongs to this Sang alone. Today's Sang deletes every file in its bucket that its own database doesn't know.
+- Files that no film knows go only where `SWEEPS` is "yes": in a bucket that holds nothing but this database's films. Two
+  Sangs share one from the switch on (docs/switch.md), and there each would delete what it doesn't know.
 - `version` names the bytes of a film. An untouched copy keeps the version of the original, so nobody loads it again; a
   changed one gets a new version, and rooms go on with it at the same second.
 - **A link that stops partway** leaves what came, as a film of its own, when that's ten minutes or more (`part`). It plays

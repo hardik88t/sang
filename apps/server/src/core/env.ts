@@ -31,6 +31,8 @@ export interface Env {
   RELEASES_FROM: string;
   /** The bucket for films kept in Sang. */
   FILMS?: R2Bucket;
+  /** "yes" when every file in `FILMS` is this database's, so that cleaning up may delete the ones it doesn't know. */
+  SWEEPS?: string;
   /** "yes" when the converter's container runs beside `JOBS`. Written by scripts/config.ts. */
   CONVERTER?: string;
   /** "yes" on a developer's own machine and in tests: sign in by name only. */

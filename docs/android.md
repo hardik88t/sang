@@ -89,7 +89,9 @@ every phone has it, before that it's up to its maker. VP9 is left to Android, wh
 
 - Their pictures go to the screen as red, green and blue. Up to Android 13 a surface refuses the colours films are stored in.
 - 10 bits and HDR have a fast way of their own (`colours.c`): no phone decodes H.264 with 10 bits by itself, so for those films
-  it's always used. HDR becomes what an ordinary screen shows.
+  it's always used. HDR becomes what an ordinary screen shows. That's a lot of work for each picture, so all processors share it:
+  with one alone a phone with eight small ones showed 9 pictures a second of an HDR film, now all 24.
+- 4K without a chip for it is too much for a small phone, whatever is left out: 4 pictures a second came on the screen.
 - Who draws on a surface keeps it, and the phone's decoder can't have it for the next film. So they hold it by a copy, and let
   that go with the film (`Renderers.kt`).
 

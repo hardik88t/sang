@@ -46,9 +46,13 @@ Google Play services
   The Android app sends films to a TV with Google's Cast library, under Google's own terms:
   https://developers.google.com/cast/docs/terms
 
-Anek Latin and Anek Gujarati
+Anek Latin
   The letters of the headings. Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek), under the SIL Open
   Font License 1.1: https://openfontlicense.org
+
+Google Sans
+  The Gujarati letters. Copyright 2025 The Google Sans Project Authors (https://github.com/googlefonts/googlesans), under the
+  SIL Open Font License 1.1: https://openfontlicense.org
 
 
 ==============================================================================

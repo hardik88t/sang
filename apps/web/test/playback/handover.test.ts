@@ -1,5 +1,6 @@
 // A phone whose browser drops a film's pictures: the film goes over to the app's own player while it plays, and the
 // room must not notice.
+import { ALONE, VIDEO } from '@sang/sync';
 import { apart, Device, type FakePlayer, House, must, NEAR, World, worst } from '@sang/sync/testing';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createHandover } from '../../src/features/playback/player/handover.ts';
@@ -15,7 +16,13 @@ beforeEach(() => vi.stubGlobal('location', { href: 'https://sang.test/r/night' }
 afterEach(() => vi.unstubAllGlobals());
 
 /** Asha's browser and Ravi's phone are two minutes into a film. Ravi's page has it so far. */
-async function room({ how = { app: LOOK } as Partial<Suited>, app: isApp = true, kept: was = '', hangs = 0 } = {}) {
+async function room({
+  how = { app: LOOK } as Partial<Suited>,
+  app: isApp = true,
+  kept: was = '',
+  hangs = 0,
+  limits = VIDEO,
+} = {}) {
   const world = new World();
   const app = new App(world);
   const house = new House(world);
@@ -35,6 +42,7 @@ async function room({ how = { app: LOOK } as Partial<Suited>, app: isApp = true,
       },
       failed: () => handover.broke(),
       outside() {},
+      limits,
     },
     words() {},
     seen: (is) => app.asked.push(`seen ${is}`),
@@ -153,6 +161,18 @@ it('goes along with whatever the room does meanwhile', async () => {
   asha.client.press({ do: 'play' });
   world.run(5_000);
   expect(worst(world, 5_000, asha, ravi)).toBeLessThan(0.05);
+});
+
+it('goes over while the film stands still too, however far off it was then. Alone, a pause is looser', async () => {
+  const { world, app, asha, ravi, start, onPage } = await room({ limits: ALONE });
+  app.late = [1_500, 800];
+  await start();
+  world.run(3_000);
+  expect(onPage()).toBe(true);
+  asha.client.press({ do: 'pause' });
+  world.run(5_000);
+  expect(onPage()).toBe(false);
+  expect(apart(asha, ravi)).toBeLessThan(0.05);
 });
 
 it('stays in the page when the app’s player can’t have it, gives up, or never gets in step', async () => {

@@ -41,13 +41,14 @@ export interface HandoverParts {
   ask: ((film: Opened) => Promise<Suited>) | null;
 }
 
-/** It gets near by a few jumps, and the rest of the way without. */
+/** It gets near by a few jumps, and the rest of the way without. Standing still a jump is all there is, and nobody sees it. */
 function landing(screen: PhoneScreen): Driver {
-  const limits = { ...screen.limits, jump: JUMP_S, nudge: { ...screen.limits.nudge, from: NEAREST_S } };
+  const { limits: usual } = screen;
+  const limits = { ...usual, jump: JUMP_S, still: NEAREST_S, nudge: { ...usual.nudge, from: NEAREST_S } };
   let jumps = 0;
   const seek = (to: Secs) => {
     jumps += 1;
-    if (jumps === MOST_JUMPS) limits.jump = screen.limits.jump;
+    if (jumps === MOST_JUMPS) limits.jump = usual.jump;
     screen.seek(to);
   };
   return { ...screen, limits, seek };

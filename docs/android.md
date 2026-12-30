@@ -104,6 +104,9 @@ a changed one in, and dav1d (BSD) that its licence is shown: `/licences.txt` on 
   flat. In the app, with something in the ears, the page opens the mic with all three off and cleans the voice itself.
   `call.audio` says what is plugged in and whether the phone is in call mode. The app doesn't ask for Bluetooth, so WebView
   never picks a headset's own mic, which would do the same harm.
+- **On its side** a phone is low, so on every page Android's clock, battery and buttons go away (`Screen.kt`); a swipe from the edge
+  shows them for a moment. Where there's a line to swipe along instead of buttons it stays: it takes no room, and without it Android
+  wants two swipes to go back. A film alone on the page, or `fullscreen`, takes that away as well.
 - **Screen off.** WebView stops a film when its window is hidden. `SangWebView` doesn't tell it so while a call is on, or the
   film should play on, and `KeepAliveService` tells Android why the app is still busy.
 - **Saved films** are files the app gives to the page from `http://127.0.0.1`, behind a secret made at each start. WebView

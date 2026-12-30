@@ -22,6 +22,8 @@ class TestSite(private val assets: AssetManager, port: Int = 5173) : Closeable {
     val who: MutableMap<String, String> = ConcurrentHashMap()
     /** With one, it takes every call, says nothing until this opens, and hangs up. */
     @Volatile var silence: CountDownLatch? = null
+    /** It answers, but with nothing. */
+    @Volatile var broken = false
 
     init {
         thread(isDaemon = true) {
@@ -39,6 +41,7 @@ class TestSite(private val assets: AssetManager, port: Int = 5173) : Closeable {
         val path = lines.firstOrNull()?.split(' ')?.getOrNull(1) ?: return
         asked += path
         silence?.run { return await() }
+        if (broken) return client.getOutputStream().write("HTTP/1.1 500 Broken\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
         who[path] = lines.filter { it.startsWith("user-agent:", true) || it.startsWith("cookie:", true) }.joinToString("\n")
         if (path.startsWith("/film")) return film(client, path.drop(1).substringBefore('?'), lines.firstOrNull { it.startsWith("range:", true) })
         val body = when {

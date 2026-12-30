@@ -151,7 +151,10 @@ class PageTest : OnTestPage() {
         site.close()
         activity = start(Intent(context, MainActivity::class.java))
         until("the app says so") { device.hasObject(notice) }
-        site = TestSite(instrumentation.context.assets)
+        site = TestSite(instrumentation.context.assets).also { it.broken = true }
+        until("it asks again and again, though it's answered") { site.asked.count { it == "/" } > 1 }
+        assertTrue(device.hasObject(notice))
+        site.broken = false
         until("the page comes") { !device.hasObject(notice) }
         page()
     }

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -46,10 +47,13 @@ class PageClient(private val origin: String, private val events: Events) : WebVi
         failed = true
     }
 
+    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+        if (request.isForMainFrame) failed = true
+    }
+
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
         if (begun) {
             begun = false
-            failed = false
             events.onNewPage()
         }
         events.onPageMoved()
@@ -57,8 +61,11 @@ class PageClient(private val origin: String, private val events: Events) : WebVi
 
     override fun onPageCommitVisible(view: WebView, url: String) {
         if (!failed) return events.onPageShown()
-        // In place of a page that couldn't be reached there's one of WebView's own, at no address.
-        view.evaluateJavascript("location.origin") { if (it == "\"$origin\"") events.onPageShown() else events.onPageUnreachable() }
+        failed = false
+        // In place of a page that couldn't be reached there's one of WebView's own, at no address, or one with nothing in it.
+        view.evaluateJavascript("origin === '$origin' && !!document.body?.firstChild") {
+            if (it == "true") events.onPageShown() else events.onPageUnreachable()
+        }
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

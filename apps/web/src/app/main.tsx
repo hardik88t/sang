@@ -11,6 +11,7 @@ import { watchPage } from './lifecycle.ts';
 import { watchTheme } from './prefs.ts';
 import { queryClient } from './queries.ts';
 import { router } from './router.tsx';
+import { watchTurns } from './turned.ts';
 import { watchOtherTabs } from './whoIsHere.ts';
 
 watchTheme();
@@ -18,6 +19,7 @@ installTouchHold();
 watchPage();
 watchOtherTabs();
 watchInstall();
+if (!window.sangNative) watchTurns();
 function draw() {
   // This device keeps the app and its films, once there's nothing better to do.
   whenQuiet(() => void import('@/features/downloads/start.ts').then(({ start }) => start()).catch(() => {}));

@@ -51,10 +51,10 @@
   max-height: 70%;
 }
 .sang-bar[data-side="left"] {
-  left: 8.75px;
+  left: calc(8.75px + var(--cut-l, 0px)); /* --cut-l, --cut-r: a phone's camera, on the film's side */
 }
 .sang-bar[data-side="right"] {
-  right: 8.75px;
+  right: calc(8.75px + var(--cut-r, 0px));
 }
 .sang-bar[data-side="bottom"] {
   left: 50%;
@@ -199,11 +199,11 @@
   writing-mode: vertical-rl;
 }
 .sang-bar-zone[data-edge="left"] {
-  left: 7px;
+  left: calc(7px + var(--cut-l, 0px));
   rotate: 180deg;
 }
 .sang-bar-zone[data-edge="right"] {
-  right: 7px;
+  right: calc(7px + var(--cut-r, 0px));
 }
 .sang-bar-zone[data-edge="bottom"] {
   left: 50%;

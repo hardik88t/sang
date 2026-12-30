@@ -222,7 +222,7 @@ function Over() {
   if (layout === 'upright' || side === 'chat') return null;
   return (
     <>
-      <div className="-translate-y-1/2 absolute top-1/2 right-2.5 flex flex-col gap-1.5 text-2xl opacity-80">
+      <div className="-translate-y-1/2 absolute top-1/2 right-[calc(10px+var(--cut-r))] flex flex-col gap-1.5 text-2xl opacity-80">
         {['😂', '😍', '😱', '🔥'].map((e) => (
           <span key={e} className="text-[26px] leading-none">
             {e}
@@ -231,7 +231,7 @@ function Over() {
       </div>
       <p
         className={cx(
-          'words-on-film absolute bottom-[calc(var(--foot)+12px)] left-3 flex items-center gap-2 text-label transition-[bottom] duration-(--enter)',
+          'words-on-film absolute bottom-[calc(var(--foot)+12px)] left-[calc(12px+var(--cut-l))] flex items-center gap-2 text-label transition-[bottom] duration-(--enter)',
         )}
       >
         <Face name="leo" size={20} /> <b>leo</b> the lighthouse again!

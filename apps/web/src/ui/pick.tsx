@@ -83,10 +83,10 @@ export function PickBar({
       role="toolbar"
       aria-label={t('With the picked videos')}
       data-picking
-      className="fixed inset-x-0 bottom-0 z-35 border-line border-t bg-surface pb-(--safe-b) shadow-float side:bottom-6 side:left-[calc(var(--side-w)+var(--edge-x))] side:w-fit side:rounded-full side:border side:px-2 side:pb-0"
+      className="fixed inset-x-0 bottom-0 z-35 border-line border-t bg-surface pb-(--safe-b) shadow-float side:bottom-6 side:left-[calc(var(--side-w)+var(--edge-l))] side:w-fit side:rounded-full side:border side:px-2 side:pb-0"
     >
       <div className="flex flex-col side:flex-row side:items-center side:gap-1">
-        <div className="flex h-12 items-center gap-1 pr-1 pl-(--edge-x) side:h-11 side:pl-3">
+        <div className="flex h-12 items-center gap-1 pr-[calc(4px+var(--safe-r))] pl-(--edge-l) side:h-11 side:pr-1 side:pl-3">
           <output className="numbers flex-1 font-semibold text-label side:mr-2">
             {t('{n} picked', { n })}
             {n === 1 && (

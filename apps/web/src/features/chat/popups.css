@@ -22,7 +22,7 @@
 .sang-chat-popups {
   position: absolute;
   z-index: 21;
-  left: 10.5px;
+  left: calc(10.5px + var(--cut-l, 0px)); /* --cut-l: a phone's camera, on the film's side */
   bottom: calc(var(--foot, 0px) + 12px); /* --foot: what the film's controls take of its lower edge just now */
   display: flex;
   flex-direction: column;

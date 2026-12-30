@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient.FileChooserParams
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -194,6 +195,9 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         super.onStop()
         leftAt = SystemClock.elapsedRealtime()
         if (::bridge.isInitialized) bridge.tell(Signals.away, Empty)
+        // By itself WebView writes them down every half minute: who has just signed in would be signed out again when the
+        // phone closes the app before that.
+        CookieManager.getInstance().flush()
     }
 
     override fun onUserLeaveHint() {

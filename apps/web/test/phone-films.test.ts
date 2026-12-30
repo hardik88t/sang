@@ -12,6 +12,8 @@ class App implements NativeFilms {
   readonly did: string[] = [];
   #tell: (film: PhoneFilm) => void = () => {};
   save: NativeFilms['save'] = async ({ key, version, title, url, wifiOnly }) => {
+    // It takes films only from the web: core/films/Http.kt.
+    if (!url.startsWith('https://')) throw new Error('bad-request');
     this.did.push(`save ${key} ${version} ${url}${wifiOnly ? ' over Wi-Fi' : ''}`);
     const now = { key, version, title, state: 'saving' as const, have: 0, size: 100, ranges: [] };
     this.films.set(key, now);
@@ -30,7 +32,10 @@ class App implements NativeFilms {
     this.films.delete(key);
   };
   list: NativeFilms['list'] = async () => ({ films: [...this.films.values()], free: 5e9 });
-  open: NativeFilms['open'] = async ({ key }) => `http://127.0.0.1/${key}`;
+  open: NativeFilms['open'] = async ({ key, version }) => {
+    if (this.films.get(key)?.version !== version) throw new Error('gone');
+    return `http://127.0.0.1/${key}`;
+  };
   toGallery: NativeFilms['toGallery'] = async () => 'Movies/Sang';
   onChange: NativeFilms['onChange'] = (listener) => {
     this.#tell = listener;
@@ -113,6 +118,17 @@ describe('films the app keeps', () => {
     (await watch(films, 'one'))?.leave();
     await settle();
     expect(app.did.at(-1)).toBe('save one v1 https://films.test/one');
+  });
+
+  it('play without a connection too, when nobody can say where they come from', async () => {
+    const online = open();
+    (await watch(online, 'one'))?.leave();
+    app.says('one', { state: 'done', ranges: [[0, 100]], have: 100 });
+    const films = open();
+    const offline = (key: string) =>
+      films.play({ key, version: 'v1', film: infoOf(key), url: '', room: null, who: 'maya' }, 3000);
+    expect((await offline('one'))?.url).toBe('http://127.0.0.1/one');
+    expect(await offline('two')).toBeNull();
   });
 
   it('are asked for with what Settings says, and say why when they can’t come', async () => {

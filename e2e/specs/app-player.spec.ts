@@ -2,7 +2,7 @@
 import { makeFilm } from '../kit/film.ts';
 import { Phone } from '../kit/phone.ts';
 import { expect, test } from '../kit/test.ts';
-import { line, plays, pressLine, putOn, second, wake } from '../kit/watching.ts';
+import { line, plays, pressLine, putOn, runsPast, second, wake } from '../kit/watching.ts';
 
 const track = { plays: true, usual: false };
 const LOOK = {
@@ -87,4 +87,58 @@ test('plays in the app’s own player, on the room’s second, with the sounds a
   expect(await phone.asked('player.close')).toEqual({});
   expect(await phone.asked('player.place')).toEqual({});
   await expect(page.locator('html[data-under]')).toHaveCount(0);
+});
+
+test('a film whose pictures the page drops goes over to the app’s own player, and the room goes on', async ({
+  world,
+  person,
+}) => {
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const { page } = asha;
+  const picture = { codec: 'video/avc', w: 640, h: 360, hdr: false, plays: true };
+  const sounds = [{ ...track, n: 1, codec: 'audio/mp4a-latm', channels: 2, usual: true }];
+  const phone = await Phone.around(page, {
+    'app.hello': { bridge: 1, app: '1', code: 1, webview: '143', sdk: 36, can: ['player'] },
+    'player.look': { length: 60, picture, sounds, captions: [] },
+  });
+  // A phone that shows two pictures of three.
+  await page.addInitScript(() => {
+    const real = HTMLVideoElement.prototype.getVideoPlaybackQuality;
+    HTMLVideoElement.prototype.getVideoPlaybackQuality = function () {
+      const { totalVideoFrames, creationTime } = real.call(this);
+      return { totalVideoFrames, creationTime, droppedVideoFrames: Math.floor(totalVideoFrames / 3) } as never;
+    };
+  });
+  const { id } = await asha.makeRoom();
+  await Promise.all([asha, ravi].map((who) => who.open(`/r/${id}`)));
+  await putOn(asha, world.films.add('Harbour.mp4', makeFilm('one minute').file));
+  await runsPast(1, page, ravi.page);
+  const stops = ravi.page.evaluate(
+    () =>
+      new Promise((done) => {
+        const video = document.querySelector('[data-film] video');
+        video?.addEventListener('pause', () => done('stopped'), { once: true });
+        window.addEventListener('film-went-over', () => done('went on'), { once: true });
+      }),
+  );
+
+  // Until the app's player is in step it lies unseen under a page that still draws the film.
+  await expect.poll(() => phone.asked('player.open'), { timeout: 30_000 }).toBeDefined();
+  await expect(page.locator('html[data-under]')).toHaveCount(1);
+  await expect.poll(() => plays(page)).toBe(false);
+  expect(await phone.asked('player.sound')).toMatchObject({ muted: false });
+  const unseen = await page.evaluate(() => {
+    const sounds = window.asked.filter((one) => one.call === 'player.sound');
+    return sounds.slice(0, -1).every((one) => one.args.muted);
+  });
+  expect(unseen).toBe(true);
+  await ravi.page.evaluate(() => window.dispatchEvent(new Event('film-went-over')));
+  expect(await stops).toBe('went on');
+
+  // The next film starts there.
+  const first = await phone.asked('player.open');
+  await putOn(asha, world.films.add('Lantern.mp4', makeFilm('one minute').file));
+  await expect.poll(async () => (await phone.asked('player.open'))?.url).not.toBe(first?.url);
+  await expect(page.locator('html[data-under]')).toHaveCount(1);
+  expect(await plays(page)).toBe(false);
 });

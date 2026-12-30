@@ -2,15 +2,14 @@
 # Makes the films the phone tests play. They aren't kept in the repository.
 #   film.mp4   two minutes of a test picture and a quiet tone
 #   film.mkv   two minutes that no page can play: HEVC in 10 bits, and DTS
-#   films/     ten seconds of each kind that a browser can't play well, or may not. In the middle of the picture is a
-#              green square, which a test can look for on the screen.
+#   films/     ten seconds of each kind that a browser can't play well, or may not
+# In the middle of each picture is a green square, which a test can look for on the screen.
 set -euo pipefail
 cd "$(dirname "$0")/../app/src/androidTest/assets"
 here="$OLDPWD/$(dirname "$0")"
-[ -s film.mp4 ] || ffmpeg -v error -y -f lavfi -i testsrc2=size=320x180:rate=24:duration=120 -f lavfi -i sine=frequency=330:duration=120 \
-  -af volume=0.1 -c:v libx264 -preset veryfast -crf 34 -g 48 -pix_fmt yuv420p -c:a aac -b:a 48k -movflags +faststart film.mp4
-
 green='testsrc2=size=320x180:rate=24:duration=120,drawbox=x=120:y=50:w=80:h=80:color=0x00c000:t=fill'
+[ -s film.mp4 ] || ffmpeg -v error -y -f lavfi -i "$green" -f lavfi -i sine=frequency=330:duration=120 \
+  -af volume=0.1 -c:v libx264 -preset veryfast -crf 34 -g 48 -pix_fmt yuv420p -c:a aac -b:a 48k -movflags +faststart film.mp4
 [ -s film.mkv ] || ffmpeg -v error -y -f lavfi -i "$green" -f lavfi -i sine=frequency=330:duration=120:sample_rate=48000 -af volume=0.1,aformat=channel_layouts=5.1 \
   -c:v libx265 -preset veryfast -crf 34 -x265-params log-level=error -g 120 -pix_fmt yuv420p10le -c:a dca -b:a 768k -strict -2 film.mkv
 

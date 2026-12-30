@@ -1,7 +1,9 @@
 import type { MediaButton } from '@sang/bridge';
 import type { Native } from '@sang/bridge/web';
+import type { Film } from '@sang/protocol';
 import type { Secs } from '@sang/sync';
-import type { PlayerCommand } from './state.ts';
+import { t } from '@sang/words';
+import type { FilmClock, Movie, PlayerCommand } from './state.ts';
 
 export interface NowPlaying {
   title: string;
@@ -12,6 +14,23 @@ export interface NowPlaying {
   length: Secs | null;
   rate: number;
 }
+
+/** `room`: its name, when it isn't one person alone. */
+export const nowPlaying = (
+  film: Film,
+  { on, opened, live }: Movie,
+  { time, length, running }: FilmClock,
+  rate: number,
+  room: string | undefined,
+): NowPlaying => ({
+  title: film.title,
+  from: `${on === 'youtube' ? t('YouTube') : 'Sang'}${room ? ` · ${room}` : ''}`,
+  poster: opened?.poster ?? film.thumb ?? null,
+  playing: running,
+  pos: time,
+  length: live ? null : length,
+  rate,
+});
 
 /** What a button outside the page means for the film. null: nothing for the room. */
 export function commandOf({ do: pressed, to, by }: MediaButton): PlayerCommand | null {

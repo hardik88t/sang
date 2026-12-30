@@ -20,23 +20,28 @@ export function createStrain(timers: Timers) {
     stopTimer?.();
     stopTimer = timers.after(EASE_MS, () => state.set(false));
   }
+  function sample(dropped: number, total: number) {
+    if (!from || total < from.total || dropped < from.dropped) {
+      from = { dropped, total };
+      bad = 0;
+      return;
+    }
+    const frames = total - from.total;
+    if (frames < WINDOW_FRAMES) return;
+    bad = (dropped - from.dropped) / frames > TOO_MANY ? bad + 1 : 0;
+    from = { dropped, total };
+    if (bad >= 2) strained();
+  }
   return {
     state,
     reset() {
       from = null;
       bad = 0;
     },
-    sample(dropped: number, total: number) {
-      if (!from || total < from.total || dropped < from.dropped) {
-        from = { dropped, total };
-        bad = 0;
-        return;
-      }
-      const frames = total - from.total;
-      if (frames < WINDOW_FRAMES) return;
-      bad = (dropped - from.dropped) / frames > TOO_MANY ? bad + 1 : 0;
-      from = { dropped, total };
-      if (bad >= 2) strained();
+    sample,
+    look(video: HTMLVideoElement) {
+      const seen = video.getVideoPlaybackQuality?.();
+      if (seen) sample(seen.droppedVideoFrames, seen.totalVideoFrames);
     },
     stop: () => stopTimer?.(),
   };

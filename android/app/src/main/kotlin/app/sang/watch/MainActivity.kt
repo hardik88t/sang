@@ -21,6 +21,8 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import app.sang.core.bridge.CallButton
 import app.sang.core.bridge.Empty
 import app.sang.core.bridge.Open
@@ -46,8 +48,10 @@ import app.sang.watch.player.FilmPlayer
 import app.sang.watch.player.Under
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -71,6 +75,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     lateinit var player: FilmPlayer private set
 
     private var notice: View? = null
+    private var nextTry: Job? = null
     private var over: View? = null
     private var shown = false
     private var leftAt = 0L
@@ -126,7 +131,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         sound.start(mainExecutor)
         tv.start()
         listen()
-        web.loadUrl(origin + (pathFrom(intent) ?: "/"))
+        load(origin + (pathFrom(intent) ?: "/"))
     }
 
     private fun makePage() {
@@ -167,7 +172,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         super.onNewIntent(intent)
         val path = pathFrom(intent) ?: return
         // A page that's running changes its place by itself, so a call or a film isn't cut.
-        if (::bridge.isInitialized && !bridge.tell(Signals.open, Open(path))) web.loadUrl(origin + path)
+        if (::bridge.isInitialized && !bridge.tell(Signals.open, Open(path))) load(origin + path)
     }
 
     /** Only paths on our own site; whatever else an intent holds is ignored. */
@@ -252,7 +257,8 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
 
     // --- the page
 
-    override fun onPageStarted() {
+    override fun onNewPage() {
+        nextTry?.cancel()
         bridge.lost()
         letGoOfFilm()
         pageHasBack = false
@@ -275,12 +281,20 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     override fun onPageMoved() = refreshBack()
 
     override fun onPageUnreachable() {
+        onNewPage() // and it's none of ours
         shown = true
-        show(
-            Notice(this, R.string.offline_title, R.string.offline_text, R.string.try_again) {
-                web.reload()
-            },
-        )
+        show(Notice(this, R.string.offline_title, R.string.offline_text, R.string.try_again) { load() })
+        // Counted from the end of one try to the start of the next, so a slow one isn't cut off.
+        nextTry = lifecycleScope.launch {
+            delay(TRY_AGAIN)
+            lifecycle.withStarted { web.reload() }
+        }
+    }
+
+    /** Without an address: the same page once more. */
+    private fun load(address: String? = null) {
+        nextTry?.cancel()
+        if (address == null) web.reload() else web.loadUrl(address)
     }
 
     override fun onPageCrashed(page: WebView) {
@@ -304,11 +318,11 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         web.destroy()
         makePage()
         pip = PipWindow(this, web)
-        if (!ask) return web.loadUrl(address)
+        if (!ask) return load(address)
         show(
             Notice(this, R.string.crashed_title, R.string.crashed_text, R.string.try_again) {
                 hideNotice()
-                web.loadUrl(address)
+                load(address)
             },
         )
     }
@@ -375,5 +389,6 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         /** From here on WebView makes room for the keyboard by itself. */
         private const val KEYBOARD_WEBVIEW = 139
         private const val CRASH_PAUSE = 60_000L
+        private const val TRY_AGAIN = 5_000L
     }
 }

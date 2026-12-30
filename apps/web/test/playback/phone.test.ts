@@ -1,128 +1,14 @@
 // The app's own player, on a made-up phone: the page only hears of it over the bridge, a moment later, and has to
 // keep it in the room's time all the same.
 import type { PlayerLook, PlayerState, PlayerWords } from '@sang/bridge';
-import type { NativePlayer } from '@sang/bridge/web';
-import { Device, FakePlayer, House, must, NEAR, World, worst } from '@sang/sync/testing';
+import { Device, type FakePlayer, House, must, NEAR, World, worst } from '@sang/sync/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captionsIn } from '../../src/features/playback/player/inside/captions.ts';
 import type { Plan } from '../../src/features/playback/player/inside/plan.ts';
 import { isForApp } from '../../src/features/playback/player/inside/suit.ts';
 import { createPhoneScreen, type PhoneScreen } from '../../src/features/playback/player/phone.ts';
 import type { Reason } from '../../src/features/playback/player/reasons.ts';
-
-const BRIDGE_MS = 8;
-const track = (n: number, codec: string, more = {}) => ({ n, codec, plays: true, usual: n === 1, ...more });
-const LOOK: PlayerLook = {
-  length: 3600,
-  picture: { codec: 'video/avc', w: 1920, h: 800, hdr: false, plays: true },
-  sounds: [
-    { ...track(1, 'audio/ac3', { language: 'hi' }), channels: 6 },
-    { ...track(2, 'audio/vnd.dts.hd', { language: 'en', plays: false }), channels: 8 },
-    { ...track(3, 'audio/ac3', { language: 'en', title: 'Commentary' }), channels: 2 },
-  ],
-  captions: [],
-};
-
-/** The phone's side: what it's asked arrives a little later, and so does what it says. */
-class App implements NativePlayer {
-  readonly world: World;
-  film: FakePlayer | null = null;
-  /** What is open, and how. */
-  asked: string[] = [];
-  opened: Parameters<NativePlayer['open']>[0] | null = null;
-  #states = new Set<(state: PlayerState) => void>();
-  #words = new Set<(words: PlayerWords) => void>();
-  #last = '';
-  #was = 0;
-  constructor(world: World) {
-    this.world = world;
-    this.#watch();
-  }
-  #hears(what: string, run: () => void) {
-    this.asked.push(what);
-    this.world.in(BRIDGE_MS, () => {
-      run();
-      this.say();
-    });
-  }
-  /** Changes are told at once, and the place once a second. */
-  #watch() {
-    this.world.in(10, () => {
-      const p = this.film;
-      if (p) {
-        const { ready, seeking, ended, rate } = p.read();
-        const now = JSON.stringify([
-          ready,
-          seeking,
-          ended,
-          rate,
-          p.time > this.#was,
-          Math.floor(this.world.now / 1000),
-        ]);
-        if (now !== this.#last) this.say();
-        this.#last = now;
-        this.#was = p.time;
-      }
-      this.#watch();
-    });
-  }
-  say(more: Partial<PlayerState> = {}) {
-    if (!this.film || !this.opened) return;
-    const { time, ready, seeking, ended, rate } = this.film.read();
-    const state: PlayerState = {
-      turn: this.opened.turn,
-      state: ended ? 'ended' : ready ? 'ready' : 'loading',
-      playing: time > this.#was,
-      seeking,
-      at: time,
-      atWall: this.world.now,
-      rate,
-      length: 3600,
-      loaded: [[time, time + 30]],
-      w: 1920,
-      h: 800,
-      ...more,
-    };
-    this.world.in(BRIDGE_MS, () => {
-      for (const hear of this.#states) hear(state);
-    });
-  }
-  read(words: Omit<PlayerWords, 'turn'>) {
-    for (const hear of this.#words) hear({ turn: this.opened?.turn ?? 0, ...words });
-  }
-
-  look = async () => LOOK;
-  open(film: Parameters<NativePlayer['open']>[0]) {
-    this.#hears(`open ${film.url}`, () => {
-      this.opened = film;
-      this.film = new FakePlayer(this.world, 350, 60, 400);
-      this.film.length = 3600;
-      if (film.at) this.film.seek(film.at);
-      this.film.setRate(film.rate);
-      this.#was = film.at;
-    });
-  }
-  play = () => this.#hears('play', () => this.film?.play());
-  pause = () => this.#hears('pause', () => this.film?.pause());
-  seek = (to: number) => this.#hears(`seek ${to}`, () => this.film?.seek(to));
-  rate = (rate: number) => this.#hears(`rate ${rate}`, () => this.film?.setRate(rate));
-  sound: NativePlayer['sound'] = (to) => void this.asked.push(`sound ${JSON.stringify(to)}`);
-  captions: NativePlayer['captions'] = (to) => void this.asked.push(`captions ${JSON.stringify(to)}`);
-  place() {}
-  picture = () => Promise.reject(new Error('Only a page draws it'));
-  close() {
-    this.asked.push('close');
-    this.film = this.opened = null;
-  }
-  onState(listener: (state: PlayerState) => void) {
-    this.#states.add(listener);
-    return () => this.#states.delete(listener);
-  }
-  onWords(listener: (words: PlayerWords) => void) {
-    this.#words.add(listener);
-    return () => this.#words.delete(listener);
-  }
-}
+import { App, BRIDGE_MS, LOOK, track } from './app.ts';
 
 beforeEach(() => vi.stubGlobal('location', { href: 'https://sang.test/r/night' }));
 afterEach(() => vi.unstubAllGlobals());
@@ -139,7 +25,7 @@ function setup(world = new World()) {
     createPhoneScreen(app, {
       hooks: { changed, failed: (why) => failed.push(why), outside() {}, renew: async () => next },
       words: (said) => words.push(said),
-      seen: (on) => app.asked.push(on ? 'seen' : 'unseen'),
+      seen: (how) => app.asked.push(`seen ${how}`),
       timers: world.timers,
       wall: () => world.now,
       ask: { fetch: async () => ({ ...answer, text: async () => '' }), online: () => true },

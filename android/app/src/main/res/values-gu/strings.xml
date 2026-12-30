@@ -21,7 +21,7 @@
     <string name="percent">%1$d%%</string>
 
     <string name="offline_title">Sang સુધી પહોંચાતું નથી</string>
-    <string name="offline_text">તમારું ઇન્ટરનેટ તપાસો, પછી ફરી પ્રયાસ કરો.</string>
+    <string name="offline_text">તમારું ઇન્ટરનેટ તપાસો. Sang જાતે ફરી પ્રયાસ કરતું રહે છે.</string>
     <string name="try_again">ફરી પ્રયાસ કરો</string>
     <string name="old_webview_title">એક અપડેટ જોઈએ</string>
     <string name="old_webview_text">Sang પોતાનાં પેજ બતાવવા Android System WebView વાપરે છે, અને આ ફોન પરનું ઘણું જૂનું છે. એને અપડેટ કરો, પછી Sang ફરી ખોલો.</string>

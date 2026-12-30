@@ -32,6 +32,7 @@ export function createUnder(app: NativePlayer) {
   let picture: () => Rect | null = () => null;
   let stage: HTMLElement | null = null;
   let corner = false;
+  let clear = true; // the page, where the film is
   let glass: HTMLElement[] = [];
   let said = '';
   let same = 0;
@@ -61,8 +62,8 @@ export function createUnder(app: NativePlayer) {
     }
     corner = stage?.dataset.corner !== undefined;
     glass = stage && !corner ? [...stage.querySelectorAll<HTMLElement>(GLASS)] : [];
-    page.toggleAttribute('data-under', Boolean(stage) && !corner);
-    canvas.hidden = !corner && !glass.length;
+    page.toggleAttribute('data-under', clear && Boolean(stage) && !corner);
+    canvas.hidden = !clear || (!corner && !glass.length);
     canvas.style.clipPath = box && glass.length ? cut(box, glass) : '';
     if (!canvas.hidden) void draw();
 
@@ -112,9 +113,16 @@ export function createUnder(app: NativePlayer) {
 
   return {
     /** The app's film is in `where` from now on, wherever the page puts that. `whole`: all of the picture, on the page,
-        which is bigger than its box when it's zoomed. null: nobody knows its size yet. */
-    show(where: HTMLElement, whole: () => Rect | null) {
+        which is bigger than its box when it's zoomed. null: nobody knows its size yet. `seen`: or it only lies there,
+        under a page that still draws the film itself. */
+    show(where: HTMLElement, whole: () => Rect | null, seen = true) {
+      if (box === where && seen && !clear) {
+        clear = true;
+        look();
+        return;
+      }
       hide();
+      clear = seen;
       box = where;
       picture = whole;
       box.append(canvas);

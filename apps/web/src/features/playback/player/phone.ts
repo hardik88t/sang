@@ -15,8 +15,8 @@ export interface PhoneOptions {
   hooks: ScreenHooks;
   /** Captions from the film's file, ahead of their time. */
   words(said: PlayerWords): void;
-  /** Its picture is to be seen on the page, or no longer. */
-  seen(on: boolean): void;
+  /** Its picture is on the page. `ready`: it lies there unseen, until it's to take over. */
+  seen(how: 'yes' | 'ready' | 'no'): void;
   timers: Timers;
   /** The phone's clock, which the app goes by too. */
   wall?: () => number;
@@ -56,6 +56,7 @@ export function createPhoneScreen(
   let track: number | undefined; // the sound they picked
   let caption: { track?: number; delay: Secs } = { delay: 0 };
   let broken: Reason | null = null;
+  let shown = true; // or it only goes along, for the page's player
 
   const mending = createMending({
     again(url) {
@@ -72,7 +73,7 @@ export function createPhoneScreen(
   });
 
   const mine = () => film !== null && turn === turns;
-  const soundOut = () => mine() && app.sound({ volume, muted, ...(track ? { track } : {}) });
+  const soundOut = () => mine() && app.sound({ volume, muted: muted || !shown, ...(track ? { track } : {}) });
 
   function start(at: Secs) {
     if (!film) return;
@@ -130,7 +131,8 @@ export function createPhoneScreen(
       film = filmAt(url, mime);
       return app.look(film);
     },
-    load(next: PhoneFilm) {
+    /** `show`: or it goes along unseen and without a sound, until `show`. */
+    load(next: PhoneFilm, show = true) {
       // The same film again, from the TV for one: with what was picked for it.
       if (look !== next.look) {
         look = next.look;
@@ -140,9 +142,15 @@ export function createPhoneScreen(
       film = filmAt(next.url, next.mime);
       mending.fresh();
       wants = false;
+      shown = show;
       start(next.at);
-      seen(true);
+      seen(show ? 'yes' : 'ready');
       hooks.changed();
+    },
+    show() {
+      shown = true;
+      seen('yes');
+      soundOut();
     },
     read: (): DriverState => ({
       time: now(),
@@ -213,7 +221,7 @@ export function createPhoneScreen(
     clear() {
       mending.over();
       if (mine()) app.close();
-      if (film) seen(false);
+      if (film) seen('no');
       film = said = jump = broken = null;
       wants = false;
       rate = 1;

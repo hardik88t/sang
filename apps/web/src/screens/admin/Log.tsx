@@ -1,5 +1,6 @@
 import { groupBy } from '@sang/kit';
-import { Button, Empty, type Loaded, Page, PageState, RowBones } from '@/ui';
+import { t } from '@sang/words';
+import { Button, Empty, type Loaded, mix, Page, PageState, RowBones } from '@/ui';
 
 export interface LogLine {
   id: string;
@@ -16,7 +17,12 @@ export function AdminLog({
   of: Loaded<{ lines: readonly LogLine[]; more?: () => void; loadingMore?: boolean }>;
 }) {
   return (
-    <Page title="What admins did" back={{ href: '/admin', label: 'Admin' }} note="Kept for 90 days." width="list">
+    <Page
+      title={t('What admins did')}
+      back={{ href: '/admin', label: t('Admin') }}
+      note={t('Kept for 90 days.')}
+      width="list"
+    >
       <PageState of={of} skeleton={<RowBones n={8} />}>
         {({ lines, more, loadingMore }) =>
           lines.length ? (
@@ -28,7 +34,7 @@ export function AdminLog({
                     {of.map((l) => (
                       <li key={l.id} className="flex gap-4 py-2.5 text-label">
                         <span className="min-w-0 flex-1">
-                          <b className="font-semibold">{l.who}</b> {l.did}
+                          {mix('{who} {did}', { who: <b className="font-semibold">{l.who}</b>, did: l.did })}
                         </span>
                         <time className="numbers shrink-0 text-muted">{l.when}</time>
                       </li>
@@ -38,12 +44,12 @@ export function AdminLog({
               ))}
               {more && (
                 <Button busy={loadingMore} onClick={more}>
-                  Show more
+                  {t('Show more')}
                 </Button>
               )}
             </>
           ) : (
-            <Empty title="Nothing yet" />
+            <Empty title={t('Nothing yet')} />
           )
         }
       </PageState>

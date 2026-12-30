@@ -2,6 +2,7 @@ import type { Native } from '@sang/bridge/web';
 import { createStore, type Readable, realTimers, type Timers } from '@sang/kit';
 import type { RoomClient } from '@sang/room-client';
 import { ALONE, connectPlayback, createEngine, createPlaybackClient, type Secs } from '@sang/sync';
+import { heard, t } from '@sang/words';
 import { fetched } from '@/ui';
 import { createTvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
@@ -17,7 +18,7 @@ import type { Reason } from './reasons.ts';
 import { createShare } from './share.ts';
 import { createShowing } from './showing.ts';
 import { createSleep } from './sleep.ts';
-import { createSmallWindow, SMALL_WORDS } from './small.ts';
+import { createSmallWindow, smallRefusal } from './small.ts';
 import { createSounds, type SoundState } from './sound/sounds.ts';
 import { type FilmClock, type Keep, type Movie, NO_MOVIE, NO_QUALITIES, type RoomNow } from './state.ts';
 import { createStrain } from './strain.ts';
@@ -74,7 +75,7 @@ export function createPlayer(options: PlayerOptions) {
     send: (message) => room.send(message),
     local: timers.now,
     changed: roomSaid,
-    refused: (why) => said(why || 'That didn’t get through. Try again'),
+    refused: (why) => said(why ? heard(why) : t('That didn’t get through. Try again')),
     peer: (from, data) => share.heard(from, data),
   });
   const engine = createEngine({ client, timers, ahead: () => ahead });
@@ -124,18 +125,15 @@ export function createPlayer(options: PlayerOptions) {
       tv,
       timers,
       failed(why) {
-        said(
-          why === 'late'
-            ? 'The TV didn’t start the film. It plays here again'
-            : 'This TV can’t play this film. It plays here again',
-        );
+        if (why === 'late') said(t('The TV didn’t start the film. It plays here again'));
+        else said(t('This TV can’t play this film. It plays here again'));
         tv.leave();
       },
     });
   const captions = createCaptions(
     {
       changed: captionState.set,
-      failed: (label) => said(`Couldn’t read the captions “${label}”`),
+      failed: (label) => said(t('Couldn’t read the captions “{label}”', { label })),
       youtube: (language) => youtube.setCaption(language),
       app: (track, delay) => phone.screen()?.setCaption(track, delay),
     },
@@ -144,7 +142,7 @@ export function createPlayer(options: PlayerOptions) {
   const sounds = createSounds(parts.video, parts.sound, {
     changed: soundState.set,
     separate: () => loudness.again(),
-    failed: (label) => said(`Couldn’t play the sound “${label}”. The film’s usual sound is back`),
+    failed: (label) => said(t('Couldn’t play the sound “{label}”. The film’s usual sound is back', { label })),
     language: { get: () => keep.get('sound-language'), set: (code) => keep.set('sound-language', code) },
   });
   const loudness = createLoudness(keep, (volume, muted) => {
@@ -185,7 +183,7 @@ export function createPlayer(options: PlayerOptions) {
         sounds.streamHas(player.sounds());
         captions.found('app', captionsIn(app, showing.get().opened?.captions ?? []));
       }
-      if (mute) said(`This browser can’t play this film’s sound: it’s ${mute}`);
+      if (mute) said(t('This browser can’t play this film’s sound: it’s {mute}', { mute }));
     },
   });
   const picture = (of: typeof seenPicture) =>
@@ -198,7 +196,7 @@ export function createPlayer(options: PlayerOptions) {
   const strain = createStrain(timers);
   const sleep = createSleep(() => {
     act({ do: 'pause' });
-    said('Sleep timer paused playback');
+    said(t('Sleep timer paused playback'));
   }, timers.now);
   const system = createSystem(native, (button) => {
     const cmd = commandOf(button);
@@ -263,7 +261,7 @@ export function createPlayer(options: PlayerOptions) {
       film && v && !companion
         ? {
             title: film.title,
-            from: `${s.on === 'youtube' ? 'YouTube' : 'Sang'}${from && !alone ? ` · ${from}` : ''}`,
+            from: `${s.on === 'youtube' ? t('YouTube') : 'Sang'}${from && !alone ? ` · ${from}` : ''}`,
             poster: s.opened?.poster ?? film.thumb ?? null,
             playing: running,
             pos: time,
@@ -350,7 +348,7 @@ export function createPlayer(options: PlayerOptions) {
     again: showing.again,
     async toggleSmall() {
       const why = showing.get().on === 'youtube' && !native.pip ? 'youtube' : await small.toggle();
-      if (why) said(SMALL_WORDS[why]);
+      if (why) said(smallRefusal(why));
     },
     setQuality: video.setQuality,
     /** For sound that comes late, over Bluetooth: this device's picture runs so far ahead. */

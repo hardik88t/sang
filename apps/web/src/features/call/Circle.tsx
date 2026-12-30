@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Mic, MicOff, MoveDiagonal2, Video, VideoOff } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { hue, useAvatar } from '@/ui';
@@ -61,6 +62,7 @@ export function Circle(props: CircleProps) {
   const [moving, setMoving] = useState<'drag' | 'size' | undefined>();
   const now = useRef(spot); // where it is under the finger
   if (!moving) now.current = spot;
+  const who = mine ? t('You') : name;
 
   // Moves without drawing the page: only when it's let go is the place kept.
   const show = (cx: number, cy: number, d = now.current.d) => {
@@ -158,8 +160,19 @@ export function Circle(props: CircleProps) {
         data-live={live || undefined}
         data-connecting={(connecting && !mine) || undefined}
         aria-expanded={picked}
-        aria-label={`${mine ? 'You' : name}: mic ${mic ? 'on' : 'off'}, camera ${cam ? 'on' : 'off'}${connecting && !mine ? ', connecting' : ''}${onlyVoice ? ', voice only' : ''}`}
-        title={`${mine ? 'You' : name}${onlyVoice ? ' · Voice only: your devices can’t reach each other directly' : ''} · Drag to move · Tap for its buttons${mine && !mic ? ' · Hold to talk' : ''}`}
+        aria-label={`${who}: ${[
+          mic ? t('mic on') : t('mic off'),
+          cam ? t('camera on') : t('camera off'),
+          ...(connecting && !mine ? [t('connecting')] : []),
+          ...(onlyVoice ? [t('voice only')] : []),
+        ].join(', ')}`}
+        title={[
+          who,
+          ...(onlyVoice ? [t('Voice only: your devices can’t reach each other directly')] : []),
+          t('Drag to move'),
+          t('Tap for its buttons'),
+          ...(mine && !mic ? [t('Hold to talk')] : []),
+        ].join(' · ')}
         onClick={(e) => {
           if (e.detail === 0) onPick();
         }}
@@ -248,8 +261,8 @@ function Buttons({
         type="button"
         className="sang-circle-button"
         data-at="size"
-        aria-label={mine ? 'Resize your circle' : `Resize ${name}’s circle`}
-        title="Drag to resize"
+        aria-label={mine ? t('Resize your circle') : t('Resize {name}’s circle', { name })}
+        title={t('Drag to resize')}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -275,20 +288,20 @@ function Buttons({
         aria-label={
           mine
             ? mic
-              ? 'Mute yourself'
-              : 'Turn your mic on'
+              ? t('Mute yourself')
+              : t('Turn your mic on')
             : mic
-              ? `Mute ${name} for everyone`
-              : `${name}’s mic is off`
+              ? t('Mute {name} for everyone', { name })
+              : t('{name}’s mic is off', { name })
         }
         title={
           mine
             ? mic
-              ? 'Mute yourself'
-              : 'Turn your mic on'
+              ? t('Mute yourself')
+              : t('Turn your mic on')
             : mic
-              ? 'Mute for everyone'
-              : 'Only they can turn it back on'
+              ? t('Mute for everyone')
+              : t('Only they can turn it back on')
         }
       >
         {mic ? <Mic /> : <MicOff />}
@@ -302,20 +315,20 @@ function Buttons({
         aria-label={
           mine
             ? cam
-              ? 'Turn your camera off'
-              : 'Turn your camera on'
+              ? t('Turn your camera off')
+              : t('Turn your camera on')
             : cam
-              ? `Turn off ${name}’s camera for everyone`
-              : `${name}’s camera is off`
+              ? t('Turn off {name}’s camera for everyone', { name })
+              : t('{name}’s camera is off', { name })
         }
         title={
           mine
             ? cam
-              ? 'Turn your camera off'
-              : 'Turn your camera on'
+              ? t('Turn your camera off')
+              : t('Turn your camera on')
             : cam
-              ? 'Turn their camera off for everyone'
-              : 'Only they can turn it back on'
+              ? t('Turn their camera off for everyone')
+              : t('Only they can turn it back on')
         }
       >
         {cam ? <Video /> : <VideoOff />}

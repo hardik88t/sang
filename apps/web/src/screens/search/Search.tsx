@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { ArrowUpRight, Film, Link2, ListVideo, Play, SearchX } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useRef } from 'react';
 import {
@@ -99,14 +100,14 @@ export function Search({ open, onClose, q, onQ, link, recent, of }: SearchProps)
     );
   };
   return (
-    <Sheet open={open} onClose={onClose} title="Search" tall>
+    <Sheet open={open} onClose={onClose} title={t('Search')} tall>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys of the box and the list inside */}
       <div onKeyDown={move}>
         <SearchField
           autoFocus
           value={q}
           onValue={onQ}
-          label="Films, rooms, people or a link"
+          label={t('Films, rooms, people or a link')}
           className="sticky top-0 z-1 bg-surface pb-3"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing)
@@ -138,13 +139,13 @@ export function Search({ open, onClose, q, onQ, link, recent, of }: SearchProps)
                       link.onAdd?.();
                     }}
                   >
-                    Add to Library
+                    {t('Add to Library')}
                   </Button>
                 )}
               </div>
             </div>
           ) : !q.trim() ? (
-            recent.length > 0 && <Group title="Lately">{recent.map(row)}</Group>
+            recent.length > 0 && <Group title={t('Lately')}>{recent.map(row)}</Group>
           ) : (
             <PageState of={of} skeleton={<RowBones n={5} />}>
               {(groups) =>
@@ -157,8 +158,8 @@ export function Search({ open, onClose, q, onQ, link, recent, of }: SearchProps)
                       </Group>
                     ))
                 ) : (
-                  <Empty icon={SearchX} title={`Nothing matches “${q.trim()}”`}>
-                    Try fewer words. Links work here too.
+                  <Empty icon={SearchX} title={t('Nothing matches “{q}”', { q: q.trim() })}>
+                    {t('Try fewer words. Links work here too.')}
                   </Empty>
                 )
               }

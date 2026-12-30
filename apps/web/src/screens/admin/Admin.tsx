@@ -1,4 +1,5 @@
 import type { Account, AdminRoom, OpenInvite, SiteSettings, Sources as SourcesSaid } from '@sang/protocol';
+import { t } from '@sang/words';
 import {
   DoorClosed,
   Link2,
@@ -72,9 +73,15 @@ export interface AdminProps {
 
 /** One that isn't on this admin's own pages has no name here. */
 export const roomName = ({ shown, visibility }: AdminRoom) =>
-  shown?.name ?? (visibility === 'private' ? 'Private room' : 'Unlisted room');
+  shown?.name ?? (visibility === 'private' ? t('Private room') : t('Unlisted room'));
+const closing = ({ shown, visibility, owner }: AdminRoom) => {
+  if (shown) return t('Close {name}', { name: shown.name });
+  return visibility === 'private'
+    ? t('Close the private room of {owner}', { owner })
+    : t('Close the unlisted room of {owner}', { owner });
+};
 const goingOn = ({ shown, inside }: AdminRoom) => {
-  if (!inside) return 'nobody inside';
+  if (!inside) return t('nobody inside');
   const who = shown?.people.length ? people(shown.people) : count(inside, 'person inside', 'people inside');
   return shown?.film ? `${who} · ${shown.film}` : who;
 };
@@ -83,36 +90,36 @@ const menuFor = (p: Account, you: boolean, run: (w: PersonDo) => void) => [
   [
     p.trusted
       ? {
-          label: 'Stop trusting',
+          label: t('Stop trusting'),
           icon: StarOff,
-          note: 'Films copied for them stay a day, not a week',
+          note: t('Films copied for them stay a day, not a week'),
           onSelect: () => run('untrust'),
         }
       : {
-          label: 'Trust',
+          label: t('Trust'),
           icon: Star,
-          note: 'Films copied for them stay a week, not a day',
+          note: t('Films copied for them stay a week, not a day'),
           onSelect: () => run('trust'),
         },
     p.role !== 'admin' && {
-      label: 'Make a sign-in link',
+      label: t('Make a sign-in link'),
       icon: Link2,
-      note: `Whoever opens it is signed in as ${p.username}. Works once, for a day`,
+      note: t('Whoever opens it is signed in as {username}. Works once, for a day', { username: p.username }),
       onSelect: () => run('link'),
     },
-    { label: 'Sign out everywhere', icon: LogOut, onSelect: () => run('signOut') },
+    { label: t('Sign out everywhere'), icon: LogOut, onSelect: () => run('signOut') },
   ],
   [
     !you &&
       (p.role === 'admin'
-        ? { label: 'Not an admin any more', icon: ShieldMinus, onSelect: () => run('unadmin') }
+        ? { label: t('Not an admin any more'), icon: ShieldMinus, onSelect: () => run('unadmin') }
         : {
-            label: 'Make an admin',
+            label: t('Make an admin'),
             icon: ShieldCheck,
-            note: 'They can do everything on these pages',
+            note: t('They can do everything on these pages'),
             onSelect: () => run('admin'),
           }),
-    !you && { label: 'Delete account', icon: Trash2, danger: true, onSelect: () => run('delete') },
+    !you && { label: t('Delete account'), icon: Trash2, danger: true, onSelect: () => run('delete') },
   ],
 ];
 
@@ -131,7 +138,12 @@ export function Admin({
 }: AdminProps) {
   const [all, setAll] = useState(false);
   return (
-    <Page title="Admin" back={{ href: '/you', label: 'You' }} note="Changes here count for everyone." width="detail">
+    <Page
+      title={t('Admin')}
+      back={{ href: '/you', label: t('You') }}
+      note={t('Changes here count for everyone.')}
+      width="detail"
+    >
       <PageState of={of} skeleton={<RowBones n={8} />}>
         {(d) => {
           const s = d.settings;
@@ -140,30 +152,32 @@ export function Admin({
             <div className="laptop:grid laptop:grid-cols-[minmax(0,1fr)_minmax(0,400px)] laptop:gap-x-10">
               <div>
                 <Rows
-                  title="People"
+                  title={t('People')}
                   action={
                     <>
                       <Button small look="main" icon={Link2} onClick={onInvite}>
-                        Invite
+                        {t('Invite')}
                       </Button>
-                      <IconButton label="Make an account for someone" icon={UserPlus} onClick={onNewPerson} />
+                      <IconButton label={t('Make an account for someone')} icon={UserPlus} onClick={onNewPerson} />
                     </>
                   }
                 >
                   {(d.peopleTotal > 8 || q) && (
-                    <SearchField label="Find someone" value={q} onValue={onQ} className="py-3" />
+                    <SearchField label={t('Find someone')} value={q} onValue={onQ} className="py-3" />
                   )}
                   {d.people.map((p) => (
                     <div key={p.id} className="flex min-h-15 items-center gap-3 py-1.5">
                       <Face name={p.username} size={38} />
                       <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-2">
-                          <span className="truncate">{p.username === me ? `${me} (you)` : p.username}</span>
-                          {p.role === 'admin' ? <Tag>Admin</Tag> : p.trusted && <Tag>Trusted</Tag>}
+                          <span className="truncate">
+                            {p.username === me ? t('{name} (you)', { name: me }) : p.username}
+                          </span>
+                          {p.role === 'admin' ? <Tag>{t('Admin')}</Tag> : p.trusted && <Tag>{t('Trusted')}</Tag>}
                         </p>
                         <p className="truncate text-muted text-small">
-                          {p.seenAt ? `Here ${ago(p.seenAt, now)}` : 'Not here yet'} ·{' '}
-                          {p.devices ? count(p.devices, 'device') : 'signed out'}
+                          {p.seenAt ? t('Here {ago}', { ago: ago(p.seenAt, now) }) : t('Not here yet')} ·{' '}
+                          {p.devices ? count(p.devices, 'device') : t('signed out')}
                         </p>
                       </div>
                       <MoreMenu
@@ -173,14 +187,14 @@ export function Admin({
                       />
                     </div>
                   ))}
-                  {!d.people.length && <p className="py-4 text-label text-muted">Nobody called “{q}”.</p>}
+                  {!d.people.length && <p className="py-4 text-label text-muted">{t('Nobody called “{q}”.', { q })}</p>}
                   {d.morePeople && (
                     <Button look="quiet" busy={d.loadingMore} onClick={d.morePeople} className="my-2">
-                      {`Show more of ${d.peopleTotal}`}
+                      {t('Show more of {n}', { n: d.peopleTotal })}
                     </Button>
                   )}
                 </Rows>
-                <Rows title="Rooms">
+                <Rows title={t('Rooms')}>
                   {rooms.map((r) => (
                     <div key={r.id} className="relative flex min-h-15 items-center gap-3 py-1.5">
                       <Emblem name={roomName(r)} size={38} />
@@ -200,7 +214,7 @@ export function Admin({
                           )}
                         </p>
                         <p className="truncate text-muted text-small">
-                          by {r.owner} · {goingOn(r)}
+                          {t('by {owner}', { owner: r.owner })} · {goingOn(r)}
                         </p>
                       </div>
                       <Button
@@ -209,23 +223,23 @@ export function Admin({
                         className="z-1"
                         icon={DoorClosed}
                         onClick={() => onCloseRoom(r)}
-                        aria-label={`Close ${r.shown ? r.shown.name : `the ${r.visibility} room of ${r.owner}`}`}
+                        aria-label={closing(r)}
                       >
-                        Close
+                        {t('Close')}
                       </Button>
                     </div>
                   ))}
-                  {!d.rooms.length && <p className="py-4 text-label text-muted">No rooms.</p>}
+                  {!d.rooms.length && <p className="py-4 text-label text-muted">{t('No rooms.')}</p>}
                   {d.rooms.length > rooms.length && (
-                    <LinkRow label={`Show all ${d.rooms.length}`} onClick={() => setAll(true)} />
+                    <LinkRow label={t('Show all {n}', { n: d.rooms.length })} onClick={() => setAll(true)} />
                   )}
                 </Rows>
               </div>
               <div>
-                <Rows title="Coming in">
+                <Rows title={t('Coming in')}>
                   <SwitchRow
-                    label="Anyone can make an account"
-                    note="Off, people need an invite link"
+                    label={t('Anyone can make an account')}
+                    note={t('Off, people need an invite link')}
                     checked={s.signUps}
                     onChange={(signUps) => onSettings({ signUps })}
                   />
@@ -233,26 +247,31 @@ export function Admin({
                     <div key={i.id} className="flex min-h-14 items-center gap-4 py-2">
                       <RowText
                         icon={Link2}
-                        label={i.by === me ? 'Your invite link' : `Invite link from ${i.by}`}
-                        note={`Not used yet. Ends ${until(i.expiresAt, now)}`}
+                        label={i.by === me ? t('Your invite link') : t('Invite link from {by}', { by: i.by })}
+                        note={t('Not used yet. Ends {when}', { when: until(i.expiresAt, now) })}
                       />
                       <Button small look="quiet" onClick={() => onEndInvite(i.id)}>
-                        Turn off
+                        {t('Turn off')}
                       </Button>
                     </div>
                   ))}
                 </Rows>
-                <Rows title="What rooms can do" note="A room’s owner can allow less, never more.">
-                  <SwitchRow icon={Mic} label="Calls" checked={s.calls} onChange={(calls) => onSettings({ calls })} />
+                <Rows title={t('What rooms can do')} note={t('A room’s owner can allow less, never more.')}>
+                  <SwitchRow
+                    icon={Mic}
+                    label={t('Calls')}
+                    checked={s.calls}
+                    onChange={(calls) => onSettings({ calls })}
+                  />
                   <SwitchRow
                     icon={MessageCircle}
-                    label="Live chat"
+                    label={t('Live chat')}
                     checked={s.chat}
                     onChange={(chat) => onSettings({ chat })}
                   />
                   <StepperRow
                     icon={Users}
-                    label="People in a room"
+                    label={t('People in a room')}
                     value={s.maxPeople}
                     min={2}
                     max={50}
@@ -260,7 +279,7 @@ export function Admin({
                   />
                   <StepperRow
                     icon={Video}
-                    label="Cameras in a call"
+                    label={t('Cameras in a call')}
                     value={s.callMax}
                     min={2}
                     max={8}
@@ -269,8 +288,13 @@ export function Admin({
                   />
                 </Rows>
                 <Sources of={d.sources} used={d.storage} now={now} />
-                <Rows title="Sang itself">
-                  <LinkRow icon={ScrollText} label="What admins did" note="The last 90 days" href="/admin/log" />
+                <Rows title={t('Sang itself')}>
+                  <LinkRow
+                    icon={ScrollText}
+                    label={t('What admins did')}
+                    note={t('The last 90 days')}
+                    href="/admin/log"
+                  />
                 </Rows>
               </div>
             </div>

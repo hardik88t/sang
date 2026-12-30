@@ -1,4 +1,5 @@
 import { type PartialWhy, type PlaylistDetails, routes, type VideoCard } from '@sang/protocol';
+import { heard, type Phrase, t } from '@sang/words';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import type * as z from 'zod/mini';
@@ -22,7 +23,7 @@ import { Playlist, type PlaylistData } from './Playlist.tsx';
 
 const { playlists } = routes;
 /** Why some of what a playlist follows is missing. */
-const PARTLY: Record<z.infer<typeof PartialWhy>, string> = {
+const PARTLY: Record<z.infer<typeof PartialWhy>, Phrase> = {
   nokey: 'These are the newest ones: YouTube shows no more without a key. Whoever runs this Sang can add one.',
   off: 'These are the newest ones: the YouTube Data API isn’t turned on for this Sang’s key.',
   blocked: 'These are the newest ones: this Sang’s Google key isn’t allowed to ask YouTube.',
@@ -51,8 +52,8 @@ export function PlaylistPage() {
       const more = now.videos - (list?.videos ?? now.videos);
       queryClient.setQueryData(queryKey, now);
       refresh();
-      if (now.source?.problem) say(now.source.problem, { bad: true });
-      else say(more > 0 ? `${count(more, 'new video')}` : 'Nothing new');
+      if (now.source?.problem) say(heard(now.source.problem), { bad: true });
+      else say(more > 0 ? count(more, 'new video') : t('Nothing new'));
     },
     onError: (error) => say(sentence(error), { bad: true }),
   });
@@ -60,7 +61,7 @@ export function PlaylistPage() {
     mutationFn: () => api(playlists.newLink, { id }),
     onSuccess: ({ share }) => {
       queryClient.setQueryData(queryKey, (was) => was && { ...was, share });
-      void shareLink(list?.name ?? 'A playlist', sharedAt(share), 'New link copied. The old one no longer works');
+      void shareLink(list?.name ?? t('A playlist'), sharedAt(share), t('New link copied. The old one no longer works'));
     },
     onError: (error) => say(sentence(error), { bad: true }),
   });
@@ -123,7 +124,7 @@ function together(
   if (details.state !== 'ready' || !details.data) return details as Loaded<null>;
   const list = details.data;
   const { follows, source } = list;
-  const note = source?.problem ?? (source?.partial ? PARTLY[source.partial] : undefined);
+  const note = source?.problem ? heard(source.problem) : source?.partial && t(PARTLY[source.partial]);
   return shown(videos, ({ videos: _, total: __, ...rest }) => ({
     ...playlistView(list),
     ...rest,
@@ -132,6 +133,6 @@ function together(
     level: list.visibility,
     length: list.length,
     ...(list.by ? { by: list.by } : {}),
-    ...(follows ? { follows: { what: FOLLOWS[follows], checking, ...(note ? { note } : {}) } } : {}),
+    ...(follows ? { follows: { what: t(FOLLOWS[follows]), checking, ...(note ? { note } : {}) } } : {}),
   }));
 }

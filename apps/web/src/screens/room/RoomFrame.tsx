@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { type CSSProperties, type ReactNode, useEffect, useMemo } from 'react';
 import { cx, EDGE, type MenuGroups, useSideSwipe } from '@/ui';
 import { type RoomLayout, useAppHeight, useOnlyFilm, useRoomLayout } from './layout.ts';
@@ -101,10 +102,10 @@ export function RoomFrame(p: RoomFrameProps) {
   const { awake, wake, rest } = useAwake(stay);
   const { side, setSide } = useSide(layout, p.room ? 'chat' : 'queue');
   const { corner, pull } = useCorner();
-  const name = p.room?.name ?? p.film?.title ?? 'Watching alone';
+  const name = p.room?.name ?? p.film?.title ?? t('Watching alone');
   const title = p.room && p.film ? `${p.film.title} · ${name}` : name;
   useEffect(() => {
-    if (!p.mini) document.title = `${title} · Sang`;
+    if (!p.mini) document.title = t('{title} · Sang', { title });
   }, [title, p.mini]);
   const stage = useMemo<Stage>(
     () => ({
@@ -255,7 +256,7 @@ export function RoomFrame(p: RoomFrameProps) {
           )}
         </div>
         <aside
-          aria-label="Beside the film"
+          aria-label={t('Beside the film')}
           className={cx(
             ASIDE[look],
             !small && beside && (side ? 'flex' : 'hidden'),

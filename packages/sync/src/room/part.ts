@@ -7,6 +7,7 @@ import {
   queueAccepts,
 } from '@sang/protocol';
 import type { LeaveReason, Member, RoomContext, RoomPart } from '@sang/room';
+import type { Said } from '@sang/words';
 import {
   changeQueue,
   endIfAllDone,
@@ -48,7 +49,7 @@ export interface PlaybackRoom {
   /** The server knows more about a film: its copy is ready, or it has another length. Its name here stays. */
   renew(news: FilmNews): void;
   /** Nobody may see this film any more: it goes out of the queue, and stops if it's on. */
-  takeOff(film: string, why: string): void;
+  takeOff(film: string, why: Said): void;
 }
 
 /**
@@ -101,7 +102,7 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
     for (const message of news) ctx.send('all', message);
   }
 
-  function tellNo(to: string, text: string) {
+  function tellNo(to: string, text: Said) {
     const member = ctx.member(to);
     if (member) ctx.no(member, 'not_now', text);
   }
@@ -205,7 +206,7 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
         }
         case 'pb.cmd':
         case 'q.cmd': {
-          let no: string | undefined;
+          let no: Said | '' | undefined;
           step((d) => {
             if (m.t === 'pb.cmd') {
               if (m.turn === s.turn) press(d, m.cmd, p, m.when);

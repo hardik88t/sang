@@ -1,4 +1,5 @@
 import type { CallSession } from '@sang/call/web';
+import { t } from '@sang/words';
 import { EarOff, Phone, PhoneOff } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { useStore } from '@/app/useStore.ts';
@@ -13,7 +14,7 @@ export function CallButton({ call }: { call: CallSession }) {
   const size = useStore(call.seats).length;
   return (
     <FilmButton
-      label={inCall ? 'Leave the call' : size ? `Join the call (${size} in it)` : 'Start a call'}
+      label={inCall ? t('Leave the call') : size ? t('Join the call ({size} in it)', { size }) : t('Start a call')}
       icon={inCall ? PhoneOff : Phone}
       onClick={() => {
         if (inCall) call.leave();
@@ -38,11 +39,13 @@ export function JoinCall({ call, nameOf }: { call: CallSession; nameOf: (id: str
       small
       icon={Phone}
       busy={busy}
-      aria-label={`Join ${names.length ? people(names) : 'the others'} in the call`}
+      aria-label={
+        names.length ? t('Join {names} in the call', { names: people(names) }) : t('Join the others in the call')
+      }
       onClick={() => void call.join(lastSwitches())}
       className="shrink-0"
     >
-      Join
+      {t('Join')}
     </Button>
   );
 }
@@ -61,8 +64,8 @@ export function useHearing(call: CallSession, label: string, onTap: (e: MouseEve
           call.deafen(!deaf);
           say(
             deaf
-              ? 'You can hear the call again'
-              : 'You can’t hear the call now. Hold the sound button again to hear it.',
+              ? t('You can hear the call again')
+              : t('You can’t hear the call now. Hold the sound button again to hear it.'),
           );
         }
       : undefined,
@@ -71,10 +74,12 @@ export function useHearing(call: CallSession, label: string, onTap: (e: MouseEve
   return {
     ...hold,
     'data-hold-menu': '',
-    label: inCall ? `${label} · Hold to ${deaf ? 'hear the call again' : 'stop hearing the call'}` : label,
+    label: inCall
+      ? `${label} · ${deaf ? t('Hold to hear the call again') : t('Hold to stop hearing the call')}`
+      : label,
     dot: inCall && deaf && (
       <span className="sang-call-deaf">
-        <EarOff aria-label="Not hearing the call" />
+        <EarOff aria-label={t('Not hearing the call')} />
       </span>
     ),
   };

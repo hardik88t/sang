@@ -1,3 +1,4 @@
+import { type Phrase, t } from '@sang/words';
 import {
   ArrowUpRight,
   ClipboardPaste,
@@ -18,7 +19,7 @@ import { Button, Field, IconButton, LinkRow, Rows, Segments, Sheet } from '@/ui'
 export type LinkKind =
   'drive-folder' | 'drive-video' | 'youtube' | 'youtube-list' | 'youtube-both' | 'zip' | 'link' | 'many' | 'sang';
 /** `list`: there is nothing to play at once, and what happens instead. */
-export const KIND: Record<LinkKind, { label: string; icon: LucideIcon; list?: string }> = {
+export const KIND: Record<LinkKind, { label: Phrase; icon: LucideIcon; list?: Phrase }> = {
   'drive-folder': {
     label: 'Google Drive folder',
     icon: Folder,
@@ -90,10 +91,10 @@ export function AddSheet({
   const paste = async () => {
     try {
       const got = (await navigator.clipboard.readText()).trim();
-      setHint(got ? null : 'Nothing copied yet');
+      setHint(got ? null : t('Nothing copied yet'));
       if (got) setText(got);
     } catch {
-      setHint('Hold the box and choose Paste');
+      setHint(t('Hold the box and choose Paste'));
       box.current?.focus();
     }
   };
@@ -106,7 +107,7 @@ export function AddSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title={to ? `Add to ${to}` : 'Play or add'}
+      title={to ? t('Add to {list}', { list: to }) : t('Play or add')}
       actions={
         kind ? (
           <>
@@ -117,11 +118,11 @@ export function AddSheet({
               busy={busy === 'add'}
               onClick={list ? undefined : () => send('add')}
             >
-              {kind === 'sang' ? 'Open' : to ? 'Add' : 'Add to Library'}
+              {kind === 'sang' ? t('Open') : to ? t('Add') : t('Add to Library')}
             </Button>
             {!list && (
               <Button look="main" type="submit" form={form} icon={Play} busy={busy === 'play'}>
-                Play
+                {t('Play')}
               </Button>
             )}
           </>
@@ -131,7 +132,7 @@ export function AddSheet({
       <form id={form} onSubmit={submit}>
         <Field
           ref={box}
-          label="A link to a video, a Drive folder, YouTube or a zip"
+          label={t('A link to a video, a Drive folder, YouTube or a zip')}
           value={text}
           onChange={(e) => {
             setText(e.target.value);
@@ -143,8 +144,8 @@ export function AddSheet({
           autoCorrect="off"
           spellCheck={false}
           enterKeyHint="go"
-          error={error ?? hint ?? (link && !kind ? 'That isn’t a link' : null)}
-          end={<IconButton label="Paste" icon={ClipboardPaste} onClick={paste} />}
+          error={error ?? hint ?? (link && !kind ? t('That isn’t a link') : null)}
+          end={<IconButton label={t('Paste')} icon={ClipboardPaste} onClick={paste} />}
         />
         {Kind && (
           <div className="mt-4 space-y-4">
@@ -153,30 +154,30 @@ export function AddSheet({
                 <Kind.icon size={20} aria-hidden />
               </span>
               <span>
-                <span className="block font-semibold">{Kind.label}</span>
-                {Kind.list && !to && <span className="block text-muted">{Kind.list}</span>}
+                <span className="block font-semibold">{t(Kind.label)}</span>
+                {Kind.list && !to && <span className="block text-muted">{t(Kind.list)}</span>}
               </span>
             </p>
             {kind === 'youtube-both' && !to && (
               <Segments
-                label="Which"
+                label={t('Which')}
                 value={whole ? 'all' : 'one'}
                 onChange={(v) => setWhole(v === 'all')}
                 options={[
-                  { value: 'one', label: 'This video' },
-                  { value: 'all', label: 'Whole playlist' },
+                  { value: 'one', label: t('This video') },
+                  { value: 'all', label: t('Whole playlist') },
                 ]}
               />
             )}
             {onAnyway && (
               <Button small icon={Plus} onClick={onAnyway}>
-                Add it anyway
+                {t('Add it anyway')}
               </Button>
             )}
             {kind !== 'many' && kind !== 'sang' && (
               <Field
-                label="Name (optional)"
-                hint="Only its name in Sang. Without one it keeps its own."
+                label={t('Name (optional)')}
+                hint={t('Only its name in Sang. Without one it keeps its own.')}
                 value={name}
                 maxLength={120}
                 onChange={(e) => setName(e.target.value)}
@@ -192,8 +193,8 @@ export function AddSheet({
           <Rows>
             <LinkRow
               icon={Sofa}
-              label="New room"
-              note="Then share its link with whoever should come"
+              label={t('New room')}
+              note={t('Then share its link with whoever should come')}
               onClick={onNewRoom}
             />
           </Rows>
@@ -205,6 +206,6 @@ export function AddSheet({
 
 const LinkRowButton = ({ onClick }: { onClick: () => void }) => (
   <div className="border-line border-t">
-    <LinkRow icon={Sofa} label="Watch it in a room" note="A new one, or one of yours" onClick={onClick} />
+    <LinkRow icon={Sofa} label={t('Watch it in a room')} note={t('A new one, or one of yours')} onClick={onClick} />
   </div>
 );

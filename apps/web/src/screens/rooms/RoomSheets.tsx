@@ -1,4 +1,5 @@
 import type { RoomDetails, RouteInput, routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import { Confirm } from '@/ui';
 import { LevelSheet, RenameSheet } from '../library/Sheets.tsx';
 import { PeopleSheet } from './PeopleSheet.tsx';
@@ -42,9 +43,9 @@ export function RoomSheets({
         key={room.name}
         open={is('name')}
         onClose={onClose}
-        title="Rename this room"
+        title={t('Rename this room')}
         name={room.name}
-        note="Its link stays the same."
+        note={t('Its link stays the same.')}
         max={40}
         busy={busy}
         error={error}
@@ -58,7 +59,7 @@ export function RoomSheets({
         link={`${location.origin}/r/${room.id}`}
         note={
           room.people.length > 1 && room.visibility !== 'private'
-            ? 'Making it private sends out anyone inside who isn’t added.'
+            ? t('Making it private sends out anyone inside who isn’t added.')
             : undefined
         }
         onLevel={(visibility) => onChange({ visibility })}
@@ -94,16 +95,17 @@ export function RoomSheets({
       />
       <Confirm
         open={is('delete')}
-        title={`Delete ${room.name}?`}
-        verb="Delete room"
+        title={t('Delete {name}?', { name: room.name })}
+        verb={t('Delete room')}
         onClose={onClose}
         onConfirm={() => {
           onClose();
           onDelete();
         }}
       >
-        Its chat and queue go with it{room.people.length ? ', and everyone in it is sent out' : ''}. This can’t be
-        undone.
+        {room.people.length
+          ? t('Its chat and queue go with it, and everyone in it is sent out. This can’t be undone.')
+          : t('Its chat and queue go with it. This can’t be undone.')}
       </Confirm>
     </>
   );

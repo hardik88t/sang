@@ -1,9 +1,10 @@
+import { type Phrase, t } from '@sang/words';
 import { DoorClosed } from 'lucide-react';
 import { Button, ButtonLink, Empty, Page } from '@/ui';
 
 export type Ending = 'left' | 'elsewhere' | 'removed' | 'signedOut' | 'gone' | 'full' | 'private';
 
-const WORDS: Record<Ending, { title: string; text: string; again?: string }> = {
+const WORDS: Record<Ending, { title: Phrase; text: Phrase; again?: Phrase }> = {
   left: { title: 'You left the room', text: 'It goes on without you.', again: 'Go back in' },
   elsewhere: {
     title: 'You opened this room somewhere else',
@@ -22,24 +23,24 @@ export function RoomEnded({ why, onAgain }: { why: Ending; onAgain: () => void }
   const { title, text, again } = WORDS[why];
   return (
     <main>
-      <Page title="The room" hero>
+      <Page title={t('The room')} hero>
         <Empty
           icon={DoorClosed}
-          title={title}
+          title={t(title)}
           action={
             <div className="flex flex-wrap justify-center gap-3">
               {again && (
                 <Button look="main" onClick={onAgain}>
-                  {again}
+                  {t(again)}
                 </Button>
               )}
               <ButtonLink look={again ? 'plain' : 'main'} href="/">
-                Home
+                {t('Home')}
               </ButtonLink>
             </div>
           }
         >
-          {text}
+          {t(text)}
         </Empty>
       </Page>
     </main>

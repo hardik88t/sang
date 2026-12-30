@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { useStage } from '@/screens/room/stage.ts';
@@ -69,7 +70,7 @@ export function SeekBar({ playback, seam, marks }: { playback: Playback; seam?: 
       ref={bar}
       role="slider"
       tabIndex={0}
-      aria-label="Place in the film"
+      aria-label={t('Place in the film')}
       aria-valuemin={0}
       aria-valuemax={Math.round(length)}
       aria-valuenow={0}

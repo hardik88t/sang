@@ -1,4 +1,5 @@
 import type { ChatClient } from '@sang/moments/web';
+import { t } from '@sang/words';
 import { useEffect, useState } from 'react';
 import { Face } from '@/ui';
 import './popups.css';
@@ -35,7 +36,7 @@ export function ChatPopups({ chat, show, onOpen }: { chat: ChatClient; show: boo
           type="button"
           data-chat-pop
           data-own-touch
-          title="Open the chat"
+          title={t('Open the chat')}
           onClick={(e) => {
             e.stopPropagation();
             onOpen();

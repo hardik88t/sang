@@ -10,6 +10,7 @@ import {
   Taker,
   webAddress,
 } from '@sang/film-jobs';
+import type { Said } from '@sang/words';
 import { type Fetch, Problem } from './ask.ts';
 import { nameOfLink } from './names.ts';
 
@@ -47,7 +48,7 @@ export class IsZip extends Problem {
   }
 }
 
-const no = (kind: Problem['kind'], text: string) => new Problem(kind, text, { maybe: true });
+const no = (kind: Problem['kind'], text: Said) => new Problem(kind, text, { maybe: true });
 
 /**
  * Opens a link and says what it is, going by its first bytes: names and types are often wrong. A site that sends a film

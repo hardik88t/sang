@@ -1,4 +1,5 @@
 import { routes, type Smaller, type StoredFilm, type Ways } from '@sang/protocol';
+import { heard, t } from '@sang/words';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -39,7 +40,7 @@ async function doIt(change: Change): Promise<string | undefined> {
       return undefined;
     case 'mine':
       await api(s.onlyMine, { id: change.id });
-      return 'It’s only in your Library now';
+      return t('It’s only in your Library now');
     case 'remove':
       await api(s.remove, { id: change.id });
       return undefined;
@@ -47,7 +48,7 @@ async function doIt(change: Change): Promise<string | undefined> {
       await api(s.removeFilm, { id: change.id });
       return undefined;
     case 'clear':
-      return `${bytes((await api(s.clear, { ids: change.ids })).bytes)} came back`;
+      return t('{size} came back', { size: bytes((await api(s.clear, { ids: change.ids })).bytes) });
   }
 }
 
@@ -73,9 +74,9 @@ function toCopy(film: StoredFilm, onStop: (what: 'remove' | 'stopShrink') => voi
     ...(film.film?.zip ? { zip: film.film.zip } : {}),
     unfinished: shrinks && state === 'coming',
     ...(film.canShrink ? { shrink: 'can' } : shrinks ? { shrink: 'going' } : {}),
-    ...(state === 'ready' && film.why ? { trouble: `Not made smaller. ${film.why}` } : {}),
+    ...(state === 'ready' && film.why ? { trouble: t('Not made smaller. {why}', { why: heard(film.why) }) } : {}),
     ...(work ? { job: jobView(work, stop) } : {}),
-    ...(state === 'failed' ? { job: { state, doing: '', why: film.why } } : {}),
+    ...(state === 'failed' ? { job: { state, doing: '', why: film.why && heard(film.why) } } : {}),
   };
 }
 
@@ -113,7 +114,7 @@ export function StoragePage() {
     mutationFn: () => api(s.clearing, {}),
     onSuccess: (clearing) => {
       if (clearing.groups.length) setAsking({ what: 'clear', clearing });
-      else say('There’s nothing to clean up');
+      else say(t('There’s nothing to clean up'));
     },
     onError: (error) => say(sentence(error), { bad: true }),
   });

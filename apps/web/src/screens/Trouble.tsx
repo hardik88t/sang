@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { type ErrorComponentProps, useRouter } from '@tanstack/react-router';
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useEffectEvent } from 'react';
@@ -39,7 +40,7 @@ export function Trouble({ error, reset }: ErrorComponentProps) {
     return () => window.removeEventListener('online', online);
   }, []);
   if (error instanceof ApiError && error.code === 'gone') return <NotFound />;
-  const title = old ? 'There’s a new Sang' : 'This page couldn’t be shown';
+  const title = old ? t('There’s a new Sang') : t('This page couldn’t be shown');
   return (
     <Page title={title} hero>
       <Empty
@@ -47,15 +48,17 @@ export function Trouble({ error, reset }: ErrorComponentProps) {
         title={title}
         action={
           <Button look="main" onClick={old ? () => window.location.reload() : again}>
-            {old ? 'Load again' : 'Try again'}
+            {old ? t('Load again') : t('Try again')}
           </Button>
         }
       >
         {old
-          ? `This page needs it.${inRoom ? ' You’ll have to go into the room again.' : ''}`
+          ? inRoom
+            ? t('This page needs it. You’ll have to go into the room again.')
+            : t('This page needs it.')
           : error instanceof ApiError || error instanceof Unfetched
             ? error.message
-            : 'Something went wrong in Sang.'}
+            : t('Something went wrong in Sang.')}
       </Empty>
     </Page>
   );

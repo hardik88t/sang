@@ -1,3 +1,4 @@
+import type { Said } from '@sang/words';
 import { type SQL, sql } from 'drizzle-orm';
 import { batch, read, type Statement } from '../core/batch.ts';
 import { database } from '../core/db.ts';
@@ -31,7 +32,7 @@ const roomsWith = (videos: readonly string[]) =>
 const roomOf = (env: Env, id: string) => env.ROOMS.get(env.ROOMS.idFromName(id));
 
 /** Stops these videos wherever they're on, and says why there. */
-export async function takeOffRooms(env: Env, videos: readonly string[], why: string): Promise<void> {
+export async function takeOffRooms(env: Env, videos: readonly string[], why: Said): Promise<void> {
   const [rooms] = await batch(database(env), [roomsWith(videos)]);
   await Promise.all(rooms.map(({ id, key }) => roomOf(env, id).takeOff(key, why)));
 }

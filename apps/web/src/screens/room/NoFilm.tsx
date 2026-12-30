@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Library, Link2 } from 'lucide-react';
 import { Button, Emblem } from '@/ui';
 import { useStage } from './stage.ts';
@@ -12,7 +13,7 @@ export function NoFilm({ room, onPick, onLink }: { room: string; onPick: () => v
         <Emblem name={room} size={44} />
         <div className="min-w-0">
           <p className="truncate font-medium">{room}</p>
-          <p className="text-label text-muted">Nothing on yet</p>
+          <p className="text-label text-muted">{t('Nothing on yet')}</p>
         </div>
       </div>
     );
@@ -23,14 +24,14 @@ export function NoFilm({ room, onPick, onLink }: { room: string; onPick: () => v
         <div className="mb-3 hidden [@container_(min-height:330px)]:block">
           <Emblem name={room} size={56} />
         </div>
-        <p className="font-voice text-heading side:text-title">What are we watching?</p>
-        <p className="mt-0.5 text-label text-muted">Whatever you put on starts for everyone.</p>
+        <p className="font-voice text-heading side:text-title">{t('What are we watching?')}</p>
+        <p className="mt-0.5 text-label text-muted">{t('Whatever you put on starts for everyone.')}</p>
         <div className="mt-3 flex gap-2 side:mt-5">
           <Button look="main" small icon={Library} onClick={onPick}>
-            Library
+            {t('Library')}
           </Button>
           <Button small icon={Link2} onClick={onLink}>
-            Paste a link
+            {t('Paste a link')}
           </Button>
         </div>
       </div>

@@ -128,7 +128,7 @@ test('a film that isn’t there any more says so', async ({ person }) => {
   const asha = await person('asha');
   const { page } = asha;
   await asha.open('/watch/aaaaaaaaaaaaaaaa');
-  await expect(page.getByText("This video isn't there, or isn't shared with you")).toBeVisible();
+  await expect(page.getByText('This video isn’t there, or isn’t shared with you')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Library' })).toBeVisible();
   expect(await filmProblems(page)).toEqual([]);
 });

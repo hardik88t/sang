@@ -34,7 +34,7 @@ describe.each([
       a.put('one');
       world.run(4_000);
       room.openMs = () => 3_000;
-      room.film = () => 'That link refused.';
+      room.film = () => 'Couldn’t reach that link.';
       b.put('two');
       world.run(2_000);
       expect(room.view()).toMatchObject({ running: true, opening: { title: 'two' } });
@@ -89,11 +89,16 @@ describe.each([
       a.put('one');
       a.client.ask({ do: 'add', items: items('gone', 'three') });
       world.run(2_000);
-      room.film = (item) => (item.key === 'gone' ? 'It was removed.' : { ...item, kind: 'film', length: 100 });
+      room.film = (item) =>
+        item.key === 'gone'
+          ? 'That YouTube video isn’t available: it may be private or removed.'
+          : { ...item, kind: 'film', length: 100 };
       near(a);
       world.run(12_000);
       expect(room.on()?.key).toBe('three');
-      expect(room.said).toContain('GONE didn’t open, so it was left out. It was removed.');
+      expect(room.said).toContain(
+        'GONE didn’t open, so it was left out. That YouTube video isn’t available: it may be private or removed.',
+      );
     });
 
     it('stops at the end with nothing queued; play starts it over, and going back plays on', () => {

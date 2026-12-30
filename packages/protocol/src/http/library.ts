@@ -1,15 +1,16 @@
+import type { Said } from '@sang/words';
 import * as z from 'zod/mini';
 import { typedName, Visibility } from '../common.ts';
 import { route } from './route.ts';
 
 /** Names a video everywhere: in a room, in an address, on the device. It says nothing about where the video is. */
-export const VideoKey = z.string().check(z.regex(/^[a-z0-9]{16}$/, 'There is no such video'));
-const PlaylistId = z.string().check(z.regex(/^[a-z0-9]{16}$/, 'There is no such playlist'));
+export const VideoKey = z.string().check(z.regex(/^[a-z0-9]{16}$/, 'There is no such video' satisfies Said));
+const PlaylistId = z.string().check(z.regex(/^[a-z0-9]{16}$/, 'There is no such playlist' satisfies Said));
 /** At most this many videos in one request. */
 export const MOST_AT_ONCE = 500;
 /** A playlist holds as many. */
 export const MOST_IN_PLAYLIST = 500;
-const Keys = z.array(VideoKey).check(z.minLength(1, 'Which videos?'), z.maxLength(MOST_AT_ONCE));
+const Keys = z.array(VideoKey).check(z.minLength(1, 'Which videos?' satisfies Said), z.maxLength(MOST_AT_ONCE));
 
 export const Site = z.enum(['drive', 'youtube', 'link', 'zip', 'sang']);
 export type Site = z.infer<typeof Site>;
@@ -151,7 +152,10 @@ export const library = {
     in: z.object({
       links: z
         .array(z.string().check(z.maxLength(4000)))
-        .check(z.minLength(1, 'Paste a link'), z.maxLength(20, 'That’s a lot of links: 20 at a time')),
+        .check(
+          z.minLength(1, 'Paste a link' satisfies Said),
+          z.maxLength(20, 'That’s a lot of links: 20 at a time' satisfies Said),
+        ),
       /** A name of their own. Only with one link. */
       title: z.optional(z.string()),
       visibility: z.optional(Visibility),

@@ -1,3 +1,4 @@
+import type { Said } from '@sang/words';
 import * as z from 'zod/mini';
 
 /** private: you, and for a room the people you add. unlisted: whoever has the link. public: listed for everyone here. */
@@ -14,11 +15,13 @@ export const Username = z.pipe(
     z.string(),
     z.transform((s) => s.trim().replace(/^@/, '').toLowerCase()),
   ),
-  z.string().check(z.regex(USERNAME, 'A username is 2 to 24 letters, numbers, dots, dashes or underscores')),
+  z
+    .string()
+    .check(z.regex(USERNAME, 'A username is 2 to 24 letters, numbers, dots, dashes or underscores' satisfies Said)),
 );
 
 /** A name someone types: spaces tidied, cut at `most`. */
-export const typedName = (most: number, empty: string) =>
+export const typedName = (most: number, empty: Said) =>
   z.pipe(
     z.pipe(
       z.string(),

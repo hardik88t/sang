@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Plus } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import {
@@ -55,13 +56,13 @@ export function RenameSheet({
       title={title}
       actions={
         <Button look="main" type="submit" form={form} busy={busy} disabled={!value.trim() && !mayBeEmpty}>
-          Save
+          {t('Save')}
         </Button>
       }
     >
       <form id={form} onSubmit={submit}>
         <Field
-          label="Name"
+          label={t('Name')}
           hint={note}
           error={error}
           value={value}
@@ -98,10 +99,10 @@ export function LevelSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title={of === 'room' ? 'Who can open this room' : 'Who can see this'}
-      actions={link && level !== 'private' ? <Button onClick={onCopy}>Copy link</Button> : undefined}
+      title={of === 'room' ? t('Who can open this room') : t('Who can see this')}
+      actions={link && level !== 'private' ? <Button onClick={onCopy}>{t('Copy link')}</Button> : undefined}
     >
-      <ChoiceList label="Who can see it" value={level} options={levelOptions(of)} onChange={onLevel} />
+      <ChoiceList label={t('Who can see it')} value={level} options={levelOptions(of)} onChange={onLevel} />
       {(error || note) && (
         <Notice tone={error ? 'bad' : 'warn'} className="mt-4">
           {error ?? note}
@@ -141,27 +142,31 @@ export function SaveToSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title="Save to playlist"
+      title={t('Save to playlist')}
       note={what}
       actions={
         <Button icon={Plus} onClick={onNew}>
-          New playlist
+          {t('New playlist')}
         </Button>
       }
     >
-      {lists.length > 8 && <SearchField label="Find a playlist" value={q} onValue={setQ} className="mb-2" />}
+      {lists.length > 8 && <SearchField label={t('Find a playlist')} value={q} onValue={setQ} className="mb-2" />}
       {error && (
         <Notice tone="bad" className="mb-2">
           {error}
         </Notice>
       )}
-      {lists.length === 0 && <Empty title="No playlists of your own yet" />}
+      {lists.length === 0 && <Empty title={t('No playlists of your own yet')} />}
       <ul className="divide-y divide-line">
         {shown.map((l) => (
           <li key={l.id}>
             <CheckRow
               label={l.name}
-              note={`${count(l.videos, 'video')} · ${l.full ? 'Full' : LEVEL[l.level].label}${l.has === 'some' ? ' · some of these are in it' : ''}`}
+              note={[
+                count(l.videos, 'video'),
+                l.full ? t('Full') : t(LEVEL[l.level].label),
+                ...(l.has === 'some' ? [t('some of these are in it')] : []),
+              ].join(' · ')}
               on={l.has === 'all'}
               some={l.has === 'some'}
               disabled={l.full && l.has === 'none'}
@@ -193,17 +198,17 @@ export function NewPlaylistSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title="New playlist"
+      title={t('New playlist')}
       note={saving}
       actions={
         <Button look="main" type="submit" form={form} busy={busy} disabled={!name.trim()}>
-          Make playlist
+          {t('Make playlist')}
         </Button>
       }
     >
       <form id={form} onSubmit={submit}>
         <Field
-          label="Name"
+          label={t('Name')}
           value={name}
           maxLength={40}
           error={error}
@@ -211,7 +216,7 @@ export function NewPlaylistSheet({
           autoComplete="off"
           className="mb-4"
         />
-        <ChoiceList label="Who can see it" value={level} options={levelOptions('playlist')} onChange={setLevel} />
+        <ChoiceList label={t('Who can see it')} value={level} options={levelOptions('playlist')} onChange={setLevel} />
       </form>
     </Sheet>
   );

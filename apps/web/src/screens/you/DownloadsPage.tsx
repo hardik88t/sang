@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { useQuery } from '@tanstack/react-query';
 import { useRouteContext } from '@tanstack/react-router';
 import { useEffect, useMemo } from 'react';
@@ -31,7 +32,7 @@ export function DownloadsPage() {
   // As the Library has them now: the names, how far they got, and what else can be done with them.
   const keys = useMemo(() => (films ?? []).map(({ key }) => key).sort(), [films]);
   const cards = useQuery(cardsQuery(keys)).data ?? new Map();
-  const free = useQuery({ queryKey: ['free space'], queryFn: device.free, refetchInterval: FREE_MS }).data ?? null;
+  const free = useQuery({ queryKey: [t('free space')], queryFn: device.free, refetchInterval: FREE_MS }).data ?? null;
   const known = filmMenu(cards.values(), around);
   const byKey = new Map(films?.map((film) => [film.key, film]));
 

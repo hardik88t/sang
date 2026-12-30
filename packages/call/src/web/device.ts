@@ -1,6 +1,8 @@
 // A mic or a camera of this device: open while it's wanted, closed otherwise, whatever
 // is pressed in the meantime. One that is taken away is opened again once.
 
+import type { Said } from '@sang/words';
+
 export interface Opened {
   /** What is sent. */
   track: MediaStreamTrack;
@@ -18,7 +20,12 @@ export interface DeviceOptions {
 }
 
 /** What to tell the person when it can't be had. */
-export class DeviceError extends Error {}
+export class DeviceError extends Error {
+  declare message: Said;
+  constructor(text: Said) {
+    super(text);
+  }
+}
 
 const AGAIN_MS = 400; // the system may need a moment to let go of it
 const TWICE_MS = 10_000; // taken away again this soon: it stays off
@@ -35,7 +42,7 @@ export class Device {
   #heldTimer: ReturnType<typeof setTimeout> | undefined;
   #held = false;
   /** Why it isn't on, in words for the person. */
-  error = '';
+  error: Said | '' = '';
 
   constructor(opts: DeviceOptions) {
     this.#opts = opts;

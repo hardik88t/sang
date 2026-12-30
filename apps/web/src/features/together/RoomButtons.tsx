@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { ListVideo, MessageCircle } from 'lucide-react';
 import type { RoomSession } from '@/app/room.ts';
 import { useSelect, useStore } from '@/app/useStore.ts';
@@ -24,7 +25,7 @@ export function RoomButtons({ session: { client, call, chat, playback } }: { ses
               {/* An open chat has its own row of reactions, and the bar is away. */}
               {side !== 'chat' && <BarButton look="clear" />}
               <FilmButton
-                label={waiting ? `Queue, ${waiting} waiting` : 'Queue'}
+                label={waiting ? t('Queue, {waiting} waiting', { waiting }) : t('Queue')}
                 icon={ListVideo}
                 on={side === 'queue'}
                 onClick={swap('queue')}
@@ -32,7 +33,7 @@ export function RoomButtons({ session: { client, call, chat, playback } }: { ses
             </>
           )}
           <FilmButton
-            label={unread ? `Chat, ${unread} new` : 'Chat'}
+            label={unread ? t('Chat, {unread} new', { unread }) : t('Chat')}
             icon={MessageCircle}
             on={side === 'chat'}
             onClick={swap('chat')}

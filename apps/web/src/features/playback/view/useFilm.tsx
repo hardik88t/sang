@@ -1,4 +1,5 @@
 import type { Native } from '@sang/bridge/web';
+import { t } from '@sang/words';
 import { type ReactNode, useState } from 'react';
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { filled } from '@/screens/room/layout.ts';
@@ -85,7 +86,11 @@ export function useFilm(o: FilmOptions): {
   const filmMenu = useFilmMenu(player, o.room, save);
   const { keys, left } = queue ? keepable(queue) : { keys: [], left: 0 };
   const saveQueue = keys.length
-    ? () => save({ keys, title: count(keys.length, 'video') + (left ? '. The one from a device can’t be saved' : '') })
+    ? () =>
+        save({
+          keys,
+          title: [count(keys.length, 'video'), ...(left ? [t('The one from a device can’t be saved')] : [])].join('. '),
+        })
     : undefined;
   const full = (on: boolean) => {
     const picture = player.picture();
@@ -95,7 +100,7 @@ export function useFilm(o: FilmOptions): {
   const now = queue?.now;
   const facts = [
     view?.length ? span(view.length) : null,
-    now && !alone ? (now.by.account === o.me ? 'added by you' : `added by ${now.by.name}`) : null,
+    now && !alone ? (now.by.account === o.me ? t('added by you') : t('added by {name}', { name: now.by.name })) : null,
   ].filter(Boolean);
   const head: FilmHead | null = film
     ? { title: film.title, ...(facts.length ? { facts: facts.join(' · ') } : {}) }

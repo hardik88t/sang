@@ -1,22 +1,27 @@
 import type { UpdateState } from '@sang/bridge';
+import { t } from '@sang/words';
 
 /** What a person reads about the app itself, and what a press does. */
 export function updateWords({ state, version, required }: UpdateState): { note: string; press?: string } {
   switch (state) {
     case 'none':
-      return { note: 'The newest version' };
+      return { note: t('The newest version') };
     case 'found':
       return {
-        note: required ? 'This version is too old for Sang' : `Version ${version ?? ''} is here`.replace('  ', ' '),
-        press: 'Update',
+        note: required
+          ? t('This version is too old for Sang')
+          : version
+            ? t('Version {version} is here', { version })
+            : t('A new version is here'),
+        press: t('Update'),
       };
     case 'loading':
-      return { note: 'Fetching the new version…' };
+      return { note: t('Fetching the new version…') };
     case 'needs-permission':
-      return { note: 'Allow Sang to install its own updates, then come back', press: 'Allow' };
+      return { note: t('Allow Sang to install its own updates, then come back'), press: t('Allow') };
     case 'ready':
-      return { note: 'Android is installing it' };
+      return { note: t('Android is installing it') };
     case 'failed':
-      return { note: 'The update didn’t work', press: 'Try again' };
+      return { note: t('The update didn’t work'), press: t('Try again') };
   }
 }

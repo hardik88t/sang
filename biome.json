@@ -21,5 +21,6 @@
       "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error", "useExhaustiveDependencies": "error" }
     }
   },
+  "plugins": [{ "path": "./tools/checks/words.grit", "includes": ["apps/web/src/**/*.tsx"] }],
   "assist": { "actions": { "source": { "organizeImports": "on" } } }
 }

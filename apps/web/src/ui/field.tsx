@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Eye, EyeOff, Search, X } from 'lucide-react';
 import { type InputHTMLAttributes, type ReactNode, type Ref, useId, useState } from 'react';
 import { type Icon, IconButton } from './button.tsx';
@@ -63,7 +64,7 @@ export function PasswordField(props: Omit<FieldProps, 'type' | 'end'>) {
       type={shown ? 'text' : 'password'}
       end={
         <IconButton
-          label={shown ? 'Hide the password' : 'Show the password'}
+          label={shown ? t('Hide the password') : t('Show the password')}
           icon={shown ? EyeOff : Eye}
           onClick={() => setShown((v) => !v)}
         />
@@ -102,7 +103,7 @@ export function SearchField({
         {...rest}
       />
       {value && (
-        <IconButton label="Clear the search" icon={X} onClick={() => onValue('')} className="absolute right-0" />
+        <IconButton label={t('Clear the search')} icon={X} onClick={() => onValue('')} className="absolute right-0" />
       )}
     </div>
   );

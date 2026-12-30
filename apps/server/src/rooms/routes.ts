@@ -156,7 +156,7 @@ export function roomRoutes(app: App) {
   implement(app, r.kick, async ({ env, db, viewer, input }) => {
     const found = await roomFor(db, viewer, input.id, 'kick');
     const user = await userNamed(db, input.name);
-    if (user.id === found.room.ownerId) refuse('bad_input', 'The owner can\u2019t be sent out');
+    if (user.id === found.room.ownerId) refuse('bad_input', 'The owner can’t be sent out');
     await objectOf(env, found.room.id).kick(user.username, KICK);
     return undefined;
   });
@@ -164,7 +164,7 @@ export function roomRoutes(app: App) {
   implement(app, r.block, async ({ env, db, viewer, input }) => {
     const found = await roomFor(db, viewer, input.id, 'block');
     const user = await userNamed(db, input.name);
-    if (user.id === found.room.ownerId) refuse('bad_input', 'The owner can\u2019t be blocked');
+    if (user.id === found.room.ownerId) refuse('bad_input', 'The owner can’t be blocked');
     await setMember(db, found.room.id, user.id, 'blocked');
     await objectOf(env, found.room.id).remove(user.username);
     return { blocked: (await details(db, viewer, found)).blocked };

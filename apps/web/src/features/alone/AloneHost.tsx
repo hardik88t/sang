@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import { Library, ListVideo, LoaderCircle, RotateCcw } from 'lucide-react';
@@ -102,17 +103,17 @@ function Nothing({ film, onAgain }: { film: AloneFilm; onAgain: () => void }) {
           <p className="max-w-md font-semibold text-label text-on-film side:text-body">{film.text}</p>
           <div className="flex flex-wrap justify-center gap-2">
             <Button look="main" small icon={RotateCcw} onClick={onAgain}>
-              Try again
+              {t('Try again')}
             </Button>
             <ButtonLink look="film" small icon={Library} href="/library">
-              Library
+              {t('Library')}
             </ButtonLink>
           </div>
         </>
       ) : (
         <LoaderCircle
           size={44}
-          aria-label="Opening the film"
+          aria-label={t('Opening the film')}
           className="animate-spin text-on-film opacity-100 transition-opacity delay-300 duration-(--enter) [animation-duration:1.4s] starting:opacity-0"
         />
       )}
@@ -126,7 +127,7 @@ function QueueButton({ player }: { player: Player }) {
   if (layout === 'upright') return null; // it's right under the film
   return (
     <FilmButton
-      label={waiting ? `Queue, ${waiting} waiting` : 'Queue'}
+      label={waiting ? t('Queue, {waiting} waiting', { waiting }) : t('Queue')}
       icon={ListVideo}
       on={side === 'queue'}
       onClick={() => setSide(side === 'queue' ? null : 'queue')}

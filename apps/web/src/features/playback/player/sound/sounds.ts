@@ -1,7 +1,9 @@
 // Which sound this person hears. It's only ever theirs: the room is never told.
 // The film's usual sound, another track inside its file, a file that goes with
 // it, or one from this device.
+
 import type { DriverState, Secs } from '@sang/sync';
+import { t } from '@sang/words';
 import { followFilm } from './follow.ts';
 import type { FileSource } from './tools.ts';
 import { canPlaySound, type FileTrack, isSameLanguage, switchNative, trackIn, usualTrack } from './tracks.ts';
@@ -251,7 +253,7 @@ export function createSounds(film: HTMLVideoElement, alt: HTMLAudioElement, hook
       delays.delete('own');
       extra = [
         ...extra.filter((s) => s.id !== 'own'),
-        { id: 'own', label: name.replace(/\.[^.]+$/, '').slice(0, 48) || 'My sound', own: true, url: ownUrl },
+        { id: 'own', label: name.replace(/\.[^.]+$/, '').slice(0, 48) || t('My sound'), own: true, url: ownUrl },
       ];
       relist();
       pick('own');

@@ -2,6 +2,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { cx, type Icon, IconButton, useMedia } from '@/ui';
 import { useStage } from './stage.ts';
+import { toggleLabel } from './words.ts';
 
 /** A button on the film. `on`: what it opens is open, or what it turns on is on. */
 export function FilmButton({
@@ -66,7 +67,7 @@ export function Controls({ playing, over, alone, covered, onToggle, time, seek, 
   // Large in the middle for a finger. A mouse finds it in the row, and has the whole film to press besides.
   const middle = layout !== 'wide' && (finger || upright) && !covered;
   const under = layout === 'tall' && !side; // there is black under the film: nothing has to lie on it
-  const label = `${playing ? 'Pause' : over ? 'Play again' : 'Play'}${alone ? '' : ' for everyone'}`;
+  const label = toggleLabel({ playing, over: over ?? false, alone: alone ?? false });
   return (
     <>
       {middle && (

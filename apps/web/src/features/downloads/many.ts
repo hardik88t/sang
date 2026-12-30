@@ -1,4 +1,5 @@
 import type { PlaylistDetails, VideoCard } from '@sang/protocol';
+import { t } from '@sang/words';
 import { fetched, say } from '@/ui';
 import { device } from './device.ts';
 import { type AllHere, isComing } from './here.ts';
@@ -10,13 +11,13 @@ export function listDownload({ id }: Pick<PlaylistDetails, 'id'>, cards: readonl
   const coming = cards.filter(({ key }) => isComing(here[key]));
   return coming.length
     ? {
-        label: `Stop downloading (${coming.length})`,
+        label: t('Stop downloading ({n})', { n: coming.length }),
         coming: true,
         onPress: () => {
           for (const { key } of coming) void device.pause(key);
         },
       }
-    : { label: 'Download', coming: false, onPress: () => withPart(({ downloadAll }) => downloadAll(id, here)) };
+    : { label: t('Download'), coming: false, onPress: () => withPart(({ downloadAll }) => downloadAll(id, here)) };
 }
 
 type Part = typeof import('./downloadAll.ts');

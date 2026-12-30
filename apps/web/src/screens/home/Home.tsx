@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { CloudOff, HardDrive, Link2, Plus, Sofa } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
@@ -53,7 +54,7 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
   const of: typeof all = cutOff && downloads.length ? { state: 'offline' } : all;
   return (
     <Page
-      title="Home"
+      title={t('Home')}
       mark={
         <span className="side:hidden">
           <Wordmark />
@@ -75,15 +76,15 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
             <>
               <Live rooms={live} />
               {d.going.length > 0 && (
-                <Shelf title="Continue" more={{ href: '/library?tab=history', label: 'you watched' }}>
+                <Shelf title={t('Continue')} more={{ href: '/library?tab=history', label: t('you watched') }}>
                   {d.going.map((f, i) => (
                     <FilmCard key={f.id} film={f} menu={menuOf(f)} eager={i < 3} />
                   ))}
                 </Shelf>
               )}
               <section className="mb-8">
-                <Heading more={d.rooms.length > 5 ? { href: '/rooms', label: 'rooms' } : undefined}>
-                  {live.length ? 'Your other rooms' : 'Rooms'}
+                <Heading more={d.rooms.length > 5 ? { href: '/rooms', label: t('rooms') } : undefined}>
+                  {live.length ? t('Your other rooms') : t('Rooms')}
                 </Heading>
                 <div className="no-bar -mx-(--edge-x) flex gap-3 overflow-x-auto px-(--edge-x) *:shrink-0 tablet:flex-wrap">
                   {quiet.slice(0, 8).map((r) => (
@@ -97,14 +98,14 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
                     <span className="grid size-11 place-items-center rounded-emblem bg-raised">
                       <Plus size={20} aria-hidden />
                     </span>
-                    New room
+                    {t('New room')}
                   </button>
                 </div>
               </section>
               {!films && (
                 <section aria-labelledby="ways">
                   <h2 id="ways" className="sr-only">
-                    More to start with
+                    {t('More to start with')}
                   </h2>
                   <ul className="grid max-w-3xl grid-cols-1 gap-3 tablet:grid-cols-2">
                     <MoreWays {...first} />
@@ -112,7 +113,7 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
                 </section>
               )}
               {d.playlists.slice(0, 6).map((l) => (
-                <Shelf key={l.id} title={l.name} more={{ href: l.href, label: `in ${l.name}` }}>
+                <Shelf key={l.id} title={l.name} more={{ href: l.href, label: t('in {name}', { name: l.name }) }}>
                   {l.films.map((f) => (
                     <FilmCard key={f.id} film={f} menu={menuOf(f)} />
                   ))}
@@ -120,8 +121,8 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
               ))}
               {d.loose.length > 0 && (
                 <Shelf
-                  title="Your videos"
-                  more={{ href: '/library?tab=videos&loose=true', label: 'your videos in no playlist' }}
+                  title={t('Your videos')}
+                  more={{ href: '/library?tab=videos&loose=true', label: t('your videos in no playlist') }}
                 >
                   {d.loose.map((f) => (
                     <FilmCard key={f.id} film={f} menu={menuOf(f)} />
@@ -129,7 +130,7 @@ export function Home({ of: all, downloads, menuOf, onNewRoom, notice, ...first }
                 </Shelf>
               )}
               {d.shared.length > 0 && (
-                <Shelf title="Shared with you" more={{ href: '/library?tab=shared', label: 'shared with you' }}>
+                <Shelf title={t('Shared with you')} more={{ href: '/library?tab=shared', label: t('shared with you') }}>
                   {d.shared.map((f) => (
                     <FilmCard key={f.id} film={f} menu={menuOf(f)} />
                   ))}
@@ -150,7 +151,7 @@ function Live({ rooms }: { rooms: readonly RoomView[] }) {
   if (!rest.length) {
     return (
       <section className="mb-9">
-        <h2 className="sr-only">Live now</h2>
+        <h2 className="sr-only">{t('Live now')}</h2>
         <RoomDoor room={a} big className="max-w-3xl flat:max-w-[108dvh]" />
       </section>
     );
@@ -165,7 +166,7 @@ function Live({ rooms }: { rooms: readonly RoomView[] }) {
       )}
     >
       <h2 id="live" className="sr-only">
-        Live now
+        {t('Live now')}
       </h2>
       {rooms.slice(0, 3).map((r, i) => (
         <RoomDoor key={r.id} room={r} big={i === 0} />
@@ -203,11 +204,15 @@ type Ways = Pick<HomeProps, 'onAdd' | 'onJoinByLink'>;
 /** These stay until there are films to show. */
 const MoreWays = ({ onAdd, onJoinByLink }: Ways) => (
   <>
-    <Way icon={HardDrive} title="Bring your films" action={<Button onClick={onAdd}>Add a link</Button>}>
-      A Drive folder, a YouTube video or playlist, or a link to a video.
+    <Way icon={HardDrive} title={t('Bring your films')} action={<Button onClick={onAdd}>{t('Add a link')}</Button>}>
+      {t('A Drive folder, a YouTube video or playlist, or a link to a video.')}
     </Way>
-    <Way icon={Link2} title="Join a friend" action={<Button onClick={onJoinByLink}>Paste their link</Button>}>
-      Someone sent you a room? Open it here.
+    <Way
+      icon={Link2}
+      title={t('Join a friend')}
+      action={<Button onClick={onJoinByLink}>{t('Paste their link')}</Button>}
+    >
+      {t('Someone sent you a room? Open it here.')}
     </Way>
   </>
 );
@@ -216,21 +221,21 @@ const MoreWays = ({ onAdd, onJoinByLink }: Ways) => (
 function FirstTime({ onNewRoom, ...others }: { onNewRoom: () => void } & Ways) {
   return (
     <section className="mx-auto max-w-4xl py-4 side:py-10">
-      <h2 className="text-balance font-voice text-display">Films, together, wherever everyone is.</h2>
+      <h2 className="text-balance font-voice text-display">{t('Films, together, wherever everyone is.')}</h2>
       <p className="mt-2 max-w-prose text-body text-muted">
-        A room keeps everyone on the same second of the same film. You talk, react and laugh in it.
+        {t('A room keeps everyone on the same second of the same film. You talk, react and laugh in it.')}
       </p>
       <ul className="mt-6 grid grid-cols-1 gap-3 tablet:grid-cols-3">
         <Way
           icon={Sofa}
-          title="Make a room"
+          title={t('Make a room')}
           action={
             <Button look="main" onClick={onNewRoom}>
-              New room
+              {t('New room')}
             </Button>
           }
         >
-          Then send its link to whoever should come.
+          {t('Then send its link to whoever should come.')}
         </Way>
         <MoreWays {...others} />
       </ul>
@@ -259,30 +264,30 @@ function Offline({
               busy={cutOff.state !== 'failed' || cutOff.busy}
               onClick={cutOff.state === 'failed' ? cutOff.retry : undefined}
             >
-              Try again
+              {t('Try again')}
             </Button>
           ) : (
             <ButtonLink small href="/you/downloads">
-              Downloads
+              {t('Downloads')}
             </ButtonLink>
           )
         }
       >
-        {cutOff ? 'Sang can’t be reached.' : 'You’re offline.'}{' '}
+        {cutOff ? t('Sang can’t be reached.') : t('You’re offline.')}{' '}
         {films.length
-          ? 'These films are on this device, so they play anyway.'
-          : 'Films you download play without internet too.'}
+          ? t('These films are on this device, so they play anyway.')
+          : t('Films you download play without internet too.')}
       </Notice>
       {films.length > 0 ? (
         <Grid>
-          <h2 className="sr-only">On this device</h2>
+          <h2 className="sr-only">{t('On this device')}</h2>
           {films.map((f) => (
             <FilmCard key={f.id} film={f} menu={menuOf(f)} />
           ))}
         </Grid>
       ) : (
         <p className="flex items-center gap-2 text-label text-muted">
-          <CloudOff size={18} aria-hidden /> Nothing is downloaded on this device yet.
+          <CloudOff size={18} aria-hidden /> {t('Nothing is downloaded on this device yet.')}
         </p>
       )}
     </>

@@ -1,6 +1,8 @@
 // What the server has to say to someone watching alone. In a room the room asks it.
+
 import { type Asks, type PlayableFilm, type RouteInput, routes } from '@sang/protocol';
 import type { RoomPorts } from '@sang/room';
+import type { Said } from '@sang/words';
 import { api, sentence } from '@/app/api.ts';
 import { orKept } from '../downloads/device.ts';
 import { serverFilms } from '../playback/source.ts';
@@ -34,7 +36,8 @@ export function ownFilms() {
           ...(poster ? { thumb: poster } : {}),
         };
       } catch (error) {
-        return { ok: false, text: sentence(error) };
+        // In the page's words already, and only this page is told.
+        return { ok: false, text: sentence(error) as Said };
       }
     },
     'progress.save': async ({ key, at, length }) => {

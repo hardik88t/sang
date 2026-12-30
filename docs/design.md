@@ -49,8 +49,8 @@ and who is signed in are fetched side by side (`app/firstPage.ts`); what a page 
 `data-theme="dark"` on an element makes that part dark on a light page: the player and everything over a film use it.
 `test/contrast.test.ts` reads the file and checks each pair in use: 4.5 for words, 3 for edges.
 
-Headings are Anek Latin (Ek Type, open licence, 27 kB, only the bold weights, in `ui/fonts`), everything else is the
-device's own font. Sizes: `display title heading body label small micro`. Nothing is smaller than `micro`, 12 px.
+Headings are Anek (Ek Type, open licence, only the bold weights, in `ui/fonts`): Latin in 27 kB, and Gujarati in 54 kB
+that only a page with Gujarati in it fetches. Everything else is the device's own font. Sizes: `display title heading body label small micro`. Nothing is smaller than `micro`, 12 px.
 
 Widths: `tablet` 600, `side` 768 (the sidebar appears, as icons), `laptop` 1024, `wide` 1200 (with names), `huge` 1600.
 `flat` is a phone on its side: big pictures get smaller there, so that the button under them stays in sight.

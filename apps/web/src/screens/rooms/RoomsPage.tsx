@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { useNavigate } from '@tanstack/react-router';
 import { Info, Share2 } from 'lucide-react';
 import { loaded } from '@/app/loaded.ts';
@@ -17,11 +18,11 @@ export function RoomsPage() {
       menuOf={(room) => [
         [
           {
-            label: 'Details',
+            label: t('Details'),
             icon: Info,
             onSelect: () => void navigate({ to: '/rooms/$id', params: { id: room.id } }),
           },
-          { label: 'Share link', icon: Share2, onSelect: () => void shareRoom(room) },
+          { label: t('Share link'), icon: Share2, onSelect: () => void shareRoom(room) },
         ],
       ]}
     />

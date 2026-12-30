@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { type FormEvent, useId, useState } from 'react';
 import { Button, PasswordField, Sheet } from '@/ui';
 import type { AccountProps } from './Account.tsx';
@@ -16,7 +17,7 @@ export function PasswordSheet({ freshLink, busy, error, onPassword, onClose }: S
     <Sheet
       open
       onClose={onClose}
-      title="Change password"
+      title={t('Change password')}
       actions={
         <Button
           look="main"
@@ -25,14 +26,14 @@ export function PasswordSheet({ freshLink, busy, error, onPassword, onClose }: S
           busy={busy === 'password'}
           disabled={next.length < 8 || (!freshLink && !now)}
         >
-          Change it
+          {t('Change it')}
         </Button>
       }
     >
       <form id={form} onSubmit={submit} className="space-y-4">
         {!freshLink && (
           <PasswordField
-            label="Password now"
+            label={t('Password now')}
             autoComplete="current-password"
             value={now}
             onChange={(e) => setNow(e.target.value)}
@@ -40,9 +41,9 @@ export function PasswordSheet({ freshLink, busy, error, onPassword, onClose }: S
           />
         )}
         <PasswordField
-          label="New password"
+          label={t('New password')}
           autoComplete="new-password"
-          hint="At least 8 characters. A few words are easier to remember than signs."
+          hint={t('At least 8 characters. A few words are easier to remember than signs.')}
           value={next}
           onChange={(e) => setNext(e.target.value)}
           error={freshLink || error?.on === 'next' ? error?.text : null}
@@ -63,20 +64,22 @@ export function DeleteSheet({ busy, error, onDelete, onClose }: SheetProps) {
     <Sheet
       open
       onClose={onClose}
-      title="Delete your account?"
-      note="Your Library, playlists, rooms and history go with it, for everyone, and your films on this device. This can’t be undone."
+      title={t('Delete your account?')}
+      note={t(
+        'Your Library, playlists, rooms and history go with it, for everyone, and your films on this device. This can’t be undone.',
+      )}
       actions={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('Cancel')}</Button>
           <Button look="danger" type="submit" form={form} busy={busy === 'delete'} disabled={!password}>
-            Delete account
+            {t('Delete account')}
           </Button>
         </>
       }
     >
       <form id={form} onSubmit={submit}>
         <PasswordField
-          label="Your password"
+          label={t('Your password')}
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -99,17 +102,19 @@ export function BringSheet({ me, busy, error, onBring, onClose }: SheetProps) {
     <Sheet
       open
       onClose={onClose}
-      title="Bring my Library"
-      note="Your videos, playlists and how far you got. They stay on the old Sang too, and nothing gets doubled here."
+      title={t('Bring my Library')}
+      note={t(
+        'Your videos, playlists and how far you got. They stay on the old Sang too, and nothing gets doubled here.',
+      )}
       actions={
         <Button look="main" type="submit" form={form} busy={busy === 'bring'} disabled={!password}>
-          Bring it
+          {t('Bring it')}
         </Button>
       }
     >
       <form id={form} onSubmit={submit}>
         <PasswordField
-          label={`Password of ${me.name} on the old Sang`}
+          label={t('Password of {name} on the old Sang', { name: me.name })}
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

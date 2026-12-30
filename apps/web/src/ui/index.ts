@@ -17,6 +17,7 @@ export * from './link.tsx';
 export * from './mark.tsx';
 export * from './media.ts';
 export * from './menu.tsx';
+export * from './mix.ts';
 export * from './more.tsx';
 export * from './notice.tsx';
 export * from './page.tsx';

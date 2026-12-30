@@ -1,14 +1,16 @@
 import type { Native } from '@sang/bridge/web';
+import { type Phrase, t } from '@sang/words';
 
 // Picture in picture: the film in the system's own small window.
 
 export type SmallRefused = 'wait' | 'video' | 'denied' | 'youtube';
-export const SMALL_WORDS: Record<SmallRefused, string> = {
+const WORDS: Record<SmallRefused, Phrase> = {
   wait: 'Wait for the video to start, then try again',
   video: 'Picture-in-picture isn’t available for this video',
   denied: 'This browser didn’t allow picture-in-picture',
   youtube: 'Picture-in-picture isn’t supported for YouTube in this browser',
 };
+export const smallRefusal = (why: SmallRefused): string => t(WORDS[why]);
 
 type SafariVideo = HTMLVideoElement & {
   webkitSupportsPresentationMode?(mode: string): boolean;

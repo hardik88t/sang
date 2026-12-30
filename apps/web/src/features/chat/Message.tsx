@@ -1,4 +1,5 @@
 import type { ShownLine } from '@sang/moments/web';
+import { heard, t } from '@sang/words';
 import { ListPlus } from 'lucide-react';
 import { memo } from 'react';
 import { Face } from '@/ui';
@@ -29,14 +30,14 @@ export const Message = memo(function Message({
   choices: readonly string[];
   actions: MessageActions;
 }) {
-  if (!line.from) return <li className="sang-chat-said">{line.text}</li>;
+  if (!line.from) return <li className="sang-chat-said">{heard(line.text)}</li>;
   const { from } = line;
   const link = videoLink(line.text);
   return (
     <li
       className="sang-chat-line"
       data-waiting={line.still === 'waiting' || undefined}
-      title={line.still === 'waiting' ? 'Goes when the connection is back' : undefined}
+      title={line.still === 'waiting' ? t('Goes when the connection is back') : undefined}
     >
       <Face name={from.name} size={21} />
       <div className="sang-chat-body">
@@ -50,7 +51,7 @@ export const Message = memo(function Message({
                   key={at}
                   type="button"
                   className="sang-chat-time"
-                  title={`Seek room to ${text}`}
+                  title={t('Seek room to {time}', { time: text })}
                   onClick={() => actions.onSeek(seconds)}
                 >
                   {text}
@@ -65,16 +66,16 @@ export const Message = memo(function Message({
           <div className="sang-chat-link">
             <span>{link}</span>
             <button type="button" onClick={() => actions.onQueue(link)}>
-              <ListPlus /> Queue
+              <ListPlus /> {t('Queue')}
             </button>
             <button type="button" data-main onClick={() => actions.onPlay(link)}>
-              Play
+              {t('Play')}
             </button>
           </div>
         )}
         {line.still === 'failed' && line.key && (
           <button type="button" className="sang-chat-again" onClick={() => actions.onAgain(line.key ?? '')}>
-            Not sent. Try again
+            {t('Not sent. Try again')}
           </button>
         )}
         {!line.still && (

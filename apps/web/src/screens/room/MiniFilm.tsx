@@ -1,7 +1,9 @@
+import { t } from '@sang/words';
 import { Maximize2, Pause, Play, X } from 'lucide-react';
 import { type PointerEvent as Pointer, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { IconButton } from '@/ui';
+import { toggleLabel } from './words.ts';
 
 export interface Corner {
   x: 'left' | 'right';
@@ -23,8 +25,7 @@ export function MiniFilm({
   onOpen: () => void;
   onLeave: () => void;
 }) {
-  const back = `Back to ${name ?? 'the film'}`;
-  const all = name === null ? '' : ' for everyone';
+  const back = name === null ? t('Back to the film') : t('Back to {place}', { place: name });
   return (
     <div className="group absolute inset-0">
       <button
@@ -37,7 +38,7 @@ export function MiniFilm({
         <Maximize2 size={24} aria-hidden className="words-on-film opacity-0 mouse:group-hover:opacity-100" />
       </button>
       <IconButton
-        label={name === null ? 'Stop watching' : `Leave ${name}`}
+        label={name === null ? t('Stop watching') : t('Leave {name}', { name })}
         icon={X}
         onClick={onLeave}
         look="film"
@@ -45,7 +46,7 @@ export function MiniFilm({
       />
       {playing !== null && (
         <IconButton
-          label={`${playing ? 'Pause' : 'Play'}${all}`}
+          label={toggleLabel({ playing, alone: name === null })}
           icon={playing ? Pause : Play}
           onClick={onToggle}
           look="film"

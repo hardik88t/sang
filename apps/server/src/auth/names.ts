@@ -1,11 +1,13 @@
 // What a new name and a new password may be. Signing in takes whatever was chosen before.
 
+import type { Said } from '@sang/words';
+
 const NEW_NAME = /^[a-z0-9][a-z0-9_.-]{1,23}$/;
 // Names that would read as the site itself speaking.
 const RESERVED = new Set('admin administrator moderator official root sang sang-beta support system'.split(' '));
 
 /** Why this can't be a new account's name, or null. */
-export function nameProblem(username: string): string | null {
+export function nameProblem(username: string): Said | null {
   if (!NEW_NAME.test(username)) return 'Start the username with a letter or a number';
   return RESERVED.has(username) ? 'That name is kept for Sang itself. Choose another' : null;
 }
@@ -22,7 +24,7 @@ const COMMON = new Set(
 );
 
 /** Why this can't be a new password, or null. */
-export function passwordProblem(password: string, username: string): string | null {
+export function passwordProblem(password: string, username: string): Said | null {
   if (password.length < SHORTEST) return `Use at least ${SHORTEST} characters`;
   if (password.length > LONGEST) return `Use at most ${LONGEST} characters`;
   const plain = password.toLowerCase();

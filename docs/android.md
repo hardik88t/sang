@@ -27,6 +27,7 @@ The site's address and the key are never in this repository. The address is `SAN
 - **Add to the contract, never change it.** A phone may have an older app than the page it shows. The page asks
   `native.can('cast')` or finds `native.films` is `null`; it never asks for a version or a browser.
 - **One address.** The bridge answers only our own origin, and only the main frame. No call takes a path or a command.
+- **The app's own texts are in English and in Gujarati**, in `res/values` and `res/values-gu`: a new one goes in both.
 - **The page decides, the app does.** What to save, when the room pauses, what the TV shows: all in the page.
 
 ## In the page

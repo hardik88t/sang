@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { CircleAlert, CircleCheck, CirclePause, Clock, LoaderCircle, Pause, Play, RotateCcw, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button, IconButton } from './button.tsx';
@@ -27,13 +28,14 @@ export interface JobView {
 // Rounded down: 100% is when all of it is there.
 const percent = ({ part }: JobView) => part !== undefined && `${Math.floor(part * 100)}%`;
 const WORDS = {
-  queued: (j: JobView) => (j.place && j.place > 1 ? `Waiting its turn, number ${j.place}` : 'Next in line'),
+  queued: (j: JobView) =>
+    j.place && j.place > 1 ? t('Waiting its turn, number {place}', { place: j.place }) : t('Next in line'),
   running: (j: JobView) => j.doing,
-  waiting: () => 'Trying again soon',
+  waiting: () => t('Trying again soon'),
   paused: (j: JobView) => j.doing,
   done: (j: JobView) => j.doing,
-  failed: () => 'It stopped',
-  cancelled: () => 'Cancelled',
+  failed: () => t('It stopped'),
+  cancelled: () => t('Cancelled'),
 };
 const ICON = {
   queued: Clock,
@@ -51,9 +53,9 @@ export function JobLine({ job, className }: { job: JobView; className?: string }
   const again = going
     ? null
     : job.onCarryOn
-      ? { label: 'Carry on', run: job.onCarryOn, icon: Play }
+      ? { label: t('Carry on'), run: job.onCarryOn, icon: Play }
       : job.onRetry
-        ? { label: 'Try again', run: job.onRetry, icon: RotateCcw }
+        ? { label: t('Try again'), run: job.onRetry, icon: RotateCcw }
         : null;
   // Under the bar: beside the words they take up to three lines on a phone, and read out loud they never stop.
   const far = [(job.state === 'running' || job.state === 'paused') && percent(job), job.partly].filter(Boolean);
@@ -74,7 +76,7 @@ export function JobLine({ job, className }: { job: JobView; className?: string }
         </p>
         {going && job.onPause && (
           <IconButton
-            label={`Pause: ${job.doing || 'waiting'}`}
+            label={t('Pause: {doing}', { doing: job.doing || t('waiting') })}
             icon={Pause}
             onClick={job.onPause}
             className="-my-3 -mr-2"
@@ -82,7 +84,7 @@ export function JobLine({ job, className }: { job: JobView; className?: string }
         )}
         {going && job.onCancel && (
           <IconButton
-            label={`Cancel: ${job.doing || 'waiting'}`}
+            label={t('Cancel: {doing}', { doing: job.doing || t('waiting') })}
             icon={X}
             onClick={job.onCancel}
             className="-my-3 -mr-2"
@@ -90,7 +92,7 @@ export function JobLine({ job, className }: { job: JobView; className?: string }
         )}
       </div>
       {(going || job.state === 'paused') && (
-        <Meter value={job.part ?? 0} label={job.doing || 'Waiting'} className="mt-1.5" />
+        <Meter value={job.part ?? 0} label={job.doing || t('Waiting')} className="mt-1.5" />
       )}
       {far.length > 0 && <p className="numbers mt-1 text-muted text-small">{far.join(' · ')}</p>}
       {job.why && (

@@ -4,6 +4,7 @@
 // picked the one below goes on the end.
 
 import { EMOJI_CHOICES, oneEmoji } from '@sang/moments/emojis';
+import { type Phrase, t } from '@sang/words';
 import { GripVertical } from 'lucide-react';
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
@@ -14,16 +15,19 @@ import { useSetupDrag } from './useSetupDrag.ts';
 import './bar.css';
 import './setup.css';
 
-const SIZES: { value: BarSize; label: string }[] = [
+const SIZES: { value: BarSize; label: Phrase }[] = [
   { value: 'sm', label: 'Compact' },
   { value: 'md', label: 'Normal' },
   { value: 'lg', label: 'Large' },
 ];
-const OPACITIES: { value: BarOpacity; label: string }[] = [
+const OPACITIES: { value: BarOpacity; label: Phrase }[] = [
   { value: 'subtle', label: 'Subtle' },
   { value: 'medium', label: 'Medium' },
   { value: 'solid', label: 'Solid' },
 ];
+
+const inWords = <V,>(options: readonly { value: V; label: Phrase }[]) =>
+  options.map((o) => ({ value: o.value, label: t(o.label) }));
 
 export function ReactionsSetup() {
   const { emojis: bar, size, opacity } = useStore(reactionSettings);
@@ -40,7 +44,7 @@ export function ReactionsSetup() {
   const { drag, press, tap } = useSetupDrag(box, ({ emoji, onBar, at }) => {
     if (at >= 0) {
       setBar(put(bar, emoji, at));
-      if (!onBar) setSaid(`${emoji} added`);
+      if (!onBar) setSaid(t('{emoji} added', { emoji }));
     } else if (onBar) remove(emoji);
   });
   const others = drag ? bar.filter((e) => e !== drag.emoji) : bar;
@@ -49,15 +53,15 @@ export function ReactionsSetup() {
   useSliding(box, drag?.emoji);
 
   const remove = (emoji: string) => {
-    if (bar.length < 2) return setNo('The bar keeps at least one emoji');
+    if (bar.length < 2) return setNo(t('The bar keeps at least one emoji'));
     setBar(without(bar, emoji));
     setPicked(null);
-    setSaid(`${emoji} removed`);
+    setSaid(t('{emoji} removed', { emoji }));
   };
   const choose = (emoji: string) => {
-    if (bar.includes(emoji)) return setNo(`${emoji} is on the bar already`);
+    if (bar.includes(emoji)) return setNo(t('{emoji} is on the bar already', { emoji }));
     setBar(swapped(bar, picked, emoji));
-    setSaid(picked ? `${emoji} in place of ${picked}` : `${emoji} added`);
+    setSaid(picked ? t('{emoji} in place of {picked}', { emoji, picked }) : t('{emoji} added', { emoji }));
     setPicked(null);
   };
   const paste = (text: string) => {
@@ -71,9 +75,9 @@ export function ReactionsSetup() {
     if (to >= 0 && to < bar.length) setBar(put(bar, emoji, to));
   };
 
-  let hint = no || 'Drag to reorder, or drag one off to remove it';
-  if (off) hint = drag?.onBar ? 'Let go to remove it' : 'Drop it on the bar';
-  else if (picked) hint = `Tap an emoji below to put it in place of ${picked}`;
+  let hint = no || t('Drag to reorder, or drag one off to remove it');
+  if (off) hint = drag?.onBar ? t('Let go to remove it') : t('Drop it on the bar');
+  else if (picked) hint = t('Tap an emoji below to put it in place of {picked}', { picked });
 
   return (
     <div className="sang-setup">
@@ -82,7 +86,7 @@ export function ReactionsSetup() {
           <span className="sang-bar-cell" aria-hidden="true">
             <GripVertical />
           </span>
-          <section ref={box} data-no-pull aria-label="Your reactions bar" className="sang-setup-bar sang-bar-list">
+          <section ref={box} data-no-pull aria-label={t('Your reactions bar')} className="sang-setup-bar sang-bar-list">
             {(drag && !drag.onBar ? [...bar, drag.emoji] : bar).map((e) => {
               const i = shown.indexOf(e);
               return (
@@ -94,7 +98,7 @@ export function ReactionsSetup() {
                   data-dragged={drag?.emoji === e || undefined}
                   hidden={i < 0}
                   style={{ order: i }}
-                  aria-label={`${e}, place ${i + 1} on the bar`}
+                  aria-label={t('{emoji}, place {n} on the bar', { emoji: e, n: i + 1 })}
                   aria-pressed={picked === e}
                   onPointerDown={(ev) => press(ev, e, bar.indexOf(e))}
                   onClick={tap(() => setPicked(picked === e ? null : e))}
@@ -122,7 +126,7 @@ export function ReactionsSetup() {
         {said}
       </p>
 
-      <div className="sang-setup-label">Drag or tap one to add it</div>
+      <div className="sang-setup-label">{t('Drag or tap one to add it')}</div>
       {/* Sideways it scrolls and upwards it drags, so neither gets in the other's way */}
       <div data-no-pull className="sang-setup-choices">
         {EMOJI_CHOICES.map((e) => {
@@ -131,7 +135,7 @@ export function ReactionsSetup() {
             <button
               key={e}
               type="button"
-              aria-label={on ? `${e}, on the bar already` : `Add ${e}`}
+              aria-label={on ? t('{emoji}, on the bar already', { emoji: e }) : t('Add {emoji}', { emoji: e })}
               aria-disabled={on}
               data-dragged={drag?.emoji === e || undefined}
               onPointerDown={(ev) => {
@@ -153,11 +157,11 @@ export function ReactionsSetup() {
         className="sang-setup-row"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!paste(typed)) setWrong('Enter one emoji, and nothing else');
+          if (!paste(typed)) setWrong(t('Enter one emoji, and nothing else'));
         }}
       >
         <Field
-          label="Or type or paste any emoji"
+          label={t('Or type or paste any emoji')}
           className="flex-1"
           autoComplete="off"
           value={typed}
@@ -167,21 +171,26 @@ export function ReactionsSetup() {
             if (!paste(e.target.value)) setTyped(e.target.value);
           }}
         />
-        <Button type="submit">{picked ? 'Swap' : 'Add'}</Button>
+        <Button type="submit">{picked ? t('Swap') : t('Add')}</Button>
       </form>
 
       <div className="sang-setup-looks">
         <div>
-          <div className="sang-setup-label">Bar size</div>
-          <Segments label="Bar size" value={size} onChange={(v) => reactionSettings.set({ size: v })} options={SIZES} />
+          <div className="sang-setup-label">{t('Bar size')}</div>
+          <Segments
+            label={t('Bar size')}
+            value={size}
+            onChange={(v) => reactionSettings.set({ size: v })}
+            options={inWords(SIZES)}
+          />
         </div>
         <div>
-          <div className="sang-setup-label">Bar opacity</div>
+          <div className="sang-setup-label">{t('Bar opacity')}</div>
           <Segments
-            label="Bar opacity"
+            label={t('Bar opacity')}
             value={opacity}
             onChange={(v) => reactionSettings.set({ opacity: v })}
-            options={OPACITIES}
+            options={inWords(OPACITIES)}
           />
         </div>
       </div>

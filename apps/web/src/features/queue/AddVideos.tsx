@@ -1,4 +1,5 @@
 import type { Item, VideoCard } from '@sang/protocol';
+import { heard, t } from '@sang/words';
 import { ArrowUpToLine, Check, FileVideo, List, ListPlus, Play, Plus } from 'lucide-react';
 import { useDeferredValue, useRef, useState } from 'react';
 import { sentence } from '@/app/api.ts';
@@ -55,12 +56,13 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
   const now = queue?.now ?? null;
   const waiting = new Set(queue?.items.map((i) => i.key));
   const name = shelves.find((s) => s.id === shelf)?.name;
-  const everyone = alone ? '' : ' for everyone';
+  const plays = alone ? t('Play it now') : t('Play it now for everyone');
 
   // Without a connection nothing is sent, and the player says so.
   const add = (item: Item, first = false): boolean => {
     const sent = player.ask({ do: 'add', items: [item], ...(first ? { first } : {}) });
-    if (sent) say(first ? `Next: ${item.title}` : `In the queue: ${item.title}`);
+    if (sent)
+      say(first ? t('Next: {title}', { title: item.title }) : t('In the queue: {title}', { title: item.title }));
     return sent;
   };
   /** Puts it on. From a playlist, the ones after it come next. */
@@ -87,7 +89,7 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
       } else if (list) {
         setText('');
         setShelf(list.id);
-      } else say(got.problems[0]?.text ?? 'Sang can’t open that link', { bad: true });
+      } else say(got.problems[0] ? heard(got.problems[0].text) : t('Sang can’t open that link'), { bad: true });
     } catch (error) {
       say(sentence(error), { bad: true });
     } finally {
@@ -97,18 +99,18 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
 
   return (
     // On a phone the keys would cover the videos.
-    <Sheet open={open} onClose={onClose} title="Add videos" tall first={paste || mouse ? box : undefined}>
+    <Sheet open={open} onClose={onClose} title={t('Add videos')} tall first={paste || mouse ? box : undefined}>
       <div className="pt-1">
-        <SearchField label="Search, or paste a link" value={text} onValue={setText} ref={box} />
+        <SearchField label={t('Search, or paste a link')} value={text} onValue={setText} ref={box} />
       </div>
       {link ? (
         <div className="mt-4 flex flex-col gap-2">
           <Button look="main" wide icon={many ? List : Play} busy={busy} onClick={() => void takeLink('play')}>
-            {many ? 'See what’s in it' : `Play it now${everyone}`}
+            {many ? t('See what’s in it') : plays}
           </Button>
           {now && !many && (
             <Button wide icon={Plus} disabled={busy} onClick={() => void takeLink('add')}>
-              Add it to the queue
+              {t('Add it to the queue')}
             </Button>
           )}
         </div>
@@ -116,8 +118,8 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
         <>
           <div className="mt-3">
             <Filters>
-              <Pick label="From" value={shelf ?? ''} onChange={(e) => setShelf(e.target.value || null)}>
-                <option value="">All of yours</option>
+              <Pick label={t('From')} value={shelf ?? ''} onChange={(e) => setShelf(e.target.value || null)}>
+                <option value="">{t('All of yours')}</option>
                 {shelves.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name} ({s.videos})
@@ -126,7 +128,7 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
               </Pick>
               {!alone && (
                 <Button small icon={FileVideo} onClick={() => file.current?.click()}>
-                  From this device
+                  {t('From this device')}
                 </Button>
               )}
             </Filters>
@@ -134,7 +136,7 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
               ref={file}
               type="file"
               accept="video/*,.mkv"
-              aria-label="A film from this device"
+              aria-label={t('A film from this device')}
               className="hidden"
               onChange={(e) => {
                 const chosen = e.target.files?.[0];
@@ -157,7 +159,7 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
                       className="mt-2"
                       onClick={() => play(itemOf(list[0] as VideoCard), list)}
                     >
-                      Play all{everyone}
+                      {alone ? t('Play all') : t('Play all for everyone')}
                     </Button>
                   )}
                   <ul className="mt-2">
@@ -167,7 +169,7 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
                         video={video}
                         state={now?.key === video.key ? 'on' : waiting.has(video.key) ? 'queued' : null}
                         nothingOn={!now}
-                        everyone={everyone}
+                        plays={plays}
                         onAdd={(first) => add(itemOf(video), first)}
                         onPlay={() => play(itemOf(video), list)}
                       />
@@ -175,13 +177,13 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
                   </ul>
                   {!whole && (
                     <p className="py-3 text-center text-muted text-small">
-                      The first {count(list.length, 'video')}. Search to find the others.
+                      {t('The first {videos}. Search to find the others.', { videos: count(list.length, 'video') })}
                     </p>
                   )}
                 </>
               ) : (
-                <Empty title={q ? `Nothing called “${q}”` : 'No videos here yet'}>
-                  Paste a link above to put one on.
+                <Empty title={q ? t('Nothing called “{q}”', { q }) : t('No videos here yet')}>
+                  {t('Paste a link above to put one on.')}
                 </Empty>
               )
             }
@@ -196,14 +198,15 @@ function VideoRow({
   video,
   state,
   nothingOn,
-  everyone,
+  plays,
   onAdd,
   onPlay,
 }: {
   video: VideoCard;
   state: 'on' | 'queued' | null;
   nothingOn: boolean;
-  everyone: string;
+  /** What putting it on is called here. */
+  plays: string;
   onAdd: (first: boolean) => void;
   onPlay: () => void;
 }) {
@@ -227,10 +230,10 @@ function VideoRow({
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 font-semibold text-label leading-5">{title}</span>
           <span className={cx('block truncate text-small', state ? 'text-accent-text' : 'text-muted')}>
-            {state === 'on' ? 'Playing now' : state === 'queued' ? 'In the queue' : (video.folder ?? '')}
+            {state === 'on' ? t('Playing now') : state === 'queued' ? t('In the queue') : (video.folder ?? '')}
           </span>
         </span>
-        <span className="sr-only">. {nothingOn ? `Play it now${everyone}` : 'Add it to the queue'}</span>
+        <span className="sr-only">. {nothingOn ? plays : t('Add it to the queue')}</span>
         {!nothingOn &&
           (state === 'queued' ? (
             <Check size={20} aria-hidden className="shrink-0 text-accent-text" />
@@ -243,9 +246,9 @@ function VideoRow({
         className="-mr-2"
         groups={[
           [
-            { label: `Play it now${everyone}`, icon: Play, onSelect: onPlay },
-            !nothingOn && { label: 'Play it next', icon: ArrowUpToLine, onSelect: () => onAdd(true) },
-            !nothingOn && { label: 'Add to the queue', icon: ListPlus, onSelect: () => onAdd(false) },
+            { label: plays, icon: Play, onSelect: onPlay },
+            !nothingOn && { label: t('Play it next'), icon: ArrowUpToLine, onSelect: () => onAdd(true) },
+            !nothingOn && { label: t('Add to the queue'), icon: ListPlus, onSelect: () => onAdd(false) },
           ],
         ]}
       />

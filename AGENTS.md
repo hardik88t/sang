@@ -35,6 +35,8 @@ account or zone ids, logs or media. Made-up people and films in tests and pictur
 - **State that lasts lives in one place** and is written before anyone is told.
 - **Nothing waits for nothing.** No sleeps in code or tests; ask for the event.
 - **Errors reach people as a sentence** that says what they can do. An outage never looks like an empty list.
+- **Every text is in English and in Gujarati.** `t('Play')` in a page, the type `Said` for what the server or a room says;
+  the Gujarati goes in `packages/words/src/gu`. `docs/architecture.md`, Languages.
 - Comments say why, in plain English. Names are words. A file has 400 lines at most.
 - Accessibility is part of done: a name for every control, 44 px to touch, visible focus, `prefers-reduced-motion`.
 

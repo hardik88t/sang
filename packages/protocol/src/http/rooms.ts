@@ -1,3 +1,4 @@
+import type { Said } from '@sang/words';
 import * as z from 'zod/mini';
 import { typedName, Username, Visibility } from '../common.ts';
 import { route } from './route.ts';
@@ -53,7 +54,7 @@ export type RoomDetails = z.infer<typeof RoomDetails>;
 const RoomName = typedName(40, 'Give the room a name');
 /** A new room holds this many, unless it says otherwise or the site allows fewer. */
 export const NEW_ROOM_PEOPLE = 4;
-const MaxPeople = z.nullable(z.int().check(z.gte(2, 'A room holds 2 people or more')));
+const MaxPeople = z.nullable(z.int().check(z.gte(2, 'A room holds 2 people or more' satisfies Said)));
 
 export const rooms = {
   list: route('GET', '/api/rooms', { out: z.object({ rooms: z.array(RoomCard) }) }),

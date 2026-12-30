@@ -1,4 +1,5 @@
 import type { ShownLine } from '@sang/moments/web';
+import { t } from '@sang/words';
 import { ArrowDown } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Message, type MessageActions } from './Message.tsx';
@@ -56,7 +57,7 @@ export function MessageList({
 
   return (
     <div className="sang-chat-lines">
-      <div ref={list} data-hold-menu role="log" aria-label="Chat" onScroll={(e) => scrolled(e.currentTarget)}>
+      <div ref={list} data-hold-menu role="log" aria-label={t('Chat')} onScroll={(e) => scrolled(e.currentTarget)}>
         <ol>
           {shown.map((line) => (
             <Message key={line.key ?? line.id} line={line} me={me} film={film} choices={choices} actions={actions} />
@@ -73,7 +74,7 @@ export function MessageList({
             toEnd(list.current);
           }}
         >
-          <ArrowDown /> New messages
+          <ArrowDown /> {t('New messages')}
         </button>
       )}
     </div>

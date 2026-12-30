@@ -3,12 +3,13 @@
 // device it's shared from. Until a screen has it, the room hears why this device isn't ready.
 import type { Film } from '@sang/protocol';
 import { type DriverState, type Engine, type PlaybackClient, type Secs, VIDEO } from '@sang/sync';
+import { t } from '@sang/words';
 import { Unfetched } from '@/ui';
 import type { TvEngine } from '../../cast/engine.ts';
 import type { Tv } from '../../cast/tv.ts';
 import type { Suited } from './inside/suit.ts';
 import type { PhoneScreen } from './phone.ts';
-import { LACKS, type Lack, type Reason, WORDS } from './reasons.ts';
+import { LACKS, type Lack, type Reason, reasonText } from './reasons.ts';
 import type { Share } from './share.ts';
 import { standIn } from './standIn.ts';
 import { CannotOpen, type FilmSource, type Opened, type Screen } from './types.ts';
@@ -70,8 +71,6 @@ const NOTHING: Showing = {
 const isSame = (a: Film | null, b: Film | null) =>
   a?.key === b?.key && a?.version === b?.version && a?.host === b?.host;
 
-const ONLY_HERE = 'can’t go to the TV from here. It plays on this device';
-
 export function createShowing(p: ShowingParts) {
   const { client, engine, video, youtube, share, tv } = p;
   let now = NOTHING;
@@ -116,7 +115,7 @@ export function createShowing(p: ShowingParts) {
     before?.abort();
     before = null;
   }
-  function fail(why: Reason, text: string = WORDS[why]) {
+  function fail(why: Reason, text: string = reasonText(why)) {
     if (now.film) p.source.unable?.(now.film, why);
     set({ stage: 'failed', failed: { why, text }, pct: null });
     engine.use(waiting, turn);
@@ -137,7 +136,7 @@ export function createShowing(p: ShowingParts) {
   async function show(film: Opened) {
     const me = run;
     if (tv?.device.state.get().name) {
-      if (film.kind === 'youtube') p.said(`YouTube videos ${ONLY_HERE}`);
+      if (film.kind === 'youtube') p.said(t('YouTube videos can’t go to the TV from here. It plays on this device'));
       else if (await toTv(tv, film, me)) return;
       if (me !== run) return;
     }
@@ -166,7 +165,8 @@ export function createShowing(p: ShowingParts) {
       if (err instanceof CannotOpen) fail(err.why, err.message);
       else if (!(err instanceof Unfetched)) fail(broke ?? 'unknown');
       else if (broke) fail(err.replaced ? 'update' : 'offline');
-      else if (now.stage === 'on') p.said(`This film’s sound or picture can’t play yet. ${err.message}`);
+      else if (now.stage === 'on')
+        p.said(t('This film’s sound or picture can’t play yet. {why}', { why: err.message }));
       else {
         // The browser may well play it by itself. If something is missing then, it's looked into once more.
         looked = false;
@@ -207,7 +207,7 @@ export function createShowing(p: ShowingParts) {
       return true;
     } catch (err) {
       if (me !== run) return true;
-      p.said(err instanceof CannotOpen ? err.message : WORDS.tv);
+      p.said(err instanceof CannotOpen ? err.message : reasonText('tv'));
       to.device.leave();
       return false;
     }
@@ -251,12 +251,12 @@ export function createShowing(p: ShowingParts) {
 
   /** Straight from someone's device. */
   function shared(film: Film) {
-    if (tv?.device.state.get().name) p.said(`Shared films ${ONLY_HERE}`);
+    if (tv?.device.state.get().name) p.said(t('Shared films can’t go to the TV from here. It plays on this device'));
     if (film.host === p.me()) {
       const file = p.file();
       if (!file) {
         client.ask({ do: 'unshare' });
-        fail('share', 'The file isn’t open here any more. Share it again');
+        fail('share', t('The file isn’t open here any more. Share it again'));
         return;
       }
       objectUrl = URL.createObjectURL(file);
@@ -267,7 +267,7 @@ export function createShowing(p: ShowingParts) {
       const me = run;
       void onVideo(opened).then(() => {
         if (me === run && now.stage === 'on' && !share.host(p.el))
-          p.said('This browser can’t share a film. Try Chrome or Firefox');
+          p.said(t('This browser can’t share a film. Try Chrome or Firefox'));
       });
       return;
     }
@@ -354,7 +354,7 @@ export function createShowing(p: ShowingParts) {
     lacks(what: Lack) {
       if (now.stage !== 'on' || now.on !== 'video' || now.opened?.kind !== 'file') return;
       if (!looked) return void suit(now.opened, run);
-      if (how?.unread) p.said(LACKS[what]);
+      if (how?.unread) p.said(t(LACKS[what]));
       if (how) how.unread = false; // said once
     },
     again() {

@@ -1,9 +1,11 @@
 import { clockText } from '@sang/moments/clock';
 import type { ChatClient } from '@sang/moments/web';
 import type { ReactionSize } from '@sang/protocol/room';
+import { t } from '@sang/words';
 import { SmilePlus } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
+import { mix } from '@/ui';
 import { HoldEmoji } from '../reactions/HoldEmoji.tsx';
 import { SolidFace } from '../reactions/SolidFace.tsx';
 import { reactionSettings } from '../reactions/settings.ts';
@@ -70,7 +72,7 @@ export function Chat({
       {film && isMoment(text) ? (
         <p className="sang-chat-note">
           <span>
-            “.” sends this moment, <Moment position={film.position} />, for everyone to tap
+            {mix('“.” sends this moment, {time}, for everyone to tap', { time: <Moment position={film.position} /> })}
           </span>
         </p>
       ) : (
@@ -99,8 +101,8 @@ export function Chat({
           <button
             type="button"
             className="sang-chat-round tap"
-            title="Reactions (r)"
-            aria-label="Reactions"
+            title={t('Reactions (r)')}
+            aria-label={t('Reactions')}
             aria-pressed={row}
             onClick={onRow}
           >

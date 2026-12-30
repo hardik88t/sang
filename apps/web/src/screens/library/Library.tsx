@@ -1,3 +1,4 @@
+import { type Phrase, t } from '@sang/words';
 import { CheckCheck, Download, Film, ListPlus, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useDeferredValue, useMemo } from 'react';
 import {
@@ -63,13 +64,13 @@ export interface LibraryProps {
   downloads?: boolean;
 }
 const NO_FILMS: readonly FilmView[] = [];
-const TABS: ReadonlyArray<{ id: LibraryTab; label: string }> = [
+const TABS: ReadonlyArray<{ id: LibraryTab; label: Phrase }> = [
   { id: 'playlists', label: 'Playlists' },
   { id: 'videos', label: 'Videos' },
   { id: 'history', label: 'History' },
   { id: 'shared', label: 'Shared' },
 ];
-const NONE: Record<LibraryTab, [string, string]> = {
+const NONE: Record<LibraryTab, [Phrase, Phrase]> = {
   playlists: ['No playlists yet', 'Put films in order, or let a playlist follow a Drive folder or a YouTube playlist.'],
   videos: ['No videos yet', 'Every link you play shows up here. You can also add a link yourself.'],
   history: ['Nothing watched yet', 'What you watch is listed here, only for you.'],
@@ -98,41 +99,41 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
   const nothing: ReactNode = narrowed ? (
     <Empty
       icon={Film}
-      title={q ? `Nothing matches “${q}”` : 'Nothing here like that'}
-      action={<Button onClick={() => onView({ q: '', level: 'any', loose: false })}>Show everything</Button>}
+      title={q ? t('Nothing matches “{q}”', { q }) : t('Nothing here like that')}
+      action={<Button onClick={() => onView({ q: '', level: 'any', loose: false })}>{t('Show everything')}</Button>}
     />
   ) : (
     <Empty
       icon={Film}
-      title={title}
+      title={t(title)}
       action={
         view.tab === 'playlists' ? (
           <>
             <Button look="main" onClick={onNewPlaylist}>
-              New playlist
+              {t('New playlist')}
             </Button>
-            <ButtonLink href={hrefFor({ tab: 'videos' })}>See your videos</ButtonLink>
+            <ButtonLink href={hrefFor({ tab: 'videos' })}>{t('See your videos')}</ButtonLink>
           </>
         ) : view.tab === 'videos' ? (
           <Button look="main" onClick={onAdd}>
-            Add a link
+            {t('Add a link')}
           </Button>
         ) : undefined
       }
     >
-      {text}
+      {t(text)}
     </Empty>
   );
   return (
     <Page
-      title="Library"
+      title={t('Library')}
       actions={
         <>
           <Button icon={Plus} onClick={view.tab === 'playlists' ? onNewPlaylist : onAdd} className="max-side:hidden">
-            {view.tab === 'playlists' ? 'New playlist' : 'Add a link'}
+            {view.tab === 'playlists' ? t('New playlist') : t('Add a link')}
           </Button>
           <IconButton
-            label={view.tab === 'playlists' ? 'New playlist' : 'Add a link'}
+            label={view.tab === 'playlists' ? t('New playlist') : t('Add a link')}
             icon={Plus}
             onClick={view.tab === 'playlists' ? onNewPlaylist : onAdd}
             className="side:hidden"
@@ -140,32 +141,40 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
         </>
       }
     >
-      <TabLinks label="Library" current={view.tab} tabs={TABS.map((t) => ({ ...t, href: hrefFor({ tab: t.id }) }))} />
+      <TabLinks
+        label={t('Library')}
+        current={view.tab}
+        tabs={TABS.map(({ id, label }) => ({ id, label: t(label), href: hrefFor({ tab: id }) }))}
+      />
       {!blank && (
         <div className="mt-3 mb-4 side:flex side:items-center side:gap-2">
           <SearchField
             className="side:min-w-40 side:max-w-80 side:flex-1"
-            label="Search your Library"
+            label={t('Search your Library')}
             value={view.q}
             onValue={(v) => onView({ q: v })}
           />
           {view.tab !== 'history' && (
             <Filters className="mt-2 side:mt-0">
-              <Pick label="Order" value={view.sort} onChange={(e) => onView({ sort: e.target.value as LibrarySort })}>
-                <option value="new">Newest</option>
-                <option value="az">A to Z</option>
-                <option value="za">Z to A</option>
+              <Pick
+                label={t('Order')}
+                value={view.sort}
+                onChange={(e) => onView({ sort: e.target.value as LibrarySort })}
+              >
+                <option value="new">{t('Newest')}</option>
+                <option value="az">{t('A to Z')}</option>
+                <option value="za">{t('Z to A')}</option>
               </Pick>
               {(view.tab === 'videos' || view.tab === 'playlists') && (
                 <Pick
-                  label="Who can see it"
+                  label={t('Who can see it')}
                   value={view.level}
                   onChange={(e) => onView({ level: e.target.value as LibraryView['level'] })}
                 >
-                  <option value="any">Any level</option>
-                  <option value="private">Private</option>
-                  <option value="unlisted">Unlisted</option>
-                  <option value="public">Public</option>
+                  <option value="any">{t('Any level')}</option>
+                  <option value="private">{t('Private')}</option>
+                  <option value="unlisted">{t('Unlisted')}</option>
+                  <option value="public">{t('Public')}</option>
                 </Pick>
               )}
               {view.tab === 'videos' && (
@@ -175,7 +184,7 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
                   onClick={() => onView({ loose: !view.loose })}
                   look={view.loose ? 'chosen' : 'plain'}
                 >
-                  Not in a playlist
+                  {t('Not in a playlist')}
                 </Button>
               )}
             </Filters>
@@ -198,7 +207,7 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
           if (view.tab === 'playlists') {
             return d.playlists.length ? (
               <>
-                <h2 className="sr-only">Playlists</h2>
+                <h2 className="sr-only">{t('Playlists')}</h2>
                 <Grid>
                   {d.playlists.map((l) => (
                     <PlaylistCard key={l.id} list={l} />
@@ -213,7 +222,7 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
             <>
               {view.tab === 'shared' && d.playlists.length > 0 && (
                 <section className="mb-8">
-                  <Heading>Playlists</Heading>
+                  <Heading>{t('Playlists')}</Heading>
                   <Grid>
                     {d.playlists.map((l) => (
                       <PlaylistCard key={l.id} list={l} />
@@ -224,9 +233,9 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
               {d.films.length > 0 ? (
                 <>
                   {view.tab === 'shared' && d.playlists.length > 0 ? (
-                    <Heading>Videos</Heading>
+                    <Heading>{t('Videos')}</Heading>
                   ) : (
-                    <h2 className="sr-only">Videos</h2>
+                    <h2 className="sr-only">{t('Videos')}</h2>
                   )}
                   <p className="numbers mb-2 text-muted text-small">{count(d.total, 'video')}</p>
                   <List>
@@ -253,10 +262,10 @@ export function Library({ view, hrefFor, onView, of, menuOf, onAdd, onNewPlaylis
       <PickBar
         picking={picking}
         actions={[
-          { label: 'Watched', icon: CheckCheck, onClick: many('watched') },
-          { label: 'Playlist', icon: ListPlus, onClick: many('playlist') },
-          ...(downloads ? [{ label: 'Download', icon: Download, onClick: many('download') }] : []),
-          { label: 'Remove', icon: Trash2, danger: true, onClick: many('remove') },
+          { label: t('Watched'), icon: CheckCheck, onClick: many('watched') },
+          { label: t('Playlist'), icon: ListPlus, onClick: many('playlist') },
+          ...(downloads ? [{ label: t('Download'), icon: Download, onClick: many('download') }] : []),
+          { label: t('Remove'), icon: Trash2, danger: true, onClick: many('remove') },
         ]}
       />
     </Page>

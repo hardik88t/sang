@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Button, CheckRow, count, Empty, Sheet } from '@/ui';
 
 export interface PlaylistOption {
@@ -29,15 +30,15 @@ export function PlaylistsSheet({
       open={open}
       onClose={onClose}
       {...(onBack ? { onBack } : {})}
-      title="Playlists to share in it"
-      note="People in the room can play from these. Without any, each person sees only their own Library."
+      title={t('Playlists to share in it')}
+      note={t('People in the room can play from these. Without any, each person sees only their own Library.')}
       actions={
         <Button look="main" onClick={onDone}>
-          Done
+          {t('Done')}
         </Button>
       }
     >
-      {playlists.length === 0 && <Empty title="No playlists yet" />}
+      {playlists.length === 0 && <Empty title={t('No playlists yet')} />}
       <ul className="divide-y divide-line">
         {playlists.map((p) => (
           <li key={p.id}>

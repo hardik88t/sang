@@ -1,4 +1,5 @@
 import { routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
@@ -6,7 +7,6 @@ import { api, sentence } from '@/app/api.ts';
 import { loaded } from '@/app/loaded.ts';
 import { queryClient, roomsQuery } from '@/app/queries.ts';
 import type { AloneSession } from '@/app/room.ts';
-import { TOGETHER } from '@/screens/room/RoomBar.tsx';
 import { nameAfter } from '@/screens/rooms/names.ts';
 import { useRooms } from '@/screens/rooms/useRooms.ts';
 import { Button, Emblem, Heading, happening, Notice, people, type RoomView, Sheet } from '@/ui';
@@ -31,8 +31,10 @@ export function Together({ open, onClose, session }: { open: boolean; onClose: (
     <Sheet
       open={open}
       onClose={onClose}
-      title={TOGETHER}
-      note="The film goes on in the room from the same second, and your queue comes along. A new room is gone soon after everyone has left, unless you keep it on its page."
+      title={t('Watch together')}
+      note={t(
+        'The film goes on in the room from the same second, and your queue comes along. A new room is gone soon after everyone has left, unless you keep it on its page.',
+      )}
     >
       <Button
         look="main"
@@ -42,12 +44,12 @@ export function Together({ open, onClose, session }: { open: boolean; onClose: (
         disabled={go.isPending}
         onClick={() => go.mutate(null)}
       >
-        New room
+        {t('New room')}
       </Button>
       {go.error && <Notice tone="bad">{sentence(go.error)}</Notice>}
       {rooms.state === 'ready' && rooms.data.length > 0 && (
         <section className="mt-5">
-          <Heading>Or in one of these</Heading>
+          <Heading>{t('Or in one of these')}</Heading>
           <ul>
             {rooms.data.map((room) => (
               <li key={room.id}>

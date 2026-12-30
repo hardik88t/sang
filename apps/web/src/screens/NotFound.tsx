@@ -1,16 +1,17 @@
+import { t } from '@sang/words';
 import { ButtonLink, Empty, Page } from '@/ui';
 
 export const NotFound = () => (
-  <Page title="Not here" hero>
+  <Page title={t('Not here')} hero>
     <Empty
-      title="There’s nothing at this address"
+      title={t('There’s nothing at this address')}
       action={
         <ButtonLink look="main" href="/">
-          Go home
+          {t('Go home')}
         </ButtonLink>
       }
     >
-      The link may be cut off, or what it led to was deleted.
+      {t('The link may be cut off, or what it led to was deleted.')}
     </Empty>
   </Page>
 );

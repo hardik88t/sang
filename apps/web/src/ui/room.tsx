@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import type { ReactNode } from 'react';
 import { cx } from './cx.ts';
 import { Link } from './link.tsx';
@@ -41,14 +42,19 @@ export function RoomDoor({ room, className, big }: { room: RoomView; className?:
       >
         <span aria-hidden className="absolute inset-x-0 bottom-0 h-2/3 bg-linear-to-t from-black/80 to-transparent" />
         <span className="absolute top-3 left-3 flex h-7 items-center gap-1.5 rounded-full bg-film-shade pr-2.5 pl-2 font-semibold text-micro text-on-film">
-          <span aria-hidden className="live-dot" /> Live
+          <span aria-hidden className="live-dot" /> {t('Live')}
         </span>
         <Faces names={room.here} size={big ? 52 : 44} max={4} onFilm className="absolute top-3 right-3 opacity-90" />
         <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 p-4 pb-4.5 text-on-film">
           <div className="min-w-0 flex-1">
             <h3 className={cx('truncate font-voice', big ? 'text-title laptop:text-display' : 'text-title')}>
-              <Link href={room.href} className={cx(COVER, 'focus-visible:after:outline-on-film')}>
-                <span className="sr-only">{room.inside ? 'Go back to ' : 'Join '}</span>
+              <Link
+                href={room.href}
+                aria-label={
+                  room.inside ? t('Go back to {name}', { name: room.name }) : t('Join {name}', { name: room.name })
+                }
+                className={cx(COVER, 'focus-visible:after:outline-on-film')}
+              >
                 {room.name}
               </Link>
             </h3>
@@ -60,7 +66,7 @@ export function RoomDoor({ room, className, big }: { room: RoomView; className?:
             aria-hidden
             className="grid h-(--control-small) shrink-0 place-items-center rounded-full bg-accent px-5 font-semibold text-label text-on-accent"
           >
-            {room.inside ? 'Go back' : 'Join'}
+            {room.inside ? t('Go back') : t('Join')}
           </span>
         </div>
       </Still>

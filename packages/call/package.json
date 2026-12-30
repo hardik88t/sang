@@ -16,7 +16,8 @@
     "@sang/kit": "workspace:*",
     "@sang/protocol": "workspace:*",
     "@sang/room": "workspace:*",
-    "@sang/room-client": "workspace:*"
+    "@sang/room-client": "workspace:*",
+    "@sang/words": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Button, Emblem, Face, Field, happening, Mark, Notice, PasswordField, type RoomView } from '@/ui';
 
@@ -15,7 +16,7 @@ function Door({
   children: ReactNode;
 }) {
   useEffect(() => {
-    document.title = `${title} · Sang`;
+    document.title = t('{title} · Sang', { title });
   }, [title]);
   const poster = room?.film?.poster;
   return (
@@ -66,10 +67,10 @@ export function SignIn({ busy, error, why, signUps, nameIsEnough, onSignUp, onSi
     onSignIn(name.trim().toLowerCase(), password);
   };
   return (
-    <Door title="Sign in to Sang" note={why ?? 'Films, together, on the same second.'}>
+    <Door title={t('Sign in to Sang')} note={why ?? t('Films, together, on the same second.')}>
       <form onSubmit={submit} className="space-y-4">
         <Field
-          label="Username"
+          label={t('Username')}
           name="username"
           required
           value={name}
@@ -77,7 +78,7 @@ export function SignIn({ busy, error, why, signUps, nameIsEnough, onSignUp, onSi
           {...NAME}
         />
         <PasswordField
-          label="Password"
+          label={t('Password')}
           name="password"
           required={!nameIsEnough}
           autoComplete="current-password"
@@ -86,16 +87,17 @@ export function SignIn({ busy, error, why, signUps, nameIsEnough, onSignUp, onSi
           error={error}
         />
         <Button look="main" type="submit" wide busy={busy}>
-          Sign in
+          {t('Sign in')}
         </Button>
         {signUps ? (
           <Button look="quiet" wide onClick={onSignUp}>
-            Make an account
+            {t('Make an account')}
           </Button>
         ) : (
           <p className="text-center text-muted text-small">
-            New here? Ask whoever runs this Sang for an invite link. They can send you a new way in if you forgot your
-            password, too.
+            {t(
+              'New here? Ask whoever runs this Sang for an invite link. They can send you a new way in if you forgot your password, too.',
+            )}
           </p>
         )}
       </form>
@@ -122,22 +124,24 @@ export function Join({ from, room, setup, busy, error, onJoin }: JoinProps) {
     onJoin({ name: name.trim().toLowerCase(), password, ...(setup ? { code: code.trim() } : {}) });
   };
   const title = setup
-    ? 'Set up Sang'
+    ? t('Set up Sang')
     : room
-      ? `${from ?? 'Someone'} saved you a seat`
+      ? from
+        ? t('{name} saved you a seat', { name: from })
+        : t('Someone saved you a seat')
       : from
-        ? `${from} invites you to Sang`
-        : 'Join Sang';
+        ? t('{name} invites you to Sang', { name: from })
+        : t('Join Sang');
   return (
     <Door
       title={title}
       room={room}
       note={
         setup
-          ? 'The first account runs this Sang.'
+          ? t('The first account runs this Sang.')
           : room
             ? undefined
-            : 'Watch films with friends, wherever everyone is, on the same second.'
+            : t('Watch films with friends, wherever everyone is, on the same second.')
       }
     >
       {room && (
@@ -147,10 +151,10 @@ export function Join({ from, room, setup, busy, error, onJoin }: JoinProps) {
             <p className="truncate font-voice text-heading">{room.name}</p>
             <p className="line-clamp-2 text-muted text-small">
               {room.here.length
-                ? `${happening(room)}`
+                ? happening(room)
                 : room.last
-                  ? `Last watched ${room.last}`
-                  : 'A room to watch together'}
+                  ? t('Last watched {title}', { title: room.last })
+                  : t('A room to watch together')}
             </p>
           </div>
         </div>
@@ -158,7 +162,7 @@ export function Join({ from, room, setup, busy, error, onJoin }: JoinProps) {
       <form onSubmit={submit} className="space-y-4">
         {setup && (
           <Field
-            label="Setup code"
+            label={t('Setup code')}
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -167,29 +171,29 @@ export function Join({ from, room, setup, busy, error, onJoin }: JoinProps) {
           />
         )}
         <Field
-          label="Pick a username"
+          label={t('Pick a username')}
           name="username"
           required
-          hint="2 to 24 letters, numbers, - _ or a dot. Friends see it."
+          hint={t('2 to 24 letters, numbers, - _ or a dot. Friends see it.')}
           value={name}
           onChange={(e) => setName(e.target.value)}
           error={error?.on === 'name' ? error.text : null}
           {...NAME}
         />
         <PasswordField
-          label="Pick a password"
+          label={t('Pick a password')}
           name="new-password"
           required
           minLength={8}
           autoComplete="new-password"
-          hint="At least 8 characters"
+          hint={t('At least 8 characters')}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           error={error?.on === 'password' ? error.text : null}
         />
         {error?.on === 'all' && <Notice tone="bad">{error.text}</Notice>}
         <Button look="main" type="submit" wide busy={busy}>
-          {setup ? 'Make the first account' : room ? `Join ${room.name}` : 'Join'}
+          {setup ? t('Make the first account') : room ? t('Join {name}', { name: room.name }) : t('Join')}
         </Button>
       </form>
     </Door>
@@ -198,11 +202,11 @@ export function Join({ from, room, setup, busy, error, onJoin }: JoinProps) {
 
 /** While a link is looked at, and when that didn't work. */
 export function Looking({ failed, onRetry }: { failed?: string | null; onRetry: () => void }) {
-  if (!failed) return <Door title="Opening your link">{null}</Door>;
+  if (!failed) return <Door title={t('Opening your link')}>{null}</Door>;
   return (
-    <Door title="Your link couldn’t be opened" note={failed}>
+    <Door title={t('Your link couldn’t be opened')} note={failed}>
       <Button look="main" wide onClick={onRetry}>
-        Try again
+        {t('Try again')}
       </Button>
     </Door>
   );
@@ -211,14 +215,14 @@ export function Looking({ failed, onRetry }: { failed?: string | null; onRetry: 
 /** An invite or sign-in link that can't be used, and what to do about it. */
 export function DeadLink({ why, onSignIn }: { why: 'used' | 'expired' | 'unknown'; onSignIn: () => void }) {
   const text = {
-    used: 'This link was already used. It works once.',
-    expired: 'This link has run out. They last a day.',
-    unknown: 'This link doesn’t work any more, or it was cut off when it was copied.',
+    used: t('This link was already used. It works once.'),
+    expired: t('This link has run out. They last a day.'),
+    unknown: t('This link doesn’t work any more, or it was cut off when it was copied.'),
   }[why];
   return (
-    <Door title="This link is closed" note={<>{text} Ask for a new one.</>}>
+    <Door title={t('This link is closed')} note={`${text} ${t('Ask for a new one.')}`}>
       <Button wide onClick={onSignIn}>
-        I have an account
+        {t('I have an account')}
       </Button>
     </Door>
   );
@@ -242,11 +246,11 @@ export function SignInLink({
 }) {
   return (
     <Door
-      title={`Sign in as ${name}?`}
+      title={t('Sign in as {name}?', { name })}
       note={
         current && current !== name
-          ? `You’re signed in as ${current} now. This changes it on this device.`
-          : 'The link works once.'
+          ? t('You’re signed in as {name} now. This changes it on this device.', { name: current })
+          : t('The link works once.')
       }
     >
       <div className="mb-6 flex justify-center">
@@ -259,11 +263,11 @@ export function SignInLink({
       )}
       <div className="space-y-2">
         <Button look="main" wide busy={busy} onClick={onUse}>
-          Sign in as {name}
+          {t('Sign in as {name}', { name })}
         </Button>
         {current && (
           <Button look="quiet" wide onClick={onStay}>
-            Stay {current}
+            {t('Stay {name}', { name: current })}
           </Button>
         )}
       </div>

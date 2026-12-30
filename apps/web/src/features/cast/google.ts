@@ -3,6 +3,7 @@
 // browsers like it, on a computer or an Android phone. The TV runs Google's
 // plain player, which fetches the film by its address.
 // https://developers.google.com/cast/docs/web_sender
+import { t } from '@sang/words';
 import { createFields } from '../playback/player/fields.ts';
 import type { TvNow } from './follow.ts';
 import type { Tv, TvState } from './tv.ts';
@@ -88,7 +89,7 @@ function createGoogleCast(): Tv {
     state.set({
       ready: true,
       found: context()?.getCastState() !== 'NO_DEVICES_AVAILABLE',
-      name: s ? s.getCastDevice().friendlyName || 'TV' : null,
+      name: s ? s.getCastDevice().friendlyName || t('TV') : null,
     });
   }
 

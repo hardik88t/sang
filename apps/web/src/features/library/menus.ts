@@ -1,4 +1,5 @@
 import type { PlaylistDetails, VideoCard } from '@sang/protocol';
+import { t } from '@sang/words';
 import {
   Bookmark,
   CheckCheck,
@@ -54,28 +55,28 @@ export function filmMenu(videos: Iterable<VideoCard>, around: Around): (film: Fi
 function videoMenu(video: VideoCard, { sheets, go, admin, list, playlist, ...around }: Around): MenuGroups {
   const { key, title, site, mine, by, watched, visibility } = video;
   const forget = list && {
-    label: list === 'history' ? 'Remove from history' : 'Take off Continue',
+    label: list === 'history' ? t('Remove from history') : t('Take off Continue'),
     icon: X,
-    note: 'Sang forgets how far you got',
+    note: t('Sang forgets how far you got'),
     onSelect: () => void change((it) => it.forgetPlayed([key])),
   };
   const here = around.here[key];
   if (video.closed) return [[fileLine(video, here)], [forget, deleteLine(video, here)]];
   return [
     [
-      { label: 'Details', icon: Info, onSelect: () => go(videoAt(key)) },
+      { label: t('Details'), icon: Info, onSelect: () => go(videoAt(key)) },
       {
-        label: 'Watch in a room',
+        label: t('Watch in a room'),
         icon: Sofa,
         onSelect: () => sheets.open({ is: 'intoRoom', bring: { title, what: { add: key } } }),
       },
       {
-        label: 'Save to playlist',
+        label: t('Save to playlist'),
         icon: ListPlus,
         onSelect: () => sheets.open({ is: 'save', saving: { title, keys: [key] } }),
       },
       {
-        label: watched ? 'Not watched' : 'Watched',
+        label: watched ? t('Not watched') : t('Watched'),
         icon: watched ? Undo2 : CheckCheck,
         onSelect: () => void change((it) => it.markWatched([key], !watched)),
       },
@@ -85,56 +86,56 @@ function videoMenu(video: VideoCard, { sheets, go, admin, list, playlist, ...aro
       fileLine(video, here),
       site !== 'youtube' &&
         site !== 'sang' && {
-          label: 'Keep a copy in Sang',
+          label: t('Keep a copy in Sang'),
           icon: Bookmark,
-          note: 'So it plays even if the link stops',
+          note: t('So it plays even if the link stops'),
           onSelect: () => void change((it) => it.keepCopy(key)),
         },
     ],
     [
-      mine && { label: 'Rename', icon: Pencil, onSelect: () => sheets.open({ is: 'renameVideo', video }) },
+      mine && { label: t('Rename'), icon: Pencil, onSelect: () => sheets.open({ is: 'renameVideo', video }) },
       mine && {
-        label: 'Who can see it',
+        label: t('Who can see it'),
         icon: LEVEL[visibility ?? 'private'].icon,
         onSelect: () => sheets.open({ is: 'videoLevel', video }),
       },
       visibility &&
         visibility !== 'private' && {
-          label: 'Share',
+          label: t('Share'),
           icon: Share2,
           onSelect: () => void shareIt(title, async () => (await queryClient.fetchQuery(videoQuery(key))).share),
         },
     ],
     [
       playlist && {
-        label: video.hidden ? 'Show to others' : 'Hide from others',
+        label: video.hidden ? t('Show to others') : t('Hide from others'),
         icon: video.hidden ? Eye : EyeOff,
         onSelect: () => void change((it) => it.hideVideos(playlist.id, [key], !video.hidden)),
       },
       playlist &&
         !playlist.follows && {
-          label: `Take out of ${playlist.name}`,
+          label: t('Take out of {name}', { name: playlist.name }),
           icon: ListMinus,
           onSelect: () => void change((it) => it.takeOut(playlist, [key])),
         },
       forget,
       by !== null &&
         visibility === 'unlisted' && {
-          label: 'Take off my list',
+          label: t('Take off my list'),
           icon: X,
-          note: 'Its link opens it again',
+          note: t('Its link opens it again'),
           onSelect: () => void change((it) => it.takeOffShared([video])),
         },
       deleteLine(video, here),
       mine && {
-        label: 'Remove from Library',
+        label: t('Remove from Library'),
         icon: Trash2,
         danger: true,
         onSelect: () => sheets.open({ is: 'removeVideos', from: 'library', keys: [key], title }),
       },
       by !== null &&
         admin && {
-          label: `Remove it from ${by}’s Library`,
+          label: t('Remove it from {by}’s Library', { by }),
           icon: Trash2,
           danger: true,
           onSelect: () => sheets.open({ is: 'removeVideos', from: { by }, keys: [key], title }),
@@ -157,61 +158,61 @@ export function playlistMenu(list: PlaylistDetails, { sheets }: Around, act: Pla
   return [
     [
       {
-        label: 'Watch in a room',
+        label: t('Watch in a room'),
         icon: Sofa,
         disabled: !list.videos,
         onSelect: () => sheets.open({ is: 'intoRoom', bring: { title: name, what: { playlist: id } } }),
       },
       {
-        label: 'Save all to a playlist',
+        label: t('Save all to a playlist'),
         icon: ListPlus,
         disabled: !list.videos,
         onSelect: () => sheets.open({ is: 'save', saving: { title: name, playlist: id } }),
       },
       list.follows !== 'youtube_playlist' && {
-        label: 'Keep copies in Sang',
+        label: t('Keep copies in Sang'),
         icon: Bookmark,
-        note: 'So they play even if their links stop',
+        note: t('So they play even if their links stop'),
         disabled: !list.videos,
         onSelect: () => void change((it) => it.keepCopies(id)),
       },
       page !== null && {
-        label: list.follows === 'youtube_playlist' ? 'Open on YouTube' : 'Open in Google Drive',
+        label: list.follows === 'youtube_playlist' ? t('Open on YouTube') : t('Open in Google Drive'),
         icon: ExternalLink,
         onSelect: () => void window.open(page, '_blank', 'noopener'),
       },
     ],
     [
-      manages && { label: 'Rename', icon: Pencil, onSelect: () => sheets.open({ is: 'renamePlaylist', list }) },
+      manages && { label: t('Rename'), icon: Pencil, onSelect: () => sheets.open({ is: 'renamePlaylist', list }) },
       owner && {
-        label: 'Who can see it',
+        label: t('Who can see it'),
         icon: LEVEL[list.visibility].icon,
         onSelect: () => sheets.open({ is: 'playlistLevel', list }),
       },
       share !== null &&
         list.visibility !== 'private' && {
-          label: 'Share',
+          label: t('Share'),
           icon: Share2,
           onSelect: () => void shareIt(name, async () => share),
         },
       owner &&
         list.visibility !== 'private' && {
-          label: 'Make a new link',
+          label: t('Make a new link'),
           icon: Link2Off,
-          note: 'The old one stops working',
+          note: t('The old one stops working'),
           onSelect: act.onNewLink,
         },
     ],
     [
       !manages &&
         list.visibility === 'unlisted' && {
-          label: 'Take off my list',
+          label: t('Take off my list'),
           icon: X,
-          note: 'Its link opens it again',
+          note: t('Its link opens it again'),
           onSelect: act.onForget,
         },
       manages && {
-        label: 'Delete playlist',
+        label: t('Delete playlist'),
         icon: Trash2,
         danger: true,
         onSelect: () => sheets.open({ is: 'deletePlaylist', list, done: act.onDeleted }),
@@ -223,7 +224,7 @@ export function playlistMenu(list: PlaylistDetails, { sheets }: Around, act: Pla
 async function shareIt(name: string, find: () => Promise<string | null>) {
   try {
     const share = await find();
-    if (share) await shareLink(name, sharedAt(share), 'Link copied');
+    if (share) await shareLink(name, sharedAt(share), t('Link copied'));
   } catch (error) {
     say(sentence(error), { bad: true });
   }

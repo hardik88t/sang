@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { useEffect, useRef } from 'react';
 import { Button } from './button.tsx';
 import { useSteady } from './steady.ts';
@@ -16,7 +17,7 @@ export function More({ onMore, busy, after }: { onMore: () => void; busy?: boole
   return (
     <div ref={end} className="mt-6 flex justify-center">
       <Button busy={busy} onClick={more}>
-        Show more
+        {t('Show more')}
       </Button>
     </div>
   );

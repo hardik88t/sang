@@ -1,3 +1,4 @@
+import type { Said } from '@sang/words';
 import * as z from 'zod/mini';
 import type { Accepts, MessageOf } from './envelope.ts';
 import { SPEEDS } from './numbers.ts';
@@ -126,7 +127,7 @@ export type PlaybackOut =
   | ({ t: 'pb.state'; now: number } & PlaybackState)
   | { t: 'pb.film'; turn: number; film: Film | null }
   /** The answer to `pb.cmd` and `q.cmd`. `no`: it didn't happen, and why. */
-  | { t: 'pb.ack'; id: number; no?: string }
+  | { t: 'pb.ack'; id: number; no?: Said | '' }
   | { t: 'pb.peer'; from: string; data: PeerWord }
   /** `b`: the room's clock when it answered. */
   | { t: 'pb.time'; a: number; b: number };

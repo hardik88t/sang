@@ -1,4 +1,5 @@
 // What waits until the first page is up: keeping the app and the films on this device.
+import { t } from '@sang/words';
 import { router } from '@/app/router.tsx';
 import { say } from '@/ui';
 import { comingHere } from './coming.ts';
@@ -18,7 +19,7 @@ export function start() {
   const tell = () => {
     if (told || !newVersion.get() || isWatching()) return;
     told = true;
-    say('A new version of Sang is ready', { action: { label: 'Reload', onClick: () => location.reload() } });
+    say(t('A new version of Sang is ready'), { action: { label: t('Reload'), onClick: () => location.reload() } });
   };
   newVersion.subscribe(tell);
   router.subscribe('onResolved', tell);
@@ -61,10 +62,10 @@ function tellOfDownloads() {
       const [was = 'waiting', is] = [before?.get(film.key), hereOf(film)];
       if (!isComing(was) || !film.film) continue;
       const { title } = film.film;
-      if (is === 'kept') say(`“${title}” is on this device now`);
-      if (is === 'failed') say(`“${title}” stopped downloading`, { bad: true, action: SEE });
+      if (is === 'kept') say(t('“{title}” is on this device now', { title }));
+      if (is === 'failed') say(t('“{title}” stopped downloading', { title }), { bad: true, action: see() });
     }
     before = new Map(films.map((film) => [film.key, hereOf(film)]));
   });
 }
-const SEE = { label: 'See why', onClick: () => void router.navigate({ to: '/you/downloads' }) };
+const see = () => ({ label: t('See why'), onClick: () => void router.navigate({ to: '/you/downloads' }) });

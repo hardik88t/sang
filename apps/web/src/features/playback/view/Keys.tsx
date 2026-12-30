@@ -1,9 +1,10 @@
+import { t } from '@sang/words';
 import { Sheet } from '@/ui';
 import { KEYS } from '../hands/keys.ts';
 
 export function KeysSheet(sheet: { open: boolean; onClose: () => void }) {
   return (
-    <Sheet {...sheet} title="Keys">
+    <Sheet {...sheet} title={t('Keys')}>
       <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-2.5">
         {KEYS.map(([keys, means]) => (
           <div key={keys} className="contents">
@@ -12,7 +13,7 @@ export function KeysSheet(sheet: { open: boolean; onClose: () => void }) {
                 {keys}
               </kbd>
             </dt>
-            <dd className="text-label">{means}</dd>
+            <dd className="text-label">{t(means)}</dd>
           </div>
         ))}
       </dl>

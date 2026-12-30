@@ -1,3 +1,4 @@
+import type { Said } from '@sang/words';
 import * as z from 'zod/mini';
 import { Role, Username } from '../common.ts';
 import { RoomRules } from './rooms.ts';
@@ -63,7 +64,7 @@ export const OwnSession = z.object({
 export type OwnSession = z.infer<typeof OwnSession>;
 
 /** As typed. What a new one must be like, the server says in words. */
-export const Password = z.string().check(z.maxLength(1000, 'That password is too long'));
+export const Password = z.string().check(z.maxLength(1000, 'That password is too long' satisfies Said));
 /** What stands after the # in an invite or a sign-in link. */
 const Word = z.string().check(z.maxLength(200));
 

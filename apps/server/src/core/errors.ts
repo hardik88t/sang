@@ -1,24 +1,27 @@
 import { CLOSE, ERROR_STATUS, type ErrorBody, type ErrorCode } from '@sang/protocol';
+import type { Said } from '@sang/words';
 import { DrizzleQueryError } from 'drizzle-orm';
 
 /** Something the person can be told. Anything else that is thrown is a bug, and they get "broken". */
 export class Refused extends Error {
+  declare message: Said;
   readonly code: ErrorCode;
   readonly more: { field?: string; wait?: number };
 
-  constructor(code: ErrorCode, text: string, more: { field?: string; wait?: number } = {}) {
+  constructor(code: ErrorCode, text: Said, more: { field?: string; wait?: number } = {}) {
     super(text);
     this.code = code;
     this.more = more;
   }
 }
 
-export const refuse = (code: ErrorCode, text: string, more?: { field?: string; wait?: number }): never => {
+export const refuse = (code: ErrorCode, text: Said, more?: { field?: string; wait?: number }): never => {
   throw new Refused(code, text, more);
 };
 
 /** Never says whether it isn't there or isn't for you. */
-export const gone = (what: string): never => refuse('gone', `This ${what} isn't there, or isn't shared with you`);
+export const gone = (what: 'room' | 'playlist' | 'video'): never =>
+  refuse('gone', `This ${what} isn’t there, or isn’t shared with you`);
 
 /** What went wrong and where in the code: never an address, a body, or what somebody typed. */
 export function forLog(error: unknown): string {
@@ -35,7 +38,7 @@ export function errorResponse(error: unknown, where: string): Response {
   else {
     const id = crypto.randomUUID().slice(0, 8);
     console.error(JSON.stringify({ id, where, error: forLog(error) }));
-    body = { code: 'broken', text: `Something went wrong on our side (${id})`, id };
+    body = { code: 'broken', text: `Something went wrong on our side (${id})` satisfies Said, id };
   }
   const headers = new Headers({ 'cache-control': 'no-store' });
   if (body.wait) headers.set('retry-after', String(Math.ceil(body.wait)));

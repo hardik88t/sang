@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { ArrowLeft, CloudOff, RefreshCw } from 'lucide-react';
 import { createContext, type ReactNode, use, useEffect, useId, useState } from 'react';
 import { Button, type Icon } from './button.tsx';
@@ -35,7 +36,7 @@ interface PageProps {
 export function Page({ title, mark, back, note, actions, hero, width = 'full', children }: PageProps) {
   const end = use(BarEnd);
   useEffect(() => {
-    document.title = title === 'Home' ? 'Sang' : `${title} · Sang`;
+    document.title = title === t('Home') ? 'Sang' : t('{title} · Sang', { title });
   }, [title]);
   const drawn = !mark && !hero;
   return (
@@ -51,16 +52,14 @@ export function Page({ title, mark, back, note, actions, hero, width = 'full', c
           {back && (
             <Link
               href={back.href}
+              aria-label={t('Back to {place}', { place: back.label })}
               className={cx(
                 'tap -ml-2.5 flex h-(--control-small) shrink-0 items-center gap-1.5 rounded-full px-2.5 text-label text-muted active:bg-raised mouse:hover:bg-raised mouse:hover:text-text',
                 !hero && 'side:mr-1',
               )}
             >
               <ArrowLeft size={22} aria-hidden className="text-text" />
-              <span className={hero ? undefined : 'sr-only'}>
-                <span className="sr-only">Back to </span>
-                {back.label}
-              </span>
+              {hero && <span>{back.label}</span>}
             </Link>
           )}
           <div className="min-w-0 flex-1">
@@ -108,7 +107,8 @@ export function Heading({
           href={more.href}
           className="tap flex h-9 items-center px-1 font-semibold text-label text-muted mouse:hover:text-text"
         >
-          See all<span className="sr-only"> {more.label}</span>
+          {t('See all')}
+          <span className="sr-only"> {more.label}</span>
         </Link>
       )}
     </div>
@@ -228,8 +228,8 @@ export function PageState<T>({
   if (of.state === 'offline') {
     return (
       offline ?? (
-        <Empty icon={CloudOff} title="You’re offline">
-          This page needs the internet. It opens by itself when you’re back.
+        <Empty icon={CloudOff} title={t('You’re offline')}>
+          {t('This page needs the internet. It opens by itself when you’re back.')}
         </Empty>
       )
     );
@@ -238,14 +238,14 @@ export function PageState<T>({
     <div role="alert">
       <Empty
         icon={RefreshCw}
-        title="Couldn’t reach Sang"
+        title={t('Couldn’t reach Sang')}
         action={
           <Button look="main" busy={of.busy} onClick={of.retry}>
-            Try again
+            {t('Try again')}
           </Button>
         }
       >
-        {of.text ?? 'Nothing is lost: your films and rooms are safe.'}
+        {of.text ?? t('Nothing is lost: your films and rooms are safe.')}
       </Empty>
     </div>
   );
@@ -261,7 +261,7 @@ export function Waiting({ children }: { children: ReactNode }) {
   return (
     <div aria-busy="true">
       <p role="status" className={slow ? 'mb-4 text-label text-muted' : 'sr-only'}>
-        {slow ? 'Still loading. The connection is slow.' : 'Loading'}
+        {slow ? t('Still loading. The connection is slow.') : t('Loading')}
       </p>
       <div aria-hidden>{children}</div>
     </div>

@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Bookmark, CirclePlay, Library, LoaderCircle, PictureInPicture2, RotateCcw, Tv, VolumeX } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
@@ -41,7 +42,11 @@ export function Cover({ playback: { player }, said }: { playback: Playback; said
   const away = on === 'tv' || movie.small;
   const hidden = stage === 'opening' || stage === 'failed' || covered || away || (stage === 'none' && opening);
   const comingIn = stage === 'none' && !view;
-  const words = opening ? `Opening ${opening.title}` : pct !== null ? `Getting it ready to play here · ${pct}%` : null;
+  const words = opening
+    ? t('Opening {title}', { title: opening.title })
+    : pct !== null
+      ? t('Getting it ready to play here · {pct}%', { pct })
+      : null;
   return (
     <div className="pointer-events-none absolute inset-0">
       {hidden && (
@@ -103,21 +108,23 @@ function useCopy(key: string | undefined, broken: Reason | undefined, here: () =
 function Failed({ movie: { film, failed }, again, onPick }: { movie: Movie; again: () => void; onPick: () => void }) {
   const copy = useCopy(film?.key, failed?.why, again);
   return (
-    <Card title={copy.coming ?? [failed?.text ?? 'This film didn’t load.', copy.why].filter(Boolean).join(' ')}>
+    <Card title={copy.coming ?? [failed?.text ?? t('This film didn’t load.'), copy.why].filter(Boolean).join(' ')}>
       {!copy.coming && failed?.why !== 'picture' && (
         <Button look="main" small icon={RotateCcw} onClick={again}>
-          Try again
+          {t('Try again')}
         </Button>
       )}
       {copy.keep && (
         <Button look="film" small icon={Bookmark} onClick={copy.keep}>
-          <span>
-            Keep a copy<span className="[@container_(max-width:480px)]:sr-only"> in Sang</span>
+          {/* Where it's narrow the short one shows, and both are read out. */}
+          <span className="[@container_(max-width:480px)]:sr-only">{t('Keep a copy in Sang')}</span>
+          <span aria-hidden className="hidden [@container_(max-width:480px)]:inline">
+            {t('Keep a copy')}
           </span>
         </Button>
       )}
       <Button look="film" small icon={Library} onClick={onPick}>
-        Pick another
+        {t('Pick another')}
       </Button>
     </Card>
   );
@@ -136,9 +143,9 @@ export function CoverButtons({ playback: { player }, onPick }: { playback: Playb
   if (movie.stage === 'failed') return <Failed movie={movie} again={player.again} onPick={onPick} />;
   if (movie.tap === 'all')
     return (
-      <Card title={view?.playing ? 'It’s playing. Join in' : 'Tap to start'}>
+      <Card title={view?.playing ? t('It’s playing. Join in') : t('Tap to start')}>
         <Button look="main" icon={CirclePlay} onClick={() => player.do({ do: 'play' })}>
-          Play
+          {t('Play')}
         </Button>
       </Card>
     );
@@ -147,23 +154,23 @@ export function CoverButtons({ playback: { player }, onPick }: { playback: Playb
       <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--foot,0px)+12%)] grid place-items-center">
         {/* A touch goes through it to the film, where any first touch brings the sound. Pressed, it's for keys. */}
         <Button look="film" icon={VolumeX} onClick={() => player.setMuted(false)}>
-          Tap for sound
+          {t('Tap for sound')}
         </Button>
       </div>
     );
   if (movie.on === 'tv')
     return (
-      <Card title={`Playing on ${player.tv?.state.get().name ?? 'the TV'}`}>
+      <Card title={t('Playing on {tv}', { tv: player.tv?.state.get().name ?? t('the TV') })}>
         <Button look="film" small icon={Tv} onClick={() => player.tv?.leave()}>
-          Play here again
+          {t('Play here again')}
         </Button>
       </Card>
     );
   if (movie.small && movie.on === 'video')
     return (
-      <Card title="The film is in the small window">
+      <Card title={t('The film is in the small window')}>
         <Button look="film" small icon={PictureInPicture2} onClick={() => void player.toggleSmall()}>
-          Bring it back
+          {t('Bring it back')}
         </Button>
       </Card>
     );

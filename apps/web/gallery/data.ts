@@ -1,9 +1,10 @@
 // Made-up films, rooms and people. Nothing here is anybody's.
 
 import type { Account, AdminRoom, RoomDetails } from '@sang/protocol';
+import { heard, t } from '@sang/words';
 import type { CopyView, StorageProps } from '@/screens/admin/Storage.tsx';
 import type { VideoData } from '@/screens/video/Video.tsx';
-import type { FilmView, Loaded, PlaylistView, RoomView } from '@/ui';
+import { type FilmView, type Loaded, type PlaylistView, type RoomView, span } from '@/ui';
 import { long, person } from './long.ts';
 
 const art = (n: string) => `/art/${n}.jpg`;
@@ -21,13 +22,16 @@ export const FILMS = long({
   lantern: film('lantern', 'The Lantern Keeper', 6720, { at: 3300, sub: undefined }),
   tide: film('tide', 'Tidewater', 5880, { here: true }),
   orchard: film('orchard', 'A Year in the Orchard', 6140, { sub: 'YouTube' }),
-  ember: film('ember', 'Ember Road', 5460, { at: 610, sub: 'In Friday films and 2 more · Google Drive' }),
+  ember: film('ember', 'Ember Road', 5460, {
+    at: 610,
+    sub: `${t('In {name} and {n} more', { name: 'Friday films', n: 2 })} · Google Drive`,
+  }),
   snowline: film('snowline', 'Above the Snowline', 7010, { at: 5200 }),
   paper: film('paper', 'Paper Boats', 1290, { watched: true }),
   neon: film('neon', 'Neon District, the director’s cut with commentary and deleted scenes', 9120),
   desert: film('desert', 'Salt and Dust', 6480, { sub: 'YouTube' }),
   forest: film('forest', 'The Quiet Forest', 3120),
-  harbour: film('harbour', 'Harbour Lights', 5700, { trouble: 'Link may have expired' }),
+  harbour: film('harbour', 'Harbour Lights', 5700, { trouble: t('It didn’t open the last time') }),
   garden: film('garden', 'Peonies', 1500, { at: 1200, sub: 'YouTube' }),
   orbit: film('orbit', 'Low Orbit', 8100, { at: 900 }),
   lost: film('lost', 'Letters from the Lighthouse', 4300, { poster: null }),
@@ -44,7 +48,7 @@ export const ROOMS: RoomView[] = long([
     href: '/r/friday',
     here: ['mira', 'leo', 'noor'],
     film: { title: F.lantern.title, poster: art('lantern'), at: 2460, length: 6720, playing: true },
-    facts: ['Unlisted', 'Up to 6'],
+    facts: [t('Unlisted'), t('Up to {n}', { n: 6 })],
   },
   {
     id: 'club',
@@ -52,11 +56,32 @@ export const ROOMS: RoomView[] = long([
     href: '/r/club',
     here: ['theo'],
     film: { title: F.snowline.title, poster: art('snowline'), at: 5200, length: 7010, playing: false },
-    facts: ['Public', 'by mira'],
+    facts: [t('Public'), t('by {owner}', { owner: 'mira' })],
   },
-  { id: 'far', name: 'Long distance', href: '/r/far', here: [], last: 'Tidewater', facts: ['Private', 'Up to 2'] },
-  { id: 'matinee', name: 'Sunday matinee', href: '/r/matinee', here: [], last: 'Peonies', facts: ['Public', 'by leo'] },
-  { id: 'toons', name: 'Cartoons', href: '/r/toons', here: [], last: null, facts: ['Unlisted', 'Up to 4'] },
+  {
+    id: 'far',
+    name: 'Long distance',
+    href: '/r/far',
+    here: [],
+    last: 'Tidewater',
+    facts: [t('Private'), t('Up to {n}', { n: 2 })],
+  },
+  {
+    id: 'matinee',
+    name: 'Sunday matinee',
+    href: '/r/matinee',
+    here: [],
+    last: 'Peonies',
+    facts: [t('Public'), t('by {owner}', { owner: 'leo' })],
+  },
+  {
+    id: 'toons',
+    name: 'Cartoons',
+    href: '/r/toons',
+    here: [],
+    last: null,
+    facts: [t('Unlisted'), t('Up to {n}', { n: 4 })],
+  },
 ]);
 export const PLAYLISTS: Array<PlaylistView & { films: FilmView[] }> = long([
   {
@@ -65,7 +90,7 @@ export const PLAYLISTS: Array<PlaylistView & { films: FilmView[] }> = long([
     href: '/playlist/fri',
     videos: 14,
     posters: [art('ember'), art('harbour'), art('neon')],
-    sub: 'Unlisted',
+    sub: t('Unlisted'),
     films: [F.neon, plain(F.ember), F.harbour, F.lost, F.desert, plain(F.lantern)],
   },
   {
@@ -74,7 +99,7 @@ export const PLAYLISTS: Array<PlaylistView & { films: FilmView[] }> = long([
     href: '/playlist/slow',
     videos: 5,
     posters: [art('orchard'), art('forest'), art('garden')],
-    sub: 'Private',
+    sub: t('Private'),
     films: [F.orchard, F.forest, plain(F.garden), F.paper, F.tide],
   },
   {
@@ -83,16 +108,16 @@ export const PLAYLISTS: Array<PlaylistView & { films: FilmView[] }> = long([
     href: '/playlist/kids',
     videos: 2,
     posters: [art('paper'), art('orbit')],
-    sub: 'Public',
+    sub: t('Public'),
     films: [F.paper, plain(F.orbit)],
   },
 ]);
 export const GOING: FilmView[] = [F.lantern, F.snowline, F.orbit, F.garden, F.ember];
 export const LOOSE: FilmView[] = [F.forest, F.neon, F.lost, F.harbour];
 export const SHARED: FilmView[] = [
-  { ...F.desert, sub: 'From mira' },
-  { ...plain(F.snowline), sub: 'From mira' },
-  { ...F.tide, sub: 'From leo' },
+  { ...F.desert, sub: t('From {by}', { by: 'mira' }) },
+  { ...plain(F.snowline), sub: t('From {by}', { by: 'mira' }) },
+  { ...F.tide, sub: t('From {by}', { by: 'leo' }) },
 ];
 export const NOW = Date.UTC(2026, 11, 29, 18, 0);
 export const DAY = 86_400_000;
@@ -138,16 +163,22 @@ const COPIES: CopyView[] = long([
   copy('snowline', 11.8e9, 1, { goesAt: null, keep: 'forever', by: 'mira' }),
   copy('tide', 7.1e9, 2, {
     shrink: 'going',
-    job: { doing: 'Making it smaller', state: 'running', part: 0.34, onCancel: () => {} },
+    job: { doing: t('Making it smaller'), state: 'running', part: 0.34, onCancel: () => {} },
   }),
   copy('harbour', 0, 3, {
     by: 'leo',
-    job: { doing: '', state: 'failed', why: 'The site stopped answering partway.', onRetry: () => {} },
+    job: { doing: '', state: 'failed', why: heard('The link kept dropping. Try again later'), onRetry: () => {} },
   }),
   copy('orbit', 2.6e9, 4, { goesAt: NOW + DAY * 6, keep: 'week', by: 'mira' }),
   copy('paper', 3.3e9, 5, {
     by: 'noor',
-    job: { doing: 'Copying', state: 'running', part: 0.38, partly: 'plays up to 8 min', onCancel: () => {} },
+    job: {
+      doing: t('Copying'),
+      state: 'running',
+      part: 0.38,
+      partly: t('plays up to {time}', { time: span(480) }),
+      onCancel: () => {},
+    },
   }),
   copy('desert', 9.4e9, 6, {
     goesAt: NOW + DAY * 21,
@@ -194,7 +225,7 @@ export const SOUND: VideoData['sound'] = {
   add: 'yes',
   tracks: [
     { id: 'hi', label: 'Hindi', note: '48 MB', mine: true },
-    { id: 'ta', label: 'Tamil', note: `From ${person('ravi')}`, mine: false },
+    { id: 'ta', label: 'Tamil', note: t('From {by}', { by: person('ravi') }), mine: false },
   ],
-  coming: [{ id: 1, label: 'English', job: { doing: 'Sending', state: 'running', part: 0.6, onCancel: () => {} } }],
+  coming: [{ id: 1, label: 'English', job: { doing: t('Sending'), state: 'running', part: 0.6, onCancel: () => {} } }],
 };

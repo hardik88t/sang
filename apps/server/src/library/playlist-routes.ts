@@ -27,9 +27,11 @@ import { googleOf, tell } from './sites.ts';
 import { refreshSource } from './sources.ts';
 import { putIn } from './videos.ts';
 
-async function ownerOnly(db: Db, viewer: Viewer, id: string, what: string) {
+async function ownerOnly(db: Db, viewer: Viewer, id: string) {
   const found = await findPlaylist(db, viewer, id);
-  return may('playlist', found.role, 'level') ? found : refuse('not_allowed', `Only whoever made the playlist ${what}`);
+  return may('playlist', found.role, 'level')
+    ? found
+    : refuse('not_allowed', 'Only whoever made the playlist chooses who sees it');
 }
 
 export function playlistRoutes(app: App) {
@@ -62,7 +64,7 @@ export function playlistRoutes(app: App) {
     const { row } =
       input.visibility === undefined
         ? await managePlaylist(db, viewer, input.id)
-        : await ownerOnly(db, viewer, input.id, 'chooses who sees it');
+        : await ownerOnly(db, viewer, input.id);
     const change = {
       ...(input.name === undefined ? {} : { name: input.name }),
       ...(input.visibility === undefined ? {} : { visibility: input.visibility }),
@@ -131,7 +133,7 @@ export function playlistRoutes(app: App) {
   });
 
   implement(app, r.newLink, async ({ db, viewer, input }) => {
-    const { row } = await ownerOnly(db, viewer, input.id, 'chooses who sees it');
+    const { row } = await ownerOnly(db, viewer, input.id);
     const share = randomId(20);
     await db.update(playlists).set({ shareKey: share }).where(eq(playlists.id, row.id));
     return { share };

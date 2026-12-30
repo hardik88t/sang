@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { say } from '@/ui';
 
 /** Puts a link on the clipboard and says so. */
@@ -25,4 +26,4 @@ export const canSend = () => 'share' in navigator && matchMedia('(pointer: coars
 
 /** The same for a page of ours. */
 export const shareLink = (name: string, path: string, said: string) =>
-  sendLink(`${location.origin}${path}`, `${name} on Sang`, said);
+  sendLink(`${location.origin}${path}`, t('{name} on Sang', { name }), said);

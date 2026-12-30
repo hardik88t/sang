@@ -1,4 +1,5 @@
 // The pictures of the keyboard guide, drawn by hand. The names on them are those of Android's own keyboard.
+import { type Phrase, t } from '@sang/words';
 import type { ReactNode } from 'react';
 
 const BOARD = 'var(--raised)';
@@ -81,8 +82,11 @@ const Arrow = ({ d, head }: { d: string; head: string }) => (
   </g>
 );
 
+/** Drawn when it's shown: by then the page has its language. */
+const Floating = () => t('Floating');
+
 /** How it goes, in order. */
-export const STEPS: { title: string; text: string; art: ReactNode }[] = [
+export const STEPS: { title: Phrase; text: Phrase; art: ReactNode }[] = [
   {
     title: 'Tap the four squares',
     text: 'Tap the chat box first. The button is at the top left of your keyboard.',
@@ -125,7 +129,7 @@ export const STEPS: { title: string; text: string; art: ReactNode }[] = [
         <rect x="88" y="24" width="24" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
         <path d="M92.5 29h15M96 33.5h8M94 43h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         <text x="100" y="55" textAnchor="middle" fontSize="8.5" fontWeight="600" fill="currentColor">
-          Floating
+          <Floating />
         </text>
       </>
     ),

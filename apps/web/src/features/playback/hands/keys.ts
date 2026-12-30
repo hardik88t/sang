@@ -1,6 +1,7 @@
 // The keyboard. A key with Ctrl, Cmd or Alt belongs to the browser, and one
 // typed into a field belongs to the field.
 import { SPEEDS } from '@sang/protocol';
+import type { Phrase } from '@sang/words';
 
 export type KeyMeans =
   | { do: 'toggle' }
@@ -34,14 +35,14 @@ export interface Key {
   altKey: boolean;
 }
 
-/** For the list of keys. */
-export const KEYS: ReadonlyArray<readonly [keys: string, means: string]> = [
-  ['Space or K', 'Play or pause'],
+/** For the list of keys. They're called what stands on them, in every language. */
+export const KEYS: ReadonlyArray<readonly [keys: string, means: Phrase]> = [
+  ['Space, K', 'Play or pause'],
   ['J, L', '10 seconds back, on'],
   ['← →', '5 seconds back, on'],
   ['↑ ↓', 'Louder, quieter'],
   ['< >', 'Slower, faster, for everyone'],
-  ['0 to 9', 'To that tenth of the video'],
+  ['0 – 9', 'To that tenth of the video'],
   ['N', 'Next in the queue'],
   ['C', 'Captions'],
   ['M', 'Mute'],
@@ -50,7 +51,7 @@ export const KEYS: ReadonlyArray<readonly [keys: string, means: string]> = [
   ['I', 'Mini player'],
   ['P', 'Picture-in-picture'],
   ['R', 'Emojis'],
-  ['Shift + 1 to 8', 'Send that emoji'],
+  ['Shift + 1 – 8', 'Send that emoji'],
   ['Shift + C', 'Chat'],
   ['/', 'Add videos'],
   ['?', 'This list'],

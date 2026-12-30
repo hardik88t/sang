@@ -91,7 +91,7 @@ export function press(d: Step, cmd: PlayCommand, p: Watcher, when: Ms) {
       if (cmd.rate === s.line.rate && !s.boost) return;
       setRate(d, cmd.rate);
       s.boost = null; // a chosen speed outlasts a hold
-      d.say(`${p.name} set the speed to ${cmd.rate === 1 ? 'normal' : `${cmd.rate}×`}`);
+      d.say(cmd.rate === 1 ? `${p.name} set the speed to normal` : `${p.name} set the speed to ${cmd.rate}×`);
       return;
     case 'boost':
       if (!cmd.on) return endBoost(d, p.id);

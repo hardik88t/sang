@@ -1,3 +1,4 @@
+import type { Said } from '@sang/words';
 import * as z from 'zod/mini';
 import type { RoomRules } from '../http/rooms.ts';
 import type { MessageOf } from './envelope.ts';
@@ -51,7 +52,7 @@ export type RoomHostOut =
   | { t: 'room.people'; people: Person[] }
   | { t: 'room.info'; room: RoomInfo }
   | { t: 'room.ack'; cid: string }
-  | { t: 'room.no'; code: RoomNo; text: string };
+  | { t: 'room.no'; code: RoomNo; text: Said };
 
 /** Something asked for that didn't happen. */
 export type RoomNo = 'bad_message' | 'off' | 'full' | 'gone' | 'not_now';

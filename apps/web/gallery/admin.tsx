@@ -1,4 +1,5 @@
 import type { KeySays } from '@sang/protocol';
+import { t } from '@sang/words';
 import { useState } from 'react';
 import { Admin } from '@/screens/admin/Admin.tsx';
 import { AdminLog } from '@/screens/admin/Log.tsx';
@@ -44,7 +45,7 @@ export function AdminScreen({
               storage: keySays !== 'none',
             },
           },
-          storage: '31 GB of 40 GB',
+          storage: t('{used} of {limit}', { used: '31 GB', limit: '40 GB' }),
         })}
         onInvite={nope}
         onEndInvite={nope}
@@ -77,9 +78,15 @@ export function AdminScreen({
         of={of(
           {
             lines: [
-              { id: '1', who: ME, did: 'closed the room Cartoons', when: '21:40', day: 'Today' },
-              { id: '2', who: ME, did: 'made theo a trusted person', when: '18:02', day: 'Today' },
-              { id: '3', who: ME, did: 'made an invite link', when: '09:15', day: 'Yesterday' },
+              {
+                id: '1',
+                who: ME,
+                did: t('closed {room}, a room of {whom}', { room: 'Cartoons', whom: 'mira' }),
+                when: '21:40',
+                day: t('Today'),
+              },
+              { id: '2', who: ME, did: t('trusted {whom}', { whom: 'theo' }), when: '18:02', day: t('Today') },
+              { id: '3', who: ME, did: t('made an invite link'), when: '09:15', day: t('Yesterday') },
             ],
           },
           { lines: [] },

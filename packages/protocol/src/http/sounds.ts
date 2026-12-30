@@ -1,3 +1,4 @@
+import type { Said } from '@sang/words';
 import * as z from 'zod/mini';
 import { pieceRoute, route } from './route.ts';
 
@@ -29,7 +30,7 @@ export const sounds = {
     in: z.object({
       /** The file's, which becomes what it's called. */
       name: z.string().check(z.maxLength(300)),
-      size: z.int().check(z.gte(1, 'That file is empty')),
+      size: z.int().check(z.gte(1, 'That file is empty' satisfies Said)),
     }),
     out: z.object({ id: z.string(), piece: z.number() }),
   }),

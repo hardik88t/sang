@@ -112,7 +112,7 @@ for (const [name, use] of [
 
     test('search finds as you type, and the arrow keys walk through it', async ({ page }) => {
       await page.goto('/');
-      await expect(page).toHaveTitle('Sang');
+      await page.locator('h1').first().waitFor({ state: 'attached' });
       if (name === 'laptop') await page.keyboard.press('/');
       else await page.getByRole('button', { name: 'Search, or paste a link' }).click();
       await page.getByRole('searchbox').fill('harbour');

@@ -15,7 +15,8 @@
     "@sang/kit": "workspace:*",
     "@sang/protocol": "workspace:*",
     "@sang/room": "workspace:*",
-    "@sang/room-client": "workspace:*"
+    "@sang/room-client": "workspace:*",
+    "@sang/words": "workspace:*"
   },
   "devDependencies": {
     "zod": "catalog:"

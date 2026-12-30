@@ -1,4 +1,5 @@
 import { routes } from '@sang/protocol';
+import { t } from '@sang/words';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams, useRouteContext } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
@@ -89,7 +90,9 @@ export function RoomDetailsPage() {
         onKeep={(kept) => change.mutate({ kept })}
         onRules={(rules) => change.mutate({ rules })}
         onMost={(maxPeople) => change.mutate({ maxPeople })}
-        onBlock={(name) => person.mutate({ how: 'block', name }, { onSuccess: () => say(`Blocked ${name}`) })}
+        onBlock={(name) =>
+          person.mutate({ how: 'block', name }, { onSuccess: () => say(t('Blocked {name}', { name })) })
+        }
         onDelete={() => show('delete')}
       />
       {data && (

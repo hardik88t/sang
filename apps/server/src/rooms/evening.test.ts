@@ -84,7 +84,7 @@ class Evening {
     asks: {
       'film.open': ({ key, title }) =>
         key === 'url:bad'
-          ? { ok: false, text: 'No' }
+          ? { ok: false, text: 'Couldn’t reach that link.' }
           : { ok: true, key, title: title ?? '', kind: 'film', length: LENGTH },
       'progress.save': () => {},
     },

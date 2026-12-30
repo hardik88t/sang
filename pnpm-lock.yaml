@@ -78,6 +78,9 @@ importers:
       '@sang/sync':
         specifier: workspace:*
         version: link:../../packages/sync
+      '@sang/words':
+        specifier: workspace:*
+        version: link:../../packages/words
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261225.1)
@@ -157,6 +160,9 @@ importers:
       '@sang/sync':
         specifier: workspace:*
         version: link:../../packages/sync
+      '@sang/words':
+        specifier: workspace:*
+        version: link:../../packages/words
       '@tanstack/react-query':
         specifier: 5.109.0
         version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
@@ -260,6 +266,9 @@ importers:
       '@sang/room-client':
         specifier: workspace:*
         version: link:../room-client
+      '@sang/words':
+        specifier: workspace:*
+        version: link:../words
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
@@ -307,6 +316,9 @@ importers:
       '@sang/film-jobs':
         specifier: workspace:*
         version: link:../film-jobs
+      '@sang/words':
+        specifier: workspace:*
+        version: link:../words
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
@@ -326,6 +338,9 @@ importers:
       '@sang/room-client':
         specifier: workspace:*
         version: link:../room-client
+      '@sang/words':
+        specifier: workspace:*
+        version: link:../words
     devDependencies:
       '@sang/call':
         specifier: workspace:*
@@ -333,6 +348,9 @@ importers:
 
   packages/protocol:
     dependencies:
+      '@sang/words':
+        specifier: workspace:*
+        version: link:../words
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -345,6 +363,9 @@ importers:
       '@sang/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@sang/words':
+        specifier: workspace:*
+        version: link:../words
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -377,10 +398,15 @@ importers:
       '@sang/room-client':
         specifier: workspace:*
         version: link:../room-client
+      '@sang/words':
+        specifier: workspace:*
+        version: link:../words
     devDependencies:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+
+  packages/words: {}
 
   tools:
     devDependencies:

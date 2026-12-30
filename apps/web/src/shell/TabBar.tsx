@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Plus } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { cx, Link } from '@/ui';
@@ -45,14 +46,14 @@ export function TabBar({
               <span className="-top-0.5 -right-1 absolute size-2.5 rounded-full border-2 border-surface bg-accent-text" />
             )}
           </span>
-          {p.label}
+          {t(p.label)}
         </Link>
       </li>
     );
   };
   return (
     <nav
-      aria-label="Main"
+      aria-label={t('Main')}
       className="fixed inset-x-0 bottom-0 z-30 border-line border-t bg-surface pb-(--safe-b) side:hidden"
     >
       <ul className="mx-auto flex max-w-lg px-1">
@@ -61,7 +62,7 @@ export function TabBar({
           <button
             type="button"
             onClick={onAdd}
-            aria-label="Play or add"
+            aria-label={t('Play or add')}
             className="tap grid size-11 place-items-center rounded-full bg-raised transition-[scale] duration-(--press) active:scale-95 active:bg-pressed"
           >
             <Plus size={24} aria-hidden />

@@ -1,4 +1,6 @@
 // The sound tracks inside a film's own file, and names to tell them apart by.
+import { locale, t } from '@sang/words';
+
 export interface FileTrack {
   /** 1 for the file's first sound track, 2 for the second… */
   number: number;
@@ -12,7 +14,7 @@ export interface FileTrack {
 function languageName(code: string): string {
   if (!code || code === 'und') return '';
   try {
-    return new Intl.DisplayNames(undefined, { type: 'language', fallback: 'none' }).of(code) || '';
+    return new Intl.DisplayNames(locale(), { type: 'language', fallback: 'none' }).of(code) || '';
   } catch {
     return '';
   }
@@ -20,14 +22,16 @@ function languageName(code: string): string {
 
 /** The language, then the file's own name for the track. */
 export function labelTracks(tracks: ReadonlyArray<Pick<FileTrack, 'number' | 'language' | 'name'>>): string[] {
-  const base = tracks.map((t) => {
-    const lang = languageName(t.language);
-    const name = t.name?.trim() || '';
-    if (!lang) return name || `Track ${t.number}`;
+  const base = tracks.map((track) => {
+    const lang = languageName(track.language);
+    const name = track.name?.trim() || '';
+    if (!lang) return name || t('Track {number}', { number: track.number });
     return name && !name.toLowerCase().includes(lang.toLowerCase()) ? `${lang} (${name})` : name || lang;
   });
   return base.map((label, i) =>
-    base.filter((l) => l === label).length > 1 ? `${label}, track ${tracks[i]?.number}` : label,
+    base.filter((l) => l === label).length > 1
+      ? t('{label}, track {number}', { label, number: tracks[i]?.number ?? i + 1 })
+      : label,
   );
 }
 

@@ -1,4 +1,5 @@
 // What a message holds besides its words: moments of the film to tap, and a video link.
+import { t } from '@sang/words';
 
 export interface Piece {
   /** Where in the message it begins. */
@@ -52,7 +53,9 @@ export const isMoment = (text: string) => /^\.(\s|$)/.test(text);
 
 export const typingText = (names: readonly string[]) =>
   names.length > 2
-    ? 'Several people are typing…'
+    ? t('Several people are typing…')
     : names.length
-      ? `${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} typing…`
+      ? names.length > 1
+        ? t('{first} and {second} are typing…', { first: names[0] ?? '', second: names[1] ?? '' })
+        : t('{name} is typing…', { name: names[0] ?? '' })
       : '';

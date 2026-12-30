@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import {
   AudioLines,
   Bookmark,
@@ -80,9 +81,9 @@ export function Video(p: VideoProps) {
   const { of } = p;
   return (
     <Page
-      title={of.state === 'ready' && of.data ? of.data.title : 'Video'}
+      title={of.state === 'ready' && of.data ? of.data.title : t('Video')}
       hero
-      back={p.back ?? { href: '/library?tab=videos', label: 'Library' }}
+      back={p.back ?? { href: '/library?tab=videos', label: t('Library') }}
       width="detail"
     >
       <PageState
@@ -98,14 +99,14 @@ export function Video(p: VideoProps) {
           if (!v)
             return (
               <Empty
-                title="There’s no video here"
+                title={t('There’s no video here')}
                 action={
                   <Button look="main" onClick={() => history.back()}>
-                    Go back
+                    {t('Go back')}
                   </Button>
                 }
               >
-                It was removed, or it’s private.
+                {t('It was removed, or it’s private.')}
               </Empty>
             );
           return (
@@ -113,29 +114,34 @@ export function Video(p: VideoProps) {
               <Top of={v} onPlay={p.onPlay} onRoom={p.onRoom} />
               <div className="gap-x-6 tablet:flat:grid tablet:flat:grid-cols-2 laptop:grid laptop:grid-cols-2 laptop:gap-x-9">
                 <div>
-                  <Rows title="Yours">
+                  <Rows title={t('Yours')}>
                     <SwitchRow
                       icon={CheckCheck}
-                      label="Watched"
-                      note="Only for you. It isn’t added to your history"
+                      label={t('Watched')}
+                      note={t('Only for you. It isn’t added to your history')}
                       checked={v.watched}
                       onChange={p.onWatched}
                     />
                     <LinkRow
                       icon={ListPlus}
-                      label="Save to playlist"
+                      label={t('Save to playlist')}
                       value={v.playlists.length || undefined}
                       onClick={p.onPlaylist}
                     />
                     {v.mine && (
-                      <LinkRow icon={Pencil} label="Rename" note="Only its name in Sang changes" onClick={p.onRename} />
+                      <LinkRow
+                        icon={Pencil}
+                        label={t('Rename')}
+                        note={t('Only its name in Sang changes')}
+                        onClick={p.onRename}
+                      />
                     )}
                     {v.mine && (
                       <LinkRow
                         icon={LEVEL[v.level].icon}
-                        label="Who can see it"
-                        note={v.levelFrom ? `It follows ${v.levelFrom}` : undefined}
-                        value={LEVEL[v.level].label}
+                        label={t('Who can see it')}
+                        note={v.levelFrom ? t('It follows {list}', { list: v.levelFrom }) : undefined}
+                        value={t(LEVEL[v.level].label)}
                         onClick={p.onLevel}
                       />
                     )}
@@ -148,13 +154,17 @@ export function Video(p: VideoProps) {
                       >
                         <RowText
                           icon={ExternalLink}
-                          label={v.source.label === 'Link' ? 'Open the link' : `Open in ${v.source.label}`}
+                          label={
+                            v.source.label === t('Link')
+                              ? t('Open the link')
+                              : t('Open in {site}', { site: v.source.label })
+                          }
                         />
                       </a>
                     )}
                   </Rows>
                   {v.playlists.length > 0 && (
-                    <Rows title="In these playlists">
+                    <Rows title={t('In these playlists')}>
                       {v.playlists.map((l) => (
                         <div key={l.id} className="flex items-center gap-2">
                           <LinkRow icon={ListVideo} label={l.name} href={l.href} />
@@ -163,9 +173,9 @@ export function Video(p: VideoProps) {
                               small
                               look="quiet"
                               onClick={() => p.onOutOf(l.id)}
-                              aria-label={`Take out of ${l.name}`}
+                              aria-label={t('Take out of {name}', { name: l.name })}
                             >
-                              Take out
+                              {t('Take out')}
                             </Button>
                           )}
                         </div>
@@ -175,47 +185,47 @@ export function Video(p: VideoProps) {
                 </div>
                 <div>
                   {(v.device || v.copy || p.onExport) && (
-                    <Rows title="Keep it">
+                    <Rows title={t('Keep it')}>
                       {v.device && p.onDownload && (
                         <Keep
                           icon={Download}
-                          label="On this device"
+                          label={t('On this device')}
                           job={v.device.job}
                           note={
                             v.device.note ??
                             (v.device.state === 'here'
-                              ? 'Plays without internet'
-                              : 'Plays without internet, inside Sang')
+                              ? t('Plays without internet')
+                              : t('Plays without internet, inside Sang'))
                           }
                           on={v.device.state === 'here'}
-                          add="Download"
-                          remove="Delete"
+                          add={t('Download')}
+                          remove={t('Delete')}
                           onChange={p.onDownload}
                         />
                       )}
                       {v.copy &&
                         (v.copy.state === 'never' ? (
                           <div className="flex min-h-14 items-center gap-4 py-2.5 text-muted">
-                            <RowText icon={Bookmark} label="In Sang" note={v.copy.note} />
+                            <RowText icon={Bookmark} label={t('In Sang')} note={v.copy.note} />
                           </div>
                         ) : (
                           <Keep
                             icon={Bookmark}
-                            label="In Sang"
+                            label={t('In Sang')}
                             job={v.copy.job}
-                            note={v.copy.note ?? 'Sang’s own copy, so it plays even if the link stops'}
+                            note={v.copy.note ?? t('Sang’s own copy, so it plays even if the link stops')}
                             on={v.copy.state === 'kept'}
                             fixed={v.copy.fixed}
-                            add="Keep a copy"
-                            remove="Delete"
+                            add={t('Keep a copy')}
+                            remove={t('Delete')}
                             onChange={(keep) => p.onCopy?.(keep)}
                           />
                         ))}
                       {p.onExport && (
                         <LinkRow
                           icon={FileDown}
-                          label="Export file"
-                          note="A normal video file, outside Sang"
+                          label={t('Export file')}
+                          note={t('A normal video file, outside Sang')}
                           onClick={p.onExport}
                         />
                       )}
@@ -226,7 +236,7 @@ export function Video(p: VideoProps) {
               </div>
               {p.onRemove && (
                 <Button look="danger" icon={Trash2} onClick={p.onRemove}>
-                  {v.mine ? 'Remove from Library' : 'Take off my list'}
+                  {v.mine ? t('Remove from Library') : t('Take off my list')}
                 </Button>
               )}
             </>
@@ -236,8 +246,6 @@ export function Video(p: VideoProps) {
     </Page>
   );
 }
-
-const NEW_SOUND = 'Add a sound track';
 
 function Sound({
   sound: { add, tracks, coming },
@@ -249,11 +257,13 @@ function Sound({
   if (add === 'no' && !tracks.length) return null;
   return (
     <Rows
-      title="Sound"
+      title={t('Sound')}
       note={
         add === 'yes'
-          ? 'More languages for this video. What you add is there for everyone you share it with, and in rooms where you put it on.'
-          : 'More languages for this video. Each person picks their own while it plays.'
+          ? t(
+              'More languages for this video. What you add is there for everyone you share it with, and in rooms where you put it on.',
+            )
+          : t('More languages for this video. Each person picks their own while it plays.')
       }
     >
       {tracks.map(({ id, label, note, mine }) => (
@@ -261,7 +271,7 @@ function Sound({
           <RowText icon={AudioLines} label={label} note={note} />
           {mine && (
             <IconButton
-              label={`Remove the track ${label}`}
+              label={t('Remove the track {label}', { label })}
               icon={Trash2}
               onClick={() => on?.({ remove: { id, label } })}
             />
@@ -273,7 +283,7 @@ function Sound({
           <div className="flex min-h-9 items-center gap-4">
             <RowText icon={AudioLines} label={label} />
             {job.state === 'failed' && job.onCancel && (
-              <IconButton label={`Don’t add ${label}`} icon={X} onClick={job.onCancel} />
+              <IconButton label={t('Don’t add {label}', { label })} icon={X} onClick={job.onCancel} />
             )}
           </div>
           <JobLine job={job} className="mt-1 pl-9" />
@@ -281,7 +291,11 @@ function Sound({
       ))}
       {add === 'yes' && (
         <label className="flex min-h-14 cursor-pointer items-center gap-4 py-2.5 has-focus-visible:outline-2 has-focus-visible:outline-accent-text">
-          <RowText icon={Upload} label={NEW_SOUND} note="mp3, m4a, wav, ogg, opus, aac or flac, up to 300 MB" />
+          <RowText
+            icon={Upload}
+            label={t('Add a sound track')}
+            note={t('mp3, m4a, wav, ogg, opus, aac or flac, up to 300 MB')}
+          />
           <input
             type="file"
             accept="audio/*,.m4a,.opus,.flac"
@@ -296,7 +310,7 @@ function Sound({
       )}
       {add === 'off' && (
         <div className="flex min-h-14 items-center gap-4 py-2.5 text-muted">
-          <RowText icon={Upload} label={NEW_SOUND} note="This Sang has nowhere to keep them yet" />
+          <RowText icon={Upload} label={t('Add a sound track')} note={t('This Sang has nowhere to keep them yet')} />
         </div>
       )}
     </Rows>

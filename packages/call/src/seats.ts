@@ -1,4 +1,5 @@
 import type { CallDevice, CallIn, CallOut, CallSeat } from '@sang/protocol/room';
+import type { Said } from '@sang/words';
 
 // Who sits in the call, and whose mic or camera is off.
 //
@@ -24,7 +25,7 @@ export interface Person {
 export interface Step {
   call: CallState;
   /** A line for the chat. */
-  say?: string;
+  say?: Said;
   send?: { to: string; message: CallOut }[];
 }
 

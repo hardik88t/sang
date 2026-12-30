@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import type { ReactNode } from 'react';
 import { Button } from './button.tsx';
 import { Sheet } from './sheet.tsx';
@@ -27,7 +28,7 @@ export function Confirm({
       title={title}
       actions={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('Cancel')}</Button>
           <Button look="danger" busy={busy} onClick={onConfirm}>
             {verb}
           </Button>

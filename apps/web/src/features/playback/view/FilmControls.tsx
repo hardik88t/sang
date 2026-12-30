@@ -1,4 +1,5 @@
 import { createStore } from '@sang/kit';
+import { t } from '@sang/words';
 import {
   Captions as CaptionsIcon,
   Cast,
@@ -38,7 +39,7 @@ function useTime({ player, look }: Playback, short: boolean): string {
   const length = useSelect(player.clock, (c) => c.length);
   const live = useSelect(player.movie, (m) => m.live);
   const finding = useSelect(look, (l) => l.finding);
-  if (live) return 'Live';
+  if (live) return t('Live');
   const at = clockText(finding ?? now);
   return length && !short ? `${at} / ${clockText(length)}` : at;
 }
@@ -52,7 +53,7 @@ export function toggleCaptions({ captions }: Player, last: { id: string | null }
   }
   const back = list.find((c) => c.id === last.id) ?? list[0];
   if (back) captions.pick(back.id);
-  else say('This film has no captions. Add your own in the film’s settings');
+  else say(t('This film has no captions. Add your own in the film’s settings'));
 }
 const lastCaption = { id: null as string | null };
 
@@ -62,7 +63,9 @@ export async function pickTv(player: Player) {
   const { name, ready, found } = tv.state.get();
   if (name) tv.leave();
   else if (!ready || !found)
-    say('No TV found. It needs Google Cast (a Chromecast, or a TV with it built in) and the same Wi-Fi as this device');
+    say(
+      t('No TV found. It needs Google Cast (a Chromecast, or a TV with it built in) and the same Wi-Fi as this device'),
+    );
   else await tv.choose();
 }
 
@@ -103,7 +106,7 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
           {view && view.rate !== 1 && !view.boost && (
             <button
               type="button"
-              aria-label={`Playing at ${view.rate}×. Back to normal, for everyone`}
+              aria-label={t('Playing at {rate}×. Back to normal, for everyone', { rate: view.rate })}
               onClick={() => player.do({ do: 'rate', rate: 1 })}
               className="tap numbers order-last ml-1 h-7 rounded-full bg-film-shade px-2.5 font-semibold text-on-film text-small"
             >
@@ -117,7 +120,7 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
           {buttons}
           {(tv.found || tv.name) && layout !== 'tall' && on !== 'youtube' && (
             <FilmButton
-              label={tv.name ? `Stop playing on ${tv.name}` : 'Play on a TV'}
+              label={tv.name ? t('Stop playing on {name}', { name: tv.name }) : t('Play on a TV')}
               icon={Cast}
               on={tv.name !== null}
               onClick={() => void pickTv(player)}
@@ -125,29 +128,33 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
           )}
           {captions && layout !== 'tall' && (
             <FilmButton
-              label="Captions"
+              label={t('Captions')}
               icon={CaptionsIcon}
               on={caption}
               onClick={() => toggleCaptions(player, lastCaption)}
             />
           )}
-          <FilmButton label="Film settings" icon={Settings2} onClick={() => look.set({ settings: 'all' })} />
+          <FilmButton label={t('Film settings')} icon={Settings2} onClick={() => look.set({ settings: 'all' })} />
           {full && finger && (
-            <FilmButton label="Lock the screen" icon={Lock} onClick={() => look.set({ locked: true })} />
+            <FilmButton label={t('Lock the screen')} icon={Lock} onClick={() => look.set({ locked: true })} />
           )}
           {wide && on === 'video' && (
-            <FilmButton label="Picture in picture" icon={PictureInPicture2} onClick={() => void player.toggleSmall()} />
+            <FilmButton
+              label={t('Picture in picture')}
+              icon={PictureInPicture2}
+              onClick={() => void player.toggleSmall()}
+            />
           )}
           {wide && (
             <FilmButton
-              label={side ? 'Wide picture' : 'Show what’s beside the film'}
+              label={side ? t('Wide picture') : t('Show what’s beside the film')}
               icon={RectangleHorizontal}
               onClick={() => setSide(side ? null : playback.alone ? 'queue' : 'chat')}
             />
           )}
           <FilmButton
             ref={playback.corner}
-            label={full ? 'Leave fullscreen' : 'Fullscreen'}
+            label={full ? t('Leave fullscreen') : t('Fullscreen')}
             icon={full ? Minimize : Maximize}
             onClick={() => onFull(!full)}
           />

@@ -35,7 +35,7 @@ test.describe('a phone', () => {
 
   test('turning it leaves only the film; what was typed waits in the chat', async ({ page }) => {
     await page.goto('/r/friday?paused=1');
-    const message = page.getByRole('textbox', { name: 'Message' });
+    const message = page.getByRole('textbox', { name: 'Chat message' });
     await message.fill('is that the');
     await page.setViewportSize(SIDE);
     await expect(message).toBeHidden();
@@ -94,7 +94,7 @@ test.describe('a laptop', () => {
     await expect(stage(page)).toBeVisible();
     const before = (await stage(page).boundingBox())?.width ?? 0;
     await page.getByRole('button', { name: 'Close, and make the film bigger' }).click();
-    await expect(page.getByRole('textbox', { name: 'Message' })).toBeHidden();
+    await expect(page.getByRole('textbox', { name: 'Chat message' })).toBeHidden();
     const after = await stage(page).boundingBox();
     expect(after?.width).toBeGreaterThan(before + 100);
     expect((after?.y ?? 0) + (after?.height ?? 999)).toBeLessThan(LAPTOP.height - 56);

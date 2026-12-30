@@ -12,6 +12,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@sang/words": "workspace:*",
     "zod": "catalog:"
   }
 }

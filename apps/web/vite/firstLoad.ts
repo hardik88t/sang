@@ -74,11 +74,12 @@ const FIRST: First[] = [
 ];
 
 /** Runs in the page, before the main script has come. */
-function begin(first: [pattern: string, scripts: string[], asks: string[]][]) {
+function begin(first: [pattern: string, scripts: string[], asks: string[]][], gujarati: string[]) {
   const { pathname } = location;
   const [pattern = '', scripts = [], asks = []] = first.find(([at]) => new RegExp(at).test(pathname)) ?? [];
   const fetchNow = (address: string, how: Partial<HTMLLinkElement>) =>
     document.head.append(Object.assign(document.createElement('link'), { href: address, ...how }));
+  if (document.documentElement.lang.startsWith('gu')) scripts.push(...gujarati);
   for (const script of scripts) fetchNow(script, { rel: 'modulepreload' });
   for (const ask of asks)
     fetchNow(pathname.replace(new RegExp(pattern), ask), { rel: 'preload', as: 'fetch', crossOrigin: '' });
@@ -102,14 +103,12 @@ export function firstLoad(): Plugin {
       const coming = new Set(chunks.filter(({ isEntry }) => isEntry).flatMap(({ fileName }) => [...withAll(fileName)]));
       const scriptsOf = (module: string) => {
         const chunk = chunks.find(({ moduleIds }) => moduleIds.some((id) => id.endsWith(`/src/${module}`)));
-        if (!chunk) throw new Error(`${module} is no part of the app: see FIRST in vite/firstLoad.ts`);
+        if (!chunk) throw new Error(`${module} is no part of the app: see vite/firstLoad.ts`);
         return [...withAll(chunk.fileName)];
       };
-      const first = FIRST.map(({ at, modules, asks }) => [
-        at.source,
-        [...new Set(modules.flatMap(scriptsOf))].filter((file) => !coming.has(file)).map((file) => `/${file}`),
-        asks,
-      ]);
+      const toFetch = (modules: string[]) =>
+        [...new Set(modules.flatMap(scriptsOf))].filter((file) => !coming.has(file)).map((file) => `/${file}`);
+      const first = FIRST.map(({ at, modules, asks }) => [at.source, toFetch(modules), asks]);
       const listed = FIRST.flatMap(({ modules }) => modules);
       for (const { facadeModuleId, isDynamicEntry } of chunks) {
         const page = isDynamicEntry && facadeModuleId?.match(/\/src\/(.*Page\.tsx)$/)?.[1];
@@ -119,7 +118,7 @@ export function firstLoad(): Plugin {
       const file = this.emitFile({
         type: 'asset',
         name: 'first.js',
-        source: `(${begin})(${JSON.stringify(first)})`,
+        source: `(${begin})(${JSON.stringify(first)}, ${JSON.stringify(toFetch(['gu/index.ts']))})`,
       });
       address = `/${this.getFileName(file)}`;
     },

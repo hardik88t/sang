@@ -1,4 +1,5 @@
 import type { KeySays, Sources as SourcesSaid } from '@sang/protocol';
+import { locale, t } from '@sang/words';
 import { Cloud, FileArchive, HardDrive, Link2, ListVideo, type LucideIcon } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { ago, LinkRow, type Loaded, PageState, ROW, RowBones, Rows, RowText, Tag } from '@/ui';
@@ -19,61 +20,91 @@ export function googlesMidnight(now: number): number {
 
 /** How it is with the key, and what to do about it. */
 const drive = (back: string): Record<KeySays, Say> => ({
-  works: ['On', 'good', 'Films and folders shared by link.'],
-  none: ['Off', undefined, 'It needs a key for Google’s Drive API, given to the server as DRIVE_KEY.'],
-  trying: ['Trying', undefined, 'Google is being asked about the key right now.'],
+  works: [t('On'), 'good', t('Films and folders shared by link.')],
+  none: [t('Off'), undefined, t('It needs a key for Google’s Drive API, given to the server as DRIVE_KEY.')],
+  trying: [t('Trying'), undefined, t('Google is being asked about the key right now.')],
   wrong: [
-    'Refused',
+    t('Refused'),
     'bad',
-    'Google doesn’t know the key: it was deleted, changed or has run out. Make a new one in Google Cloud and give it to the server as DRIVE_KEY.',
+    t(
+      'Google doesn’t know the key: it was deleted, changed or has run out. Make a new one in Google Cloud and give it to the server as DRIVE_KEY.',
+    ),
   ],
   site: [
-    'Refused',
+    t('Refused'),
     'bad',
-    'Google doesn’t take the key from this address. In Google Cloud, open the key and add this address to its websites.',
+    t(
+      'Google doesn’t take the key from this address. In Google Cloud, open the key and add this address to its websites.',
+    ),
   ],
   service: [
-    'Refused',
+    t('Refused'),
     'bad',
-    'The key isn’t allowed to ask Drive. In Google Cloud, turn on the Google Drive API and add it to what the key may use.',
+    t(
+      'The key isn’t allowed to ask Drive. In Google Cloud, turn on the Google Drive API and add it to what the key may use.',
+    ),
   ],
   spent: [
-    'Used up',
+    t('Used up'),
     'warn',
-    `The key has had all that Google allows in a day. Films from Drive come back by themselves at ${back}. If this happens often, ask for more in Google Cloud, under Quotas.`,
+    t(
+      'The key has had all that Google allows in a day. Films from Drive come back by themselves at {back}. If this happens often, ask for more in Google Cloud, under Quotas.',
+      { back },
+    ),
   ],
-  busy: ['Busy', 'warn', 'Google was asked too often just now. That passes by itself within minutes.'],
+  busy: [t('Busy'), 'warn', t('Google was asked too often just now. That passes by itself within minutes.')],
   refused: [
-    'Refused',
+    t('Refused'),
     'bad',
-    'Google refuses the key and doesn’t say why. See in Google Cloud whether the key and its project are still in order.',
+    t(
+      'Google refuses the key and doesn’t say why. See in Google Cloud whether the key and its project are still in order.',
+    ),
   ],
-  silent: ['No answer', 'warn', 'Google didn’t answer when Sang tried the key. That passes by itself.'],
+  silent: [t('No answer'), 'warn', t('Google didn’t answer when Sang tried the key. That passes by itself.')],
 });
 
-const NEWEST = 'Videos play, but of a new playlist only the newest 15 come in';
-const AGAIN: Say = ['Partly', 'warn', `${NEWEST}, until Google takes the key again.`];
-const LATER: Say = ['Partly', 'warn', `${NEWEST}, for as long as Google is busy.`];
-const youtube = (back: string): Record<KeySays, Say> => ({
-  works: ['On', 'good', 'Videos, and playlists as a whole.'],
-  none: ['Partly', undefined, `${NEWEST}. The rest needs the key that Drive needs too.`],
-  trying: ['On', 'good', 'Videos play. Google is being asked about playlists right now.'],
-  service: [
-    'Partly',
+/** Without the key videos play all the same, but playlists come only in part. */
+const youtube = (back: string): Record<KeySays, Say> => {
+  const again: Say = [
+    t('Partly'),
     'warn',
-    `${NEWEST}. For the rest, turn on the YouTube Data API v3 in Google Cloud and add it to what the key may use.`,
-  ],
-  spent: [
-    'Partly',
+    t('Videos play, but of a new playlist only the newest 15 come in, until Google takes the key again.'),
+  ];
+  const later: Say = [
+    t('Partly'),
     'warn',
-    `${NEWEST}: the key has had all that YouTube allows in a day. The rest come after ${back}.`,
-  ],
-  wrong: AGAIN,
-  site: AGAIN,
-  refused: AGAIN,
-  busy: LATER,
-  silent: LATER,
-});
+    t('Videos play, but of a new playlist only the newest 15 come in, for as long as Google is busy.'),
+  ];
+  return {
+    works: [t('On'), 'good', t('Videos, and playlists as a whole.')],
+    none: [
+      t('Partly'),
+      undefined,
+      t('Videos play, but of a new playlist only the newest 15 come in. The rest needs the key that Drive needs too.'),
+    ],
+    trying: [t('On'), 'good', t('Videos play. Google is being asked about playlists right now.')],
+    service: [
+      t('Partly'),
+      'warn',
+      t(
+        'Videos play, but of a new playlist only the newest 15 come in. For the rest, turn on the YouTube Data API v3 in Google Cloud and add it to what the key may use.',
+      ),
+    ],
+    spent: [
+      t('Partly'),
+      'warn',
+      t(
+        'Videos play, but of a new playlist only the newest 15 come in: the key has had all that YouTube allows in a day. The rest come after {back}.',
+        { back },
+      ),
+    ],
+    wrong: again,
+    site: again,
+    refused: again,
+    busy: later,
+    silent: later,
+  };
+};
 
 function Source({ icon, label, say: [tag, tone, note] }: { icon: LucideIcon; label: string; say: Say }) {
   return (
@@ -86,9 +117,9 @@ function Source({ icon, label, say: [tag, tone, note] }: { icon: LucideIcon; lab
 
 /** Where videos may come from: what is on, what is off, and what to do about it. */
 export function Sources({ of, used, now }: { of: Loaded<SourcesSaid>; used?: string | undefined; now: number }) {
-  const back = new Date(googlesMidnight(now)).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const back = new Date(googlesMidnight(now)).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
   return (
-    <Rows title="Where videos come from">
+    <Rows title={t('Where videos come from')}>
       <PageState of={of} skeleton={<RowBones n={5} />}>
         {(d) => {
           const [tag, tone, note] = drive(back)[d.drive];
@@ -96,27 +127,32 @@ export function Sources({ of, used, now }: { of: Loaded<SourcesSaid>; used?: str
             <>
               <Source
                 icon={Cloud}
-                label="Google Drive"
-                say={[tag, tone, d.triedAt ? `${note} Tried ${ago(d.triedAt, now)}.` : note]}
+                label={t('Google Drive')}
+                say={[tag, tone, d.triedAt ? `${note} ${t('Tried {ago}.', { ago: ago(d.triedAt, now) })}` : note]}
               />
-              <Source icon={ListVideo} label="YouTube" say={youtube(back)[d.youtube]} />
+              <Source icon={ListVideo} label={t('YouTube')} say={youtube(back)[d.youtube]} />
               <Source
                 icon={Link2}
-                label="Links to a video"
-                say={['On', 'good', 'A film’s own address, or a stream.']}
+                label={t('Links to a video')}
+                say={[t('On'), 'good', t('A film’s own address, or a stream.')]}
               />
               <Source
                 icon={FileArchive}
-                label="Links to a zip"
-                say={['On', 'good', 'The videos inside play straight from it.']}
+                label={t('Links to a zip')}
+                say={[t('On'), 'good', t('The videos inside play straight from it.')]}
               />
               {d.storage ? (
-                <LinkRow icon={HardDrive} label="Storage" note={used ?? 'Films kept in Sang'} href="/admin/storage" />
+                <LinkRow
+                  icon={HardDrive}
+                  label={t('Storage')}
+                  note={used ?? t('Films kept in Sang')}
+                  href="/admin/storage"
+                />
               ) : (
                 <Source
                   icon={HardDrive}
-                  label="Storage"
-                  say={['Off', undefined, 'This Sang keeps no films: they only play from where they are.']}
+                  label={t('Storage')}
+                  say={[t('Off'), undefined, t('This Sang keeps no films: they only play from where they are.')]}
                 />
               )}
             </>

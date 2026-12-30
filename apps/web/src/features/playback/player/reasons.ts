@@ -1,4 +1,5 @@
 // Why a film doesn't play, told apart as well as a page can.
+import { type Phrase, t } from '@sang/words';
 
 export type Reason =
   | 'format' // this browser can't play this kind of file
@@ -20,7 +21,7 @@ export type Reason =
   | 'share' // the direct connection to someone's device
   | 'tv'; // this TV can't play it
 
-export const WORDS: Record<Reason, string> = {
+const WORDS: Record<Reason, Phrase> = {
   format: 'This browser can’t play this kind of video.',
   picture: 'This browser can’t show this film’s picture. Another browser or device may.',
   gone: 'This video isn’t there any more.',
@@ -41,9 +42,11 @@ export const WORDS: Record<Reason, string> = {
   tv: 'This TV can’t play this film.',
 };
 
+export const reasonText = (why: Reason): string => t(WORDS[why]);
+
 export type Lack = 'picture' | 'sound';
 /** Of a film nobody could look into. It may be music, or a silent film. */
-export const LACKS: Record<Lack, string> = {
+export const LACKS: Record<Lack, Phrase> = {
   picture:
     'There’s no picture. This film may have none, or this browser can’t show it. Keeping a copy in Sang may help',
   sound: 'There’s no sound. This film may have none, or this browser can’t play it. Keeping a copy in Sang may help',

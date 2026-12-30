@@ -1,7 +1,9 @@
 // What the pages, the worker that saves films and the service worker say to each other. One worker does the work for
 // every tab: whoever holds the lock. Orders and news go over one channel, so a page needn't know which tab that is.
+
 import type { Play, Rules, Saved } from '@sang/device-films';
 import type { PlayableFilm } from '@sang/protocol';
+import { t } from '@sang/words';
 
 export const CHANNEL = 'sang:films';
 /** Held by the one worker that saves films. */
@@ -26,7 +28,7 @@ export type SavedFilm = Saved<KnownFilm>;
 export const isOpened = (film: KnownFilm | null | undefined): film is FilmInfo => Boolean(film && 'captions' in film);
 /** By the name this person gave it. Of what waited here since before names were kept apart there is no `own`. */
 export const nameFor = (film: KnownFilm | null | undefined, who: string) =>
-  film?.own?.[who]?.title ?? film?.title ?? 'A video';
+  film?.own?.[who]?.title ?? film?.title ?? t('A video');
 
 /** What is known of a film now, with what it is to everybody else here. */
 export function joined(before: KnownFilm | null | undefined, now: KnownFilm): KnownFilm {

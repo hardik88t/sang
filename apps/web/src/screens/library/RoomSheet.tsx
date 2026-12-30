@@ -1,3 +1,4 @@
+import { t } from '@sang/words';
 import { Plus } from 'lucide-react';
 import { Button, Empty, RoomRow, type RoomView, Sheet } from '@/ui';
 
@@ -20,11 +21,11 @@ export function RoomSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title="Watch in a room"
+      title={t('Watch in a room')}
       note={what}
       actions={
         <Button look="main" icon={Plus} onClick={onNew}>
-          New room
+          {t('New room')}
         </Button>
       }
     >
@@ -35,7 +36,7 @@ export function RoomSheet({
           ))}
         </ul>
       ) : (
-        <Empty title="No rooms yet">Make one, then send its link to whoever should come.</Empty>
+        <Empty title={t('No rooms yet')}>{t('Make one, then send its link to whoever should come.')}</Empty>
       )}
     </Sheet>
   );

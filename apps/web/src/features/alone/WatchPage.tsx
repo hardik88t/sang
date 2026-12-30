@@ -1,9 +1,12 @@
-import { useNavigate, useParams, useRouteContext, useSearch } from '@tanstack/react-router';
+import { useNavigate, useParams, useRouteContext, useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { currentRoom, leaveRoom, type Pick } from '@/app/room.ts';
 import { useStore } from '@/app/useStore.ts';
-import { InRoom } from './InRoom.tsx';
+import { later } from '@/ui';
 import { watchAlone } from './session.ts';
+
+// Most films watched alone never ask it, so they don't wait for it either.
+const InRoom = later(async () => (await import('./InRoom.tsx')).InRoom);
 
 const FROM = '/inside/watch/$key';
 
@@ -13,8 +16,11 @@ export function WatchPage() {
   const { list, shuffle, at } = useSearch({ from: FROM });
   const pick = { key, list, shuffle: shuffle === 'yes', at };
   const room = useStore(currentRoom);
+  const router = useRouter();
+  const navigate = useNavigate();
+  const back = () => (router.history.canGoBack() ? router.history.back() : void navigate({ to: '/' }));
   // Out of the room, this page starts the film.
-  return room ? <InRoom room={room} pick={pick} onAlone={leaveRoom} /> : <Start pick={pick} />;
+  return room ? <InRoom room={room} pick={pick} onAlone={leaveRoom} onClose={back} /> : <Start pick={pick} />;
 }
 
 function Start({ pick: { key, list, shuffle, at } }: { pick: Pick }) {

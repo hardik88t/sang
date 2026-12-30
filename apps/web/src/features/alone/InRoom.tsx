@@ -1,6 +1,6 @@
 import { t } from '@sang/words';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate, useRouter } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { ListPlus, Play, UserRound } from 'lucide-react';
 import type { Pick, RoomSession } from '@/app/room.ts';
 import { useStore } from '@/app/useStore.ts';
@@ -8,19 +8,24 @@ import { Button, Page, Still } from '@/ui';
 import { videoQuery } from '../library/queries.ts';
 import { bring, type Way } from '../queue/bring.ts';
 
+interface Props {
+  room: RoomSession;
+  pick: Pick;
+  onAlone: () => void;
+  onClose: () => void;
+}
+
 /** They picked a film while they are in a room: nobody else's film changes before they said what they meant. */
-export function InRoom({ room, pick, onAlone }: { room: RoomSession; pick: Pick; onAlone: () => void }) {
-  const router = useRouter();
+export function InRoom({ room, pick, onAlone, onClose }: Props) {
   const navigate = useNavigate();
   const name = useStore(room.client.room)?.name ?? t('a room');
   const { data: film } = useQuery(videoQuery(pick.key));
-  const back = () => (router.history.canGoBack() ? router.history.back() : void navigate({ to: '/' }));
   const toRoom = useMutation({
     mutationFn: (way: Way) => bring(room.playback.player, pick, way),
     // What went on is there to be seen; what waits in the queue is no reason to leave the Library.
     onSuccess: (done, way) => {
       if (!done) return;
-      if (way === 'next') back();
+      if (way === 'next') onClose();
       else void navigate({ to: '/r/$id', params: { id: room.id }, replace: true });
     },
   });
@@ -43,7 +48,7 @@ export function InRoom({ room, pick, onAlone }: { room: RoomSession; pick: Pick;
           <Button wide icon={UserRound} onClick={onAlone}>
             {t('Leave the room and watch alone')}
           </Button>
-          <Button look="quiet" wide onClick={back}>
+          <Button look="quiet" wide onClick={onClose}>
             {t('Not now')}
           </Button>
         </div>

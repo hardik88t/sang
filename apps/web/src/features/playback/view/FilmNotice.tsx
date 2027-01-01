@@ -15,9 +15,10 @@ const Do = ({ children, onClick }: { children: ReactNode; onClick: () => void })
 );
 
 /** One line on the film: what it waits for, and the way on. null: it waits for nothing. */
-export function useFilmNotice({ player, alone, people: here }: Playback): ReactNode {
+export function useFilmNotice({ player, alone, people: here, reasons }: Playback): ReactNode {
   const { view, online } = useStore(player.room);
   const company = useSelect(here, (list) => list.length > 1);
+  const whys = useStore(reasons);
   const me = player.me();
   const away = view?.playing ? null : (view?.pausedFor ?? null);
   const paused = useSelect(here, (list) => (away && me ? pausedWords(away, list, me) : null));
@@ -71,8 +72,14 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
       </>
     );
   const [first] = others;
+  // Said when it's the same for all of them: one line has no room for more.
+  const reason = first?.why === 'load' && whys[first.id];
   const why =
-    others.length === 1 && first?.why === 'prepare' && first.pct !== undefined ? ` · ${Math.round(first.pct)}%` : '…';
+    others.length === 1 && first?.why === 'prepare' && first.pct !== undefined
+      ? ` · ${Math.round(first.pct)}%`
+      : reason && others.every((w) => w.why === 'load' && whys[w.id] === reason)
+        ? `: ${reason}`
+        : '…';
   return (
     <>
       {t('Waiting for {names}', { names: people(others.map((w) => w.name)) })}

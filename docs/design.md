@@ -84,7 +84,7 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 | `List`, `Filters` | rows of films or rooms, side by side on a laptop; what narrows a page down, in one line |
 | `Page`, `PageTitle`, `Shelf`, `Grid`, `Heading`, `PageState`, `Empty`, `Bone` | the frame of a page. `Page` sets the browser's title and always says the h1 |
 | `usePicking`, `PickBar`, `Tick` | picking many |
-| `useHold`, `useRowDrag`, `useSideSwipe`, `useBackLayer`, `installTouchHold` | gestures, as they have always felt. A finger that stays opens no menu and selects no text (`theme.css`), but for a message in the chat and what one writes |
+| `useHold`, `useRowDrag`, `useSideSwipe`, `pullDown`, `useBackLayer`, `installTouchHold` | gestures, as they have always felt. A finger that stays opens no menu and selects no text (`theme.css`), but for a message in the chat and what one writes |
 | `clock span left bytes count people until ago` | the only way to say these |
 
 `LinkProvider` gives `ui` the router's link; `ui` itself knows no router.
@@ -113,9 +113,9 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
   buttons for a TV and for captions go: the film's settings have both.
 - **What is beside the film is switched from the film**: the queue and the chat by their buttons, the people by the room's
   name. So the window has no tabs: the queue and the people have a heading with a button to close them, the chat only that
-  button, over its first lines.
-- **Nothing one can press lies at the film's top right**: the circles start there, over whatever is under them. While the
-  film is being saved, how much of it is here stands there. Lock, settings and captions sit along the bottom.
+  button, over its first lines. A finger closes each of them too: aside beside the film, down under it.
+- **At the film's top right lies nothing but one circle**: how much of the film is saved here, until all of it is. A tap pauses
+  that. The call's circles start there too, over it, and a touch on one of them is theirs. Lock, settings and captions sit along the bottom.
 - The frame decides when the controls go (2.2 s, never while `running` is false or `busy`) and what is open beside the film.
   The parts read it: `useStage()` gives `layout awake wake rest side setSide mini`, `--foot` the height the controls take now.
 - On an upright phone the film's line lies on its lower edge, over the frame's: 16 px of it above, 8 below for a finger. While
@@ -123,6 +123,8 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 - **`room={null}`: someone watches alone** (`?solo` in the gallery). The bar has no people, the film's name is the page's, and
   the window beside the film is the queue.
 - `notice` is for what the room waits for. `say` is for what happened. People coming and going are a line in the chat.
+- The list of people says what may keep the film from going with each of them, the sign that explains a pause first, then the
+  call. The same few words stand behind "Waiting for ravi". None of it goes on the call's circles.
 - `RoomEnded` says why there is no room any more and offers the way on. `roomMenu` is the room's `⋮`: watch, room, yours.
 - `filmMenu` is what can be done with the film itself: details, save to a playlist, download. On a laptop it is the `⋮` beside
   the film's title, elsewhere the first lines of the one `⋮` there is.

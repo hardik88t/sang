@@ -45,6 +45,19 @@ export const PeerWord = z.discriminatedUnion('k', [
 ]);
 export type PeerWord = z.infer<typeof PeerWord>;
 
+/** How the film goes on one device, for the others to see. What it doesn't know, or is as it should be, isn't there. */
+export const Doing = z.object({
+  /** How much of the film has been saved on it. */
+  pct: z.optional(z.int().check(z.gte(0), z.lte(100))),
+  /** It stands still to load, or it plays behind the room. */
+  slow: z.optional(z.enum(['load', 'behind'])),
+  /** Its internet is too slow for this film, or for the room. */
+  weak: z.optional(z.literal(true)),
+  /** Sang is out of their sight: another app, another tab, a locked phone. Not the small window. */
+  out: z.optional(z.literal(true)),
+});
+export type Doing = z.infer<typeof Doing>;
+
 export const playbackAccepts = {
   /** A button. `turn`: the film it was pressed for. `when`: the moment it was pressed. Answered with `pb.ack`. */
   'pb.cmd': z.object({ id: Count, turn: Count, when: z.number(), cmd: PlayCommand }),
@@ -62,6 +75,8 @@ export const playbackAccepts = {
   'pb.ended': z.object({ turn: Count }),
   /** Its player knows how long the film is. */
   'pb.length': z.object({ turn: Count, secs: Secs.check(z.gt(0)) }),
+  /** Said when it changes, and seldom. `turn`: the film that `pct` and `slow` are about. */
+  'pb.doing': z.object({ turn: Count, doing: Doing }),
   /** Sets up the direct way between who shares a film and who watches it. */
   'pb.peer': z.object({ to: MemberId, data: PeerWord }),
   /** What time is it in the room? `a`: this device's clock. `rtt`: how long the last answer took. */
@@ -128,6 +143,8 @@ export type PlaybackOut =
   | { t: 'pb.film'; turn: number; film: Film | null }
   /** The answer to `pb.cmd` and `q.cmd`. `no`: it didn't happen, and why. */
   | { t: 'pb.ack'; id: number; no?: Said | '' }
+  /** How it goes on each device that plays the film, by member. Those that said nothing aren't in it. */
+  | { t: 'pb.doing'; of: Readonly<Record<string, Doing>> }
   | { t: 'pb.peer'; from: string; data: PeerWord }
   /** `b`: the room's clock when it answered. */
   | { t: 'pb.time'; a: number; b: number };

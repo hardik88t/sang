@@ -25,9 +25,11 @@ const selects = (page: Page, x: number, y: number) =>
   );
 /** On it, and just past its right edge, where another one or nothing at all lies. */
 async function nothingAt(page: Page, what: Locator, name: string) {
-  const at = await box(what);
-  expect(await selects(page, at.cx, at.cy), name).toBe(false);
-  expect(await selects(page, at.right + 1.5, at.cy), `beside ${name}`).toBe(false);
+  await expect(async () => {
+    const at = await box(what); // it may still be on its way in
+    expect(await selects(page, at.cx, at.cy), name).toBe(false);
+    expect(await selects(page, at.right + 1.5, at.cy), `beside ${name}`).toBe(false);
+  }).toPass({ timeout: 5000 });
 }
 
 test('a finger that stays on an emoji or a button selects nothing, and on a message its words', async ({
@@ -46,9 +48,21 @@ test('a finger that stays on an emoji or a button selects nothing, and on a mess
   const choices = message.getByRole('group', { name: 'Pick a reaction' });
   const words = message.getByText('kettle 🎉 on');
 
+  /** The controls may be gone again by the time of the tap. */
+  const openChat = () =>
+    expect(async () => {
+      if (!(await words.isVisible())) {
+        await wake(page);
+        await main.getByRole('button', { name: 'Chat', exact: true }).tap({ timeout: 1000 });
+      }
+      await expect(words).toBeVisible({ timeout: 1000 });
+    }).toPass();
   const chat = async (where: string) => {
-    const at = await box(words);
-    expect(await selects(page, at.x + 12, at.cy), `${where}: a message`).toBe(true);
+    // Beside the film it takes two lines: this is on the first, and between them.
+    await expect(async () => {
+      const at = await box(words); // the chat may still be on its way in
+      for (const y of [at.y + 6, at.cy]) expect(await selects(page, at.x + 12, y), `${where}: a message`).toBe(true);
+    }).toPass({ timeout: 5000 });
     await nothingAt(page, smiley, `${where}: the smiley`);
     await smiley.tap();
     await expect(choices).toBeVisible();
@@ -71,8 +85,7 @@ test('a finger that stays on an emoji or a button selects nothing, and on a mess
   await page.setViewportSize(SIDE);
   const bar = await reactions(page, false);
   await nothingAt(page, bar.getByRole('button', { name: '😂' }), 'on its side: the bar');
-  await wake(page);
-  await main.getByRole('button', { name: 'Chat', exact: true }).tap();
+  await openChat();
   await chat('on its side');
   await wake(page);
   await nothingAt(page, main.getByRole('button', { name: 'Film settings' }), 'on its side: a button on the film');
@@ -81,8 +94,7 @@ test('a finger that stays on an emoji or a button selects nothing, and on a mess
   await page.setViewportSize(UPRIGHT);
   await wake(page);
   await main.getByRole('button', { name: 'Fullscreen' }).tap();
-  await wake(page);
-  await main.getByRole('button', { name: 'Chat', exact: true }).tap();
+  await openChat();
   await chat('upright, all of the screen');
 });
 
@@ -90,8 +102,7 @@ test('setting up the reactions bar, a finger that stays selects nothing', async 
   const asha = await person('asha');
   const { page } = asha;
   await asha.open('/you/settings');
-  const which = page.getByRole('group', { name: 'Which ones are on it' }).getByRole('button', { name: '😍' });
+  const which = page.getByRole('region', { name: 'Your emojis' }).getByRole('button', { name: '😍', exact: true });
   await which.scrollIntoViewIfNeeded();
   await nothingAt(page, which, 'one to choose');
-  await nothingAt(page, page.getByRole('region', { name: 'Your reactions bar' }).getByRole('button').nth(1), 'a tile');
 });

@@ -1,6 +1,6 @@
 import type { Person } from '@sang/protocol';
 import { expect, test } from 'vitest';
-import { peopleHere } from './people.ts';
+import { peopleHere, reasonsOf } from './people.ts';
 
 const person = (id: string, name: string, more: Partial<Person> = {}): Person => ({
   id,
@@ -38,4 +38,24 @@ test('who is in the call on any of their devices, and who can’t be heard there
     ['ravi', true, true],
     ['mira', false, false],
   ]);
+});
+
+test('how the film goes with each of them, with what explains a pause first', () => {
+  const people = [person('1', 'asha'), person('2', 'ravi'), person('3', 'ravi'), person('4', 'mira', { away: true })];
+  const list = peopleHere(people, '', null, [], {
+    1: { pct: 64 },
+    2: { pct: 100 },
+    3: { pct: 12, slow: 'load', out: true, weak: true },
+    4: { weak: true },
+  });
+  expect(list.map((p) => [p.name, p.pct, p.film])).toEqual([
+    ['asha', 64, []],
+    ['ravi', 12, ['weak', 'out', 'load']],
+    ['mira', null, []],
+  ]);
+});
+
+test('why the room waits is said only when it is known', () => {
+  const doings = { a: { weak: true, out: true }, b: { out: true }, c: { slow: 'load' } } as const;
+  expect(reasonsOf(doings)).toEqual({ a: 'weak internet', b: 'away from Sang' });
 });

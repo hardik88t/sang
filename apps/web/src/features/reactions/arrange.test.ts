@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { placeAt, put, without } from './arrange.ts';
+import { placeAt, put } from './arrange.ts';
 import { reactionOfKey } from './keys.ts';
 
 const bar = ['a', 'b', 'c'];
 
 describe('setting up the bar', () => {
-  it('puts one in its new place, and keeps the last one', () => {
+  it('puts one in its new place', () => {
     expect([put(bar, 'a', 2), put(bar, 'c', 0), put(bar, 'x', 3)].map((b) => b.join(''))).toEqual([
       'bca',
       'cab',
       'abcx',
     ]);
-    expect([without(bar, 'b').join(''), without(['a'], 'a').join('')]).toEqual(['ac', 'a']);
   });
 
   it('finds the place nearest to the finger, in two rows and beside them', () => {

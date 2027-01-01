@@ -76,6 +76,7 @@ export const device = {
   /** Downloads it, or carries on, or keeps what's here already. `card`: what to show of it until its turn comes. */
   keep: async (key: string, more: { card?: FilmCard; room?: string } = {}) => (await keeping())?.keep(key, more),
   pause: async (key: string) => (await keeping())?.pause(key),
+  resume: async (key: string) => (await keeping())?.resume(key),
   remove: async (key: string) => (await keeping())?.remove(key),
   /** All that this person has here. Only when it's gone may the page forget who they are. */
   async removeAll(who: string) {

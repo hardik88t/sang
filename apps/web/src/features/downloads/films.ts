@@ -92,6 +92,7 @@ export const deviceFilms = {
     (await keeper())?.keep({ key, film, room: room ?? null, who });
   },
   pause: async (key: string) => (await keeper())?.pause(key),
+  resume: async (key: string) => (await keeper())?.resume(key),
   async remove(key: string) {
     const who = me();
     await (await keeper())?.remove(key, who);

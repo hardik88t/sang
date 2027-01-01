@@ -23,7 +23,7 @@ test('the speed is right after the time, and how much of the film is here at its
   world.films.trouble = () => ({ kind: 'stops', after: 1_500_000 });
   await putOn(asha, link(world, 'Tightrope.mp4', 'two minutes'));
   const main = page.getByRole('main');
-  const part = main.getByText(/^\d+% of the film is on this device$/);
+  const part = main.getByRole('button', { name: /^\d+% of the film is on this device/ });
   await expect(part).toHaveCount(1);
   await wake(page);
   await button(page, 'Film settings').click();
@@ -37,9 +37,34 @@ test('the speed is right after the time, and how much of the film is here at its
   expect(chip.x - time.right).toBeGreaterThanOrEqual(0);
   expect(chip.x - time.right).toBeLessThan(12);
   expect(Math.abs(chip.cy - time.cy)).toBeLessThan(2);
-  const [picture, here] = [await box(page.locator('[data-stage]')), await box(part.locator('..'))];
+  const [picture, here] = [await box(page.locator('[data-stage]')), await box(part.locator('svg'))];
+  expect([here.width, here.height]).toEqual([24, 24]);
   expect(picture.right - here.right).toBeCloseTo(12, 0);
   expect(here.y - picture.y).toBeLessThan(24);
+  await expect(part.locator('text')).toHaveText(/^\d+$/);
+  await part.click();
+  await expect(part).toHaveAccessibleName(/Carry on downloading$/);
+  await wake(page);
+  await part.click();
+  await expect(part).toHaveAccessibleName(/Pause the download$/);
+});
+
+test('a tap on the time says how long the film still goes on, and the device remembers', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const { id } = await asha.makeRoom();
+  await asha.open(`/r/${id}`);
+  await putOn(asha, link(world, 'Tightrope.mp4', 'two minutes'));
+  const time = button(page, /^−?\d:\d\d \/ 2:00\. Show the time/);
+  await wake(page);
+  await expect(time).toHaveText(/^\d:\d\d \/ 2:00$/);
+  await time.click();
+  await expect(time).toHaveText(/^−1:\d\d \/ 2:00$/);
+  await asha.open(`/r/${id}`);
+  await expect(time).toHaveText(/^−1:\d\d \/ 2:00$/);
+  await wake(page);
+  await time.click();
+  await expect(time).toHaveText(/^\d:\d\d \/ 2:00$/);
 });
 
 test.describe('with a finger', () => {

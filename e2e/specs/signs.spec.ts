@@ -1,10 +1,9 @@
 // What the list of people says of how the film goes with each of them, and why the room waits for someone.
 import type { Page } from '@playwright/test';
-import { problemsOn } from '../kit/access.ts';
 import { makeFilm } from '../kit/film.ts';
 import { people, row, showPeople } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
-import { plays, putOn, runsPast } from '../kit/watching.ts';
+import { filmProblems, plays, putOn, runsPast } from '../kit/watching.ts';
 
 /** Another app over this one, or back from it. The browsers of the tests never go out of sight by themselves. */
 const setSight = (page: Page, state: 'hidden' | 'visible') =>
@@ -31,7 +30,7 @@ test('the list says how much of the film each of them has, and who is away from 
   await setSight(ravi.page, 'hidden');
   await expect(theirs).toContainText('Away from Sang');
   await expect(mine).not.toContainText('Away from Sang');
-  expect(await problemsOn(page)).toEqual([]);
+  expect(await filmProblems(page)).toEqual([]);
   await setSight(ravi.page, 'visible');
   await expect(theirs).not.toContainText('Away from Sang');
 });

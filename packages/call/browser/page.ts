@@ -42,6 +42,15 @@ globalThis.RTCPeerConnection = class extends Real {
   }
 };
 
+// Every mic the page opens.
+const mics: MediaStreamTrack[] = [];
+const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+navigator.mediaDevices.getUserMedia = async (want) => {
+  const stream = await ask(want);
+  mics.push(...stream.getAudioTracks());
+  return stream;
+};
+
 // Every voice it plays, to listen to what comes out.
 const players: HTMLAudioElement[] = [];
 globalThis.Audio = class extends Audio {
@@ -72,6 +81,8 @@ const api = {
   },
   made: () => made.length,
   open: () => made.filter((pc) => pc.connectionState !== 'closed').length,
+  /** How many mics it opened, and how many of them are open still. */
+  mics: () => [mics.length, mics.filter((mic) => mic.readyState === 'live').length],
   /** The first way of sending voice the two sides agreed on. */
   voice: () => {
     const sdp = made.at(-1)?.remoteDescription?.sdp ?? '';

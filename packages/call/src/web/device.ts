@@ -1,5 +1,9 @@
-// A mic or a camera of this device: open while it's wanted, closed otherwise, whatever
-// is pressed in the meantime. One that is taken away is opened again once.
+// A mic or a camera of this device: on while it's wanted, off otherwise, whatever is
+// pressed in the meantime. One that is taken away is opened again once.
+//
+// A camera closes when it's off. A mic rests: a phone changes how it plays everything
+// when a mic opens or closes, and the film falls silent for a second or two. So it
+// stays open, hearing nothing, until they leave the call.
 
 import type { Said } from '@sang/words';
 
@@ -10,6 +14,8 @@ export interface Opened {
   raw: MediaStreamTrack;
   /** What it was opened with: another answer from `setup` opens it again. */
   setup: string;
+  /** Hears nothing from now on, or hears again. Without it, off means closed. */
+  rest?: (on: boolean) => void;
   close: () => void;
 }
 
@@ -34,7 +40,10 @@ const HELD_MS = 1_000; // a shorter silence from the system isn't worth telling
 export class Device {
   readonly #opts: DeviceOptions;
   #want = false;
+  /** They left: one that rests closes too. */
+  #left = false;
   #opened: Opened | null = null;
+  #resting = false;
   #check = false;
   #busy = false;
   #running: Promise<void> = Promise.resolve();
@@ -49,31 +58,38 @@ export class Device {
   }
 
   get track(): MediaStreamTrack | null {
-    return this.#opened?.track ?? null;
+    return this.#resting ? null : (this.#opened?.track ?? null);
   }
   /** The browser's own track, to ask it for something else while it's open. */
   get raw(): MediaStreamTrack | null {
     return this.#opened?.raw ?? null;
   }
   get opening(): boolean {
-    return this.#want && !this.#opened;
+    return this.#want && !this.track;
   }
-  /** Open, and not taken by the system for something else, such as a phone call. */
+  /** On, and not taken by the system for something else, such as a phone call. */
   get live(): boolean {
-    return Boolean(this.#opened) && !this.#held;
+    return Boolean(this.track) && !this.#held;
   }
 
   /** On or off. Answers whether it is on once that's settled. */
   async set(on: boolean): Promise<boolean> {
     this.#want = on;
+    if (on) this.#left = false;
     this.error = '';
     await this.#settle();
-    return Boolean(this.#opened);
+    return Boolean(this.track);
   }
 
-  /** A setting changed: one that's open opens again if it should be opened differently. */
+  /** Off, and let go of. */
+  async close(): Promise<void> {
+    this.#left = true;
+    await this.set(false);
+  }
+
+  /** A setting changed: one that's on opens again if it should be opened differently, one that rests closes. */
   async refresh(): Promise<void> {
-    if (!this.#want) return;
+    if (!this.#want && !this.#resting) return;
     this.#check = true;
     await this.#settle();
   }
@@ -83,19 +99,32 @@ export class Device {
     return this.#running;
   }
 
+  get #settled(): boolean {
+    if (this.#want) return Boolean(this.track) && !this.#check;
+    return !this.#opened || (this.#resting && !this.#check && !this.#left);
+  }
+
   // Goes on until the device is as it's wanted, also when that changes on the way.
   async #run(): Promise<void> {
     this.#busy = true;
     try {
-      while (this.#want ? !this.#opened || this.#check : this.#opened) {
-        if (!this.#want) {
+      while (!this.#settled) {
+        if (!this.#want && (this.#left || !this.#opened?.rest)) {
           this.#close();
+          continue;
+        }
+        if (!this.#want && !this.#resting) {
+          this.#rest(true);
           continue;
         }
         this.#check = false;
         const setup = await this.#opts.setup();
-        if (this.#opened?.setup === setup) continue;
+        if (this.#opened?.setup === setup) {
+          if (this.#want && this.#resting) this.#rest(false);
+          continue;
+        }
         this.#close(); // the old one first: some phones can't have two open
+        if (!this.#want) continue;
         this.#opts.onChange();
         try {
           this.#keep({ ...(await this.#opts.open()), setup });
@@ -108,6 +137,11 @@ export class Device {
       this.#busy = false;
     }
     this.#opts.onChange();
+  }
+
+  #rest(on: boolean): void {
+    this.#resting = on;
+    this.#opened?.rest?.(on);
   }
 
   #keep(opened: Opened): void {
@@ -135,6 +169,7 @@ export class Device {
   async #lost(opened: Opened): Promise<void> {
     if (this.#opened !== opened) return;
     this.#close();
+    if (!this.#want) return;
     const again = performance.now() - this.#lostAt > TWICE_MS;
     this.#lostAt = performance.now();
     if (again)
@@ -151,6 +186,7 @@ export class Device {
     const opened = this.#opened;
     if (!opened) return;
     this.#opened = null;
+    this.#resting = false;
     this.#held = false;
     clearTimeout(this.#heldTimer);
     opened.raw.onended = null;

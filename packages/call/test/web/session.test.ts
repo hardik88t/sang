@@ -1,71 +1,8 @@
-import { TestRoom } from '@sang/room/testing';
-import { TestLine } from '@sang/room-client/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeCall } from '../../src/part.ts';
-import { CallSession, type SoundChoices, type Switches } from '../../src/web/index.ts';
-import { aBrowser, type Devices, Pc, type Track } from './browser.ts';
+import { describe, expect, it } from 'vitest';
+import { Pc, type Track } from './browser.ts';
+import { aRoom, type Person, pass } from './people.ts';
 
-// Two people on a real room. What a mic hears and whether two devices find each other is up to the test.
-let room: TestRoom;
-let devices: Devices;
-let lines: TestLine[];
-
-beforeEach(() => {
-  devices = aBrowser();
-  room = new TestRoom({ parts: [makeCall], sleepy: true });
-  lines = [];
-});
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  expect(room.errors).toEqual([]);
-});
-
-/** Lets everything that is waiting for a promise, or for `ms`, go on. */
-const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
-
-function person(name: string) {
-  const line = new TestLine(room, name);
-  lines.push(line);
-  const sound: SoundChoices = { noise: 'original', headphones: false, ownMic: false };
-  const left: Switches[] = [];
-  const told: string[] = [];
-  const call = new CallSession(line.client, {
-    sound: () => sound,
-    iceServers: () => [],
-    onSwitched: (how) => left.push(how),
-    onTurnedOff: (what, by) => told.push(`${what} by ${by}`),
-  });
-  line.join();
-  return {
-    line,
-    call,
-    left,
-    told,
-    get id() {
-      return line.client.me.get() ?? '';
-    },
-    now: () => call.self.get(),
-    /** How the room has it. */
-    seat: () => call.seats.get().find((s) => s.id === line.client.me.get()),
-    join: async (mic = true, cam = false) => {
-      void call.join({ mic, cam });
-      await pass();
-    },
-    choose: async (choices: Partial<SoundChoices>) => {
-      Object.assign(sound, choices);
-      call.soundChanged();
-      await pass();
-    },
-  };
-}
-type Person = ReturnType<typeof person>;
-
-async function two(mic = true, cam = false): Promise<[Person, Person]> {
-  const both: [Person, Person] = [person('asha'), person('ben')];
-  for (const one of both) await one.join(mic, cam);
-  return both;
-}
+const { devices, person, two } = aRoom();
 
 describe('in the call until they leave', () => {
   it('mic and camera go on and off by themselves, and with both off they stay in [Q-300]', async () => {
@@ -78,9 +15,10 @@ describe('in the call until they leave', () => {
       { inCall: true, mic: false, cam: false },
       { mic: false, cam: false },
     ]);
-    expect(devices.open('audio')).toHaveLength(1); // Ben's
+    expect(devices.hearing()).toHaveLength(1); // Ben's
     asha.call.leave();
     await pass();
+    expect(devices.open('audio')).toHaveLength(1);
     expect([asha.now().inCall, ben.call.others.get()]).toEqual([false, []]);
   });
 
@@ -193,8 +131,7 @@ describe('turning someone off for everyone', () => {
       const [asha, ben] = await two(true, true);
       asha.call.turnOff(ben.id, what);
       await pass();
-      const kind = what === 'mic' ? 'audio' : 'video';
-      expect(devices.open(kind)).toHaveLength(1);
+      expect(what === 'mic' ? devices.hearing() : devices.open('video')).toHaveLength(1);
       const off = { inCall: true, [what]: false, [`${what}OffBy`]: 'asha' };
       expect([ben.now(), ben.told]).toMatchObject([off, [`${what} by asha`]]);
       // Nor does a break in their connection, or pressing the other one.
@@ -230,7 +167,7 @@ describe('hold to talk', () => {
     void asha.call.talk(false);
     await pass();
     expect([asha.now(), ben.call.others.get()[0]]).toMatchObject([{ mic: false, talking: false }, { mic: false }]);
-    expect([asha.left, devices.open('audio')]).toEqual([[], []]);
+    expect([asha.left, devices.hearing()]).toEqual([[], []]);
   });
 
   it('let go before the mic was there: nothing goes out [Q-311]', async () => {
@@ -242,7 +179,7 @@ describe('hold to talk', () => {
     devices.answer();
     await pass();
     expect([asha.now(), ben.call.others.get()[0]]).toMatchObject([{ mic: false, talking: false }, { mic: false }]);
-    expect(devices.open('audio')).toEqual([]);
+    expect(devices.hearing()).toEqual([]);
   });
 
   it('does nothing with the mic already on, or outside the call [Q-312]', async () => {
@@ -298,7 +235,7 @@ describe('the sound settings during a call', () => {
     ben.call.turnOff(asha.id, 'mic');
     devices.answer();
     await pass();
-    expect([asha.now(), devices.open('audio').length]).toMatchObject([{ mic: false, micOffBy: 'ben' }, 1]);
+    expect([asha.now(), devices.hearing().length]).toMatchObject([{ mic: false, micOffBy: 'ben' }, 1]);
   });
 
   it('a mic that won’t open again is off, and the others are told [Q-317]', async () => {

@@ -4,9 +4,9 @@ import { Track } from './browser.ts';
 
 const asTrack = (t: Track) => t as unknown as MediaStreamTrack;
 
-function setUp() {
+function setUp(rests = false) {
   const tracks: Track[] = [];
-  const state = { setup: 'one', fail: null as Error | null, changes: 0 };
+  const state = { setup: 'one', fail: null as Error | null, changes: 0, rests: [] as boolean[] };
   const device: Device = new Device({
     setup: async () => state.setup,
     open: async () => {
@@ -16,7 +16,8 @@ function setUp() {
       if (state.fail) throw state.fail;
       const t = new Track();
       tracks.push(t);
-      return { track: asTrack(t), raw: asTrack(t), close: () => {} };
+      const rest = (on: boolean) => void state.rests.push(on);
+      return { track: asTrack(t), raw: asTrack(t), close: () => {}, ...(rests ? { rest } : {}) };
     },
     onChange: () => {
       state.changes++;
@@ -112,5 +113,41 @@ describe('a mic or camera', () => {
     tracks[0]?.onunmute?.();
     expect(device.live).toBe(true);
     expect(state.changes).toBe(before + 2);
+  });
+
+  it('one that rests stays open while it’s off, and closes for good', async () => {
+    const { device, tracks, state, open } = setUp(true);
+    void device.set(true);
+    await pass(100);
+    expect(await device.set(false)).toBe(false);
+    expect([open(), device.track, device.live, device.opening]).toEqual([1, null, false, false]);
+    expect(await device.set(true)).toBe(true);
+    expect([tracks.length, device.live, state.rests]).toEqual([1, true, [true, false]]);
+    // Off before it was even there again.
+    void device.set(false);
+    void device.set(true);
+    await device.set(false);
+    expect([tracks.length, state.rests.at(-1)]).toEqual([1, true]);
+    await device.close();
+    expect(open()).toBe(0);
+    void device.set(true);
+    await pass(100);
+    expect([tracks.length, device.live]).toEqual([2, true]);
+  });
+
+  it('let go of while it opens, and taken away while it rests: nothing opens again', async () => {
+    const { device, tracks, open } = setUp(true);
+    void device.set(true);
+    await pass(50);
+    void device.set(false);
+    void device.close();
+    await pass(500);
+    expect([tracks.length, open()]).toEqual([1, 0]);
+    void device.set(true);
+    await pass(100);
+    await device.set(false);
+    tracks[1]?.onended?.();
+    await pass(1_000);
+    expect([tracks.length, device.error, device.opening]).toEqual([2, '', false]);
   });
 });

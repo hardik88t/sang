@@ -193,6 +193,27 @@ describe.concurrent('a call', () => {
       expect(await b.evaluate(() => t.made())).toBe(1);
     }));
 
+  it.each(['clear', 'standard', 'original'])(
+    'a mic with %s sound goes off and on without opening again, and sends nothing while it is off',
+    (noise) =>
+      inRoom(async (_room, person) => {
+        const [a, b] = await Promise.all([person('Asha', `&noise=${noise}`), person('Ben')]);
+        await Promise.all([join(a), join(b, false), connected(a), connected(b)]);
+        await speaks(b);
+        for (const _ of [1, 2]) {
+          await a.evaluate(() => t.call.toggle('mic'));
+          await until(b, () => !t.others()[0]?.mic && !t.speaking().length);
+          expect((await heard(b, 300)).audio).toBe(0);
+          expect(await b.evaluate(() => t.loudest())).toBeLessThan(0.001);
+          await a.evaluate(() => t.call.toggle('mic'));
+          await speaks(b);
+        }
+        expect(await a.evaluate(() => t.mics())).toEqual([1, 1]);
+        await a.evaluate(() => t.call.leave());
+        await until(a, () => !t.mics()[1]);
+      }),
+  );
+
   it('four people, one leaving and coming back', () =>
     inRoom(async (room, person) => {
       const all = await Promise.all(['Asha', 'Ben', 'Cy', 'Dee'].map((n) => person(n)));

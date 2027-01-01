@@ -84,6 +84,7 @@ export class Pc {
 
 export class Track {
   muted = false;
+  enabled = true;
   stopped = false;
   onended: (() => void) | null = null;
   onmute: (() => void) | null = null;
@@ -120,6 +121,11 @@ export class Devices {
   refuses: string | null = null;
   #waiting: (() => void)[] | null = null;
 
+  reset() {
+    this.made = [];
+    this.refuses = null;
+    this.#waiting = null;
+  }
   wait() {
     this.#waiting = [];
   }
@@ -128,6 +134,8 @@ export class Devices {
     this.#waiting = null;
   }
   open = (kind: string) => this.made.filter((t) => t.kind === kind && !t.stopped);
+  /** Open, and not resting. */
+  hearing = () => this.open('audio').filter((t) => t.enabled);
 
   getUserMedia = async (want: MediaStreamConstraints) => {
     const waiting = this.#waiting;
@@ -144,8 +152,7 @@ export class Devices {
 }
 
 /** Puts it all in place, with time that stands still. `vi.unstubAllGlobals` and `vi.useRealTimers` end it. */
-export function aBrowser(): Devices {
-  const devices = new Devices();
+export function aBrowser(devices = new Devices()): Devices {
   vi.useFakeTimers();
   Pc.made = [];
   vi.stubGlobal('RTCPeerConnection', Pc);

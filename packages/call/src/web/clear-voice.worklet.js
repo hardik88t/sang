@@ -67,8 +67,14 @@ class ClearVoice extends AudioWorkletProcessor {
     if (this.stopped) return false;
     const from = input[0];
     const to = output[0];
+    // The mic rests. What was said before isn't heard after.
+    if (!from) {
+      this.read.fill(0);
+      this.out.fill(0);
+      return true;
+    }
     for (let i = 0; i < to.length; i++) {
-      this.read[this.n++] = from ? from[i] : 0;
+      this.read[this.n++] = from[i];
       if (this.n === FRAME) {
         this.n = 0;
         this.filter();

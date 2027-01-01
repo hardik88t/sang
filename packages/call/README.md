@@ -17,6 +17,10 @@ What it relies on:
 - **`call.off` goes out before the new seats**, and signals in the order they came.
 - Of each pair the one with the lower id makes every offer (`link.ts`). A mic or
   camera going on or off never sets anything up again.
+- **A mic stays open from the first time it's on until they leave** (`device.ts`). Off, it rests: the browser gives
+  silence, nothing is sent, and nothing is worked on. Opening or closing one makes a phone change how it plays
+  everything, and the film falls silent for a second or two. That's left at the first time only, and at leaving. The
+  price: the phone shows that a mic is in use, and on its speaker it keeps its call sound, while they are muted.
 - Android switches a phone to its call sound when the browser does anything to the
   mic, so Clear Voice does its own (`sound.ts`, `clear-voice.ts`).
 

@@ -18,6 +18,7 @@ test('a tap puts an emoji on the bar or takes it off, and the order is dragged o
   };
   const choice = (emoji: string) =>
     page.getByRole('group', { name: 'Which ones are on it' }).getByRole('button', { name: emoji, exact: true });
+  await expect(bar).toBeVisible();
   const was = await order();
   expect(was.slice(0, 3)).toEqual(['😂', '😍', '😱']);
 

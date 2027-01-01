@@ -203,8 +203,8 @@ describe.concurrent('a call', () => {
         for (const _ of [1, 2]) {
           await a.evaluate(() => t.call.toggle('mic'));
           await until(b, () => !t.others()[0]?.mic && !t.speaking().length);
-          expect((await heard(b, 300)).audio).toBe(0);
-          expect(await b.evaluate(() => t.loudest())).toBeLessThan(0.001);
+          const [sent, loudest] = await Promise.all([heard(b, 1_000), b.evaluate(() => t.loudest())]);
+          expect([sent.audio, loudest < 0.01]).toEqual([0, true]); // Ben's browser makes a faint hiss by itself
           await a.evaluate(() => t.call.toggle('mic'));
           await speaks(b);
         }

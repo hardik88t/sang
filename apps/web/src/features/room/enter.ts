@@ -9,6 +9,8 @@ import { callWithFilm } from '../call/withFilm.ts';
 import { companionMemory, openCompanion } from '../companion/companion.ts';
 import { startPlayback } from '../playback/playback.ts';
 import { serverFilms } from '../playback/source.ts';
+import { reasonsOf } from './people.ts';
+import { tellDoing } from './tellDoing.ts';
 
 const memory = (id: string) => ({
   get: () => sessionStorage.getItem(`room:${id}`),
@@ -33,7 +35,13 @@ export function enterRoom(id: string): RoomSession {
   const reactions = new ReactionsClient(client);
   const companion = openCompanion(client, companionMemory(id));
   player.setCompanion(companion.on.get());
-  const stops = [callWithFilm(call, player), companion.on.subscribe(() => player.setCompanion(companion.on.get()))];
+  const doing = tellDoing(client, playback);
+  const stops = [
+    doing.stop,
+    doing.all.subscribe(() => playback.reasons.set(reasonsOf(doing.all.get()))),
+    callWithFilm(call, player),
+    companion.on.subscribe(() => player.setCompanion(companion.on.get())),
+  ];
   const session: RoomSession = {
     id,
     client,
@@ -42,6 +50,7 @@ export function enterRoom(id: string): RoomSession {
     chat,
     reactions,
     companion,
+    doing: doing.all,
     end() {
       for (const stop of stops) stop();
       playback.stop();

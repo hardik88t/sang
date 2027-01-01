@@ -14,7 +14,7 @@ jobs:
       - uses: ./.github/actions/ffmpeg
       - run: pnpm --filter @sang/e2e films
       - run: pnpm build
-      - run: mkdir -p /tmp/pictures && cd e2e && pnpm exec playwright test pictures
+      - run: mkdir -p /tmp/pictures && cd e2e && pnpm exec playwright test pictures --retries 0
       - if: always()
         run: |
           cd /tmp/pictures

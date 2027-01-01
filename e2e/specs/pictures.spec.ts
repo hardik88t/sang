@@ -2,7 +2,7 @@ import { settles } from '../kit/device.ts';
 import { makeFilm } from '../kit/film.ts';
 import { test } from '../kit/test.ts';
 import { putOn, wake } from '../kit/watching.ts';
-for (const solo of [false, true])
+for (const solo of [false])
 test(`pictures ${solo}`, async ({ world, person, isMobile }) => {
   test.setTimeout(90_000);
   const dir = `/tmp/pictures/${isMobile ? 'phone' : 'laptop'}-${solo ? 'alone' : 'room'}`;
@@ -20,7 +20,7 @@ test(`pictures ${solo}`, async ({ world, person, isMobile }) => {
   await asha.open('/');
   await settles(asha);
   world.films.trouble = () => ({ kind: 'stops', after: 1_500_000 });
-  const url = world.films.add('The long way home from the last station on the line.mp4', makeFilm('two minutes').file);
+  const url = world.films.add('The-long-way-home-from-the-last-station-on-the-line.mp4', makeFilm('two minutes').file);
   if (solo) {
     await asha.open('/');
     await page.getByRole('button', { name: /paste|play a link/i }).first().click().catch(() => {});

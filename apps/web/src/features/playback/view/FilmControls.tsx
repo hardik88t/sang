@@ -39,8 +39,10 @@ function useTime({ player, look }: Playback, short: boolean): string {
   const length = useSelect(player.clock, (c) => c.length);
   const live = useSelect(player.movie, (m) => m.live);
   const finding = useSelect(look, (l) => l.finding);
+  const left = useSelect(look, (l) => l.left);
   if (live) return t('Live');
-  const at = clockText(finding ?? now);
+  const place = finding ?? now;
+  const at = left && length ? `−${clockText(Math.floor(length) - place)}` : clockText(place);
   return length && !short ? `${at} / ${clockText(length)}` : at;
 }
 
@@ -82,6 +84,9 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
   const rate = view && view.rate !== 1 && !view.boost ? view.rate : null;
   const upright = layout === 'upright';
   const time = useTime(playback, layout === 'tall');
+  const left = useSelect(look, (l) => l.left);
+  const long = useSelect(player.clock, (c) => Boolean(c.length));
+  const live = useSelect(player.movie, (m) => m.live);
   const pausedHere = useSelect(player.movie, (m) => m.pausedHere);
   const caption = useSelect(player.captions.state, (c) => c.on !== null);
   const captions = useSelect(player.captions.state, (c) => c.list.length > 0);
@@ -104,6 +109,11 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
       covered={covered}
       onToggle={() => player.do({ do: 'toggle' })}
       time={time}
+      turnTime={
+        long && !live
+          ? { label: left ? t('Show the time watched') : t('Show the time left'), turn: () => playback.setLeft(!left) }
+          : undefined
+      }
       seek={!upright && <SeekBar playback={playback} marks={marks} />}
       start={!remote && <Sound player={player} slider={wide} button={soundButton} />}
       beside={

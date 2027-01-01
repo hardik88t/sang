@@ -220,6 +220,21 @@ describe('downloads', () => {
     expect(one.asked.map(({ from }) => from)).toEqual([0, had]);
   });
 
+  it('are not made by a pause while it’s watched: after it the rest comes, and it may still go by itself', async () => {
+    device.film('one', 100 * MB);
+    await device.on();
+    void device.play('tab', 'one');
+    await device.pass(1000);
+    device.shelf.pause('one');
+    await device.pass(20_000);
+    expect(device.state('one')).toBe('paused');
+    const had = total(device.see('one')?.have ?? []);
+    expect(had).toBeLessThan(100 * MB);
+    device.shelf.resume('one');
+    await device.until(() => device.state('one') === 'done');
+    expect(device.see('one')).toMatchObject({ kept: false });
+  });
+
   it('are one download when paused and carried on before the film was known [Q-368]', async () => {
     const site = device.film('one', 40 * MB);
     await device.on();

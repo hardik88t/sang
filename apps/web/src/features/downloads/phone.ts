@@ -67,7 +67,8 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
     const size = film?.size ?? null;
     const { kept = false, used = 0, who = [] } = note ?? {};
     const why = film ? (film.why ? (WHY[film.why] ?? 'network') : null) : (note?.why ?? null);
-    const isPart = film?.state === 'paused' && !kept;
+    // The app stops one that was only watched when its player goes. While it plays, somebody paused it.
+    const isPart = film?.state === 'paused' && !kept && !playing.has(key);
     return {
       ...{ key, version: film?.version ?? null, film: note?.film ?? null, size, have, why, kept, used, who },
       state: isPart ? 'part' : (film?.state ?? (why ? 'failed' : 'waiting')),
@@ -200,6 +201,10 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
     pause(key) {
       const film = here.get(key);
       if (film) void phone.pause({ key, version: film.version });
+    },
+    resume(key) {
+      const film = here.get(key);
+      if (film) void phone.resume({ key, version: film.version });
     },
     async remove(key, who) {
       const others = (notes.get(key)?.who ?? []).filter((name) => name !== who);

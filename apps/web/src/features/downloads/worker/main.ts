@@ -74,6 +74,8 @@ async function obey(films: Shelf<KnownFilm>, page: string, order: Order): Promis
       return films.keep(order.key, order);
     case 'pause':
       return films.pause(order.key);
+    case 'resume':
+      return films.resume(order.key);
     case 'remove':
       return films.remove(order.key, order.who);
     case 'rule':

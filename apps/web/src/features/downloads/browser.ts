@@ -102,6 +102,7 @@ export function browserKeeper(first: KeepRules, broken: () => void): Keeper {
     },
     keep: (film) => void order({ do: 'keep', ...film }),
     pause: (key) => void order({ do: 'pause', key }),
+    resume: (key) => void order({ do: 'resume', key }),
     remove: async (key, who) => void (await order({ do: 'remove', key, who })),
     toFile: async (key, name) => (await import('./toFile.ts')).toFile(key, name),
     // What a browser says of its space is made up: Chrome always finds 10 GB more.

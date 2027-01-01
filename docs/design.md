@@ -114,8 +114,8 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 - **What is beside the film is switched from the film**: the queue and the chat by their buttons, the people by the room's
   name. So the window has no tabs: the queue and the people have a heading with a button to close them, the chat only that
   button, over its first lines.
-- **Nothing one can press lies at the film's top right**: the circles start there, over whatever is under them. While the
-  film is being saved, how much of it is here stands there. Lock, settings and captions sit along the bottom.
+- **At the film's top right lies nothing but one circle**: how much of the film is saved here, until all of it is. A tap pauses
+  that. The call's circles start there too, over it, and a touch on one of them is theirs. Lock, settings and captions sit along the bottom.
 - The frame decides when the controls go (2.2 s, never while `running` is false or `busy`) and what is open beside the film.
   The parts read it: `useStage()` gives `layout awake wake rest side setSide mini`, `--foot` the height the controls take now.
 - On an upright phone the film's line lies on its lower edge, over the frame's: 16 px of it above, 8 below for a finger. While

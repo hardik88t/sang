@@ -3,8 +3,7 @@ import type { Doing, Person } from '@sang/protocol';
 import type { CallSeat } from '@sang/protocol/room';
 import { t } from '@sang/words';
 import type { FilmSign, PersonHere } from '@/screens/room/PeopleHere.tsx';
-
-type Doings = Readonly<Record<string, Doing>>;
+import type { Doings } from './doings.ts';
 
 /** The one that explains a pause comes first. */
 function signsOf({ weak, slow, out }: Doing): FilmSign[] {

@@ -16,6 +16,7 @@ export function CallButton({ call }: { call: CallSession }) {
     <FilmButton
       label={inCall ? t('Leave the call') : size ? t('Join the call ({size} in it)', { size }) : t('Start a call')}
       icon={inCall ? PhoneOff : Phone}
+      on={inCall}
       onClick={() => {
         if (inCall) call.leave();
         else if (!busy) void call.join(lastSwitches());

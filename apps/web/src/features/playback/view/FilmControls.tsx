@@ -89,6 +89,7 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
   const covered = useSelect(player.movie, saysSomething);
   const tv = useStore(player.tv?.state ?? noTv);
   const locked = useSelect(look, (l) => l.locked);
+  const setting = useSelect(look, (l) => l.settings !== null);
   const finger = useMedia('(pointer: coarse)');
   if (locked) return null;
 
@@ -141,7 +142,12 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
               className={IF_ROOM}
             />
           )}
-          <FilmButton label={t('Film settings')} icon={Settings2} onClick={() => look.set({ settings: 'all' })} />
+          <FilmButton
+            label={t('Film settings')}
+            icon={Settings2}
+            on={setting}
+            onClick={() => look.set({ settings: 'all' })}
+          />
           {full && finger && (
             <FilmButton label={t('Lock the screen')} icon={Lock} onClick={() => look.set({ locked: true })} />
           )}

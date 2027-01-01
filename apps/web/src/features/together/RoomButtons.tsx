@@ -22,7 +22,7 @@ export function RoomButtons({ session: { client, call, chat, playback } }: { ses
           {/* Fullscreen on an upright phone has no room for all of them: there the chat has the button for reactions. */}
           {layout !== 'tall' && (
             <>
-              <BarButton look="clear" />
+              <BarButton />
               <FilmButton
                 label={waiting ? t('Queue, {waiting} waiting', { waiting }) : t('Queue')}
                 icon={ListVideo}

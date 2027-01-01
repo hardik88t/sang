@@ -1,13 +1,19 @@
-import type { ReactionSize } from '@sang/protocol/room';
+import { biggest, type HowBig, heldSize } from '@sang/moments/web';
 import { t } from '@sang/words';
-import { useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { GROWS_FROM_MS, GROWS_MS, grown, growsIn } from './growing.ts';
 import { useHoldSteps } from './useHoldSteps.ts';
 
-const STEPS_MS = [400, 1_000];
-const SCALES = [1, 1.7, 2.6];
+/** It starts to grow, and is as big as it gets. */
+const STEPS_MS = [GROWS_FROM_MS, GROWS_FROM_MS + GROWS_MS];
+/** Held this long it counts as a big one, and as a huge one, for what sets off an effect and for pages from before it grew. */
+const BIG = grown(400 - GROWS_FROM_MS);
+const HUGE = grown(1_000 - GROWS_FROM_MS);
 
-/** A reaction: a tap sends it, held it grows under the finger and goes as a big one, then a huge one. */
+const filmHeight = () => document.querySelector('.sang-moments')?.clientHeight || innerHeight;
+
+/** A reaction: a tap sends it. Held it grows over the finger, and let go it flies as big as it was. */
 export function HoldEmoji({
   emoji,
   className,
@@ -16,20 +22,38 @@ export function HoldEmoji({
 }: {
   emoji: string;
   className: string;
-  onSend: (emoji: string, size: ReactionSize) => void;
+  onSend: (emoji: string, big: HowBig) => void;
   onCustomize: () => void;
 }) {
-  const [held, setHeld] = useState<{ step: number; x: number; y: number } | null>(null);
+  const [style, setStyle] = useState<CSSProperties | null>(null);
+  const since = useRef(0);
   const press = useHoldSteps({
     steps: STEPS_MS,
     onStep: (step, el) => {
-      const box = el.getBoundingClientRect();
-      setHeld({ step, x: Math.min(innerWidth - 50, Math.max(50, box.x + box.width / 2)), y: box.y });
-      navigator.vibrate?.(step === 2 ? 25 : 12);
+      // As big as it gets: felt, as it waits there.
+      if (step === 2) return void navigator.vibrate?.(20);
+      since.current = performance.now();
+      const film = filmHeight();
+      const most = biggest(film);
+      const at = growsIn(el.getBoundingClientRect(), most, { width: innerWidth, height: innerHeight });
+      setStyle({
+        left: at.left,
+        top: at.top,
+        width: at.side,
+        height: at.side,
+        // Drawn at its biggest and made smaller, so it's sharp at any size and only the scale moves.
+        fontSize: most,
+        transformOrigin: `${at.from.x}px ${at.from.y}px`,
+        animationDuration: `${GROWS_MS}ms`,
+        ['--from' as string]: heldSize(0, film) / most,
+      });
     },
-    onEnd: () => setHeld(null),
-    onHeld: (step) => onSend(emoji, step === 2 ? 3 : 2),
-    onTap: () => onSend(emoji, 1),
+    onEnd: () => setStyle(null),
+    onHeld: (step) => {
+      const held = step === 2 ? 1 : grown(performance.now() - since.current);
+      onSend(emoji, { size: held >= HUGE ? 3 : held >= BIG ? 2 : 1, held });
+    },
+    onTap: () => onSend(emoji, { size: 1 }),
     onMenu: onCustomize,
   });
   return (
@@ -40,13 +64,9 @@ export function HoldEmoji({
       {...press}
     >
       {emoji}
-      {held &&
+      {style &&
         createPortal(
-          <span
-            className="sang-held-emoji"
-            aria-hidden="true"
-            style={{ left: held.x, top: held.y, scale: SCALES[held.step] }}
-          >
+          <span className="sang-held-emoji" aria-hidden="true" style={style}>
             {emoji}
           </span>,
           document.fullscreenElement ?? document.body,

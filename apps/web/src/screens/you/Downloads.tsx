@@ -1,6 +1,7 @@
 import { t } from '@sang/words';
 import { Download, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { LOW } from '@/features/downloads/space.ts';
 import {
   Button,
   ButtonLink,
@@ -85,7 +86,7 @@ export function Downloads({ of, can, menuOf, tidy, onTidy, wifiOnly, onDeleteAll
                       value={d.used + d.others}
                       max={d.used + d.others + d.free}
                       label={t('What Sang may use on this device')}
-                      tone={d.free < 1e9 ? 'warn' : undefined}
+                      tone={d.free < LOW ? 'warn' : undefined}
                       className="mt-2.5"
                     />
                   )}

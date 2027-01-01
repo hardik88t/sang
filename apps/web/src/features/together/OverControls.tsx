@@ -1,4 +1,4 @@
-import type { ReactionSize } from '@sang/protocol/room';
+import type { HowBig } from '@sang/moments/web';
 import { useCallback, useEffect } from 'react';
 import { prefs } from '@/app/prefs.ts';
 import type { RoomSession } from '@/app/room.ts';
@@ -28,8 +28,8 @@ export function OverControls({
   const room = useStore(client.room);
   const chatOpen = side === 'chat';
   const upright = layout === 'upright';
-  const send = useCallback((emoji: string, size: ReactionSize) => reactions.send(emoji, size), [reactions]);
-  useEffect(() => listenForReactionKeys((emoji) => send(emoji, 1), upright), [send, upright]);
+  const send = useCallback((emoji: string, big: HowBig) => reactions.send(emoji, big), [reactions]);
+  useEffect(() => listenForReactionKeys((emoji) => send(emoji, { size: 1 }), upright), [send, upright]);
   return (
     <>
       <ChatPopups

@@ -229,7 +229,9 @@ export function phoneKeeper(phone: NativeFilms, asks: PhoneAsks, first: KeepRule
       if (started) void tidy();
     },
     poke() {
-      for (const film of here.values()) if (film.why === 'network') void phone.resume(film);
+      const isWanted = ({ key }: PhoneFilm) => playing.has(key) || notes.get(key)?.kept;
+      for (const film of here.values())
+        if (film.why === 'network' || (film.why === 'no-space' && isWanted(film))) void phone.resume(film);
     },
   };
 }

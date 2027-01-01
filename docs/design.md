@@ -109,6 +109,8 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 - The emoji bar stays when the chat opens, except held upright. Its button is always among the film's controls (`side`,
   `wide`), so a chat beside the film has none. Under the film the chat has one: for its own row (`upright`), and for the bar
   where the controls have no room (`tall`). Pressing an emoji brings neither the title nor the controls.
+- **A held emoji grows** evenly over the finger, from a tap's size to half the film's height (170 px at most), and waits
+  there. Let go, it flies that big over everyone's film, as a part of their own film's height. It lies under the circles.
 - The window beside an only film (`side`) takes a third, 300 px at most. When that leaves the controls too little room, the
   buttons for a TV and for captions go: the film's settings have both.
 - **What is beside the film is switched from the film**: the queue and the chat by their buttons, the people by the room's

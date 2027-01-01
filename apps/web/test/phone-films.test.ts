@@ -254,4 +254,17 @@ describe('films the app keeps', () => {
     expect(states(later)).toEqual({ two: 'saving' });
     vi.restoreAllMocks();
   });
+
+  it('that didn’t fit go on once there’s space, if they play or were downloaded', async () => {
+    const films = open();
+    await watch(films, 'plays');
+    (await watch(films, 'watched'))?.leave();
+    films.keep({ key: 'two', film: null, room: null, who: 'maya' });
+    await settle();
+    for (const key of ['plays', 'watched', 'two']) app.says(key, { state: 'failed', why: 'no-space' });
+    app.did.length = 0;
+    films.poke();
+    await settle();
+    expect(app.did).toEqual(['resume plays', 'resume two']);
+  });
 });

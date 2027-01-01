@@ -1,4 +1,4 @@
-import type { ReactionSize } from '@sang/protocol/room';
+import type { HowBig } from '@sang/moments/web';
 import { useCallback, useEffect } from 'react';
 import type { RoomSession } from '@/app/room.ts';
 import { useSelect, useStore } from '@/app/useStore.ts';
@@ -22,7 +22,7 @@ export function RoomChat({
   const me = useSelect(client.people, (people) => people.find((p) => p.id === id)?.account ?? '');
   const row = useStore(chatRow);
   const { bar } = useStore(reactionSettings);
-  const onSend = useCallback((emoji: string, size: ReactionSize) => reactions.send(emoji, size), [reactions]);
+  const onSend = useCallback((emoji: string, big: HowBig) => reactions.send(emoji, big), [reactions]);
   const { side, mini, layout } = useStage();
   // Beside the film its controls have the button. Under it, upright, there's the row; in fullscreen the bar over the film.
   const upright = layout === 'upright';

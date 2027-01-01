@@ -32,6 +32,15 @@ describe.each([false, true])('reactions (the room sleeps in between: %s)', (slee
     expect(asha.all('react.show').map((m) => m.size)).toEqual([1, 2, 3]);
   });
 
+  it('say how far they had grown, and never more than the most there is', () => {
+    const asha = filmNight({ sleepy }).join('asha');
+    for (const held of [0.35, 1, 1.01, 40, -0.1, '1'] as number[]) asha.say({ ...react('🔥', 2), held });
+    expect(asha.all('react.show').map((m) => [m.size, m.held])).toEqual([
+      [2, 0.35],
+      [2, 1],
+    ]);
+  });
+
   it('leave their marks for whoever comes later, and those go with the film [Q-116, Q-447]', () => {
     const room = filmNight({ sleepy });
     const asha = room.join('asha');

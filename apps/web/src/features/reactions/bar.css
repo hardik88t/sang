@@ -244,16 +244,23 @@
   height: 38.5px;
 }
 
-/* The one being held, growing over the finger */
+/* The one being held, growing over the finger. Under the call's circles (35), over all else of a room. */
 .sang-held-emoji {
   position: fixed;
-  z-index: 100;
-  translate: -50% -100%;
-  transform-origin: bottom;
+  z-index: 34;
+  display: grid;
+  place-items: center;
   pointer-events: none;
-  font-size: 34px;
-  line-height: 1.2;
-  transition: scale 220ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+  line-height: 1;
+  animation: sang-held-grows linear both;
+}
+@keyframes sang-held-grows {
+  from {
+    scale: var(--from);
+  }
+  to {
+    scale: 1;
+  }
 }
 
 /* What people reacted with, above the seek bar where they did */

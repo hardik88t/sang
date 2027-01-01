@@ -2,9 +2,13 @@
 // takes no taps. Only transform and opacity move, so the film underneath isn't drawn
 // again. They play even with the device's animations off: "Special effects" in
 // Settings is what turns them off. The look was made by hand; change it with care.
+import { drop as dropOn, make } from './bits.ts';
 import { type Effect, HEARTS_QUIET } from './effects.ts';
 import { createFire } from './fire.ts';
 import { rand } from './rand.ts';
+import { biggest } from './size.ts';
+
+type Fetched = typeof import('./fetched.ts');
 
 /** The two things outside the layer that move with an effect. */
 export interface StageHooks {
@@ -16,13 +20,6 @@ export interface StageHooks {
 
 // The most emojis in one burst, so a phone keeps up.
 const MOST = 44;
-
-const make = (cls: string, text = '') => {
-  const el = document.createElement('div');
-  el.className = cls;
-  el.textContent = text;
-  return el;
-};
 
 export function createStage(layer: HTMLElement, hooks: StageHooks) {
   let bubble: HTMLElement | null = null;
@@ -177,12 +174,8 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
   }
 
   // Bits thrown up from the bottom edge, or falling from the top.
-  const drop = (el: HTMLElement, x: number, y: number, frames: Keyframe[], opts: KeyframeAnimationOptions) => {
-    layer.appendChild(el);
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    void el.animate(frames, { fill: 'both', ...opts }).finished.finally(() => el.remove());
-  };
+  const drop = (el: HTMLElement, x: number, y: number, frames: Keyframe[], how: KeyframeAnimationOptions) =>
+    dropOn(layer, el, [x, y], frames, how);
 
   function popcorn() {
     const { clientWidth: w, clientHeight: h } = layer;
@@ -266,7 +259,7 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
   function ghost(emoji: string) {
     const { clientWidth: w, clientHeight: h } = layer;
     const el = make('sang-fx-emoji', emoji);
-    const size = Math.min(h * 0.5, 170);
+    const size = biggest(h);
     el.style.fontSize = `${size}px`;
     const at = (x: number, y: number, r: number, opacity: number, offset: number) => ({
       transform: `translate(${x * (w + size * 2)}px, calc(-50% + ${y}px)) rotate(${r}deg)`,
@@ -289,9 +282,38 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
     );
   }
 
-  const plain = { flame: fire.burn, shake, applause: applaud, popcorn, confetti, kisses };
+  // These come over the line with the first emoji that may set one off, so a room that opens isn't slower for them.
+  let fetched: Promise<Fetched | null> | null = null;
+  const ready = () => {
+    fetched ??= import('./fetched.ts').catch(() => {
+      fetched = null; // the next one asks again
+      return null;
+    });
+    return fetched;
+  };
+  let stops = 0;
+  const draw = (kind: keyof Fetched) => () => {
+    const now = stops;
+    void ready().then((all) => now === stops && all?.[kind](layer));
+  };
+
+  const plain = {
+    flame: fire.burn,
+    shake,
+    applause: applaud,
+    popcorn,
+    confetti,
+    kisses,
+    snow: draw('snow'),
+    rain: draw('rain'),
+    stars: draw('stars'),
+    heartbreak: draw('heartbreak'),
+    six: draw('six'),
+  };
 
   return {
+    /** An emoji flies by that may set off one of those. */
+    ready,
     play(fx: Effect): void {
       if (fx.kind === 'collect') collect(fx.emojis);
       else if (fx.kind === 'together') burst([fx.emoji], 40, layer.clientWidth / 2, layer.clientHeight / 2, fx.emoji);
@@ -300,6 +322,7 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
       else plain[fx.kind]();
     },
     stop() {
+      stops += 1;
       clearTimeout(quiet);
       fire.stop();
       bubble = null;

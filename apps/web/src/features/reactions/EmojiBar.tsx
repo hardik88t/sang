@@ -1,4 +1,4 @@
-import type { ReactionSize } from '@sang/protocol/room';
+import type { HowBig } from '@sang/moments/web';
 import { type Phrase, t } from '@sang/words';
 import { GripHorizontal, GripVertical } from 'lucide-react';
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
@@ -18,7 +18,7 @@ const EDGES: { [key: string]: BarEdge } = { ArrowLeft: 'left', ArrowRight: 'righ
 export interface EmojiBarProps {
   /** Not on an upright phone. */
   show: boolean;
-  onSend: (emoji: string, size: ReactionSize) => void;
+  onSend: (emoji: string, big: HowBig) => void;
   onCustomize: () => void;
 }
 

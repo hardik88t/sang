@@ -102,8 +102,8 @@ describe('the chat', () => {
 describe('reactions', () => {
   it('yours shows at once and only once; your other device and the others see it too', () => {
     const phone = new Page(room, 'asha', 'phone');
-    asha.reactions.send('🔥', 2);
-    const one = [{ emoji: '🔥', size: 2, from: 'asha', name: 'asha' }];
+    asha.reactions.send('🔥', { size: 2, held: 0.4 });
+    const one = [{ emoji: '🔥', size: 2, held: 0.4, from: 'asha', name: 'asha' }];
     expect([asha.seen, ben.seen, phone.seen]).toEqual([one, one, one]);
     for (const p of [asha, ben, phone]) expect(p.reactions.marks.get()).toEqual({ film: 'f1', list: [[80, '🔥', 1]] });
   });

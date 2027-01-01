@@ -61,6 +61,19 @@
 .sang-chat-text {
   padding-right: 24.5px;
 }
+/* A message can be copied, under a finger too; the emojis below it are buttons, and so is all between them. */
+.sang-chat-text,
+.sang-chat-time,
+.sang-chat-link > span {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sang-chat-choices,
+.sang-chat-reacts,
+.sang-chat-row {
+  user-select: none;
+  -webkit-user-select: none;
+}
 .sang-chat-text > b {
   margin-right: 7px;
   font-weight: 500;

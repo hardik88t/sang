@@ -152,6 +152,27 @@
     cursor: pointer;
     touch-action: manipulation;
   }
+  /* What one presses is never text to select, an emoji neither. */
+  button,
+  [role="button"],
+  summary {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  /* And a finger that stays anywhere selects nothing, as it opens no menu there to copy with (gestures/touch-hold.ts).
+     Only what one writes, and a message in the chat (features/chat/chat.css), is text under a finger too. */
+  @media (pointer: coarse) {
+    body {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    input,
+    textarea,
+    [contenteditable] {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+  }
   button:disabled {
     cursor: not-allowed;
   }

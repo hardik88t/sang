@@ -22,7 +22,8 @@ export interface CircleProps {
   /** Its buttons are out. */
   picked: boolean;
   spot: Spot;
-  onPick: () => void;
+  /** `byKeys`: or by a screen reader. */
+  onPick: (byKeys: boolean) => void;
   onPlace: (place: Place) => void;
   onMic: () => void;
   onCam: () => void;
@@ -99,7 +100,7 @@ export function Circle(props: CircleProps) {
     showIn(x, y);
   });
   const drop = useEffectEvent(keep);
-  const tap = useEffectEvent(onPick);
+  const tap = useEffectEvent(() => onPick(false));
   const talk = useEffectEvent(onTalk);
   useEffect(() => {
     if (!face.current) return;
@@ -174,7 +175,7 @@ export function Circle(props: CircleProps) {
           ...(mine && !mic ? [t('Hold to talk')] : []),
         ].join(' · ')}
         onClick={(e) => {
-          if (e.detail === 0) onPick();
+          if (e.detail === 0) onPick(true);
         }}
         onKeyDown={key}
       >

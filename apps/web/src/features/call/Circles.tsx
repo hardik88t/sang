@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
 import { Circle } from './Circle.tsx';
 import { type Box, keepPlace, type Place, placeKeys, readPlace, type Size, smallSpots, spots } from './places.ts';
+import { usePicked } from './usePicked.ts';
 import './circles.css';
 
 export interface CirclesProps {
@@ -33,7 +34,7 @@ export function Circles({ call, me, nameOf, player, mini, alone }: CirclesProps)
   const { film, win } = useScene(self.inCall ? player : null);
   const corner = useRef<Box | null>(null);
   if (film && !mini && !alone) corner.current = film;
-  const [picked, setPicked] = usePicked(`${self.inCall} ${mini}`);
+  const { picked, pick } = usePicked(`${self.inCall} ${mini} ${alone}`);
   const [places, setPlaces] = useState<ReadonlyMap<string, Place>>(new Map());
   if (!self.inCall) return null;
 
@@ -54,7 +55,7 @@ export function Circles({ call, me, nameOf, player, mini, alone }: CirclesProps)
       return {
         spot,
         picked: picked === key,
-        onPick: () => setPicked((was) => (was === key ? null : key)),
+        onPick: (byKeys: boolean) => pick(key, byKeys),
         onPlace: (place: Place) => {
           keepPlace(key, place);
           setPlaces((was) => new Map(was).set(key, place));
@@ -108,32 +109,6 @@ export function Circles({ call, me, nameOf, player, mini, alone }: CirclesProps)
       />
     </section>
   );
-}
-
-/** Whose buttons are out. A press anywhere else, Escape, or a new `scene` puts them away. */
-function usePicked(scene: string) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const [was, setWas] = useState(scene);
-  if (was !== scene) {
-    setWas(scene);
-    setPicked(null);
-  }
-  useEffect(() => {
-    if (!picked) return;
-    const down = (e: PointerEvent) => {
-      if (!(e.target as Element | null)?.closest('[data-call-circle]')) setPicked(null);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPicked(null);
-    };
-    document.addEventListener('pointerdown', down, true);
-    document.addEventListener('keydown', key);
-    return () => {
-      document.removeEventListener('pointerdown', down, true);
-      document.removeEventListener('keydown', key);
-    };
-  }, [picked]);
-  return [picked, setPicked] as const;
 }
 
 interface Scene {

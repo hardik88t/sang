@@ -25,12 +25,15 @@ test('a call in the app: the phone knows of it, its buttons work, and leaving th
   await phone.tell('call.button', { do: 'mic' });
   await expect.poll(told).toEqual({ mic: false, camera: false });
 
-  // The app's window becomes small, and says so.
+  // The app's window becomes small, and says so. The one they had just tapped is as plain there as the other.
+  await faces.last().getByRole('button').first().click();
+  await expect(faces.last()).toHaveAttribute('data-picked');
   const usual = asha.page.viewportSize();
   await asha.page.setViewportSize({ width: 228, height: 128 });
   await phone.tell('pip', { on: true, w: 228, h: 128 });
   await expect(asha.page.getByRole('log', { name: 'Chat' })).toBeHidden();
   await expect(asha.page.getByRole('button', { name: 'Leave the call' })).toHaveCount(0);
+  await expect(faces.getByRole('button')).toHaveCount(2);
   for (const face of await faces.all()) {
     const box = await face.boundingBox();
     expect(box?.width).toBeGreaterThan(80);
@@ -40,6 +43,7 @@ test('a call in the app: the phone knows of it, its buttons work, and leaving th
 
   if (usual) await asha.page.setViewportSize(usual);
   await phone.tell('pip', { on: false, w: 0, h: 0 });
+  await expect(faces.getByRole('button')).toHaveCount(2);
   await asha.page.getByRole('button', { name: 'Leave the call' }).click();
   await expect.poll(() => phone.asked('call.end')).toEqual({});
   await expect.poll(() => phone.asked('pip.configure')).toMatchObject({ auto: false });

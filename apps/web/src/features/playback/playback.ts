@@ -29,6 +29,8 @@ export interface FilmLook {
   /** The picture reaches every edge, and loses some of its own. */
   fill: boolean;
   captionSize: CaptionSize;
+  /** The time says how long the film still goes on, and not how long it has. */
+  left: boolean;
 }
 
 /** The film's side of a room, made before it is joined. */
@@ -43,6 +45,7 @@ export interface Playback {
   /** The last button under the film. A laptop shows the film's settings above it. */
   corner: { current: HTMLButtonElement | null };
   setCaptionSize(size: CaptionSize): void;
+  setLeft(left: boolean): void;
   stop(): void;
 }
 
@@ -86,6 +89,7 @@ export function startPlayback(
     zoom: FIT,
     fill: false,
     captionSize: size && size in CAPTION_SIZES ? (size as CaptionSize) : 'normal',
+    left: keep.get('time-left') !== null,
   });
   // Another film starts as it is: whole, and not zoomed.
   let turn = -1;
@@ -106,6 +110,10 @@ export function startPlayback(
     setCaptionSize(next) {
       look.set({ captionSize: next });
       keep.set('caption-size', next === 'normal' ? null : next);
+    },
+    setLeft(next) {
+      look.set({ left: next });
+      keep.set('time-left', next ? '1' : null);
     },
     stop() {
       off();

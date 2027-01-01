@@ -61,6 +61,22 @@
 .sang-chat-text {
   padding-right: 24.5px;
 }
+/* A message can be copied, under a finger too; the emojis below it are buttons, and so is all between them. */
+.sang-chat-text > *,
+.sang-chat-time,
+.sang-chat-link > span {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sang-chat-text > * {
+  padding-block: 2px; /* between two of its lines too */
+}
+.sang-chat-choices,
+.sang-chat-reacts,
+.sang-chat-row {
+  user-select: none;
+  -webkit-user-select: none;
+}
 .sang-chat-text > b {
   margin-right: 7px;
   font-weight: 500;
@@ -291,8 +307,11 @@
   transition: background-color 120ms;
 }
 .sang-chat-round {
-  --button: var(--bg);
-  background: var(--button);
+  background: var(--bg);
+}
+/* The row is out: a faint circle, as behind a button on the film (screens/room/Controls.tsx). */
+.sang-chat-round[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--text) 20%, transparent);
 }
 .sang-chat-composer svg {
   width: 17.5px;
@@ -353,7 +372,10 @@
     background: var(--surface);
   }
   .sang-chat-round:hover {
-    --button: var(--raised);
+    background: var(--raised);
+  }
+  .sang-chat-round[aria-pressed="true"]:hover {
+    background: color-mix(in srgb, var(--text) 28%, transparent);
   }
   .sang-chat-smiley {
     opacity: 0;

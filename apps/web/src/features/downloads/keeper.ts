@@ -37,6 +37,8 @@ export interface Keeper {
   /** Downloads it, or carries on, or keeps what's here already. */
   keep(film: { key: string; film: KnownFilm | null; room: string | null; who: string }): void;
   pause(key: string): void;
+  /** On after a pause. One that's only watched doesn't become a download by it. */
+  resume(key: string): void;
   remove(key: string, who: string): Promise<void>;
   /** Puts a film that's all here outside Sang, as a file. Says where it is or goes to, or null when it can't. */
   toFile(key: string, name: string): Promise<string | null>;

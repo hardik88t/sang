@@ -161,9 +161,12 @@ export class Shelf<Film> {
   }
 
   /** It stays as far as it is, and the next one goes. */
-  pause(key: string) {
+  pause = (key: string) => this.#pause(key, true);
+  /** On from there, as it was: one that's only watched doesn't become a download. */
+  resume = (key: string) => this.#pause(key, false);
+  #pause(key: string, paused: boolean) {
     const row = this.#rows.find(key);
-    if (row && !isDone(row)) this.#set(row, { paused: true });
+    if (row && !isDone(row)) this.#set(row, { paused });
     this.#turn();
   }
 

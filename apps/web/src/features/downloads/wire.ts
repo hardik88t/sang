@@ -48,7 +48,7 @@ export type Order =
   | { do: 'play'; player: string; play: Play<FilmInfo> }
   | { do: 'leave'; player: string }
   | { do: 'keep'; key: string; film: KnownFilm | null; room: string | null; who: string }
-  | { do: 'pause'; key: string }
+  | { do: 'pause' | 'resume'; key: string }
   | { do: 'remove'; key: string; who: string }
   | { do: 'rule'; rules: Rules }
   /** The connection may be back, or someone is looking. */

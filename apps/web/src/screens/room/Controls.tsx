@@ -48,8 +48,10 @@ export interface ControlsProps {
   /** Words stand in the middle of the film, or something to press. */
   covered?: boolean;
   onToggle: () => void;
-  /** "0:42 / 1:52:10" */
+  /** "0:42 / 1:52:10", or "−1:51:28 / 1:52:10" */
   time: string;
+  /** A tap on it goes from one to the other. */
+  turnTime?: { label: string; turn: () => void } | undefined;
   /** Right after the time: the speed, when it isn't the usual one. */
   beside?: ReactNode;
   /** The line to seek on. On an upright phone it lies on the film's lower edge, from side to side. */
@@ -62,13 +64,27 @@ export interface ControlsProps {
 }
 
 /** Everything one does to the film, along its lower edge. */
-export function Controls({ playing, over, alone, covered, onToggle, time, beside, seek, start, end }: ControlsProps) {
+export function Controls({
+  playing,
+  over,
+  alone,
+  covered,
+  onToggle,
+  time,
+  turnTime,
+  beside,
+  seek,
+  start,
+  end,
+}: ControlsProps) {
   const { layout, awake, side } = useStage();
   const finger = useMedia('(pointer: coarse)');
   const upright = layout === 'upright';
   // Large in the middle for a finger. A mouse finds it in the row, and has the whole film to press besides.
   const middle = layout !== 'wide' && (finger || upright) && !covered;
   const under = layout === 'tall' && !side; // there is black under the film: nothing has to lie on it
+  const clock = time.split(/(?= \/ )/).map((part) => <span key={part}>{part}</span>);
+  const clockBox = 'flex h-[1lh] min-w-min shrink-9999 flex-wrap overflow-hidden whitespace-pre';
   const label = toggleLabel({ playing, over: over ?? false, alone: alone ?? false });
   return (
     <>
@@ -115,16 +131,23 @@ export function Controls({ playing, over, alone, covered, onToggle, time, beside
           {!middle && <FilmButton label={label} icon={playing ? Pause : over ? RotateCcw : Play} onClick={onToggle} />}
           {start}
           {/* One line high: where there is no room for the film's length, it falls into a second line that nobody sees. */}
-          <span
-            className={cx(
-              'words-on-film numbers pointer-events-none! flex h-[1lh] min-w-min shrink-9999 flex-wrap overflow-hidden whitespace-pre text-small',
-              !upright && 'px-2',
-            )}
-          >
-            {time.split(/(?= \/ )/).map((part) => (
-              <span key={part}>{part}</span>
-            ))}
-          </span>
+          {turnTime ? (
+            <button
+              type="button"
+              aria-label={`${time}. ${turnTime.label}`}
+              onClick={turnTime.turn}
+              className={cx(
+                'words-on-film numbers flex h-11 min-w-min shrink-9999 items-center rounded-full text-small',
+                !upright && 'px-2',
+              )}
+            >
+              <span className={clockBox}>{clock}</span>
+            </button>
+          ) : (
+            <span className={cx('words-on-film numbers pointer-events-none! text-small', clockBox, !upright && 'px-2')}>
+              {clock}
+            </span>
+          )}
           {beside}
           <span className="pointer-events-none! flex-1" />
           {end}

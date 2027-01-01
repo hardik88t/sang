@@ -17,7 +17,7 @@ export interface RoomFrameProps {
   busy?: boolean;
   /** The screen is locked: neither the title nor the controls come, whatever is touched. */
   locked?: boolean;
-  /** How much of the film is on this device: at the film's top right, under the circles. Comes with the controls. */
+  /** How much of the film is on this device: a button at the film's top right, under the circles. Comes with the controls. */
   onDevice?: ReactNode;
   /** In a corner of another page. Everything on the stage stays the same element, so the film never starts anew. */
   mini: boolean;
@@ -210,9 +210,10 @@ export function RoomFrame(p: RoomFrameProps) {
                 {p.onDevice && (
                   <div
                     className={cx(
-                      'pointer-events-none absolute right-[max(12px,var(--cut-r))] flex h-11 items-center transition-opacity duration-(--enter)',
+                      // The circle in the button stands 12 px from the edge.
+                      'absolute right-[max(2px,var(--cut-r))]',
                       apart ? 'bottom-full mb-1' : look === 'side' ? 'top-[max(4px,var(--safe-t))]' : 'top-1',
-                      !awake && 'opacity-0',
+                      seen,
                     )}
                   >
                     {p.onDevice}

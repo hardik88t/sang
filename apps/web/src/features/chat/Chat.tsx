@@ -7,7 +7,6 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
 import { mix } from '@/ui';
 import { HoldEmoji } from '../reactions/HoldEmoji.tsx';
-import { SolidFace } from '../reactions/SolidFace.tsx';
 import { reactionSettings } from '../reactions/settings.ts';
 import { Composer } from './Composer.tsx';
 import type { MessageActions } from './Message.tsx';
@@ -110,7 +109,7 @@ export function Chat({
               aria-pressed={reacting}
               onClick={onReacting}
             >
-              {reacting ? <SolidFace /> : <SmilePlus />}
+              <SmilePlus />
             </button>
           )
         }

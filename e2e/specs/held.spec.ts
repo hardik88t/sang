@@ -47,6 +47,10 @@ test('a finger that stays on an emoji or a button selects nothing, and on a mess
   const words = message.getByText('kettle 🎉 on');
 
   const chat = async (where: string) => {
+    await page.waitForTimeout(800);
+    const at = await box(words);
+    await page.screenshot({ path: `/tmp/pictures/held-${where.slice(0, 2)}.png` });
+    console.info(where, JSON.stringify(at), await page.evaluate(([x, y]) => { const out = []; for (let el = document.elementFromPoint(x!, y!); el; el = el.parentElement) out.push(`${el.tagName}.${el.className} ${getComputedStyle(el).userSelect}`); return out.slice(0, 6).join(' < '); }, [at.x + 12, at.cy]));
     await expect(words).toBeVisible();
     // The chat may still be on its way in.
     await expect(async () => {

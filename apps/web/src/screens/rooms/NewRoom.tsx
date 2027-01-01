@@ -34,15 +34,27 @@ export interface NewRoomProps {
   film?: string;
   mostPeople: number;
   playlists: readonly PlaylistOption[];
+  /** What their rooms are called, so that the next one sounds different. */
+  taken?: readonly string[];
   busy?: boolean;
   error?: string | null;
   onCreate: (room: NewRoomChoice) => void;
 }
 
 /** A name and one button. Everything else has a good answer already and is one tap away. */
-export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, error, onCreate }: NewRoomProps) {
+export function NewRoom({
+  open,
+  onClose,
+  film,
+  mostPeople,
+  playlists,
+  taken = [],
+  busy,
+  error,
+  onCreate,
+}: NewRoomProps) {
   const form = useId();
-  const [name, setName] = useState(() => suggestName());
+  const [name, setName] = useState(() => suggestName(taken));
   const [level, setLevel] = useState<Level>('unlisted');
   const [people, setPeople] = useState(Math.min(NEW_ROOM_PEOPLE, mostPeople));
   const [shared, setShared] = useState<string[]>([]);
@@ -109,7 +121,13 @@ export function NewRoom({ open, onClose, film, mostPeople, playlists, busy, erro
             onFocus={(e) => e.target.select()}
             autoComplete="off"
             enterKeyHint="done"
-            end={<IconButton label={t('Another name')} icon={Dices} onClick={() => setName(suggestName(name))} />}
+            end={
+              <IconButton
+                label={t('Another name')}
+                icon={Dices}
+                onClick={() => setName(suggestName([...taken, name]))}
+              />
+            }
           />
         </div>
         <Rows>

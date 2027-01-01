@@ -23,6 +23,7 @@ export function NewRoomHost({
   const { me } = useRouteContext({ from: '/inside' });
   const go = useGo();
   const { data } = useQuery({ ...playlistsQuery, enabled: open });
+  const { data: had } = useQuery({ ...roomsQuery, enabled: open, refetchInterval: false });
   const create = useMutation({
     mutationFn: ({ name, level, people, playlists }: Parameters<NewRoomProps['onCreate']>[0]) =>
       api(routes.rooms.create, {
@@ -48,6 +49,7 @@ export function NewRoomHost({
       }}
       mostPeople={me.site.maxPeople}
       playlists={data?.playlists ?? []}
+      taken={had?.rooms.map((room) => room.name) ?? []}
       {...(bring ? { film: bring.title } : {})}
       busy={create.isPending}
       error={create.error ? sentence(create.error) : null}

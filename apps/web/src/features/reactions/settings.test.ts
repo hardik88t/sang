@@ -1,4 +1,4 @@
-import { DEFAULT_EMOJIS } from '@sang/moments/emojis';
+import { DEFAULT_EMOJIS, EMOJI_CHOICES } from '@sang/moments/emojis';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 let stored: Record<string, string>;
@@ -23,6 +23,7 @@ async function opened(was?: unknown) {
 it('a bar is of middling size and see-through until someone says otherwise [Q-371]', async () => {
   expect((await opened()).get()).toEqual({
     emojis: DEFAULT_EMOJIS,
+    list: [...new Set([...DEFAULT_EMOJIS, ...EMOJI_CHOICES])],
     size: 'md',
     opacity: 'medium',
     place: { side: 'right' },
@@ -33,9 +34,26 @@ it('a bar is of middling size and see-through until someone says otherwise [Q-37
 it('holds as many as you like, each once, and keeps them [Q-373]', async () => {
   expect((await opened({ emojis: ['🔥', '🍿', '🔥'] })).get().emojis).toEqual(['🔥', '🍿']);
   const long = ['🐐', ...DEFAULT_EMOJIS];
-  (await opened()).set({ emojis: long, opacity: 'solid' });
+  (await opened()).set({ emojis: long, list: long, opacity: 'solid' });
   vi.resetModules();
   expect((await opened()).get()).toMatchObject({ emojis: long, opacity: 'solid' });
+});
+
+it('a bar from before there was one list stands first in it, and then the list decides the order', async () => {
+  const before = (await opened({ emojis: ['🔥', '🐐'] })).get();
+  expect(before.emojis).toEqual(['🔥', '🐐']);
+  expect(before.list.slice(0, 2)).toEqual(['🔥', '🐐']);
+  expect(new Set(before.list)).toEqual(new Set(['🐐', ...EMOJI_CHOICES]));
+  vi.resetModules();
+  // One that was taken out of the list stays out.
+  const now = (await opened({ emojis: ['🔥', '😂'], list: ['😂', '🐐', '🔥'] })).get();
+  expect([now.emojis, now.list]).toEqual([
+    ['😂', '🔥'],
+    ['😂', '🐐', '🔥'],
+  ]);
+  vi.resetModules();
+  // Both can't be right: what is on the bar is.
+  expect((await opened({ emojis: ['🔥'], list: ['😂'] })).get().list.slice(0, 2)).toEqual(['🔥', '😂']);
 });
 
 it('goes back to Sang’s own when what was kept isn’t emojis, or is nothing [Q-374]', async () => {

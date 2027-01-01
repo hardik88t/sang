@@ -98,8 +98,7 @@ test('setting up the reactions bar, a finger that stays selects nothing', async 
   const asha = await person('asha');
   const { page } = asha;
   await asha.open('/you/settings');
-  const which = page.getByRole('group', { name: 'Which ones are on it' }).getByRole('button', { name: '😍' });
+  const which = page.getByRole('region', { name: 'Your emojis' }).getByRole('button', { name: '😍', exact: true });
   await which.scrollIntoViewIfNeeded();
   await nothingAt(page, which, 'one to choose');
-  await nothingAt(page, page.getByRole('region', { name: 'Your reactions bar' }).getByRole('button').nth(1), 'a tile');
 });

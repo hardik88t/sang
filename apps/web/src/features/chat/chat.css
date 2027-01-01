@@ -68,6 +68,9 @@
   user-select: text;
   -webkit-user-select: text;
 }
+.sang-chat-text > * {
+  padding-block: 2px; /* between two of its lines too */
+}
 .sang-chat-choices,
 .sang-chat-reacts,
 .sang-chat-row {

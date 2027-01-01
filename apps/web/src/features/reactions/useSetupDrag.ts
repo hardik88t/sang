@@ -97,10 +97,10 @@ export function useSetupDrag(list: RefObject<HTMLElement | null>, onDrop: (drag:
     window.addEventListener('touchmove', still, { passive: false });
   };
 
-  /** A drag ends in a click too, which isn't a tap. */
-  const tap = (fn: () => void) => () => {
-    if (dragged.current) dragged.current = false;
-    else fn();
+  /** A drag can end in a click too, which isn't a tap. One made by a key has no `detail`, and always counts. */
+  const tap = (fn: () => void) => (e: { detail: number }) => {
+    if (!dragged.current || e.detail === 0) fn();
+    dragged.current = false;
   };
   return { drag, press, tap };
 }

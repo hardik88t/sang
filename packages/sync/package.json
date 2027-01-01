@@ -5,6 +5,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./doing": "./src/room/doing.ts",
     "./room": "./src/room/part.ts",
     "./testing": "./src/testing/index.ts"
   },

@@ -15,9 +15,10 @@ const Do = ({ children, onClick }: { children: ReactNode; onClick: () => void })
 );
 
 /** One line on the film: what it waits for, and the way on. null: it waits for nothing. */
-export function useFilmNotice({ player, alone, people: here }: Playback): ReactNode {
+export function useFilmNotice({ player, alone, people: here, reasons }: Playback): ReactNode {
   const { view, online } = useStore(player.room);
   const company = useSelect(here, (list) => list.length > 1);
+  const whys = useStore(reasons);
   const me = player.me();
   const away = view?.playing ? null : (view?.pausedFor ?? null);
   const paused = useSelect(here, (list) => (away && me ? pausedWords(away, list, me) : null));
@@ -71,8 +72,12 @@ export function useFilmNotice({ player, alone, people: here }: Playback): ReactN
       </>
     );
   const [first] = others;
-  const why =
-    others.length === 1 && first?.why === 'prepare' && first.pct !== undefined ? ` · ${Math.round(first.pct)}%` : '…';
+  // Why, where it's known. One line has no room for the reasons of several.
+  let why = '…';
+  if (others.length === 1 && first) {
+    if (first.why === 'load' && whys[first.id]) why = `: ${whys[first.id]}`;
+    if (first.why === 'prepare' && first.pct !== undefined) why = ` · ${Math.round(first.pct)}%`;
+  }
   return (
     <>
       {t('Waiting for {names}', { names: people(others.map((w) => w.name)) })}

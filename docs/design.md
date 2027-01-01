@@ -123,6 +123,8 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 - **`room={null}`: someone watches alone** (`?solo` in the gallery). The bar has no people, the film's name is the page's, and
   the window beside the film is the queue.
 - `notice` is for what the room waits for. `say` is for what happened. People coming and going are a line in the chat.
+- The list of people says what may keep the film from going with each of them, the sign that explains a pause first, then the
+  call. The same few words stand behind "Waiting for ravi". None of it goes on the call's circles.
 - `RoomEnded` says why there is no room any more and offers the way on. `roomMenu` is the room's `⋮`: watch, room, yours.
 - `filmMenu` is what can be done with the film itself: details, save to a playlist, download. On a laptop it is the `⋮` beside
   the film's title, elsewhere the first lines of the one `⋮` there is.

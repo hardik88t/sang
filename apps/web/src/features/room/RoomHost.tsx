@@ -9,7 +9,6 @@ import { meQuery } from '@/app/queries.ts';
 import { currentRoom, leaveRoom, type RoomSession } from '@/app/room.ts';
 import { useStore } from '@/app/useStore.ts';
 import { roomMenu } from '@/screens/room/menu.ts';
-import { PeopleHere } from '@/screens/room/PeopleHere.tsx';
 import { type Ending, RoomEnded } from '@/screens/room/RoomEnded.tsx';
 import { RoomFrame } from '@/screens/room/RoomFrame.tsx';
 import { shareRoom } from '@/screens/rooms/share.ts';
@@ -23,6 +22,7 @@ import { OverRoom } from '../together/OverRoom.tsx';
 import { peopleHere } from './people.ts';
 import { useRoomFilm } from './useRoomFilm.tsx';
 
+const PeoplePanel = later(async () => (await import('./PeoplePanel.tsx')).PeoplePanel);
 const ReactionsSheet = later(async () => (await import('../reactions/ReactionsSheet.tsx')).ReactionsSheet);
 
 const ENDINGS: Record<number, Ending> = {
@@ -130,7 +130,8 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
           chat: <RoomChat session={session} {...film.chat} onCustomize={customize} />,
           queue: film.queue,
           people: (
-            <PeopleHere
+            <PeoplePanel
+              session={session}
               people={here}
               onShare={share}
               menuOf={(person) =>

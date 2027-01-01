@@ -100,9 +100,9 @@ player on the room's line.
 - A start is said before it happens (`lead` in `src/room/waiting.ts`), by as much as the slowest device needs: its way to the
   room, longer while a film fills its line, and the time from "play" until its picture moves, which each device measures.
 - Nobody waits for ever: after `TIMES` (`src/room/waiting.ts`) the room goes on without a device, which catches up.
-- `pb.doing` is how the film goes on a device (`Doing`): how much of it is saved there, whether it loads or runs behind, a
+- `doing.mine` is how the film goes on a device (`Doing`): how much of it is saved there, whether it loads or runs behind, a
   weak line, out of sight. `features/room/doing.ts` works it out, and waits a little before each sign, so none flickers. The
-  room keeps it by device and tells everyone when it changed. It decides nothing: who is waited for is `pb.ready`'s.
+  room's part `doing` passes it on (`doing.all`) and decides nothing: who is waited for is `pb.ready`'s.
 - `connectPlayback(room, client, timers)` joins the page's side to a `RoomClient`; `createEngine` drives a `Driver`, the few
   things a player must be able to do.
 - Other parts: `ctx.part<PlaybackRoom>('playback').onNow()` tells the film and the place. The server: `renew(news)` when the
@@ -152,6 +152,10 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
 - **Pages** know of the films here through `features/downloads/device.ts`, which is small: `useFilmsHere()`, `useHere()` and
   `filmHere(key)` for what's here, `device.keep/pause/remove` for what people do. What does the work (`films.ts`) comes by
   itself, once the page is up. `hereOf(film)` is the one word for how a film stands, `menu.ts` the lines of ⋮ for it.
+- **When there's no space** (`lowSpace.ts`): a film that can't come whole, or under 1 GB left where the device says so (the
+  Android app), brings one line with "Free up space", for eight seconds and once a day at most. The film goes on. Its sheet
+  clears what was only watched with one press, and downloads when they are picked. `space.ts` says what may go: not what is
+  on, nor what another account has too. In a browser what was only watched is gone by then: `shelf.ts` takes it by itself.
 - **On a shared device** a film belongs to the accounts that watched or downloaded it. Pages show `mine(films, name)`, and of
   the others only the space they take. What a film is to one person (their name for it, their place, their sound tracks) is
   in `own`, by account, and goes when they delete it though others keep the film. Signing out leaves their films there, or

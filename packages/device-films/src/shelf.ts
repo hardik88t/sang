@@ -189,10 +189,10 @@ export class Shelf<Film> {
     this.#turn();
   }
 
-  /** The connection may be back, or someone is looking. */
+  /** The connection or the space may be back, or someone is looking. */
   poke() {
     for (const id of [...this.#resting.keys()]) this.#rest(id, null);
-    for (const { loader } of this.#open.values()) if (loader.why) loader.poke();
+    for (const { loader } of this.#open.values()) if (loader.why || loader.tight) loader.poke();
     this.#turn();
   }
 

@@ -7,8 +7,8 @@ import {
   Phone,
   Rewind,
   Share2,
-  SignalLow,
   TabletSmartphone,
+  WifiLow,
   WifiOff,
 } from 'lucide-react';
 import { Button, Face, type Icon, type MenuGroups, MoreMenu } from '@/ui';
@@ -35,7 +35,7 @@ type State = [Icon, string];
 function signOf(sign: FilmSign): State {
   switch (sign) {
     case 'weak':
-      return [SignalLow, t('Weak internet')];
+      return [WifiLow, t('Weak internet')];
     case 'out':
       return [MoonStar, t('Away from Sang')];
     case 'load':

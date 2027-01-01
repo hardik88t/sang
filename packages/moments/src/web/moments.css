@@ -212,9 +212,10 @@
 }
 .sang-fx-rain {
   position: absolute;
-  width: 2px;
+  width: 2.5px;
   border-radius: 2px;
-  background: linear-gradient(transparent, #bfe0ff);
+  background: linear-gradient(transparent, #e1f1ff);
+  box-shadow: 0 2px 3px -1px rgba(20, 50, 100, 0.55);
 }
 .sang-fx-star {
   position: absolute;

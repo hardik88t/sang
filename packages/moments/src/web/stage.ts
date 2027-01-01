@@ -7,8 +7,8 @@ import { type Effect, HEARTS_QUIET } from './effects.ts';
 import { createFire } from './fire.ts';
 import { rand } from './rand.ts';
 import { biggest } from './size.ts';
-import { rain, snow, stars } from './sky.ts';
-import { heartbreak, six } from './struck.ts';
+
+type Fetched = typeof import('./fetched.ts');
 
 /** The two things outside the layer that move with an effect. */
 export interface StageHooks {
@@ -282,6 +282,21 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
     );
   }
 
+  // These come over the line with the first emoji that may set one off, so a room that opens isn't slower for them.
+  let fetched: Promise<Fetched | null> | null = null;
+  const ready = () => {
+    fetched ??= import('./fetched.ts').catch(() => {
+      fetched = null; // the next one asks again
+      return null;
+    });
+    return fetched;
+  };
+  let stops = 0;
+  const draw = (kind: keyof Fetched) => () => {
+    const now = stops;
+    void ready().then((all) => now === stops && all?.[kind](layer));
+  };
+
   const plain = {
     flame: fire.burn,
     shake,
@@ -289,14 +304,16 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
     popcorn,
     confetti,
     kisses,
-    snow: () => snow(layer),
-    rain: () => rain(layer),
-    stars: () => stars(layer),
-    heartbreak: () => heartbreak(layer),
-    six: () => six(layer),
+    snow: draw('snow'),
+    rain: draw('rain'),
+    stars: draw('stars'),
+    heartbreak: draw('heartbreak'),
+    six: draw('six'),
   };
 
   return {
+    /** An emoji flies by that may set off one of those. */
+    ready,
     play(fx: Effect): void {
       if (fx.kind === 'collect') collect(fx.emojis);
       else if (fx.kind === 'together') burst([fx.emoji], 40, layer.clientWidth / 2, layer.clientHeight / 2, fx.emoji);
@@ -305,6 +322,7 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
       else plain[fx.kind]();
     },
     stop() {
+      stops += 1;
       clearTimeout(quiet);
       fire.stop();
       bubble = null;

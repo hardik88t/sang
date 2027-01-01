@@ -108,4 +108,21 @@ describe('what goes by itself', () => {
     await device.until(() => device.state('two') === 'done', DAY);
     expect(device.state('two')).toBe('done');
   });
+
+  it('once someone made space, the film that plays comes whole after all', async () => {
+    device.film('kept', 60 * MB);
+    device.film('big', 80 * MB);
+    device.space = 100 * MB;
+    await device.on();
+    save('kept');
+    await device.until(() => device.state('kept') === 'done');
+    void device.play('tab', 'big');
+    await device.until(() => device.see('big')?.tight === true);
+    await device.pass(60_000);
+    expect(device.state('big')).not.toBe('done');
+    await device.shelf.remove('kept', 'maya');
+    device.shelf.poke();
+    await device.until(() => device.state('big') === 'done');
+    expect(device.see('big')).toMatchObject({ state: 'done', tight: false });
+  });
 });

@@ -1,7 +1,7 @@
 import { type Phrase, t } from '@sang/words';
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { cx, IconButton } from '@/ui';
+import { type ReactNode, useRef } from 'react';
+import { cx, IconButton, usePullDown } from '@/ui';
 import { type Side, useStage } from './stage.ts';
 
 const NAMES: Record<Side, Phrase> = { chat: 'Chat', queue: 'Queue', people: 'People' };
@@ -19,22 +19,13 @@ export function SidePanel({ parts, queued, here }: { parts: SideParts; queued: n
   const names = (Object.keys(NAMES) as Side[]).filter((name) => name in parts);
   // On an upright window the first part is always there, so it needs no head and nothing to close it with.
   const base = layout === 'upright' ? names[0] : 'chat';
+  const over = useRef<HTMLDivElement>(null);
+  const lies = side !== null && side !== 'chat' && side !== base;
+  usePullDown(over, lies && !beside, () => setSide(null));
   const number: Record<Side, number> = { chat: 0, queue: queued, people: here };
   return (
     <>
       {side && side === base && (side !== 'chat' || beside) && <h2 className="sr-only">{t(NAMES[side])}</h2>}
-      {side && side !== base && (
-        <div className="flex h-12 shrink-0 items-center gap-2 pr-1 pl-4">
-          <h2 className="flex-1 font-voice text-heading">
-            {t(NAMES[side])} <span className="numbers font-sans text-label text-muted">{number[side] || ''}</span>
-          </h2>
-          <IconButton
-            label={t('Close {name}', { name: t(NAMES[side]).toLowerCase() })}
-            icon={X}
-            onClick={() => setSide(null)}
-          />
-        </div>
-      )}
       <div
         className={cx(
           'relative min-h-0 flex-1 flex-col',
@@ -52,11 +43,26 @@ export function SidePanel({ parts, queued, here }: { parts: SideParts; queued: n
         {parts.chat}
       </div>
       {side && side !== 'chat' && (
-        <div
-          key={side}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(16px,var(--safe-b))] transition-[translate,opacity] duration-(--enter) ease-out starting:translate-y-6 starting:opacity-0"
-        >
-          {parts[side]}
+        // A finger pulls it away: down under the film, and aside beside it (RoomFrame). So the browser only ever scrolls it.
+        <div ref={over} className="flex min-h-0 flex-1 touch-pan-y flex-col">
+          {side !== base && (
+            <div className="flex h-12 shrink-0 items-center gap-2 pr-1 pl-4">
+              <h2 className="flex-1 font-voice text-heading">
+                {t(NAMES[side])} <span className="numbers font-sans text-label text-muted">{number[side] || ''}</span>
+              </h2>
+              <IconButton
+                label={t('Close {name}', { name: t(NAMES[side]).toLowerCase() })}
+                icon={X}
+                onClick={() => setSide(null)}
+              />
+            </div>
+          )}
+          <div
+            key={side}
+            className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pb-[max(16px,var(--safe-b))] transition-[translate,opacity] duration-(--enter) ease-out starting:translate-y-6 starting:opacity-0"
+          >
+            {parts[side]}
+          </div>
         </div>
       )}
     </>

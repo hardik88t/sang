@@ -8,6 +8,7 @@ export * from './film.tsx';
 export * from './gestures/back-layer.ts';
 export * from './gestures/hold.ts';
 export * from './gestures/no-click.ts';
+export * from './gestures/pull-down.ts';
 export * from './gestures/row-drag.ts';
 export * from './gestures/side-swipe.ts';
 export * from './gestures/touch-hold.ts';

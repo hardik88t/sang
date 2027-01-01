@@ -1,7 +1,7 @@
 // Under the film a window closes with a pull down: it follows the finger. From its head anywhere, from its list only
 // while that is at its top, so a list still scrolls. Touch events and not pointer ones: only they can keep the browser
 // from taking the finger for a scroll.
-// Not among what `@/ui` gives: it comes by itself when there is something to pull, and no page waits for it.
+// Not among what `@/ui` gives: only a room has use for it.
 
 const START_PX = 10;
 

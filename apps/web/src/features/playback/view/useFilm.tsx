@@ -18,6 +18,7 @@ import { FilmControls } from './FilmControls.tsx';
 import { useFilmNotice } from './FilmNotice.tsx';
 import { FilmStage } from './FilmStage.tsx';
 import { setFull } from './full.ts';
+import { OnDevice } from './OnDevice.tsx';
 import { SeekBar } from './SeekBar.tsx';
 import type { SoundButton } from './Sound.tsx';
 import { useFilmMenu } from './useFilmMenu.ts';
@@ -28,9 +29,6 @@ const FilmSettings = later(async () => (await import('./FilmSettings.tsx')).Film
 const KeysSheet = later(async () => (await import('./Keys.tsx')).KeysSheet);
 const QueuePanel = later<QueuePanelProps & { open?: true }>(
   async () => (await import('../../queue/QueuePanel.tsx')).QueuePanel,
-);
-const OnDevice = later<{ player: Playback['player']; open?: true }>(
-  async () => (await import('./OnDevice.tsx')).OnDevice,
 );
 const AddVideos = later(async () => (await import('../../queue/AddVideos.tsx')).AddVideos);
 const SettingsHere = later(async () => (await import('@/screens/you/SettingsHere.tsx')).SettingsHere);

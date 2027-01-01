@@ -98,8 +98,9 @@ export class Loader {
     this.#turn();
   }
 
-  /** The connection may be back, or someone asked to try again. */
+  /** The connection or the space may be back, or someone asked to try again. */
   poke() {
+    this.#room = null;
     this.#tries = 0;
     this.#why = null;
     for (const request of this.#requests) request.old = true;

@@ -149,6 +149,10 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
 - **Pages** know of the films here through `features/downloads/device.ts`, which is small: `useFilmsHere()`, `useHere()` and
   `filmHere(key)` for what's here, `device.keep/pause/remove` for what people do. What does the work (`films.ts`) comes by
   itself, once the page is up. `hereOf(film)` is the one word for how a film stands, `menu.ts` the lines of ⋮ for it.
+- **When there's no space** (`lowSpace.ts`): a film that can't come whole, or under 1 GB left where the device says so (the
+  Android app), brings one line with "Free up space", for eight seconds and once a day at most. The film goes on. Its sheet
+  clears what was only watched with one press, and downloads when they are picked. `space.ts` says what may go: not what is
+  on, nor what another account has too. In a browser what was only watched is gone by then: `shelf.ts` takes it by itself.
 - **On a shared device** a film belongs to the accounts that watched or downloaded it. Pages show `mine(films, name)`, and of
   the others only the space they take. What a film is to one person (their name for it, their place, their sound tracks) is
   in `own`, by account, and goes when they delete it though others keep the film. Signing out leaves their films there, or

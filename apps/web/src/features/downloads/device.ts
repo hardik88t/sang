@@ -83,6 +83,8 @@ export const device = {
     const theirs = (films.get() ?? []).filter((film) => film.who.includes(who));
     await Promise.all(theirs.map(({ key }) => device.remove(key)));
   },
+  /** There may be space again: what didn't fit goes on. */
+  again: async () => (await keeping())?.look(),
   /** Bytes left, or null when this device doesn't say. */
   free: async () => (await (await keeping())?.free()) ?? null,
   toFile: async (key: string, title: string) => (await keeping())?.toFile(key, title),

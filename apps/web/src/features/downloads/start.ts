@@ -8,6 +8,7 @@ import { comingHere } from './coming.ts';
 import { filmsHere } from './device.ts';
 import { deviceFilms } from './films.ts';
 import { type Here, hereOf, isComing } from './here.ts';
+import { watchSpace } from './lowSpace.ts';
 import { keepForFilms, keepShell, newVersion } from './shell.ts';
 import { isOpened, type KnownFilm } from './wire.ts';
 
@@ -40,6 +41,7 @@ export function start() {
   tell();
   tellOfDownloads();
   bringWhatPlaysThem();
+  watchSpace();
 }
 
 /** Without a connection, a film that this browser can't play by itself needs what plays it here too. */

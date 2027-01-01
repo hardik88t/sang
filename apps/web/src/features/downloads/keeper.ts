@@ -43,6 +43,6 @@ export interface Keeper {
   /** Bytes left on this device, or null when it doesn't say. */
   free(): Promise<number | null>;
   rule(rules: KeepRules): void;
-  /** The connection may be back. */
+  /** The connection or the space may be back. */
   poke(): void;
 }

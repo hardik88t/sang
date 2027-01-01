@@ -1,24 +1,20 @@
-// Tells the room how the film goes on this device, and keeps what it says of the others'.
-import { createStore, type Readable, shallowEqual } from '@sang/kit';
+// Tells the room how the film goes on this device. It comes with the first film: see doings.ts.
+import { shallowEqual } from '@sang/kit';
 import type { Doing } from '@sang/protocol';
 import type { RoomClient } from '@sang/room-client';
 import { positionAt } from '@sang/sync';
 import { filmsHere } from '../downloads/device.ts';
 import { partHere } from '../downloads/here.ts';
-import type { Playback } from '../playback/playback.ts';
-import { steady } from '../playback/player/player.ts';
+import { type Player, steady } from '../playback/player/player.ts';
 import { createDoing } from './doing.ts';
-
-/** How the film goes on each device in the room that said so. */
-export type Doings = Readonly<Record<string, Doing>>;
 
 const LOOK_MS = 1_000;
 /** The percentage alone is said this often at most. */
 const PCT_MS = 5_000;
 const LAGS = 2;
 
-export function tellDoing(room: RoomClient, { player }: Playback): { all: Readable<Doings>; stop(): void } {
-  const all = createStore<Doings>({});
+/** Gives back how to stop. */
+export function tellDoing(room: RoomClient, player: Player): () => void {
   const step = createDoing();
   let lags: number[] = [];
   let ahead: { by: number; lag: number } | null = null; // the room's clock, from the quickest answer there was
@@ -66,7 +62,6 @@ export function tellDoing(room: RoomClient, { player }: Playback): { all: Readab
   const every = setInterval(look, LOOK_MS);
   document.addEventListener('visibilitychange', look);
   const offs = [
-    room.on('pb.doing', ({ of }) => all.set(of)),
     room.on('pb.time', ({ a, b }) => {
       const lag = steady.now() - a;
       if (!(lag >= 0)) return;
@@ -80,12 +75,9 @@ export function tellDoing(room: RoomClient, { player }: Playback): { all: Readab
       ahead = null;
     }),
   ];
-  return {
-    all,
-    stop() {
-      clearInterval(every);
-      document.removeEventListener('visibilitychange', look);
-      for (const off of offs) off();
-    },
+  return () => {
+    clearInterval(every);
+    document.removeEventListener('visibilitychange', look);
+    for (const off of offs) off();
   };
 }

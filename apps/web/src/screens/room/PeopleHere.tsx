@@ -1,14 +1,14 @@
 import { t } from '@sang/words';
 import {
   Download,
+  EyeOff,
   LoaderCircle,
   MicOff,
-  MoonStar,
   Phone,
   Rewind,
   Share2,
-  SignalLow,
   TabletSmartphone,
+  TriangleAlert,
   WifiOff,
 } from 'lucide-react';
 import { Button, Face, type Icon, type MenuGroups, MoreMenu } from '@/ui';
@@ -35,9 +35,9 @@ type State = [Icon, string];
 function signOf(sign: FilmSign): State {
   switch (sign) {
     case 'weak':
-      return [SignalLow, t('Weak internet')];
+      return [TriangleAlert, t('Weak internet')];
     case 'out':
-      return [MoonStar, t('Away from Sang')];
+      return [EyeOff, t('Away from Sang')];
     case 'load':
       return [LoaderCircle, t('Film is loading')];
     case 'behind':

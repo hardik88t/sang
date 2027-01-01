@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { problemsOn } from '../kit/access.ts';
 import { makeFilm } from '../kit/film.ts';
-import { row, showPeople } from '../kit/room.ts';
+import { people, row, showPeople } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
 import { plays, putOn, runsPast } from '../kit/watching.ts';
 
@@ -20,7 +20,7 @@ test('the list says how much of the film each of them has, and who is away from 
   await Promise.all([asha, ravi].map((who) => who.open(`/r/${id}`)));
   await showPeople(page);
   const theirs = row(page, ravi);
-  const mine = row(page, asha);
+  const mine = people(page).filter({ hasText: 'You' });
   await expect(mine).not.toContainText('%');
   await putOn(asha, world.films.add('Tide-table.mp4', makeFilm('one minute').file));
   await runsPast(0.5, page, ravi.page);
@@ -47,10 +47,10 @@ test('someone whose internet is too slow for the film has a sign, and the room s
   const { page } = asha;
   const { id } = await asha.makeRoom();
   await Promise.all([asha, ravi].map((who) => who.open(`/r/${id}`)));
+  await showPeople(page); // while the room's name is there: over a film it goes with the controls
   await putOn(asha, world.films.add('Long-river.mp4', makeFilm('two heavy minutes').file));
   await runsPast(0.5, page, ravi.page);
   ravi.line.shape = { ...line, down: { ...way, kbps: 900 } };
-  await showPeople(page);
   await expect(row(page, ravi)).toContainText('Weak internet', { timeout: 45_000 });
   await expect(page.getByText(`Waiting for ${ravi.name}: weak internet`)).toBeVisible({ timeout: 20_000 });
   expect(await plays(page)).toBe(false);

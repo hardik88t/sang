@@ -92,8 +92,10 @@ test('a finger that stays on an emoji or a button selects nothing, and on a mess
   await nothingAt(page, main.getByRole('button', { name: /^Tightrope/ }), 'on its side: the film’s title');
 
   await page.setViewportSize(UPRIGHT);
-  await wake(page);
-  await main.getByRole('button', { name: 'Fullscreen' }).tap();
+  await expect(async () => {
+    await wake(page);
+    await main.getByRole('button', { name: 'Fullscreen' }).tap({ timeout: 1000 });
+  }).toPass();
   await openChat();
   await chat('upright, all of the screen');
 });

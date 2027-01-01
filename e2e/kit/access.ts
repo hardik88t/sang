@@ -29,6 +29,7 @@ function tooSmall(thumb: number): string[] {
     'a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=tab], [role=switch], [role=slider], [role^=menuitem]',
   );
   const found: string[] = [];
+  const was = scrollY;
   for (const control of controls) {
     if (!control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     if (control.matches(':disabled')) continue;
@@ -62,5 +63,7 @@ function tooSmall(thumb: number): string[] {
       );
     }
   }
+  // As it was found: what is looked at next isn't half under the bar at the bottom.
+  scrollTo(0, was);
   return found;
 }

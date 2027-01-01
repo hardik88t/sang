@@ -1,5 +1,5 @@
 // The room's part on its own: what it says, what it keeps, and when it asks to be woken.
-import type { Doing, NotReady, PlayCommand, QueueCommand, RoomIn } from '@sang/protocol';
+import type { Doing as FilmDoing, NotReady, PlayCommand, QueueCommand, RoomIn } from '@sang/protocol';
 import { TestRoom } from '@sang/room/testing';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -83,7 +83,7 @@ describe.each([
     const [ann, bob] = [s.room.join('ann'), s.room.join('bob')];
     await s.on(ann, bob);
     const turn = ann.last('pb.film')?.turn ?? 0;
-    const say = (page: Page, doing: Doing, about = turn) => page.say({ t: 'pb.doing', turn: about, doing });
+    const say = (page: Page, doing: FilmDoing, about = turn) => page.say({ t: 'pb.doing', turn: about, doing });
     say(bob, { pct: 40, slow: 'load', weak: true });
     const id = (page: Page) => page.last('welcome')?.id ?? '';
     expect(ann.last('pb.doing')?.of).toEqual({ [id(bob)]: { pct: 40, slow: 'load', weak: true } });

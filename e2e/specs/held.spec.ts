@@ -47,12 +47,9 @@ test('a finger that stays on an emoji or a button selects nothing, and on a mess
   const words = message.getByText('kettle 🎉 on');
 
   const chat = async (where: string) => {
-    await expect(words).toBeVisible();
-    // The chat may still be on its way in.
-    await expect(async () => {
-      const at = await box(words);
-      expect(await selects(page, at.x + 12, at.cy), `${where}: a message`).toBe(true);
-    }).toPass({ timeout: 5000 });
+    // Beside the film it takes two lines: this is on the first, and between them.
+    const at = await box(words);
+    for (const y of [at.y + 6, at.cy]) expect(await selects(page, at.x + 12, y), `${where}: a message`).toBe(true);
     await nothingAt(page, smiley, `${where}: the smiley`);
     await smiley.tap();
     await expect(choices).toBeVisible();

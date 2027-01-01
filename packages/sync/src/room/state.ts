@@ -1,4 +1,4 @@
-import type { Doing, Film, Item, NotReady, PlaybackState, QueueState, Someone, Timeline } from '@sang/protocol';
+import type { Film, Item, NotReady, PlaybackState, QueueState, Someone, Timeline } from '@sang/protocol';
 import type { Member } from '@sang/room';
 import type { Said } from '@sang/words';
 import { type Ms, positionAt, type Secs } from '../timeline.ts';
@@ -20,8 +20,6 @@ export interface Seat {
   lateUntil: Ms | null;
   /** The room went on without it, until it is ready again. */
   skipped: boolean;
-  /** How the film goes there, as it said itself, and during which film. */
-  doing?: { turn: number; is: Doing };
   /** Its connection is gone. How far they got is kept already. */
   away: boolean;
 }
@@ -68,8 +66,6 @@ export interface State {
   kept: { at: Ms; pos: Secs };
   /** What everyone was last told, to tell them only what changed. */
   told: string;
-  /** And how the film goes on each device. Not there in a room kept by an older version. */
-  toldDoing?: string;
 }
 
 export const start = (): State => ({
@@ -150,16 +146,4 @@ export function view(d: Pick<Step, 's' | 'now' | 'people'>): PlaybackState {
     length: s.length,
     opening: s.opening && { title: s.opening.item.title, by: s.opening.by?.name ?? '' },
   };
-}
-
-/** How the film goes on each device that plays it. What was said about another film says nothing about this one. */
-export function doings({ s, people }: Pick<Step, 's' | 'people'>): Record<string, Doing> {
-  const all: Record<string, Doing> = {};
-  for (const p of watching(people)) {
-    if (!p.seat.doing) continue;
-    const { turn, is } = p.seat.doing;
-    const { pct: _, slow: __, ...lasting } = is;
-    all[p.id] = turn === s.turn ? is : lasting;
-  }
-  return all;
 }

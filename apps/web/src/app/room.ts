@@ -1,7 +1,7 @@
 import type { CallSession } from '@sang/call/web';
 import { createStore, type Readable } from '@sang/kit';
 import type { ChatClient, ReactionsClient } from '@sang/moments/web';
-import type { Doing } from '@sang/protocol';
+import type { Doings } from '@sang/protocol';
 import type { RoomClient } from '@sang/room-client';
 import type { Companion } from '@/features/companion/companion.ts';
 import type { WatchPlace } from '@/features/library/places.ts';
@@ -23,7 +23,7 @@ export interface RoomSession {
   readonly reactions: ReactionsClient;
   readonly companion: Companion;
   /** How the film goes on each device here that said so, by member. */
-  readonly doing: Readable<Readonly<Record<string, Doing>>>;
+  readonly doing: Readable<Doings>;
   /** Leaves the room, and stops everything that belongs to it. */
   end(): void;
 }

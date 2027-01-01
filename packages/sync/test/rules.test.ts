@@ -1,5 +1,5 @@
 // The room's part on its own: what it says, what it keeps, and when it asks to be woken.
-import type { Doing as FilmDoing, NotReady, PlayCommand, QueueCommand, RoomIn } from '@sang/protocol';
+import type { NotReady, PlayCommand, QueueCommand, RoomIn } from '@sang/protocol';
 import { TestRoom } from '@sang/room/testing';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -76,29 +76,6 @@ describe.each([
     expect(ann.heard).toHaveLength(1);
     s.ask(ann, { do: 'add', items: [{ key: 'url:y', title: 'Y' }] });
     expect(ann.heard.slice(1).map((m) => m.t)).toEqual(['q.state', 'pb.ack']);
-  });
-
-  it('says how the film goes on each device that plays it, when that changed', async () => {
-    const s = setup(sleepy);
-    const [ann, bob] = [s.room.join('ann'), s.room.join('bob')];
-    await s.on(ann, bob);
-    const turn = ann.last('pb.film')?.turn ?? 0;
-    const say = (page: Page, doing: FilmDoing, about = turn) => page.say({ t: 'pb.doing', turn: about, doing });
-    say(bob, { pct: 40, slow: 'load', weak: true });
-    const id = (page: Page) => page.last('welcome')?.id ?? '';
-    expect(ann.last('pb.doing')?.of).toEqual({ [id(bob)]: { pct: 40, slow: 'load', weak: true } });
-    ann.clear();
-    say(bob, { pct: 40, slow: 'load', weak: true });
-    expect(ann.heard).toEqual([]);
-    // Whoever comes in hears it too.
-    expect(s.room.join('cleo').last('pb.doing')?.of[id(bob)]).toMatchObject({ weak: true });
-    // Another film: the percentage was about the one before, the internet wasn't.
-    s.ask(ann, { do: 'put', item: { key: 'url:z', title: 'Z' } });
-    await answers();
-    expect(ann.last('pb.doing')?.of).toEqual({ [id(bob)]: { weak: true } });
-    // A phone that plays no film has nothing to say about one.
-    bob.say({ t: 'room.companion', on: true });
-    expect(ann.last('pb.doing')?.of).toEqual({});
   });
 
   it('takes a film’s length from a device that plays it, once [Q-107]', async () => {

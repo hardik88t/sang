@@ -1,7 +1,7 @@
 import { type Phrase, t } from '@sang/words';
 import { X } from 'lucide-react';
-import { type ReactNode, useRef } from 'react';
-import { cx, IconButton, usePullDown } from '@/ui';
+import { type ReactNode, useEffect, useRef } from 'react';
+import { cx, IconButton } from '@/ui';
 import { type Side, useStage } from './stage.ts';
 
 const NAMES: Record<Side, Phrase> = { chat: 'Chat', queue: 'Queue', people: 'People' };
@@ -20,8 +20,19 @@ export function SidePanel({ parts, queued, here }: { parts: SideParts; queued: n
   // On an upright window the first part is always there, so it needs no head and nothing to close it with.
   const base = layout === 'upright' ? names[0] : 'chat';
   const over = useRef<HTMLDivElement>(null);
-  const lies = side !== null && side !== 'chat' && side !== base;
-  usePullDown(over, lies && !beside, () => setSide(null));
+  const pulls = side !== null && side !== 'chat' && side !== base && !beside;
+  useEffect(() => {
+    if (!pulls) return;
+    let stop: (() => void) | null = null;
+    let isGone = false;
+    void import('@/ui/gestures/pull-down.ts').then(({ pullDown }) => {
+      if (!isGone && over.current) stop = pullDown(over.current, () => setSide(null));
+    });
+    return () => {
+      isGone = true;
+      stop?.();
+    };
+  }, [pulls, setSide]);
   const number: Record<Side, number> = { chat: 0, queue: queued, people: here };
   return (
     <>

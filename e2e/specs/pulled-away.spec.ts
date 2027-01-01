@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { makeFilm } from '../kit/film.ts';
 import { box, comeIn } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
-import { addToQueue, putOn, wake } from '../kit/watching.ts';
+import { openAdd, putOn, wake } from '../kit/watching.ts';
 
 test.skip(({ isMobile }) => !isMobile, 'A phone only');
 
@@ -71,15 +71,18 @@ test('under the film a pull down closes them, and a list that is scrolled scroll
     if (from === 'its head') await main.getByRole('button', { name: /^Film night/ }).tap();
   }
 
-  const film = makeFilm('eight seconds').file;
-  await putOn(asha, world.films.add('Tightrope.mp4', makeFilm('two minutes').file));
-  for (const n of [1, 2, 3, 4, 5, 6]) await addToQueue(asha, world.films.add(`Kettle-${n}.mp4`, film));
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const folder = world.drive.folder(`Kettle films ${asha.name}`);
+  for (const n of [1, 2, 3, 4, 5, 6, 7]) world.drive.film(`Kettle ${n}.mp4`, makeFilm('one minute'), folder);
+  await openAdd(page);
+  const sheet = page.getByRole('dialog', { name: 'Add videos' });
+  await sheet.getByRole('searchbox').fill(world.drive.link(folder));
+  await sheet.getByRole('button', { name: 'See what’s in it' }).click();
+  await sheet.getByRole('button', { name: 'Play all for everyone' }).click();
+  await expect(sheet).toHaveCount(0);
   const queue = panel(page, 'Queue');
-  const row = (n: number) => main.getByRole('listitem').filter({ hasText: `Kettle-${n}` });
+  const row = (n: number) => main.getByRole('listitem').filter({ hasText: `Kettle ${n}` });
   if (!(await queue.isVisible())) await main.getByRole('button', { name: /^Queue/ }).tap();
-  await expect(row(6)).toBeAttached();
+  await expect(row(7)).toBeAttached();
   const head = await box(queue);
   const list = queue.locator('xpath=../following-sibling::div');
   const scrolled = () => list.evaluate((el) => el.scrollTop);

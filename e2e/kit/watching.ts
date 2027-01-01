@@ -55,7 +55,7 @@ export async function putOn({ page }: Person, link: string) {
 export async function addToQueue({ page }: Person, link: string) {
   if (!(await search(page).isVisible())) await openAdd(page);
   await search(page).fill(link);
-  await page.getByRole('button', { name: 'Add it to the queue', exact: true }).click();
+  await page.getByRole('button', { name: 'Add it to the queue' }).click();
 }
 export async function openAdd(page: Page) {
   // First the room says what's on: perhaps nothing.

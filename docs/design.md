@@ -84,7 +84,7 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 | `List`, `Filters` | rows of films or rooms, side by side on a laptop; what narrows a page down, in one line |
 | `Page`, `PageTitle`, `Shelf`, `Grid`, `Heading`, `PageState`, `Empty`, `Bone` | the frame of a page. `Page` sets the browser's title and always says the h1 |
 | `usePicking`, `PickBar`, `Tick` | picking many |
-| `useHold`, `useRowDrag`, `useSideSwipe`, `usePullDown`, `useBackLayer`, `installTouchHold` | gestures, as they have always felt. A finger that stays opens no menu and selects no text (`theme.css`), but for a message in the chat and what one writes |
+| `useHold`, `useRowDrag`, `useSideSwipe`, `pullDown`, `useBackLayer`, `installTouchHold` | gestures, as they have always felt. A finger that stays opens no menu and selects no text (`theme.css`), but for a message in the chat and what one writes |
 | `clock span left bytes count people until ago` | the only way to say these |
 
 `LinkProvider` gives `ui` the router's link; `ui` itself knows no router.

@@ -29,7 +29,9 @@ const KeysSheet = later(async () => (await import('./Keys.tsx')).KeysSheet);
 const QueuePanel = later<QueuePanelProps & { open?: true }>(
   async () => (await import('../../queue/QueuePanel.tsx')).QueuePanel,
 );
-const OnDevice = later(async () => (await import('./OnDevice.tsx')).OnDevice);
+const OnDevice = later<{ player: Playback['player']; open?: true }>(
+  async () => (await import('./OnDevice.tsx')).OnDevice,
+);
 const AddVideos = later(async () => (await import('../../queue/AddVideos.tsx')).AddVideos);
 const SettingsHere = later(async () => (await import('@/screens/you/SettingsHere.tsx')).SettingsHere);
 const SaveSheets = later(async () => (await import('@/shell/SaveSheets.tsx')).SaveSheets);

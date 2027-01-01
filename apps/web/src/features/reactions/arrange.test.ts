@@ -1,38 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { placeAt, put, swapped, without } from './arrange.ts';
+import { placeAt, put, without } from './arrange.ts';
 import { reactionOfKey } from './keys.ts';
 
 const bar = ['a', 'b', 'c'];
 
 describe('setting up the bar', () => {
-  it('puts one in its new place, from the bar or from below', () => {
-    expect([put(bar, 'a', 2), put(bar, 'c', 0), put(bar, 'x', 1), put(bar, 'x', 3)].map((b) => b.join(''))).toEqual([
+  it('puts one in its new place, and keeps the last one', () => {
+    expect([put(bar, 'a', 2), put(bar, 'c', 0), put(bar, 'x', 3)].map((b) => b.join(''))).toEqual([
       'bca',
       'cab',
-      'axbc',
       'abcx',
     ]);
+    expect([without(bar, 'b').join(''), without(['a'], 'a').join('')]).toEqual(['ac', 'a']);
   });
 
-  it('swaps the picked one, adds on the end, and keeps the last one', () => {
-    expect([
-      swapped(bar, 'b', 'x').join(''),
-      swapped(bar, null, 'x').join(''),
-      without(bar, 'b').join(''),
-      without(['a'], 'a').join(''),
-    ]).toEqual(['axc', 'abcx', 'ac', 'a']);
-  });
-
-  it('finds the place under the finger, in two rows and just beside the bar', () => {
-    const box = { left: 100, top: 100, right: 170, bottom: 164 };
+  it('finds the place nearest to the finger, in two rows and beside them', () => {
     const cells = [
       [0, 0],
       [32, 0],
       [0, 32],
     ].map(([x = 0, y = 0]) => ({ x, y, w: 30, h: 30 }));
-    const at = (x: number, y: number, counted = true) => placeAt(x, y, box, cells, counted);
-    expect([at(110, 110), at(150, 110), at(110, 150), at(90, 110), at(60, 110)]).toEqual([0, 1, 2, 0, -1]);
-    expect([at(160, 150, false), at(105, 150, false), at(160, 150)]).toEqual([3, 2, 2]);
+    const at = (x: number, y: number) => placeAt(x, y, cells);
+    expect([at(10, 10), at(50, 10), at(10, 50), at(-40, 10), at(60, 50), at(300, -200)]).toEqual([0, 1, 2, 0, 2, 1]);
   });
 
   it('Shift and 1 to 8 are the first eight', () => {

@@ -1,4 +1,4 @@
-// Dragging an emoji along the bar, off it, or onto it from the ones below.
+// Dragging an emoji to another place on the bar.
 import { type PointerEvent as Pointer, type RefObject, useEffect, useRef, useState } from 'react';
 import { type Cell, placeAt } from './arrange.ts';
 
@@ -6,9 +6,7 @@ const START = 7; // px before a press becomes a drag
 
 export interface SetupDrag {
   emoji: string;
-  /** Picked up from the bar, not from below. */
-  onBar: boolean;
-  /** The place it would go, or -1 off the bar. */
+  /** The place it would go. */
   at: number;
   x: number;
   y: number;
@@ -24,17 +22,17 @@ export function useSetupDrag(bar: RefObject<HTMLElement | null>, onDrop: (drag: 
   const dragged = useRef(false);
   useEffect(() => () => stop.current?.(), []);
 
-  const place = (x: number, y: number, counted: boolean) => {
+  const place = (x: number, y: number) => {
     const box = bar.current;
-    if (!box) return -1;
+    if (!box) return 0;
     const cells = [...box.querySelectorAll<HTMLElement>('[data-on-bar]')]
-      .filter((el) => el.offsetWidth)
       .sort((a, b) => Number(a.style.order) - Number(b.style.order))
       .map((el): Cell => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }));
-    return placeAt(x, y, box.getBoundingClientRect(), cells, counted);
+    const { left, top } = box.getBoundingClientRect();
+    return placeAt(x - left, y - top, cells);
   };
 
-  const press = (e: Pointer, emoji: string, from: number) => {
+  const press = (e: Pointer, emoji: string) => {
     dragged.current = false;
     if (stop.current || !e.isPrimary || e.button !== 0) return;
     const { pointerId, clientX, clientY } = e;
@@ -47,15 +45,7 @@ export function useSetupDrag(bar: RefObject<HTMLElement | null>, onDrop: (drag: 
         dragged.current = true;
         navigator.vibrate?.(10);
       }
-      const counted = now ? now.at >= 0 : from >= 0;
-      now = {
-        emoji,
-        onBar: from >= 0,
-        at: place(ev.clientX, ev.clientY, counted),
-        x: ev.clientX,
-        y: ev.clientY,
-        touch,
-      };
+      now = { emoji, at: place(ev.clientX, ev.clientY), x: ev.clientX, y: ev.clientY, touch };
       setDrag(now);
     };
     const end = (ev: PointerEvent) => {

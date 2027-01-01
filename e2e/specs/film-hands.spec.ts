@@ -9,10 +9,9 @@ import { addToQueue, film, line, plays, pointAtLine, pressLine, putOn, second, s
 const button = (page: Page, name: string | RegExp) => page.getByRole('main').getByRole('button', { name });
 const link = (world: World, name: string, film: FilmName = 'one minute') => world.films.add(name, makeFilm(film).file);
 
-test('right after the time: the speed, and how much of the film is on this device', async ({
+test('the speed is right after the time, and how much of the film is here at its top right', async ({
   world,
   person,
-  isMobile,
 }) => {
   const asha = await person('asha');
   const { page } = asha;
@@ -38,7 +37,9 @@ test('right after the time: the speed, and how much of the film is on this devic
   expect(chip.x - time.right).toBeGreaterThanOrEqual(0);
   expect(chip.x - time.right).toBeLessThan(12);
   expect(Math.abs(chip.cy - time.cy)).toBeLessThan(2);
-  if (!isMobile) expect((await box(part.locator('..'))).x - chip.right).toBeLessThan(12);
+  const [picture, here] = [await box(page.locator('[data-stage]')), await box(part.locator('..'))];
+  expect(picture.right - here.right).toBeCloseTo(12, 0);
+  expect(here.y - picture.y).toBeLessThan(24);
 });
 
 test.describe('with a finger', () => {

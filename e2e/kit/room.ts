@@ -33,3 +33,10 @@ export const box = async (what: Locator) => {
   if (!at) throw new Error('It has no place on the page');
   return { ...at, right: at.x + at.width, bottom: at.y + at.height, cx: at.x + at.width / 2, cy: at.y + at.height / 2 };
 };
+
+/** Where one reacts: a phone held upright has a row over the chat's box, once it's asked for, anything wider the bar over the film. */
+export async function reactions(page: Page, upright: boolean): Promise<Locator> {
+  if (!upright) return page.getByRole('region', { name: 'Reactions' });
+  await page.getByRole('button', { name: 'Reactions', exact: true }).click();
+  return page.locator('[data-emoji-row]');
+}

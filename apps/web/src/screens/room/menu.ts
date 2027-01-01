@@ -6,7 +6,7 @@ import {
   LogOut,
   Moon,
   Plus,
-  Settings2,
+  Settings,
   Share2,
   SmilePlus,
   TabletSmartphone,
@@ -53,7 +53,7 @@ export function roomMenu(d: RoomDoings): MenuGroups {
         onSelect: () => companion.set(!companion.on),
       },
       d.sleep && { label: t('Sleep timer'), icon: Moon, onSelect: d.sleep },
-      d.settings && { label: t('Settings'), icon: Settings2, onSelect: d.settings },
+      d.settings && { label: t('Settings'), icon: Settings, onSelect: d.settings },
       { label: t('Leave the room'), icon: LogOut, danger: true, onSelect: d.leave },
     ],
   ];

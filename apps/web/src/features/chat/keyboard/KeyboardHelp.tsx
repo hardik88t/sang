@@ -8,7 +8,7 @@ const KeyboardGuide = later(async () => (await import('./KeyboardGuide.tsx')).Ke
 const TITLE: Phrase = 'Keep the keyboard off the film';
 
 /** Beside the film on a touch screen, a keyboard that isn't floating covers half of both. An i at the chat's
-    corner opens the guide, and the guide can mark the place on the chat. `fits`: that is how things lie now. The
+    corner, before what closes it, opens the guide, and the guide can mark the place on the chat. `fits`: that is how things lie now. The
     mark is still there after a look at the queue. */
 export function KeyboardHelp({ fits }: { fits: boolean }) {
   const [help, setHelp] = useState<'guide' | 'place' | null>(null);
@@ -21,7 +21,7 @@ export function KeyboardHelp({ fits }: { fits: boolean }) {
         title={t(TITLE)}
         aria-label={t(TITLE)}
         onClick={() => setHelp('guide')}
-        className="tap absolute top-0.5 right-0.5 z-10 grid size-11 place-items-center text-muted"
+        className="tap absolute top-1 right-12 z-10 grid size-11 place-items-center text-muted"
       >
         <span className="grid size-7 place-items-center rounded-full bg-bg/80">
           <Info size={17.5} aria-hidden />
@@ -34,9 +34,9 @@ export function KeyboardHelp({ fits }: { fits: boolean }) {
 
 /** Where the keyboard goes. Taps go through it, so the chat can be used while the keyboard is dragged there. Its
     height follows the chat's width, as a keyboard's does, so it stays when one that isn't floating yet makes the
-    page shorter. It lies over the side window's names too: the higher the keyboard, the more is left of the chat. */
+    page shorter. It begins at the very top: the higher the keyboard, the more is left of the chat. */
 const Place = ({ onDone }: { onDone: () => void }) => (
-  <div className="pointer-events-none absolute inset-x-[5px] -top-8 z-20 text-center">
+  <div className="pointer-events-none absolute inset-x-[5px] top-1 z-20 text-center">
     <div className="grid aspect-[3/2] place-items-center rounded-film border-2 border-link border-dashed bg-link/16 p-3">
       <span className="rounded-field bg-surface px-3 py-1.5 font-medium text-small leading-snug shadow-float">
         {t('Fit the letters and the handle in here')}

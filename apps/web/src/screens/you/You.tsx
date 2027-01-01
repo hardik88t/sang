@@ -1,5 +1,5 @@
 import { t } from '@sang/words';
-import { Download, HardDrive, KeyRound, LogOut, Settings2, ShieldCheck, Smartphone } from 'lucide-react';
+import { Download, HardDrive, KeyRound, LogOut, Settings, ShieldCheck, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button, bytes, count, Face, LinkRow, Notice, Page, Rows, Tag } from '@/ui';
 
@@ -48,7 +48,7 @@ export function You({ me, downloads: d, app, version, leaving, onSignOut, childr
           href="/you/downloads"
         />
         <LinkRow
-          icon={Settings2}
+          icon={Settings}
           label={t('Settings')}
           note={t('Look, language, sound and reactions, on this device')}
           href="/you/settings"

@@ -19,7 +19,6 @@ import type { TvState } from '../../cast/tv.ts';
 import type { Playback } from '../playback.ts';
 import type { Player } from '../player/player.ts';
 import { saysSomething } from './Cover.tsx';
-import { OnDevice } from './OnDevice.tsx';
 import { SeekBar } from './SeekBar.tsx';
 import { Sound, type SoundButton } from './Sound.tsx';
 
@@ -72,6 +71,9 @@ export async function pickTv(player: Player) {
 
 const noTv = createStore<TvState>({ ready: false, found: false, name: null });
 
+/** Beside an open window a small phone has no room for these. They are in the film's settings too. */
+const IF_ROOM = '[@container_(max-width:440px)]:hidden';
+
 /** Everything along the film's lower edge. */
 export function FilmControls({ playback, buttons, soundButton, remote, marks, onFull }: FilmControlsProps) {
   const { player, look } = playback;
@@ -104,22 +106,19 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
       seek={!upright && <SeekBar playback={playback} marks={marks} />}
       start={!remote && <Sound player={player} slider={wide} button={soundButton} />}
       beside={
-        <>
-          {rate !== null && (
-            <button
-              type="button"
-              aria-label={t('Playing at {rate}×. Back to normal, for everyone', { rate })}
-              onClick={() => player.do({ do: 'rate', rate: 1 })}
-              className={cx(
-                'tap numbers h-7 shrink-0 rounded-full bg-film-shade px-2.5 font-semibold text-on-film text-small',
-                upright && 'ml-2',
-              )}
-            >
-              {rate}×
-            </button>
-          )}
-          {wide && <OnDevice player={player} className="ml-2 [@container_(max-width:600px)]:hidden" />}
-        </>
+        rate !== null && (
+          <button
+            type="button"
+            aria-label={t('Playing at {rate}×. Back to normal, for everyone', { rate })}
+            onClick={() => player.do({ do: 'rate', rate: 1 })}
+            className={cx(
+              'tap numbers h-7 shrink-0 rounded-full bg-film-shade px-2.5 font-semibold text-on-film text-small',
+              upright && 'ml-2',
+            )}
+          >
+            {rate}×
+          </button>
+        )
       }
       end={
         <>
@@ -130,6 +129,7 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
               icon={Cast}
               on={tv.name !== null}
               onClick={() => void pickTv(player)}
+              className={IF_ROOM}
             />
           )}
           {captions && layout !== 'tall' && (
@@ -138,6 +138,7 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
               icon={CaptionsIcon}
               on={caption}
               onClick={() => toggleCaptions(player, lastCaption)}
+              className={IF_ROOM}
             />
           )}
           <FilmButton label={t('Film settings')} icon={Settings2} onClick={() => look.set({ settings: 'all' })} />

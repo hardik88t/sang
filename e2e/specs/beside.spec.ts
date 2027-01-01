@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { makeFilm } from '../kit/film.ts';
 import type { Person } from '../kit/person.ts';
-import { comeIn } from '../kit/room.ts';
+import { comeIn, reactions } from '../kit/room.ts';
 import { expect, test, type World } from '../kit/test.ts';
 import { film, plays, putOn, runsPast, second, wake } from '../kit/watching.ts';
 
@@ -14,15 +14,19 @@ async function watch(world: World, people: Person[], name: string) {
   await runsPast(0.5, ...people.map(({ page }) => page));
 }
 
-test('a big reaction leaves its mark on the film’s line, and typing shows [Q-447]', async ({ world, person }) => {
+test('a big reaction leaves its mark on the film’s line, and typing shows [Q-447]', async ({
+  world,
+  person,
+  isMobile,
+}) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   await watch(world, [asha, ravi], 'Harbour.mp4');
   await asha.page.getByRole('textbox', { name: 'Chat message' }).fill('look at');
   await expect(ravi.page.getByText(`${asha.name} is typing`)).toBeVisible();
 
-  await ravi.page.getByRole('button', { name: 'Reactions', exact: true }).click();
+  const his = await reactions(ravi.page, isMobile);
   const big = asha.page.locator('[data-stage]').getByText(ravi.name, { exact: true }).waitFor();
-  await ravi.page.locator('[data-emoji-row]').getByRole('button', { name: '😱', exact: true }).click({ delay: 1_100 });
+  await his.getByRole('button', { name: '😱', exact: true }).click({ delay: 1_100 });
   await big;
   for (const { page } of [asha, ravi]) {
     await wake(page);

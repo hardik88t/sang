@@ -106,15 +106,22 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
 - **All shapes are the same elements**, with other classes. Moving the film to another parent would start it anew.
 - From the bottom up: `stage`, `floating` (reactions, effects; can't be touched), the bar and `controls`, `notice`, `over`
   (emoji bar, pop-ups), and `circles` over the whole window.
-- The emoji bar stays when the chat opens, except held upright. With only the film (`side`, `tall`) reactions are nowhere
-  else: the chat's own button is for the same bar. Pressing it brings neither the title nor the controls.
-- **Nothing lies at the film's top right**: the circles start there. Lock, settings and captions sit along the bottom.
+- The emoji bar stays when the chat opens, except held upright. Its button is always among the film's controls (`side`,
+  `wide`), so a chat beside the film has none. Under the film the chat has one: for its own row (`upright`), and for the bar
+  where the controls have no room (`tall`). Pressing an emoji brings neither the title nor the controls.
+- The window beside an only film (`side`) takes a third, 300 px at most. When that leaves the controls too little room, the
+  buttons for a TV and for captions go: the film's settings have both.
+- **What is beside the film is switched from the film**: the queue and the chat by their buttons, the people by the room's
+  name. So the window has no tabs: the queue and the people have a heading with a button to close them, the chat only that
+  button, over its first lines.
+- **Nothing one can press lies at the film's top right**: the circles start there, over whatever is under them. While the
+  film is being saved, how much of it is here stands there. Lock, settings and captions sit along the bottom.
 - The frame decides when the controls go (2.2 s, never while `running` is false or `busy`) and what is open beside the film.
   The parts read it: `useStage()` gives `layout awake wake rest side setSide mini`, `--foot` the height the controls take now.
 - On an upright phone the film's line lies on its lower edge, over the frame's: 16 px of it above, 8 below for a finger. While
   the controls are away a tap on it only brings them.
 - **`room={null}`: someone watches alone** (`?solo` in the gallery). The bar has no people, the film's name is the page's, and
-  the window beside the film has only what is there: one thing has a heading, two or more have tabs.
+  the window beside the film is the queue.
 - `notice` is for what the room waits for. `say` is for what happened. People coming and going are a line in the chat.
 - `RoomEnded` says why there is no room any more and offers the way on. `roomMenu` is the room's `⋮`: watch, room, yours.
 - `filmMenu` is what can be done with the film itself: details, save to a playlist, download. On a laptop it is the `⋮` beside

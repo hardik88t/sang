@@ -1,6 +1,6 @@
 import { t } from '@sang/words';
 import { useQuery } from '@tanstack/react-query';
-import { Moon, Settings2, Sofa, Sun } from 'lucide-react';
+import { Moon, Settings, Sofa, Sun } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useGo } from '@/app/go.ts';
 import { shown } from '@/app/loaded.ts';
@@ -64,7 +64,7 @@ export function SearchHost({
         icon: dark ? Sun : Moon,
         onSelect: () => setPref('theme', dark ? 'light' : 'dark'),
       },
-      { id: 'settings', kind: 'do', title: t('Settings'), icon: Settings2, href: '/you/settings' },
+      { id: 'settings', kind: 'do', title: t('Settings'), icon: Settings, href: '/you/settings' },
     ];
   }, [theme, onOpen]);
 

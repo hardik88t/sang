@@ -123,12 +123,35 @@ test('the emoji bar stays over the film when the chat opens, and the chat has no
   await expect(bar).toBeVisible();
   const film = await box(page.locator('[data-stage]'));
   await expect.poll(async () => (await box(bar)).right).toBeLessThan(film.right);
-  // The chat's own button is for the same bar.
-  const smiley = page.getByRole('button', { name: 'Reactions', exact: true });
-  await expect(smiley).toHaveAttribute('aria-pressed', 'true');
-  await smiley.tap();
+  // The button for it stays among the film's, and the chat has none.
+  await expect(page.getByRole('button', { name: 'Reactions', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Hide the reactions bar' }).tap();
   await expect(bar).toBeHidden();
-  await smiley.tap();
+  await page.getByRole('button', { name: 'Show the reactions bar' }).tap();
   await expect(bar).toBeVisible();
   await expect(page.locator('[data-emoji-row]')).toHaveCount(0);
+});
+
+test('beside the chat the film’s buttons fit, on the smallest phones too', async ({ world, person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  await comeIn((await asha.makeRoom()).id, asha);
+  await putOn(asha, world.films.add('Tightrope.mp4', makeFilm('two minutes').file));
+  await page.setViewportSize(SIDE);
+  await wake(page);
+  await page.getByRole('button', { name: 'Chat', exact: true }).tap();
+  const main = page.getByRole('main');
+  for (const [width, height] of [
+    [915, 412],
+    [740, 360],
+    [640, 360],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await wake(page);
+    const stage = await box(page.locator('[data-stage]'));
+    const last = await box(main.getByRole('button', { name: 'Leave fullscreen' }));
+    expect(last.right, `${width}`).toBeLessThanOrEqual(stage.right);
+    for (const name of ['Hide the reactions bar', 'Film settings', 'Lock the screen', 'Leave fullscreen'])
+      expect((await box(main.getByRole('button', { name }))).width, `${name} at ${width}`).toBeGreaterThanOrEqual(36);
+  }
 });

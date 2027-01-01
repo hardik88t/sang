@@ -17,7 +17,7 @@ export interface RoomFrameProps {
   busy?: boolean;
   /** The screen is locked: neither the title nor the controls come, whatever is touched. */
   locked?: boolean;
-  /** How much of the film is on this device. Beside its title, where that lies on the film. */
+  /** How much of the film is on this device: at the film's top right, under the circles. Comes with the controls. */
   onDevice?: ReactNode;
   /** In a corner of another page. Everything on the stage stays the same element, so the film never starts anew. */
   mini: boolean;
@@ -88,7 +88,8 @@ const FILM: Record<Look, string> = {
 const ASIDE: Record<Look, string> = {
   upright: 'flex min-h-0 flex-1 flex-col bg-bg',
   tall: 'absolute inset-x-0 bottom-0 top-[calc(var(--cut)+var(--film))] flex flex-col bg-bg transition-[translate] duration-(--enter) ease-out',
-  side: 'w-[min(340px,38vw)] shrink-0 flex-col border-line border-l bg-bg pr-(--safe-r)',
+  // A third of the screen, and never too narrow to write in, beside the camera too.
+  side: 'w-[max(min(300px,34vw),calc(272px+var(--safe-r)))] shrink-0 flex-col border-line border-l bg-bg pr-(--safe-r)',
   wide: 'w-95 shrink-0 flex-col overflow-hidden rounded-film bg-surface',
   mini: 'hidden',
   alone: 'hidden',
@@ -203,7 +204,18 @@ export function RoomFrame(p: RoomFrameProps) {
                       seen,
                     )}
                   >
-                    <FilmBar room={p.room} film={p.film} onDevice={p.onDevice} onSmall={p.onSmall} />
+                    <FilmBar room={p.room} film={p.film} onSmall={p.onSmall} />
+                  </div>
+                )}
+                {p.onDevice && (
+                  <div
+                    className={cx(
+                      'pointer-events-none absolute right-[max(12px,var(--cut-r))] flex h-11 items-center transition-opacity duration-(--enter)',
+                      apart ? 'bottom-full mb-1' : look === 'side' ? 'top-[max(4px,var(--safe-t))]' : 'top-1',
+                      !awake && 'opacity-0',
+                    )}
+                  >
+                    {p.onDevice}
                   </div>
                 )}
                 {p.controls && (

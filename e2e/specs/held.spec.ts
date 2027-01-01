@@ -46,6 +46,15 @@ test('a finger that stays on an emoji or a button selects nothing, and on a mess
   const choices = message.getByRole('group', { name: 'Pick a reaction' });
   const words = message.getByText('kettle 🎉 on');
 
+  /** The controls may be gone again by the time of the tap. */
+  const openChat = () =>
+    expect(async () => {
+      if (!(await words.isVisible())) {
+        await wake(page);
+        await main.getByRole('button', { name: 'Chat', exact: true }).tap({ timeout: 1000 });
+      }
+      await expect(words).toBeVisible({ timeout: 1000 });
+    }).toPass();
   const chat = async (where: string) => {
     // Beside the film it takes two lines: this is on the first, and between them.
     const at = await box(words);
@@ -72,8 +81,7 @@ test('a finger that stays on an emoji or a button selects nothing, and on a mess
   await page.setViewportSize(SIDE);
   const bar = await reactions(page, false);
   await nothingAt(page, bar.getByRole('button', { name: '😂' }), 'on its side: the bar');
-  await wake(page);
-  await main.getByRole('button', { name: 'Chat', exact: true }).tap();
+  await openChat();
   await chat('on its side');
   await wake(page);
   await nothingAt(page, main.getByRole('button', { name: 'Film settings' }), 'on its side: a button on the film');
@@ -82,8 +90,7 @@ test('a finger that stays on an emoji or a button selects nothing, and on a mess
   await page.setViewportSize(UPRIGHT);
   await wake(page);
   await main.getByRole('button', { name: 'Fullscreen' }).tap();
-  await wake(page);
-  await main.getByRole('button', { name: 'Chat', exact: true }).tap();
+  await openChat();
   await chat('upright, all of the screen');
 });
 

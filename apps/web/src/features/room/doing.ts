@@ -75,7 +75,7 @@ export function createDoing() {
     return front - time < LITTLE && front - first.front < ((now - first.at) / 1000) * rate;
   }
 
-  return (look: Look): Doing => {
+  return (look: Look): Omit<Doing, 'turn'> => {
     const late = !look.saving && look.lags.length > 1 && look.lags.every((ms) => ms > LAG_MS);
     const isWeak = weak(tooSlow(look) || late, look.now);
     const isLoading = loads(look.playing && look.loading, look.now);

@@ -23,7 +23,6 @@ import {
 } from './films.ts';
 import { endBoost, LOOK_MS, mark, press, settle } from './play.ts';
 import {
-  doings,
   newSeat,
   type Opening,
   position,
@@ -97,12 +96,6 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
       s.told = said;
       s.rev += 1;
       news.push({ t: 'pb.state', now: d.now, ...view(after) });
-    }
-    const doing = doings(after);
-    const saidDoing = JSON.stringify(doing);
-    if (saidDoing !== (s.toldDoing ?? '{}')) {
-      s.toldDoing = saidDoing;
-      news.push({ t: 'pb.doing', of: doing });
     }
     if (s.queue !== before.queue) news.push({ t: 'q.state', ...s.queue });
     ctx.changed();
@@ -232,10 +225,6 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
             p.seat.said = { ...said, why, at: d.now, ...(pct === undefined ? {} : { pct: Math.round(pct) }) };
             if (m.ready) Object.assign(p.seat, { lateUntil: null, skipped: false });
           });
-        case 'pb.doing':
-          return step(() => {
-            p.seat.doing = { turn: m.turn, is: m.doing };
-          });
         case 'pb.starts':
           p.seat.starts = m.ms;
           return ctx.changed();
@@ -254,7 +243,6 @@ export function makePlayback(ctx: RoomContext): RoomPart<State, PlaybackIn | Que
         { t: 'pb.film', turn: s.turn, film: s.film },
         { t: 'pb.state', now, ...view({ s, now, people: people() }) },
         { t: 'q.state', ...s.queue },
-        { t: 'pb.doing', of: doings({ s, people: people() }) },
       ];
     },
 

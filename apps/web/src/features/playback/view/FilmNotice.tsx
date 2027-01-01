@@ -72,14 +72,12 @@ export function useFilmNotice({ player, alone, people: here, reasons }: Playback
       </>
     );
   const [first] = others;
-  // Said when it's the same for all of them: one line has no room for more.
-  const reason = first?.why === 'load' && whys[first.id];
-  const why =
-    others.length === 1 && first?.why === 'prepare' && first.pct !== undefined
-      ? ` · ${Math.round(first.pct)}%`
-      : reason && others.every((w) => w.why === 'load' && whys[w.id] === reason)
-        ? `: ${reason}`
-        : '…';
+  // Why, where it's known. One line has no room for the reasons of several.
+  let why = '…';
+  if (others.length === 1 && first) {
+    if (first.why === 'load' && whys[first.id]) why = `: ${whys[first.id]}`;
+    if (first.why === 'prepare' && first.pct !== undefined) why = ` · ${Math.round(first.pct)}%`;
+  }
   return (
     <>
       {t('Waiting for {names}', { names: people(others.map((w) => w.name)) })}

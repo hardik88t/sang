@@ -1,7 +1,7 @@
 // The reactions over the film. One plain element holds them all, apart from the page,
 // so a hundred of them never draw the page again.
 import type { ReactionSize } from '@sang/protocol/room';
-import { createEffects, GLOWS, type Glow } from './effects.ts';
+import { createEffects, GLOWS, type Glow, isFetched } from './effects.ts';
 import { besides, heldSize, shrunk } from './size.ts';
 import { createStage, type StageHooks } from './stage.ts';
 
@@ -82,6 +82,7 @@ export class ReactionLayer {
     const light = now < this.#lightUntil;
     if (effects && !light) {
       if (!mini) {
+        if (isFetched(reaction.emoji)) void this.#stage.ready();
         const set = this.#effects({ ...reaction, at: now }, people);
         for (const effect of set) this.#stage.play(effect);
         if (reaction.size === 1 && !reaction.held && set.some((e) => e.kind === 'collect')) return; // in the bubble instead

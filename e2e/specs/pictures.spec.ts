@@ -19,7 +19,7 @@ test('people', async ({ world, person, isMobile }) => {
   await mira.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
   await page.waitForTimeout(3000);
   await page.screenshot({ path: `${dir(isMobile)}-people-1.png` });
-  await page.getByText('Weak internet').waitFor({ timeout: 50_000 });
+  await page.getByText('Weak internet', { exact: true }).waitFor({ timeout: 50_000 });
   await page.getByText(/Waiting for/).waitFor({ timeout: 20_000 }).catch(() => {});
   await page.screenshot({ path: `${dir(isMobile)}-people-2.png` });
   if (isMobile) {

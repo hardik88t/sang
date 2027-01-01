@@ -37,7 +37,7 @@ test('the speed is right after the time, and how much of the film is here at its
   expect(chip.x - time.right).toBeGreaterThanOrEqual(0);
   expect(chip.x - time.right).toBeLessThan(12);
   expect(Math.abs(chip.cy - time.cy)).toBeLessThan(2);
-  const [picture, here] = [await box(page.locator('[data-stage]')), await box(part.locator('> span'))];
+  const [picture, here] = [await box(page.locator('[data-stage]')), await box(part.locator('svg'))];
   expect([here.width, here.height]).toEqual([24, 24]);
   expect(picture.right - here.right).toBeCloseTo(12, 0);
   expect(here.y - picture.y).toBeLessThan(24);

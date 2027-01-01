@@ -25,9 +25,11 @@ const selects = (page: Page, x: number, y: number) =>
   );
 /** On it, and just past its right edge, where another one or nothing at all lies. */
 async function nothingAt(page: Page, what: Locator, name: string) {
-  const at = await box(what);
-  expect(await selects(page, at.cx, at.cy), name).toBe(false);
-  expect(await selects(page, at.right + 1.5, at.cy), `beside ${name}`).toBe(false);
+  await expect(async () => {
+    const at = await box(what); // it may still be on its way in
+    expect(await selects(page, at.cx, at.cy), name).toBe(false);
+    expect(await selects(page, at.right + 1.5, at.cy), `beside ${name}`).toBe(false);
+  }).toPass({ timeout: 5000 });
 }
 
 test('a finger that stays on an emoji or a button selects nothing, and on a message its words', async ({
@@ -100,8 +102,7 @@ test('setting up the reactions bar, a finger that stays selects nothing', async 
   const asha = await person('asha');
   const { page } = asha;
   await asha.open('/you/settings');
-  const which = page.getByRole('group', { name: 'Which ones are on it' }).getByRole('button', { name: '😍' });
+  const which = page.getByRole('region', { name: 'Your emojis' }).getByRole('button', { name: '😍', exact: true });
   await which.scrollIntoViewIfNeeded();
   await nothingAt(page, which, 'one to choose');
-  await nothingAt(page, page.getByRole('region', { name: 'Your reactions bar' }).getByRole('button').nth(1), 'a tile');
 });

@@ -72,6 +72,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
   const people = useStore(client.people);
   const info = useStore(client.room);
   const seats = useStore(call.seats);
+  const doings = useStore(session.doing);
   const second = useStore(companion.on);
   const [customizing, setCustomizing] = useState(false);
   const { inCall } = useStore(call.self);
@@ -84,7 +85,7 @@ function Room({ session, mini }: { session: RoomSession; mini: boolean }) {
     onError: (error) => say(sentence(error), { bad: true }),
   });
 
-  const here = peopleHere(people, me, details ? (details.owner ?? me) : null, seats);
+  const here = peopleHere(people, me, details ? (details.owner ?? me) : null, seats, doings);
   const mayBlock = details !== undefined && details.role !== 'guest';
   const share = () => void shareRoom({ id, name });
   const small = () => void navigate({ to: '/' });

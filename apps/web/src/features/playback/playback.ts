@@ -42,6 +42,8 @@ export interface Playback {
   alone: boolean;
   /** Everybody in the room, this device too. */
   people: RoomClient['people'];
+  /** Why the room may have to wait for some of them, in a few words: weak internet, for instance. */
+  reasons: Store<Readonly<Record<string, string>>>;
   /** The last button under the film. A laptop shows the film's settings above it. */
   corner: { current: HTMLButtonElement | null };
   setCaptionSize(size: CaptionSize): void;
@@ -106,6 +108,7 @@ export function startPlayback(
     picture: createStore<Picture | null>(null),
     alone: o.alone ?? false,
     people: room.people,
+    reasons: createStore({}),
     corner: { current: null },
     setCaptionSize(next) {
       look.set({ captionSize: next });

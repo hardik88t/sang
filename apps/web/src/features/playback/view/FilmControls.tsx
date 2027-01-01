@@ -19,7 +19,6 @@ import type { TvState } from '../../cast/tv.ts';
 import type { Playback } from '../playback.ts';
 import type { Player } from '../player/player.ts';
 import { saysSomething } from './Cover.tsx';
-import { OnDevice } from './OnDevice.tsx';
 import { SeekBar } from './SeekBar.tsx';
 import { Sound, type SoundButton } from './Sound.tsx';
 
@@ -104,22 +103,19 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
       seek={!upright && <SeekBar playback={playback} marks={marks} />}
       start={!remote && <Sound player={player} slider={wide} button={soundButton} />}
       beside={
-        <>
-          {rate !== null && (
-            <button
-              type="button"
-              aria-label={t('Playing at {rate}×. Back to normal, for everyone', { rate })}
-              onClick={() => player.do({ do: 'rate', rate: 1 })}
-              className={cx(
-                'tap numbers h-7 shrink-0 rounded-full bg-film-shade px-2.5 font-semibold text-on-film text-small',
-                upright && 'ml-2',
-              )}
-            >
-              {rate}×
-            </button>
-          )}
-          {wide && <OnDevice player={player} className="ml-2 [@container_(max-width:600px)]:hidden" />}
-        </>
+        rate !== null && (
+          <button
+            type="button"
+            aria-label={t('Playing at {rate}×. Back to normal, for everyone', { rate })}
+            onClick={() => player.do({ do: 'rate', rate: 1 })}
+            className={cx(
+              'tap numbers h-7 shrink-0 rounded-full bg-film-shade px-2.5 font-semibold text-on-film text-small',
+              upright && 'ml-2',
+            )}
+          >
+            {rate}×
+          </button>
+        )
       }
       end={
         <>

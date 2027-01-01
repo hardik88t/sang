@@ -108,7 +108,8 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
   (emoji bar, pop-ups), and `circles` over the whole window.
 - The emoji bar stays when the chat opens, except held upright. With only the film (`side`, `tall`) reactions are nowhere
   else: the chat's own button is for the same bar. Pressing it brings neither the title nor the controls.
-- **Nothing lies at the film's top right**: the circles start there. Lock, settings and captions sit along the bottom.
+- **Nothing one can press lies at the film's top right**: the circles start there, over whatever is under them. While the
+  film is being saved, how much of it is here stands there. Lock, settings and captions sit along the bottom.
 - The frame decides when the controls go (2.2 s, never while `running` is false or `busy`) and what is open beside the film.
   The parts read it: `useStage()` gives `layout awake wake rest side setSide mini`, `--foot` the height the controls take now.
 - On an upright phone the film's line lies on its lower edge, over the frame's: 16 px of it above, 8 below for a finger. While

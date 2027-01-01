@@ -1,9 +1,10 @@
-/* Choosing your reactions. The bar in it looks as it does over a film. */
+/* Choosing your reactions. */
 .sang-setup {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
+/* As the bar looks over a film, as long as it is there. */
 .sang-setup-stage {
   display: flex;
   justify-content: center;
@@ -32,90 +33,98 @@
   width: 17.5px;
   height: 17.5px;
 }
-.sang-setup-bar {
-  position: relative;
-  flex-wrap: wrap;
-  overflow: visible;
+.sang-setup-stage .sang-bar-list {
+  max-width: 260px;
+  overflow: hidden;
 }
-.sang-setup-bar .sang-bar-cell {
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
+.sang-setup-label {
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 600;
 }
-.sang-setup-bar .sang-bar-cell[hidden] {
-  display: none;
+.sang-setup-label:first-child {
+  margin-top: 0;
 }
-.sang-setup-bar .sang-bar-cell[aria-pressed="true"] {
-  background: rgb(255 255 255 / 0.25);
-}
-.sang-setup-bar .sang-bar-cell[data-dragged] {
-  background: rgb(255 255 255 / 0.15);
-}
-.sang-setup-bar .sang-bar-cell[data-dragged] > span {
-  opacity: 0.3;
-}
-.sang-setup-hint {
-  margin: 0 0 8px;
-  text-align: center;
+.sang-setup-name {
+  margin-bottom: 6px;
   font-size: 13px;
   color: var(--muted);
 }
-.sang-setup-label {
-  margin-bottom: 6px;
-  font-size: 14px;
-  font-weight: 600;
-}
+.sang-setup-order,
 .sang-setup-choices {
   display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(3, 40px);
-  grid-auto-columns: 40px;
-  gap: 4px;
-  padding: 2px;
-  margin: -2px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
-.sang-setup-choices > button {
+:is(.sang-setup-order, .sang-setup-choices) > button {
   position: relative;
   display: grid;
   place-items: center;
+  height: 48px;
   padding: 0;
   border: 0;
   border-radius: 12px;
-  background: none;
-  font-size: 24px;
-  cursor: grab;
-  touch-action: pan-x;
+  font-size: 26px;
+  line-height: 1;
   user-select: none;
   -webkit-user-select: none;
 }
-/* A thumb's 44 px, with the gaps between them. */
-.sang-setup-choices > button::after {
-  position: absolute;
-  inset: -2px;
-  content: "";
+.sang-setup-order {
+  position: relative;
 }
-.sang-setup-choices > button[aria-disabled="true"],
-.sang-setup-choices > button[data-dragged] {
-  cursor: default;
+.sang-setup-order > button {
+  background: var(--raised);
+  cursor: grab;
+  touch-action: none;
+}
+.sang-setup-order > button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent-text);
+}
+.sang-setup-order > button[data-dragged] {
+  box-shadow: inset 0 0 0 2px var(--edge);
+}
+.sang-setup-order > button[data-dragged] > span {
   opacity: 0.3;
 }
-@media (hover: hover) {
-  .sang-setup-choices > button[aria-disabled="false"]:hover {
-    background: var(--surface);
-  }
+.sang-setup-under {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--muted);
 }
-@media (pointer: fine) {
-  .sang-setup-choices {
-    display: flex;
-    flex-wrap: wrap;
-  }
-  .sang-setup-choices > button {
-    width: 40px;
-    height: 40px;
+.sang-setup-under p {
+  margin: 0;
+  text-align: center;
+}
+.sang-setup-choices > button {
+  background: none;
+  cursor: pointer;
+}
+.sang-setup-choices > button[aria-pressed="true"] {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 2px var(--accent-text);
+}
+.sang-setup-tick {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 16px;
+  height: 16px;
+  padding: 2px;
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: var(--accent);
+  stroke-width: 4;
+}
+@media (hover: hover) {
+  .sang-setup-choices > button[aria-pressed="false"]:hover {
+    background: var(--surface);
   }
 }
 .sang-setup-row {
@@ -137,7 +146,4 @@
   line-height: 1;
   filter: drop-shadow(0 4px 4px rgb(0 0 0 / 0.15));
   pointer-events: none;
-}
-.sang-setup-dragged[data-off] {
-  opacity: 0.6;
 }

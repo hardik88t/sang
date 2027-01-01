@@ -167,16 +167,14 @@ export function RoomLine({
   );
 }
 
-/** Over the film, at its top left. The right belongs to the circles, so nothing else ever lies there. */
+/** Over the film, at its top left. The right belongs to the circles: nothing one can press ever lies there. */
 export function FilmBar({
   room,
   film,
-  onDevice,
   onSmall,
 }: {
   room: RoomHead | null;
   film: FilmHead | null;
-  onDevice?: ReactNode;
   onSmall: () => void;
 }) {
   const { layout, side, setSide } = useStage();
@@ -200,7 +198,6 @@ export function FilmBar({
           <span className="block truncate text-small">{under(room, film)}</span>
         </button>
       )}
-      {onDevice}
     </div>
   );
 }

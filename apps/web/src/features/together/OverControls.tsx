@@ -8,6 +8,7 @@ import { ChatPopups } from '../chat/ChatPopups.tsx';
 import { EmojiBar } from '../reactions/EmojiBar.tsx';
 import { listenForReactionKeys } from '../reactions/keys.ts';
 import { reactionSettings } from '../reactions/settings.ts';
+import { usePulledDown } from './usePulledDown.ts';
 
 /**
  * The frame's `over`, with the whole film to move in: the emoji bar, which stays when the chat opens, and new messages
@@ -21,6 +22,7 @@ export function OverControls({
   onCustomize: () => void;
 }) {
   const { layout, side, setSide } = useStage();
+  usePulledDown();
   const { bar } = useStore(reactionSettings);
   const { toasts } = useStore(prefs);
   const room = useStore(client.room);

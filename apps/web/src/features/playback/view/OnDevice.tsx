@@ -1,49 +1,41 @@
 import { t } from '@sang/words';
-import { Pause } from 'lucide-react';
 import { useSelect } from '@/app/useStore.ts';
 import { device, filmsHere } from '../../downloads/device.ts';
 import { partHere } from '../../downloads/here.ts';
 import type { Player } from '../player/player.ts';
 
-const SIZE = 24;
-const LINE = 1.75;
-const R = SIZE / 2 - 0.75 - LINE / 2;
-const ROUND = 2 * Math.PI * R;
-
-/** A circle that fills up, with its number in the exact middle, or the mark of a pause. */
+/** A circle that fills up, 24 px across, with its number in the exact middle, or the mark of a pause. */
 function Ring({ pct, paused }: { pct: number; paused: boolean }) {
-  const circle = { cx: SIZE / 2, cy: SIZE / 2, r: R, fill: 'none', stroke: 'currentColor', strokeWidth: LINE };
   return (
-    <span aria-hidden className="relative grid size-6 place-items-center">
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="-rotate-90 absolute inset-0 size-full" aria-hidden>
-        <circle {...circle} strokeOpacity={0.3} />
-        <circle
-          {...circle}
-          strokeLinecap="round"
-          strokeDasharray={ROUND}
-          strokeDashoffset={ROUND * (1 - Math.max(0.03, pct / 100))}
-          className="transition-[stroke-dashoffset] duration-300"
-        />
-      </svg>
+    <svg viewBox="0 0 24 24" width={24} fill="none" stroke="currentColor" strokeWidth={1.75} aria-hidden>
+      <circle cx={12} cy={12} r={10.375} strokeOpacity={0.3} />
+      <circle
+        cx={12}
+        cy={12}
+        r={10.375}
+        pathLength={100}
+        strokeLinecap="round"
+        strokeDasharray={`${Math.max(3, pct)} 100`}
+        transform="rotate(-90 12 12)"
+      />
       {paused ? (
-        <Pause size={10} fill="currentColor" className="relative" aria-hidden />
+        <path d="M10 9v6M14 9v6" strokeWidth={2} />
       ) : (
-        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="relative size-6" aria-hidden>
-          <text
-            x={SIZE / 2}
-            y={SIZE / 2}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fill="currentColor"
-            fontSize={pct > 99 ? 7.5 : 9.5}
-            fontWeight={600}
-            className="numbers"
-          >
-            {pct}
-          </text>
-        </svg>
+        <text
+          x={12}
+          y={12}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill="currentColor"
+          stroke="none"
+          fontSize={pct > 99 ? 7.5 : 9.5}
+          fontWeight={600}
+          className="numbers"
+        >
+          {pct}
+        </text>
       )}
-    </span>
+    </svg>
   );
 }
 

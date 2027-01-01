@@ -14,7 +14,7 @@ const VIDEO = {
 export const cameraAt = (fps: number | null): MediaTrackConstraints =>
   fps ? { ...VIDEO, frameRate: { ideal: fps, max: fps } } : VIDEO;
 
-/** The page's one place to work on sound. Asleep while no mic is open. */
+/** The page's one place to work on sound. Asleep while no mic is open: waking it for each word could be heard. */
 export class Workbench {
   #ctx: AudioContext | null = null;
 
@@ -93,8 +93,11 @@ function filtered(
   noise: NoiseCancel,
   voice: VoiceFilter | null,
   bench: Workbench,
-): { track: MediaStreamTrack; close: () => void } {
-  const plain = { track: raw, close: () => {} };
+): Omit<Opened, 'setup' | 'raw'> {
+  const hear = (on: boolean) => {
+    raw.enabled = on;
+  };
+  const plain = { track: raw, rest: (on: boolean) => hear(!on), close: () => {} };
   if (noise === 'original') return plain;
   try {
     const ctx = bench.get();
@@ -121,6 +124,13 @@ function filtered(
     if (!track) return plain;
     return {
       track,
+      // Nothing goes in either, so there's nothing to work out meanwhile.
+      rest: (on) => {
+        hear(!on);
+        if (on) return source.disconnect();
+        source.connect(rumble);
+        bench.wake();
+      },
       close: () => {
         source.disconnect();
         rumble.disconnect();

@@ -290,8 +290,8 @@ export class CallSession {
     this.#talking = false;
     this.#peers.clear();
     this.#easing.reset();
-    void this.#devices.mic.set(false);
-    void this.#devices.cam.set(false);
+    void this.#devices.mic.close();
+    void this.#devices.cam.close();
     this.#draw();
   }
 

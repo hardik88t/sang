@@ -88,7 +88,8 @@ const FILM: Record<Look, string> = {
 const ASIDE: Record<Look, string> = {
   upright: 'flex min-h-0 flex-1 flex-col bg-bg',
   tall: 'absolute inset-x-0 bottom-0 top-[calc(var(--cut)+var(--film))] flex flex-col bg-bg transition-[translate] duration-(--enter) ease-out',
-  side: 'w-[min(340px,38vw)] shrink-0 flex-col border-line border-l bg-bg pr-(--safe-r)',
+  // No narrower than what its three names need, beside the camera too.
+  side: 'w-[max(min(300px,34vw),calc(272px+var(--safe-r)))] shrink-0 flex-col border-line border-l bg-bg pr-(--safe-r)',
   wide: 'w-95 shrink-0 flex-col overflow-hidden rounded-film bg-surface',
   mini: 'hidden',
   alone: 'hidden',

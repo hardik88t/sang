@@ -7,6 +7,15 @@ const LAPTOP = { width: 1366, height: 768 };
 const TOUCH = { viewport: UPRIGHT, isMobile: true, hasTouch: true };
 
 const stage = (page: Page) => page.locator('[data-stage]');
+/** What is wider than the window beside the film. */
+const beside = (page: Page) =>
+  page
+    .getByRole('complementary')
+    .evaluate((el) =>
+      [el, ...el.querySelectorAll<HTMLElement>('div, ol, form')]
+        .filter((one) => one.clientWidth && one.scrollWidth > one.clientWidth + 1)
+        .map((one) => one.className),
+    );
 const play = (page: Page) => page.getByRole('button', { name: /^(Play|Pause) for everyone$/ });
 
 // Whatever a test left open: menus, sheets, messages.
@@ -42,7 +51,12 @@ test.describe('a phone', () => {
     expect((await stage(page).boundingBox())?.width).toBe(SIDE.width);
     await page.getByRole('button', { name: 'Chat', exact: true }).tap();
     await expect(message).toHaveValue('is that the');
-    expect((await stage(page).boundingBox())?.width).toBeLessThan(560);
+    // The film keeps two thirds of the screen, and what is beside it fits.
+    expect((await stage(page).boundingBox())?.width).toBeCloseTo(SIDE.width * 0.66, 0);
+    for (const name of ['People', 'Queue', 'Chat']) {
+      await page.getByRole('complementary').getByRole('button', { name }).tap();
+      expect(await beside(page), name).toEqual([]);
+    }
     await page.setViewportSize(UPRIGHT);
     await expect(message).toBeVisible();
   });

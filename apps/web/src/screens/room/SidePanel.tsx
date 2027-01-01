@@ -45,9 +45,10 @@ export function SidePanel({ parts, queued, here }: { parts: SideParts; queued: n
                 aria-pressed={side === name}
                 onClick={() => setSide(name)}
                 className={cx(
-                  'relative h-14 px-3 font-semibold text-label',
+                  'relative h-14 font-semibold text-label',
+                  layout === 'side' ? 'px-1.5 after:inset-x-1.5' : 'px-3 after:inset-x-3',
                   side === name
-                    ? 'text-text after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent'
+                    ? 'text-text after:absolute after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent'
                     : 'text-muted mouse:hover:text-text',
                 )}
               >

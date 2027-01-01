@@ -68,9 +68,8 @@
   user-select: text;
   -webkit-user-select: text;
 }
-/* Between two of its lines too. This moves nothing: both are inline. */
 .sang-chat-text > * {
-  padding-block: 2px;
+  padding-block: 2px; /* between two of its lines too */
 }
 .sang-chat-choices,
 .sang-chat-reacts,

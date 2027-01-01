@@ -259,12 +259,12 @@ describe('films the app keeps', () => {
     const films = open();
     await watch(films, 'plays');
     (await watch(films, 'watched'))?.leave();
-    films.keep({ key: 'kept', film: null, room: null, who: 'maya' });
+    films.keep({ key: 'two', film: null, room: null, who: 'maya' });
     await settle();
-    for (const key of ['plays', 'watched', 'kept']) app.says(key, { state: 'failed', why: 'no-space' });
+    for (const key of ['plays', 'watched', 'two']) app.says(key, { state: 'failed', why: 'no-space' });
     app.did.length = 0;
     films.poke();
     await settle();
-    expect(app.did).toEqual(['resume plays', 'resume kept']);
+    expect(app.did).toEqual(['resume plays', 'resume two']);
   });
 });

@@ -95,3 +95,9 @@ export function oneEmoji(text: unknown): string | null {
   if (graphemes && [...graphemes.segment(s)].length !== 1) return null;
   return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(s) ? s : null;
 }
+
+/** Each emoji in a text, in order. Anything else in it is passed over. */
+export function emojisIn(text: string): string[] {
+  const parts = graphemes ? [...graphemes.segment(text)].map(({ segment }) => segment) : [text];
+  return parts.flatMap((part) => oneEmoji(part) ?? []);
+}

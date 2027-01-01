@@ -3,10 +3,10 @@
 // A tap puts one on the bar or takes it off, and it keeps its place. Dragging changes the order, and while one is
 // dragged the plus at the end is an X: dropped there, it leaves the list. All of it goes by keys too.
 
-import { oneEmoji } from '@sang/moments/emojis';
+import { emojisIn } from '@sang/moments/emojis';
 import { type Phrase, t } from '@sang/words';
 import { GripVertical, Plus, X } from 'lucide-react';
-import { type RefObject, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
 import { Segments } from '@/ui';
 import { put } from './arrange.ts';
@@ -67,11 +67,13 @@ export function ReactionsSetup() {
     save(put(list, emoji, to));
     setSaid(t('{emoji}, place {n}', { emoji, n: to + 1 }));
   };
-  const add = (emoji: string) => {
-    const isHere = list.includes(emoji);
-    if (isHere && bar.includes(emoji)) return setNo(t('{emoji} is in the list already', { emoji }));
-    save(isHere ? list : [...list, emoji], [...bar, emoji]);
-    setSaid(t('{emoji} added', { emoji }));
+  const add = (typed: readonly string[]) => {
+    const fresh = [...new Set(typed)].filter((e) => !(list.includes(e) && bar.includes(e)));
+    const added = fresh.join(' ');
+    if (!added) return setNo(t('{emoji} is in the list already', { emoji: typed.join(' ') }));
+    save([...list, ...fresh.filter((e) => !list.includes(e))], [...bar, ...fresh]);
+    setNo(t('{emoji} added. Type the next one', { emoji: added }));
+    setSaid(t('{emoji} added', { emoji: added }));
   };
 
   return (
@@ -191,48 +193,59 @@ export function ReactionsSetup() {
   );
 }
 
-/** The plus at the end. It is a box to write in, so a phone brings its keyboard; the first emoji typed there is added. */
+/**
+ * The plus at the end. It is a box to write in, so a phone brings its keyboard, and that stays until they are done: each
+ * emoji typed is added at once. What was typed stays in the box unseen, since clearing it can send a keyboard back from
+ * its emojis to its letters.
+ */
 function AddEmoji({
   order,
   onAdd,
   onWrong,
 }: {
   order: number;
-  onAdd: (emoji: string) => void;
+  onAdd: (emojis: readonly string[]) => void;
   onWrong: (why: string) => void;
 }) {
   const [typed, setTyped] = useState('');
+  const form = useRef<HTMLFormElement>(null);
+  const had = emojisIn(typed).length;
+  const isWrong = typed.trim() !== '' && !typed.trimEnd().endsWith(emojisIn(typed).at(-1) ?? '\0');
+  // It moves on with each one that is added before it.
+  useEffect(() => {
+    if (order && form.current?.contains(document.activeElement)) form.current.scrollIntoView({ block: 'nearest' });
+  }, [order]);
   return (
     <form
+      ref={form}
       data-brief
       className="sang-setup-add"
       style={{ order }}
       onSubmit={(e) => {
         e.preventDefault();
-        onWrong(t('Enter one emoji, and nothing else'));
+        e.currentTarget.querySelector('input')?.blur();
       }}
     >
       <input
-        aria-label={t('Add an emoji: type or paste one')}
-        title={t('Add an emoji: type or paste one')}
+        aria-label={t('Add emojis: type or paste them')}
+        title={t('Add emojis: type or paste them')}
         autoComplete="off"
+        enterKeyHint="done"
+        data-wrong={isWrong || undefined}
         value={typed}
-        onFocus={() => onWrong(t('Type or paste one emoji'))}
+        onFocus={() => onWrong(t('Type or paste emojis'))}
         onBlur={() => {
           setTyped('');
           onWrong('');
         }}
-        onChange={(e) => {
-          const emoji = oneEmoji(e.target.value);
-          setTyped(emoji ? '' : e.target.value);
-          if (emoji) {
-            // First, since leaving the box clears what stands under the list.
-            e.target.blur();
-            onAdd(emoji);
-          } else if (e.target.value) onWrong(t('Enter one emoji, and nothing else'));
+        onChange={({ target: { value } }) => {
+          setTyped(value);
+          const fresh = emojisIn(value).slice(had);
+          if (fresh.length) onAdd(fresh);
+          else if (value.length > typed.length) onWrong(t('Only emojis go in the list'));
         }}
       />
-      {!typed && <Plus className="sang-setup-icon" aria-hidden />}
+      {!isWrong && <Plus className="sang-setup-icon" aria-hidden />}
     </form>
   );
 }

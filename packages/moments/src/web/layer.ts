@@ -28,6 +28,14 @@ export interface LayerSettings {
 }
 
 const LASTS_MS = 3_000;
+/**
+ * After a moment without a line, or while the page was busy, all that were sent meanwhile arrive in the same instant.
+ * Side by side they'd go up as one row. So of those that come this close together each sets off after the one before.
+ */
+const TOGETHER_MS = 50;
+const gap = () => 140 + Math.random() * 120;
+/** And none later than this. */
+const LATEST_MS = 1_800;
 const MOST = 24;
 const MOST_LIGHT = 6;
 const LIGHT_MS = 60_000;
@@ -52,6 +60,8 @@ export class ReactionLayer {
   readonly #glowed: Partial<Record<Glow, number>> = {};
   #settings: LayerSettings = { reactions: true, effects: true, mini: false };
   #lightUntil = -Infinity;
+  /** When the last one came, and how long it waited. */
+  #last = { at: -Infinity, waited: 0 };
 
   /** `player`: the box around the film. */
   constructor(player: HTMLElement, hooks: StageHooks) {
@@ -77,7 +87,8 @@ export class ReactionLayer {
   /** `people`: everyone in the room now, each once. */
   show(reaction: Reaction, people: readonly string[]): void {
     const { reactions, effects, mini } = this.#settings;
-    if (!reactions) return;
+    // Out of sight nothing moves: they would all set off together once it's seen again.
+    if (!reactions || document.visibilityState === 'hidden') return;
     const now = performance.now();
     const light = now < this.#lightUntil;
     if (effects && !light) {
@@ -89,12 +100,19 @@ export class ReactionLayer {
       }
       this.#glow(GLOWS[reaction.emoji], now);
     }
-    this.#float(reaction, light ? MOST_LIGHT : MOST);
+    this.#float(reaction, light ? MOST_LIGHT : MOST, this.#wait(now));
   }
 
   dispose(): void {
     this.#stage.stop();
     this.#root.remove();
+  }
+
+  #wait(now: number): number {
+    const next = now - this.#last.at < TOGETHER_MS ? this.#last.waited + gap() : 0;
+    const waited = next < LATEST_MS ? next : Math.random() * LATEST_MS;
+    this.#last = { at: now, waited };
+    return waited;
   }
 
   #glow(kind: Glow | undefined, now: number): void {
@@ -107,7 +125,7 @@ export class ReactionLayer {
   }
 
   // Each tap is its own: they are never counted together into one.
-  #float({ emoji, size, held, name }: Reaction, most: number): void {
+  #float({ emoji, size, held, name }: Reaction, most: number, wait: number): void {
     while (this.#floats.childElementCount >= most) this.#floats.firstElementChild?.remove();
     const el = document.createElement('div');
     const path = PATHS[Math.floor(Math.random() * PATHS.length)] ?? '';
@@ -139,7 +157,8 @@ export class ReactionLayer {
       who.textContent = name;
       el.append(who);
     }
+    if (wait) el.style.animationDelay = `${Math.round(wait)}ms`;
     this.#floats.append(el);
-    setTimeout(() => el.remove(), LASTS_MS);
+    setTimeout(() => el.remove(), LASTS_MS + wait);
   }
 }

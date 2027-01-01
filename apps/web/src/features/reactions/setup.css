@@ -99,6 +99,9 @@
   background: color-mix(in srgb, var(--bad) 22%, transparent);
   scale: 1.1;
 }
+.sang-setup-add {
+  scroll-margin-block: 96px;
+}
 .sang-setup-add > * {
   grid-area: 1 / 1;
 }
@@ -110,10 +113,14 @@
   border: 0;
   border-radius: 11px;
   background: none;
-  color: var(--text);
+  color: transparent;
+  caret-color: transparent;
   font-size: 16px;
   text-align: center;
   cursor: pointer;
+  &[data-wrong] {
+    color: var(--text);
+  }
 }
 .sang-setup-under {
   min-height: 20px;

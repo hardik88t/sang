@@ -26,8 +26,8 @@ export interface ChatProps extends Omit<MessageActions, 'onReact' | 'onAgain'> {
   film: { id: string /** Seconds, now. */; position: () => number } | null;
   /** The row of reactions over the box is out. */
   row: boolean;
-  /** That row, or the bar over the film, is out: the button beside the box brings it and puts it away. */
-  reacting: boolean;
+  /** That row, or the bar over the film, is out: the button beside the box brings it and puts it away. null: no button. */
+  reacting: boolean | null;
   onReacting: () => void;
   onSend: (emoji: string, size: ReactionSize) => void;
   onCustomize: () => void;
@@ -101,16 +101,18 @@ export function Chat({
         off={off}
         onText={setText}
         smiley={
-          <button
-            type="button"
-            className="sang-chat-round tap"
-            title={t('Reactions (r)')}
-            aria-label={t('Reactions')}
-            aria-pressed={reacting}
-            onClick={onReacting}
-          >
-            {reacting ? <SolidFace /> : <SmilePlus />}
-          </button>
+          reacting !== null && (
+            <button
+              type="button"
+              className="sang-chat-round tap"
+              title={t('Reactions (r)')}
+              aria-label={t('Reactions')}
+              aria-pressed={reacting}
+              onClick={onReacting}
+            >
+              {reacting ? <SolidFace /> : <SmilePlus />}
+            </button>
+          )
         }
       />
     </div>

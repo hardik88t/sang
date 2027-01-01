@@ -50,11 +50,12 @@ test('it marks the place on the chat, and taps go through the mark [Q-418, Q-419
   const mark = page.getByText('Fit the letters and the handle in here');
   await expect(mark).toBeVisible();
   await expect(guide).toHaveCount(0);
-  // The names of the side window lie under it, and still work.
-  const people = page.getByRole('button', { name: /^People/ }).last();
-  await people.tap();
-  await expect(page.getByRole('list', { name: 'People here' })).toBeVisible();
-  await page.getByRole('button', { name: 'Chat', exact: true }).last().tap();
+  // The buttons on the film still work: the mark is there again after a look at the queue.
+  const button = (name: RegExp) => page.getByRole('main').getByRole('button', { name });
+  await button(/^Queue/).tap();
+  await expect(mark).toBeHidden();
+  await button(/^Chat/).tap();
+  await expect(mark).toBeVisible();
   await box.fill('is it out of the way?');
   await box.press('Enter');
   await expect(page.getByRole('log', { name: 'Chat' }).getByText('is it out of the way?')).toBeVisible();

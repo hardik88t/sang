@@ -2,7 +2,7 @@
 // The cameras and microphones are made up, so how it sounds is not checked here.
 import type { Page } from '@playwright/test';
 import { problemsOn } from '../kit/access.ts';
-import { comeIn } from '../kit/room.ts';
+import { comeIn, reactions } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
 
 const call = (page: Page) => page.getByRole('region', { name: 'In the call' });
@@ -143,17 +143,17 @@ test('the chat: what is said without a connection arrives once it is back, and o
   await expect(chat(ravi.page).getByText('mine, sorry')).toHaveCount(1);
 });
 
-test('a reaction flies over everyone’s film, with the name of who sent it', async ({ person }) => {
+test('a reaction flies over everyone’s film, with the name of who sent it', async ({ person, isMobile }) => {
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   await comeIn((await asha.makeRoom()).id, asha, ravi);
-  await asha.page.getByRole('button', { name: 'Reactions', exact: true }).click();
+  const mine = await reactions(asha.page, isMobile);
   // It's gone in a few seconds, so both are watched from before it starts.
   const seen = Promise.all(
     [asha, ravi].map(({ page }) =>
       page.locator('[data-stage]').getByText(asha.name, { exact: true }).waitFor({ state: 'visible' }),
     ),
   );
-  await asha.page.locator('[data-emoji-row]').getByRole('button', { name: '😱', exact: true }).click();
+  await mine.getByRole('button', { name: '😱', exact: true }).click();
   await seen;
 });
 

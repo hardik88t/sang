@@ -2,7 +2,6 @@ import type { ReactionSize } from '@sang/protocol/room';
 import { useCallback, useEffect } from 'react';
 import type { RoomSession } from '@/app/room.ts';
 import { useSelect, useStore } from '@/app/useStore.ts';
-import { onlyFilm } from '@/screens/room/layout.ts';
 import { useStage } from '@/screens/room/stage.ts';
 import { useMedia } from '@/ui';
 import { chatRow, reactionSettings } from '../reactions/settings.ts';
@@ -25,7 +24,9 @@ export function RoomChat({
   const { bar } = useStore(reactionSettings);
   const onSend = useCallback((emoji: string, size: ReactionSize) => reactions.send(emoji, size), [reactions]);
   const { side, mini, layout } = useStage();
-  const over = onlyFilm(layout); // then reactions are over the film, and nowhere else
+  // Beside the film its controls have the button. Under it, upright, there's the row; in fullscreen the bar over the film.
+  const upright = layout === 'upright';
+  const under = upright || layout === 'tall';
   const open = side === 'chat' && !mini;
   const off = room?.rules.chat === false;
   const finger = useMedia('(pointer: coarse)');
@@ -40,9 +41,9 @@ export function RoomChat({
       me={me}
       off={off}
       help={<KeyboardHelp fits={open && finger && !off && layout === 'side'} />}
-      row={row && !over}
-      reacting={over ? bar : row}
-      onReacting={() => (over ? reactionSettings.set({ bar: !bar }) : chatRow.set(!row))}
+      row={row && upright}
+      reacting={under ? (upright ? row : bar) : null}
+      onReacting={() => (upright ? chatRow.set(!row) : reactionSettings.set({ bar: !bar }))}
       onSend={onSend}
       onCustomize={onCustomize}
     />

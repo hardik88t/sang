@@ -53,10 +53,17 @@ test.describe('a phone', () => {
     await expect(message).toHaveValue('is that the');
     // The film keeps two thirds of the screen, and what is beside it fits.
     expect((await stage(page).boundingBox())?.width).toBeCloseTo(SIDE.width * 0.66, 0);
-    for (const name of ['People', 'Queue', 'Chat']) {
-      await page.getByRole('complementary').getByRole('button', { name }).tap();
+    expect(await beside(page), 'the chat').toEqual([]);
+    for (const [name, opens] of [
+      ['Queue', page.getByRole('main').getByRole('button', { name: /^Queue/ })],
+      ['People', page.getByRole('main').getByRole('button', { name: /^The Lantern Keeper/ })],
+    ] as const) {
+      await opens.tap();
+      await expect(page.getByRole('complementary').getByRole('heading', { name })).toBeVisible();
       expect(await beside(page), name).toEqual([]);
     }
+    await page.getByRole('button', { name: 'Close people' }).tap();
+    expect((await stage(page).boundingBox())?.width).toBe(SIDE.width);
     await page.setViewportSize(UPRIGHT);
     await expect(message).toBeVisible();
   });

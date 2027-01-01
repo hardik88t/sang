@@ -3,7 +3,6 @@ import { useCallback, useEffect } from 'react';
 import { prefs } from '@/app/prefs.ts';
 import type { RoomSession } from '@/app/room.ts';
 import { useStore } from '@/app/useStore.ts';
-import { onlyFilm } from '@/screens/room/layout.ts';
 import { useStage } from '@/screens/room/stage.ts';
 import { ChatPopups } from '../chat/ChatPopups.tsx';
 import { EmojiBar } from '../reactions/EmojiBar.tsx';
@@ -27,9 +26,8 @@ export function OverControls({
   const room = useStore(client.room);
   const chatOpen = side === 'chat';
   const upright = layout === 'upright';
-  const row = chatOpen && !onlyFilm(layout);
   const send = useCallback((emoji: string, size: ReactionSize) => reactions.send(emoji, size), [reactions]);
-  useEffect(() => listenForReactionKeys((emoji) => send(emoji, 1), row), [send, row]);
+  useEffect(() => listenForReactionKeys((emoji) => send(emoji, 1), upright), [send, upright]);
   return (
     <>
       <ChatPopups

@@ -71,6 +71,9 @@ export async function pickTv(player: Player) {
 
 const noTv = createStore<TvState>({ ready: false, found: false, name: null });
 
+/** Beside an open window a small phone has no room for these. They are in the film's settings too. */
+const IF_ROOM = '[@container_(max-width:440px)]:hidden';
+
 /** Everything along the film's lower edge. */
 export function FilmControls({ playback, buttons, soundButton, remote, marks, onFull }: FilmControlsProps) {
   const { player, look } = playback;
@@ -126,6 +129,7 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
               icon={Cast}
               on={tv.name !== null}
               onClick={() => void pickTv(player)}
+              className={IF_ROOM}
             />
           )}
           {captions && layout !== 'tall' && (
@@ -134,6 +138,7 @@ export function FilmControls({ playback, buttons, soundButton, remote, marks, on
               icon={CaptionsIcon}
               on={caption}
               onClick={() => toggleCaptions(player, lastCaption)}
+              className={IF_ROOM}
             />
           )}
           <FilmButton label={t('Film settings')} icon={Settings2} onClick={() => look.set({ settings: 'all' })} />

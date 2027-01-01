@@ -18,6 +18,10 @@
   padding: 7px 0;
   list-style: none;
 }
+/* What lies at the chat's top right (SidePanel.tsx) has the first lines beside it. */
+.sang-chat-lines ol > li:nth-child(-n + 2) {
+  margin-right: var(--chat-corner, 0);
+}
 .sang-chat-lines > [role="log"] {
   flex: 1;
   min-width: 0;

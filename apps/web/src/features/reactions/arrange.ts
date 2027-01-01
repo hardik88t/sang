@@ -1,13 +1,10 @@
-// The bar's emojis, put in order. Each is on it once, and at least one stays.
+// The emojis, put in order. Each is there once.
 
 /** `emoji` at place `at` of the others. */
 export function put(bar: readonly string[], emoji: string, at: number): string[] {
   const rest = bar.filter((e) => e !== emoji);
   return [...rest.slice(0, at), emoji, ...rest.slice(at)];
 }
-
-export const without = (bar: readonly string[], emoji: string): readonly string[] =>
-  bar.length > 1 ? bar.filter((e) => e !== emoji) : bar;
 
 export interface Cell {
   x: number;

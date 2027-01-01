@@ -24,6 +24,7 @@ it('a bar is of middling size and see-through until someone says otherwise [Q-37
   expect((await opened()).get()).toEqual({
     emojis: DEFAULT_EMOJIS,
     list: [...new Set([...DEFAULT_EMOJIS, ...EMOJI_CHOICES])],
+    had: 1,
     size: 'md',
     opacity: 'medium',
     place: { side: 'right' },
@@ -46,7 +47,7 @@ it('a bar from before there was one list stands first in it, and then the list d
   expect(new Set(before.list)).toEqual(new Set(['🐐', ...EMOJI_CHOICES]));
   vi.resetModules();
   // One that was taken out of the list stays out.
-  const now = (await opened({ emojis: ['🔥', '😂'], list: ['😂', '🐐', '🔥'] })).get();
+  const now = (await opened({ emojis: ['🔥', '😂'], list: ['😂', '🐐', '🔥'], had: 1 })).get();
   expect([now.emojis, now.list]).toEqual([
     ['😂', '🔥'],
     ['😂', '🐐', '🔥'],
@@ -54,6 +55,16 @@ it('a bar from before there was one list stands first in it, and then the list d
   vi.resetModules();
   // Both can't be right: what is on the bar is.
   expect((await opened({ emojis: ['🔥'], list: ['😂'] })).get().list.slice(0, 2)).toEqual(['🔥', '😂']);
+});
+
+it('new emojis come once to the end of a list from before them, off the bar, and stay out when taken out', async () => {
+  const old = (await opened({ emojis: ['🔥'], list: ['🔥', '🐐'] })).get();
+  expect([old.emojis, old.list]).toEqual([['🔥'], ['🔥', '🐐', '❄️', '🌧️']]);
+  vi.resetModules();
+  const out = await opened({ emojis: ['🔥'], list: ['🔥', '🐐'] });
+  out.set({ list: ['🔥', '🐐', '🌧️'] });
+  vi.resetModules();
+  expect((await opened()).get().list).toEqual(['🔥', '🐐', '🌧️']);
 });
 
 it('goes back to Sang’s own when what was kept isn’t emojis, or is nothing [Q-374]', async () => {

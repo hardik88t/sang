@@ -2,9 +2,13 @@
 // takes no taps. Only transform and opacity move, so the film underneath isn't drawn
 // again. They play even with the device's animations off: "Special effects" in
 // Settings is what turns them off. The look was made by hand; change it with care.
+import { drop as dropOn, make } from './bits.ts';
 import { type Effect, HEARTS_QUIET } from './effects.ts';
 import { createFire } from './fire.ts';
 import { rand } from './rand.ts';
+import { biggest } from './size.ts';
+import { rain, snow, stars } from './sky.ts';
+import { heartbreak, six } from './struck.ts';
 
 /** The two things outside the layer that move with an effect. */
 export interface StageHooks {
@@ -16,13 +20,6 @@ export interface StageHooks {
 
 // The most emojis in one burst, so a phone keeps up.
 const MOST = 44;
-
-const make = (cls: string, text = '') => {
-  const el = document.createElement('div');
-  el.className = cls;
-  el.textContent = text;
-  return el;
-};
 
 export function createStage(layer: HTMLElement, hooks: StageHooks) {
   let bubble: HTMLElement | null = null;
@@ -177,12 +174,8 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
   }
 
   // Bits thrown up from the bottom edge, or falling from the top.
-  const drop = (el: HTMLElement, x: number, y: number, frames: Keyframe[], opts: KeyframeAnimationOptions) => {
-    layer.appendChild(el);
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    void el.animate(frames, { fill: 'both', ...opts }).finished.finally(() => el.remove());
-  };
+  const drop = (el: HTMLElement, x: number, y: number, frames: Keyframe[], how: KeyframeAnimationOptions) =>
+    dropOn(layer, el, [x, y], frames, how);
 
   function popcorn() {
     const { clientWidth: w, clientHeight: h } = layer;
@@ -266,7 +259,7 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
   function ghost(emoji: string) {
     const { clientWidth: w, clientHeight: h } = layer;
     const el = make('sang-fx-emoji', emoji);
-    const size = Math.min(h * 0.5, 170);
+    const size = biggest(h);
     el.style.fontSize = `${size}px`;
     const at = (x: number, y: number, r: number, opacity: number, offset: number) => ({
       transform: `translate(${x * (w + size * 2)}px, calc(-50% + ${y}px)) rotate(${r}deg)`,
@@ -289,7 +282,19 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
     );
   }
 
-  const plain = { flame: fire.burn, shake, applause: applaud, popcorn, confetti, kisses };
+  const plain = {
+    flame: fire.burn,
+    shake,
+    applause: applaud,
+    popcorn,
+    confetti,
+    kisses,
+    snow: () => snow(layer),
+    rain: () => rain(layer),
+    stars: () => stars(layer),
+    heartbreak: () => heartbreak(layer),
+    six: () => six(layer),
+  };
 
   return {
     play(fx: Effect): void {

@@ -68,6 +68,8 @@ export const EMOJI_CHOICES: readonly string[] = [
   '🔥',
   '✨',
   '⭐',
+  '❄️',
+  '🌧️',
   '🎉',
   '🍿',
   '🥤',
@@ -80,6 +82,9 @@ export const EMOJI_CHOICES: readonly string[] = [
   '🤡',
   '💩',
 ];
+
+/** Choices that came after people could keep a list of their own. They go at its end, once: the newest last. */
+export const ADDED_LATER: readonly (readonly string[])[] = [['❄️', '🌧️']];
 
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
 

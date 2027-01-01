@@ -66,7 +66,7 @@ describe('special effects', () => {
         ['🎉', 'b', 100],
       ]).join(''),
     ).toBe('');
-    expect(run('a', fast('⭐', 9)).join('')).toBe('');
+    expect(run('a', fast('🐐', 9)).join('')).toBe('');
   });
 
   it('dims for a second crying or shocked one, once in a while [Q-342]', () => {
@@ -85,12 +85,18 @@ describe('special effects', () => {
     ).toBe('');
   });
 
-  it('pops, throws confetti, kisses and haunts from the third fast one [Q-343]', () => {
+  it('pops, throws confetti, kisses, haunts, snows, rains, breaks a heart and hits a ball from the third fast one [Q-343]', () => {
     for (const [e, kind] of [
       ['🍿', 'popcorn'],
       ['🎉', 'confetti'],
       ['😘', 'kisses'],
       ['👻', 'ghost'],
+      ['❄️', 'snow'],
+      ['❄', 'snow'],
+      ['🌧️', 'rain'],
+      ['⭐', 'stars'],
+      ['💔', 'heartbreak'],
+      ['🏏', 'six'],
     ] as const) {
       expect(run('ab', fast(e, 5))).toEqual(['', '', kind, '', '']);
     }
@@ -101,6 +107,11 @@ describe('special effects', () => {
       createEffects()({ emoji, from: 'a', size, at: 0 }, ['a', 'b']).map((e) => e.kind);
     expect(one('🍿', 2)).toEqual([]);
     expect(one('🍿', 3)).toEqual(['popcorn']);
+    for (const [e, kind] of [
+      ['❄️', 'snow'],
+      ['🏏', 'six'],
+    ] as const)
+      expect([one(e, 2), one(e, 3)]).toEqual([[], [kind]]);
     expect(one('🔥', 3)).toEqual(['flame']);
     expect(one('❤️', 3)).toEqual(['collect']);
     expect(one('😂', 3)).toEqual([]);

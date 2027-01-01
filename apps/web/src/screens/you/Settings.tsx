@@ -34,7 +34,7 @@ const WATCHING: readonly Line[] = [
     key: 'effects',
     icon: Sparkles,
     label: 'Special effects',
-    note: 'A glow at the edges, and more when people tap fast or together: try ❤️ 😂 🔥 👏 😭 🍿 🎉 😘 👻, or hold one down',
+    note: 'A glow at the edges, and more when people tap fast or together: try ❤️ 😂 🔥 👏 😭 🍿 🎉 😘 👻 ❄️ 🌧️ ⭐ 💔 🏏, or hold one down',
   },
 ];
 const SOUND: readonly Line[] = [

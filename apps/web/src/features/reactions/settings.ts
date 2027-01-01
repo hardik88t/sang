@@ -1,6 +1,6 @@
 // Your reactions on this device: which ones, how the bar looks and where it stands.
 import { createStore } from '@sang/kit';
-import { DEFAULT_EMOJIS, EMOJI_CHOICES, oneEmoji } from '@sang/moments/emojis';
+import { ADDED_LATER, DEFAULT_EMOJIS, EMOJI_CHOICES, oneEmoji } from '@sang/moments/emojis';
 import { type BarPlace, readPlace } from './barPlace.ts';
 import { kept, oneOf, onOff } from './kept.ts';
 
@@ -14,6 +14,8 @@ export interface ReactionSettings {
   emojis: readonly string[];
   /** The whole list they are picked from, in order. One that's taken off the bar keeps its place in it. */
   list: readonly string[];
+  /** How many times Sang had got new emojis when this was kept: those after it aren't in that list yet. */
+  had: number;
   size: BarSize;
   opacity: BarOpacity;
   place: BarPlace;
@@ -27,15 +29,17 @@ const each = (list: unknown): string[] | null =>
 /** Before there was one list, only the bar was kept: its emojis come first, and then all others there are. */
 const listOf = (bar: readonly string[]) => [...new Set([...bar, ...EMOJI_CHOICES])];
 
-export function readEmojis(bar: unknown, list: unknown): Pick<ReactionSettings, 'emojis' | 'list'> {
+export function readEmojis(bar: unknown, list: unknown, had?: unknown): Pick<ReactionSettings, 'emojis' | 'list'> {
   const on = each(bar) ?? DEFAULT_EMOJIS;
-  const all = each(list);
+  const kept = each(list);
+  const all = kept && [...new Set([...kept, ...ADDED_LATER.slice(Number(had) || 0).flat()])];
   if (!all || !on.every((e) => all.includes(e))) return { emojis: on, list: listOf(on) };
   return { emojis: all.filter((e) => on.includes(e)), list: all };
 }
 
 export const reactionSettings = kept<ReactionSettings>('sang-reactions', (was) => ({
-  ...readEmojis(was.emojis, was.list),
+  ...readEmojis(was.emojis, was.list, was.had),
+  had: ADDED_LATER.length,
   size: oneOf(BAR_SIZES, was.size, 'md'),
   opacity: oneOf(BAR_OPACITIES, was.opacity, 'medium'),
   place: readPlace(was.place),

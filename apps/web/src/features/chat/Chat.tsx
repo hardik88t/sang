@@ -1,6 +1,5 @@
 import { clockText } from '@sang/moments/clock';
-import type { ChatClient } from '@sang/moments/web';
-import type { ReactionSize } from '@sang/protocol/room';
+import type { ChatClient, HowBig } from '@sang/moments/web';
 import { t } from '@sang/words';
 import { SmilePlus } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
@@ -28,7 +27,7 @@ export interface ChatProps extends Omit<MessageActions, 'onReact' | 'onAgain'> {
   /** That row, or the bar over the film, is out: the button beside the box brings it and puts it away. null: no button. */
   reacting: boolean | null;
   onReacting: () => void;
-  onSend: (emoji: string, size: ReactionSize) => void;
+  onSend: (emoji: string, big: HowBig) => void;
   onCustomize: () => void;
   /** Lies over the corner of the messages. */
   help?: ReactNode;

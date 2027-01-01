@@ -89,8 +89,8 @@ export const you = {
   'Floating reactions': 'તરતા રિઍક્શન',
   'Emoji float over the film when someone reacts': 'કોઈ રિઍક્ટ કરે ત્યારે ઇમોજી ફિલ્મ પર તરે છે',
   'Special effects': 'ખાસ ઇફેક્ટ',
-  'A glow at the edges, and more when people tap fast or together: try ❤️ 😂 🔥 👏 😭 🍿 🎉 😘 👻, or hold one down':
-    'કિનારીઓ પર ચમક, અને લોકો ઝડપથી કે સાથે ટૅપ કરે ત્યારે એથીયે વધુ: ❤️ 😂 🔥 👏 😭 🍿 🎉 😘 👻 અજમાવો, અથવા એક દબાવી રાખો',
+  'A glow at the edges, and more when people tap fast or together: try ❤️ 😂 🔥 👏 😭 🍿 🎉 😘 👻 ❄️ 🌧️ ⭐ 💔 🏏, or hold one down':
+    'કિનારીઓ પર ચમક, અને લોકો ઝડપથી કે સાથે ટૅપ કરે ત્યારે એથીયે વધુ: ❤️ 😂 🔥 👏 😭 🍿 🎉 😘 👻 ❄️ 🌧️ ⭐ 💔 🏏 અજમાવો, અથવા એક દબાવી રાખો',
   'Lower the film while people talk': 'લોકો બોલે ત્યારે ફિલ્મનો અવાજ ઘટાડો',
   'It drops to half its volume while someone in the call speaks': 'કૉલમાં કોઈ બોલે ત્યારે એનો અવાજ અડધો થાય છે',
   'Wired headphones': 'વાયરવાળા હેડફોન',

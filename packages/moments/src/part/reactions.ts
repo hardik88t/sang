@@ -17,7 +17,7 @@ export const makeReactions: MakePart = (ctx) => {
     // Gone with the film.
     greet: () => [{ t: 'react.marks', marks: marks && marks.film === onNow(ctx)?.film ? marks : null }],
     // Each person picks their own reactions, so any one emoji will do. Works with the chat off.
-    message({ account, name }, { emoji: picked, size, key }) {
+    message({ account, name }, { emoji: picked, size, held, key }) {
       const emoji = oneEmoji(picked);
       if (!emoji) return;
       const now = onNow(ctx);
@@ -30,6 +30,7 @@ export const makeReactions: MakePart = (ctx) => {
         t: 'react.show',
         emoji,
         size,
+        ...(held === undefined ? {} : { held }),
         key,
         from: { account, name },
         film: now?.film ?? null,

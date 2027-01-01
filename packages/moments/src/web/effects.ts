@@ -13,7 +13,12 @@ export type Effect =
   | { kind: 'popcorn' }
   | { kind: 'confetti' }
   | { kind: 'kisses' }
-  | { kind: 'ghost'; emoji: string };
+  | { kind: 'ghost'; emoji: string }
+  | { kind: 'snow' }
+  | { kind: 'rain' }
+  | { kind: 'stars' }
+  | { kind: 'heartbreak' } // it splits in two
+  | { kind: 'six' }; // a ball hit across the film
 
 /** The hearts burst this long after the last one. */
 export const HEARTS_QUIET = 700;
@@ -34,6 +39,11 @@ const REST = {
   confetti: 1800,
   kisses: 1800,
   ghost: 4500,
+  snow: 2500,
+  rain: 1800,
+  stars: 1800,
+  heartbreak: 1800,
+  six: 1800,
 };
 type Resting = keyof typeof REST;
 
@@ -66,6 +76,17 @@ const PARTY = new Set(['🎉', '🥳', '🎊', '🏆']);
 const KISSES = new Set(['😘', '💋', '😗', '😚', '😙']);
 const SPOOKY = new Set(['👻', '💀', '☠️', '🎃']);
 const SHOCKED = new Set(['😱', '😨', '😳', '😮', '😲', '😧', '🤯', '🙀']);
+/** These have an effect of their own, from the third fast one. A phone's keyboard may leave out the last, unseen sign. */
+const OWN: Readonly<Record<string, 'popcorn' | 'snow' | 'rain' | 'stars' | 'heartbreak' | 'six'>> = {
+  '🍿': 'popcorn',
+  '❄️': 'snow',
+  '❄': 'snow',
+  '🌧️': 'rain',
+  '🌧': 'rain',
+  '⭐': 'stars',
+  '💔': 'heartbreak',
+  '🏏': 'six',
+};
 
 /** A reaction as it arrived. `from` and `people` name people, not devices. */
 export interface Tap {
@@ -121,14 +142,15 @@ export function createEffects(): (tap: Tap, people: readonly string[]) => Effect
     } else if (CRYING.has(emoji) || SHOCKED.has(emoji)) {
       const sad = CRYING.has(emoji);
       if (of(sad ? CRYING : SHOCKED).length > 1 && rested('dim')) out.push({ kind: 'dim', sad });
-    } else if (emoji === '🍿') {
-      if (few('popcorn', same)) out.push({ kind: 'popcorn' });
     } else if (PARTY.has(emoji)) {
       if (few('confetti', of(PARTY).length)) out.push({ kind: 'confetti' });
     } else if (KISSES.has(emoji)) {
       if (few('kisses', of(KISSES).length)) out.push({ kind: 'kisses' });
     } else if (SPOOKY.has(emoji)) {
       if (few('ghost', of(SPOOKY).length)) out.push({ kind: 'ghost', emoji });
+    } else {
+      const own = OWN[emoji];
+      if (own && few(own, same)) out.push({ kind: own });
     }
     return out;
   };

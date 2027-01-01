@@ -1,8 +1,8 @@
 import { createStore, type Readable, randomId } from '@sang/kit';
-import type { FilmMarks, ReactionSize, Who } from '@sang/protocol/room';
+import type { FilmMarks, Who } from '@sang/protocol/room';
 import type { RoomClient } from '@sang/room-client';
 import { withMark } from '../marks.ts';
-import type { Reaction } from './layer.ts';
+import type { HowBig, Reaction } from './layer.ts';
 import { meIn } from './me.ts';
 
 /**
@@ -24,9 +24,9 @@ export class ReactionsClient {
         this.#mine.clear(); // a new connection: nothing is still on its way
         this.#marks.set(marks);
       }),
-      room.on('react.show', ({ emoji, size, from, key, film, at }) => {
+      room.on('react.show', ({ emoji, size, held, from, key, film, at }) => {
         if (film) this.#marks.update((marks) => withMark(marks, film, at, emoji));
-        if (!this.#mine.delete(key)) this.#show(emoji, size, from);
+        if (!this.#mine.delete(key)) this.#show(emoji, { size, ...(held === undefined ? {} : { held }) }, from);
       }),
     ];
   }
@@ -41,12 +41,12 @@ export class ReactionsClient {
   }
 
   /** One that can't reach the room now is let go: its moment will have passed. */
-  send(emoji: string, size: ReactionSize = 1) {
+  send(emoji: string, big: HowBig = { size: 1 }) {
     const me = meIn(this.#room);
     const key = randomId();
     if (!me) return;
     this.#mine.add(key); // first: a room in this page may answer at once
-    if (this.#room.send({ t: 'react.send', emoji, size, key })) this.#show(emoji, size, me);
+    if (this.#room.send({ t: 'react.send', emoji, ...big, key })) this.#show(emoji, big, me);
     else this.#mine.delete(key);
   }
 
@@ -55,7 +55,7 @@ export class ReactionsClient {
     this.#watchers.clear();
   }
 
-  #show(emoji: string, size: ReactionSize, { account, name }: Who) {
-    for (const watch of this.#watchers) watch({ emoji, size, from: account, name });
+  #show(emoji: string, big: HowBig, { account, name }: Who) {
+    for (const watch of this.#watchers) watch({ emoji, ...big, from: account, name });
   }
 }

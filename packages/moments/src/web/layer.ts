@@ -2,11 +2,17 @@
 // so a hundred of them never draw the page again.
 import type { ReactionSize } from '@sang/protocol/room';
 import { createEffects, GLOWS, type Glow } from './effects.ts';
+import { besides, heldSize, shrunk } from './size.ts';
 import { createStage, type StageHooks } from './stage.ts';
 
-export interface Reaction {
-  emoji: string;
+export interface HowBig {
+  /** What it counts as in a run of them, and how big it is from a page that doesn't say `held`. */
   size: ReactionSize;
+  /** How far it had grown when it was let go, from 0 to 1. */
+  held?: number;
+}
+export interface Reaction extends HowBig {
+  emoji: string;
   /** The person, the same on all of their devices. */
   from: string;
   name: string;
@@ -29,8 +35,6 @@ const GLOW_REST_MS = 1_200;
 const GLOW_LASTS_MS = 1_450;
 const GLOWS_AT_ONCE = 2;
 const PATHS = ['', 'anim-drift', 'anim-arc', 'anim-wiggle'] as const;
-/** What the floating ones are made for. In a smaller player they shrink with it. */
-const FULL_HEIGHT = 200;
 
 const either = () => (Math.random() > 0.5 ? 1 : -1);
 const layer = (host: HTMLElement, cls: string) => {
@@ -80,7 +84,7 @@ export class ReactionLayer {
       if (!mini) {
         const set = this.#effects({ ...reaction, at: now }, people);
         for (const effect of set) this.#stage.play(effect);
-        if (reaction.size === 1 && set.some((e) => e.kind === 'collect')) return; // in the bubble instead
+        if (reaction.size === 1 && !reaction.held && set.some((e) => e.kind === 'collect')) return; // in the bubble instead
       }
       this.#glow(GLOWS[reaction.emoji], now);
     }
@@ -102,20 +106,22 @@ export class ReactionLayer {
   }
 
   // Each tap is its own: they are never counted together into one.
-  #float({ emoji, size, name }: Reaction, most: number): void {
+  #float({ emoji, size, held, name }: Reaction, most: number): void {
     while (this.#floats.childElementCount >= most) this.#floats.firstElementChild?.remove();
     const el = document.createElement('div');
     const path = PATHS[Math.floor(Math.random() * PATHS.length)] ?? '';
     el.className = `sang-float ${path}`;
+    const { clientWidth, clientHeight } = this.#root;
+    const small = shrunk(clientHeight);
+    const px = held
+      ? heldSize(held, clientHeight)
+      : 30 * small * (size === 3 ? 3.4 : size === 2 ? 2 : 0.9 + Math.random() * 0.32);
+    const big = size > 1 || Boolean(held);
     // Big ones keep to the sides, off the middle of the film.
-    const left =
-      size === 1 ? 10 + Math.random() * 80 : Math.random() < 0.5 ? 3 + Math.random() * 12 : 64 + Math.random() * 8;
-    el.style.left = `${left}%`;
+    el.style.left = big ? `${besides(Math.random(), px, clientWidth)}px` : `${10 + Math.random() * 80}%`;
     el.style.setProperty('--sway', `${either() * (12 + Math.random() * 22)}px`);
     el.style.setProperty('--tilt', `${either() * (6 + Math.random() * 12)}deg`);
-    const small = Math.min(1, this.#root.clientHeight / FULL_HEIGHT);
-    const scale = (size === 3 ? 3.4 : size === 2 ? 2 : 0.9 + Math.random() * 0.32) * small;
-    if (size > 1) {
+    if (big) {
       // A big one stays in the picture, however small the player.
       el.style.setProperty('--seen', '0.7');
       el.style.setProperty('--rise', `${70 * small}px`);
@@ -123,7 +129,7 @@ export class ReactionLayer {
     } else if (small < 1) el.style.setProperty('--rise', `${270 * small}px`);
     const picture = document.createElement('span');
     picture.className = 'sang-float-emoji';
-    picture.style.fontSize = `${Math.round(30 * scale)}px`;
+    picture.style.fontSize = `${Math.round(px)}px`;
     picture.textContent = emoji;
     el.append(picture);
     if (name) {

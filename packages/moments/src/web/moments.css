@@ -204,6 +204,44 @@
   height: 13px;
   border-radius: 1px;
 }
+.sang-fx-flake {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 35%, rgba(255, 255, 255, 0.5) 65%, transparent 72%);
+  filter: drop-shadow(0 0 2px rgba(40, 70, 120, 0.5));
+}
+.sang-fx-rain {
+  position: absolute;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(transparent, #bfe0ff);
+}
+.sang-fx-star {
+  position: absolute;
+  line-height: 1;
+  /* It turns around the star, not around its tail. */
+  transform-origin: 50% 50%;
+}
+.sang-fx-star::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.09em);
+  left: 70%;
+  z-index: -1;
+  width: 4.5em;
+  height: 0.18em;
+  border-radius: 1em;
+  background: linear-gradient(90deg, #ffe38a, transparent);
+}
+.sang-fx-ball {
+  position: absolute;
+  border-radius: 50%;
+  /* A seam over red leather */
+  background:
+    linear-gradient(90deg, transparent 44%, #ffe9d6 44% 48%, transparent 48% 52%, #ffe9d6 52% 56%, transparent 56%),
+    radial-gradient(circle at 34% 28%, #ff7a63, #c81e1e 48%, #7f1010);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
 .sang-fx-bubble {
   position: absolute;
   bottom: 24%;

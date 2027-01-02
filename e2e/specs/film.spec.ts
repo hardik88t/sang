@@ -142,12 +142,12 @@ test('the queue goes on by itself, and someone who comes late sees what waits [Q
   await wake(ravi.page);
   await button(ravi.page, 'Queue, 1 waiting').first().click();
   const queue = ravi.page.getByRole('complementary', { name: 'Beside the film' });
-  await expect(queue.getByRole('region', { name: 'Next' }).getByText('Second-wind')).toBeVisible();
+  const rows = queue.getByRole('list', { name: 'Queue' }).getByRole('listitem');
+  await expect(rows).toHaveText([/First-light.*Playing now/, /Second-wind/]);
   for (const { page } of [asha, ravi])
     await expect(page.getByText('Second-wind').first()).toBeVisible({ timeout: 15_000 });
-  await expect(queue.getByText('Nothing comes after this yet.')).toBeVisible({
-    timeout: 15_000,
-  });
+  // One list: nothing in it moves, only which one is on.
+  await expect(rows).toHaveText([/First-light/, /Second-wind.*Playing now/], { timeout: 15_000 });
   await expect.poll(() => second(ravi.page)).toBeGreaterThan(1);
   await expect.poll(async () => (await apart(asha.page, ravi.page)).p95).toBeLessThan(120);
 });

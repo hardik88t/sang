@@ -18,7 +18,11 @@ export const add = (q: QueueState, items: QueueItem[], first = false): QueueStat
   return { ...q, items: first ? [...more, ...q.items] : [...q.items, ...more] };
 };
 
-export const remove = (q: QueueState, id: string): QueueState => ({ ...q, items: without(q.items, id) });
+export const remove = (q: QueueState, id: string): QueueState => ({
+  ...q,
+  items: without(q.items, id),
+  earlier: without(q.earlier, id),
+});
 
 /** Puts one before another, or last. As it was if either is gone. */
 export function move(q: QueueState, id: string, before: string | null): QueueState {
@@ -38,8 +42,8 @@ export function around(q: QueueState, items: QueueItem[], earlier: QueueItem[]):
 }
 
 /**
- * `item` is on now. What was on goes to the earlier ones, once each. Going back to an
- * earlier one puts everything after it in the queue again.
+ * `item` is on now. What was on goes to the earlier ones, once each. Within the queue the order stays as it is, and only
+ * which one is on changes: what lies before it is earlier, what lies after it still waits.
  */
 export function goTo(q: QueueState, item: QueueItem, how: From): QueueState {
   if (how.from === 'earlier') {
@@ -49,12 +53,23 @@ export function goTo(q: QueueState, item: QueueItem, how: From): QueueState {
       return { now: item, items: after.slice(0, QUEUE_MAX), earlier: q.earlier.slice(0, at) };
     }
   }
+  const passed =
+    how.from === 'queue'
+      ? q.items.slice(
+          0,
+          Math.max(
+            0,
+            q.items.findIndex((x) => x.id === how.id),
+          ),
+        )
+      : [];
   // A film shared from a device can't be opened again.
   const was = q.now && q.now.key !== item.key && !q.now.key.startsWith(SHARED) ? [q.now] : [];
-  const earlier = q.earlier.filter((x) => x.key !== item.key && x.key !== was[0]?.key);
+  const before = [...was, ...passed.filter((x) => x.key !== item.key && x.key !== was[0]?.key)];
+  const earlier = q.earlier.filter((x) => x.key !== item.key && !before.some((b) => b.key === x.key));
   return {
     now: item,
-    items: how.from === 'queue' ? without(q.items, how.id) : q.items,
-    earlier: newest([...earlier, ...was]),
+    items: how.from === 'queue' ? without(q.items.slice(passed.length), how.id) : q.items,
+    earlier: newest([...earlier, ...before]),
   };
 }

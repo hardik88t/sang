@@ -287,12 +287,14 @@ test('what someone had on the old Sang arrives by itself, and they are told what
 
   came = 'failed';
   await ravi.open('/');
-  await page.getByRole('link', { name: 'Bring it' }).click();
-  await page.getByRole('button', { name: /^Bring my Library/ }).click();
+  await page.getByRole('button', { name: 'Bring it' }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('textbox', { name: `Password of ${ravi.name} on the old Sang` }).fill(ravi.password);
   await sheet.getByRole('button', { name: 'Bring it' }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByText('Old cartoons: a playlist of a zip')).toBeVisible();
-  await expect(page.getByText('2 films that only the old Sang keeps')).toBeVisible();
+  await expect(page.getByText('didn’t come over yet')).toHaveCount(0);
+  // Nobody is reminded of it where they look after their account.
+  await ravi.open('/you/account');
+  await expect(page.getByRole('button', { name: /^Change password/ })).toBeVisible();
+  await expect(page.getByText(/old Sang|Bring/)).toHaveCount(0);
 });

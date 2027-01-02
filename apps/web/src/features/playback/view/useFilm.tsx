@@ -11,7 +11,7 @@ import { UpNext } from '@/screens/room/UpNext.tsx';
 import type { Saving } from '@/shell/sheets.ts';
 import { count, later, span, useBackLayer } from '@/ui';
 import { keepable } from '../../queue/order.ts';
-import type { QueuePanelProps } from '../../queue/QueuePanel.tsx';
+import type { QueueActionsProps, QueuePanelProps } from '../../queue/QueuePanel.tsx';
 import { useCards } from '../../queue/useCards.ts';
 import type { Playback } from '../playback.ts';
 import { FilmControls } from './FilmControls.tsx';
@@ -29,6 +29,9 @@ const FilmSettings = later(async () => (await import('./FilmSettings.tsx')).Film
 const KeysSheet = later(async () => (await import('./Keys.tsx')).KeysSheet);
 const QueuePanel = later<QueuePanelProps & { open?: true }>(
   async () => (await import('../../queue/QueuePanel.tsx')).QueuePanel,
+);
+const QueueActions = later<QueueActionsProps & { open?: true }>(
+  async () => (await import('../../queue/QueuePanel.tsx')).QueueActions,
 );
 const AddVideos = later(async () => (await import('../../queue/AddVideos.tsx')).AddVideos);
 const SettingsHere = later(async () => (await import('@/screens/you/SettingsHere.tsx')).SettingsHere);
@@ -72,6 +75,8 @@ type Slots = Pick<
 export function useFilm(o: FilmOptions): {
   slots: Slots;
   queue: ReactNode;
+  /** Beside the queue's name. */
+  queueActions: ReactNode;
   /** The film's line on an upright phone. It's always there, so it lies over the controls. */
   over: ReactNode;
   /** Beside the frame: what opens over the page. */
@@ -166,7 +171,8 @@ export function useFilm(o: FilmOptions): {
       ),
       onToggle: () => player.do({ do: 'toggle' }),
     },
-    queue: <QueuePanel player={player} me={o.me} alone={alone} cards={cards} onAdd={add} onSave={saveQueue} />,
+    queue: <QueuePanel player={player} me={o.me} alone={alone} cards={cards} />,
+    queueActions: <QueueActions player={player} onAdd={add} onSave={saveQueue} />,
     over: film && <Seam playback={playback} marks={o.marks} />,
     sheets: (
       <>

@@ -13,7 +13,18 @@ export type SideParts = Partial<Record<Side, ReactNode>>;
     what you were typing and where you were reading are still there. Which one is there is up to the buttons on the film
     and the room's name, so nothing here repeats them: the queue and the people have their name and a button to close
     them, and the chat, which has all of the height, only the button. */
-export function SidePanel({ parts, queued, here }: { parts: SideParts; queued: number; here: number }) {
+export function SidePanel({
+  parts,
+  actions = {},
+  queued,
+  here,
+}: {
+  parts: SideParts;
+  /** Beside the name of a part, before the button that closes it. */
+  actions?: SideParts | undefined;
+  queued: number;
+  here: number;
+}) {
   const { layout, side, setSide } = useStage();
   const beside = layout === 'side' || layout === 'wide';
   const names = (Object.keys(NAMES) as Side[]).filter((name) => name in parts);
@@ -22,7 +33,9 @@ export function SidePanel({ parts, queued, here }: { parts: SideParts; queued: n
   const number: Record<Side, number> = { chat: 0, queue: queued, people: here };
   return (
     <>
-      {side && side === base && (side !== 'chat' || beside) && <h2 className="sr-only">{t(NAMES[side])}</h2>}
+      {side && side === base && !actions[side] && (side !== 'chat' || beside) && (
+        <h2 className="sr-only">{t(NAMES[side])}</h2>
+      )}
       <div
         className={cx(
           'relative min-h-0 flex-1 flex-col',
@@ -42,16 +55,21 @@ export function SidePanel({ parts, queued, here }: { parts: SideParts; queued: n
       {side && side !== 'chat' && (
         // A finger pulls it away: down under the film (features/together/usePulledDown.ts), and aside beside it (RoomFrame). So the browser only ever scrolls it.
         <div data-pulls={side !== base || undefined} className="flex min-h-0 flex-1 touch-pan-y flex-col">
-          {side !== base && (
+          {(side !== base || actions[side]) && (
             <div className="flex h-12 shrink-0 items-center gap-2 pr-1 pl-4">
               <h2 className="flex-1 font-voice text-heading">
                 {t(NAMES[side])} <span className="numbers font-sans text-label text-muted">{number[side] || ''}</span>
               </h2>
-              <IconButton
-                label={t('Close {name}', { name: t(NAMES[side]).toLowerCase() })}
-                icon={X}
-                onClick={() => setSide(null)}
-              />
+              <div className="flex items-center">
+                {actions[side]}
+                {side !== base && (
+                  <IconButton
+                    label={t('Close {name}', { name: t(NAMES[side]).toLowerCase() })}
+                    icon={X}
+                    onClick={() => setSide(null)}
+                  />
+                )}
+              </div>
             </div>
           )}
           <div

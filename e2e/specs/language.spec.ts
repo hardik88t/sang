@@ -19,7 +19,7 @@ test('a device in Gujarati has Sang in Gujarati, with what the server says', asy
   await password.fill(asha.password);
   await go.click();
   await expect(heading(page, 'સેટિંગ')).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'ડિવાઇસ પ્રમાણે' }).last()).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'ઑટો' }).last()).toBeChecked();
 });
 
 test('a language Sang doesn’t speak gets English, and another one can be picked', async ({ person }) => {

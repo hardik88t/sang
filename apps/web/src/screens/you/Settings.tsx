@@ -1,19 +1,20 @@
 import { LANGUAGES, type Language, type Phrase, t } from '@sang/words';
-import {
-  Bluetooth,
-  Headphones,
-  Languages,
-  MessageSquare,
-  MonitorSmartphone,
-  Moon,
-  Smile,
-  Sparkles,
-  Sun,
-  Volume1,
-} from 'lucide-react';
+import { Bluetooth, Headphones, MessageSquare, Smile, Sparkles, Volume1 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Prefs, SetPref } from '@/app/prefs.ts';
-import { Button, ChoiceList, type Icon, LinkRow, Page, Rows, SwitchRow } from '@/ui';
+import {
+  Button,
+  ChoiceList,
+  cx,
+  type Icon,
+  LinkRow,
+  Page,
+  ROW,
+  Rows,
+  Segments,
+  type SegmentsProps,
+  SwitchRow,
+} from '@/ui';
 
 type OnOff = { [K in keyof Prefs]: Prefs[K] extends boolean ? K : never }[keyof Prefs];
 interface Line {
@@ -75,37 +76,35 @@ interface Own {
   prefs: Prefs;
   set: SetPref;
 }
-export const Look = ({ prefs, set }: Own) => (
+/** Each is called as its own readers call it, so whoever landed in the wrong one finds the way out. */
+const NAMES: Record<Language, string> = { en: 'English', gu: 'ગુજરાતી' };
+export interface Speaks {
+  onLanguage: (language: Prefs['language']) => void;
+}
+/** A name, and its few choices in a pill beside it: under it only where big letters leave no room. */
+const PillRow = <T extends string>(pill: SegmentsProps<T>) => (
+  <div className={cx(ROW, 'flex-wrap gap-y-1')}>
+    <span className="grow whitespace-nowrap text-body">{pill.label}</span>
+    <Segments {...pill} snug />
+  </div>
+);
+export const Look = ({ prefs, set, onLanguage }: Own & Speaks) => (
   <Rows title={t('Look')}>
-    <ChoiceList
-      label={t('Look')}
+    <PillRow
+      label={t('Theme')}
       value={prefs.theme}
       onChange={(v) => set('theme', v)}
       options={[
-        { value: 'system', label: t('Like the device'), icon: MonitorSmartphone },
-        { value: 'dark', label: t('Dark'), icon: Moon },
-        { value: 'light', label: t('Light'), icon: Sun, note: t('The film and its controls stay dark') },
+        { value: 'system', label: t('Auto') },
+        { value: 'dark', label: t('Dark') },
+        { value: 'light', label: t('Light') },
       ]}
     />
-  </Rows>
-);
-
-// Each is called as its own readers call it, so whoever landed in the wrong one finds the way out.
-const NAMES: Record<Language, string> = { en: 'English', gu: 'ગુજરાતી' };
-export interface Speaks {
-  language: Prefs['language'];
-  onLanguage: (language: Prefs['language']) => void;
-}
-export const LanguageChoice = ({ language, onLanguage }: Speaks) => (
-  <Rows title={t('Language')}>
-    <ChoiceList
+    <PillRow
       label={t('Language')}
-      value={language}
+      value={prefs.language}
       onChange={onLanguage}
-      options={[
-        { value: 'system', label: t('Like the device'), icon: MonitorSmartphone },
-        ...LANGUAGES.map((value) => ({ value, label: NAMES[value], icon: Languages })),
-      ]}
+      options={[{ value: 'system', label: t('Auto') }, ...LANGUAGES.map((value) => ({ value, label: NAMES[value] }))]}
     />
   </Rows>
 );
@@ -137,14 +136,12 @@ export const Watching = (p: Own) => (
   </>
 );
 
-export interface SettingsProps extends Own, Pick<Speaks, 'onLanguage'> {
+export interface SettingsProps extends Own, Speaks {
   /** The bar's editor, from features/reactions. */
   reactions?: ReactNode;
   onResetReactions?: () => void;
-  /** In the Android app: about the app itself, from features/phone. */
-  app?: ReactNode;
 }
-export function Settings({ prefs, set, onLanguage, reactions, onResetReactions, app }: SettingsProps) {
+export function Settings({ prefs, set, onLanguage, reactions, onResetReactions }: SettingsProps) {
   return (
     <Page
       title={t('Settings')}
@@ -152,8 +149,7 @@ export function Settings({ prefs, set, onLanguage, reactions, onResetReactions, 
       note={t('Only for you, on this device.')}
       width="list"
     >
-      <Look prefs={prefs} set={set} />
-      <LanguageChoice language={prefs.language} onLanguage={onLanguage} />
+      <Look prefs={prefs} set={set} onLanguage={onLanguage} />
       <Watching prefs={prefs} set={set} />
       {reactions && (
         <section className="mb-8">
@@ -170,7 +166,6 @@ export function Settings({ prefs, set, onLanguage, reactions, onResetReactions, 
           {reactions}
         </section>
       )}
-      {app}
       <Rows>
         <LinkRow label={t('Downloads and space')} href="/you/downloads" />
       </Rows>

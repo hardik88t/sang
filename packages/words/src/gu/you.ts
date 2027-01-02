@@ -2,12 +2,13 @@
 export const you = {
   'Password changed': 'પાસવર્ડ બદલાયો',
   'Your account is deleted': 'તમારું એકાઉન્ટ ડિલીટ થયું',
-  'Your Library is here. A few things couldn’t come: see Account':
-    'તમારી લાઇબ્રેરી આવી ગઈ છે. થોડી વસ્તુઓ આવી શકી નહીં: ‘એકાઉન્ટ’ જુઓ',
   'Your Library is here': 'તમારી લાઇબ્રેરી આવી ગઈ છે',
   'Your Library from the old Sang is on its way. It takes a minute at most.':
     'જૂના Sangમાંથી તમારી લાઇબ્રેરી આવી રહી છે. વધુમાં વધુ એક મિનિટ લાગશે.',
   'Bring it': 'લાવો',
+  'Your Library is here. A few things couldn’t come': 'તમારી લાઇબ્રેરી આવી ગઈ છે. થોડી વસ્તુઓ આવી શકી નહીં',
+  Auto: 'ઑટો',
+  Theme: 'થીમ',
   'Your Library from the old Sang didn’t come over yet.': 'જૂના Sangમાંથી તમારી લાઇબ્રેરી હજી આવી નથી.',
   Account: 'એકાઉન્ટ',
   'Signed in as {name}.': '{name} તરીકે સાઇન ઇન.',
@@ -22,21 +23,7 @@ export const you = {
   'Sign out': 'સાઇન આઉટ કરો',
   'Nowhere else': 'બીજે ક્યાંય નહીં',
   'Delete your account': 'તમારું એકાઉન્ટ ડિલીટ કરો',
-  'From the old Sang': 'જૂના Sangમાંથી',
-  'Your Library is on its way': 'તમારી લાઇબ્રેરી આવી રહી છે',
-  'It goes on by itself': 'એ આપોઆપ ચાલે છે',
-  'Bring my Library again': 'મારી લાઇબ્રેરી ફરી લાવો',
   'Bring my Library': 'મારી લાઇબ્રેરી લાવો',
-  'Adds what is new there. What you have here stays as it is': 'ત્યાં જે નવું છે તે ઉમેરે છે. અહીં જે છે તે એમનું એમ રહેશે',
-  'It didn’t come over yet. You need the password you had there': 'એ હજી આવી નથી. ત્યાં હતો તે પાસવર્ડ જોઈશે',
-  'These couldn’t come along:': 'આ સાથે આવી શક્યું નહીં:',
-  '{names}: a playlist of a zip. Add the zip’s link here to have it again.':
-    '{names}: ઝિપનું પ્લેલિસ્ટ. ફરી મેળવવા ઝિપની લિંક અહીં ઉમેરો.',
-  '{names}: playlists of a zip. Add the zip’s link here to have it again.':
-    '{names}: ઝિપના પ્લેલિસ્ટ. ફરી મેળવવા ઝિપની લિંક અહીં ઉમેરો.',
-  '{films} that only the old Sang keeps.': '{films}, જે ફક્ત જૂના Sang પાસે છે.',
-  '{playlists} whose folder or list didn’t open. Bring your Library again later.':
-    '{playlists}, જેનું ફોલ્ડર કે યાદી ખૂલી નહીં. થોડી વાર પછી લાઇબ્રેરી ફરી લાવો.',
   playlist: 'પ્લેલિસ્ટ',
   playlists: 'પ્લેલિસ્ટ',
   'This browser can’t keep films': 'આ બ્રાઉઝર ફિલ્મો રાખી શકતું નથી',
@@ -65,10 +52,8 @@ export const you = {
   'free space': 'ખાલી જગ્યા',
   Look: 'દેખાવ',
   Language: 'ભાષા',
-  'Like the device': 'ડિવાઇસ પ્રમાણે',
   Dark: 'ડાર્ક',
   Light: 'લાઇટ',
-  'The film and its controls stay dark': 'ફિલ્મ અને એનાં બટન ડાર્ક જ રહે છે',
   'The language changes when Sang opens next': 'Sang ફરી ખૂલશે ત્યારે ભાષા બદલાશે',
   'Change now': 'હમણાં બદલો',
   'While watching': 'જોતી વખતે',

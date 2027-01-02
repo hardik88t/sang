@@ -102,8 +102,15 @@ test('a reaction leaves the picture as it is, also while the screen is locked', 
   await react('😱');
   expect(await shows(title)).toBe(false);
   await expect(page.getByRole('button', { name: 'Tap to unlock' })).toHaveCount(0);
-  // The film itself still says how to unlock it, and then all of it is back.
+  // A finger that stays on the film makes it go twice as fast, as when it isn't locked.
   const { cx, cy } = await box(page.locator('[data-stage]'));
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy }] });
+  await expect(page.getByText('2× for everyone')).toBeVisible();
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.getByText('2× for everyone')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tap to unlock' })).toHaveCount(0);
+  // And it still says how to unlock it, and then all of it is back.
   await page.touchscreen.tap(cx, cy);
   await page.getByRole('button', { name: 'Tap to unlock' }).tap();
   await expect.poll(() => shows(title)).toBe(true);

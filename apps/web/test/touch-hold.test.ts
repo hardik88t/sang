@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { blocksHoldMenu, fromTouch, HOLD_MENU_OK, installTouchHold } from '../src/ui/gestures/touch-hold.ts';
 
 // An element that is, or sits inside, something matching one of `kinds`.
@@ -61,5 +61,31 @@ describe('holding a finger on something', () => {
     expect(own).toBe(2);
     off();
     expect(menu('touch')).toBe(false);
+  });
+
+  it('a link or a picture isn’t dragged off the page; selected words are, and a link that leaves Sang', () => {
+    class Element extends EventTarget {
+      own: string;
+      constructor(own = '') {
+        super();
+        this.own = own;
+      }
+      closest = (sel: string) => (sel === this.own ? this : null);
+    }
+    vi.stubGlobal('Element', Element);
+    const doc = new EventTarget();
+    const off = installTouchHold(doc as unknown as Document);
+    const drag = (target: unknown) => {
+      const e = new Event('dragstart', { cancelable: true });
+      Object.defineProperty(e, 'target', { value: target });
+      doc.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(drag(new Element())).toBe(true);
+    expect(drag(new Element('a[target="_blank"]'))).toBe(false);
+    expect(drag({ nodeType: 3 })).toBe(false);
+    off();
+    expect(drag(new Element())).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

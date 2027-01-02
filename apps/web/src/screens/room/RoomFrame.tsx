@@ -43,6 +43,8 @@ export interface RoomFrameProps {
   /** Beside the room's name: the way into a call that is going on. */
   call?: ReactNode;
   side: SideParts;
+  /** What stands beside the names of those parts. */
+  sideActions?: SideParts;
   /** What can be done with the film itself. In a room on a laptop beside its title, else first in the `⋮` there is. */
   filmMenu?: MenuGroups;
   /** Under that, when the window is tall enough: what comes next. */
@@ -287,7 +289,7 @@ export function RoomFrame(p: RoomFrameProps) {
           )}
           {...(look === 'side' ? swipe : {})}
         >
-          <SidePanel parts={p.side} queued={p.queued} here={p.room?.here.length ?? 0} />
+          <SidePanel parts={p.side} actions={p.sideActions} queued={p.queued} here={p.room?.here.length ?? 0} />
         </aside>
       </section>
       {p.circles}

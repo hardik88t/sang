@@ -83,6 +83,7 @@ function Alone({ session }: { session: AloneSession }) {
         })}
         over={film.over}
         side={{ queue: film.queue }}
+        sideActions={{ queue: film.queueActions }}
         onSmall={small}
         onOpen={open}
         onLeave={stop}

@@ -152,6 +152,11 @@
     cursor: pointer;
     touch-action: manipulation;
   }
+  /* Held, a link or a picture isn't pulled off the page with its address, as in a browser. */
+  a:not([target="_blank"]),
+  img {
+    -webkit-user-drag: none;
+  }
   /* What one presses is never text to select, an emoji neither. */
   button,
   [role="button"],
@@ -205,9 +210,15 @@
     visibility: hidden;
     animation: hello 240ms ease-out 200ms both;
   }
+  /* The sign is in the very middle, where the app's own opening screen has it. What comes later lies under it. */
   & > p,
   & > button {
+    position: absolute;
+    top: calc(50% + 60px);
     animation-delay: 12s;
+  }
+  & > button {
+    top: calc(50% + 140px);
   }
   & > p {
     max-width: 18rem;
@@ -237,6 +248,10 @@ html:not(:lang(gu)) .hello > [lang="gu"],
   }
 }
 
+/* What's on, among the buttons on the film: a faint circle round its icon, smaller than what a finger can hit. */
+@utility film-on {
+  background-image: radial-gradient(circle, rgb(255 255 255 / 0.25) 16px, transparent 16.5px);
+}
 @utility tap {
   /* The hit area reaches 44 px on touch, whatever the thing looks like. */
   position: relative;

@@ -121,6 +121,19 @@ test('You says where to get the app, on an Android phone and once there is one',
   await expect(page.getByRole('button', { name: /Get Sang for Android.*15 MB/ })).toHaveCount(isMobile ? 1 : 0);
 });
 
+test('in the app, You says which one it is and how to keep it going, and Settings has neither', async ({ person }) => {
+  const asha = await person('asha');
+  const { page } = asha;
+  const phone = await Phone.around(page);
+  await asha.open('/you');
+  await expect(page.getByRole('button', { name: /^Sang for Android/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Stops with the screen off/ }).click();
+  await expect.poll(() => phone.asked('system.openSettings')).toEqual({ page: 'battery' });
+  await asha.open('/you/settings');
+  await expect(page.getByRole('switch', { name: 'Chat pop-ups' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Sang for Android/ })).toHaveCount(0);
+});
+
 test('the app’s own texts are in the language of the page', async ({ person }) => {
   const asha = await person('asha', { language: 'gu-IN' });
   const phone = await Phone.around(asha.page);

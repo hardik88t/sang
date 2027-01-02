@@ -105,7 +105,8 @@ a changed one in, and dav1d (BSD) that its licence is shown: `/licences.txt` on 
 
 - **Sound.** Asking a mic for echo removal, noise removal or gain control puts the whole phone in call mode, and the film goes
   flat. In the app, with something in the ears, the page opens the mic with all three off and cleans the voice itself.
-  `call.audio` says what is plugged in and whether the phone is in call mode. The app doesn't ask for Bluetooth, so WebView
+  Earphones let a little of the film into that mic, and nothing takes it out, so Clear Voice holds down what is far softer than
+  the person instead of levelling it up (`packages/call/src/web/clear-voice.worklet.js`). `call.audio` says what is plugged in and whether the phone is in call mode. The app doesn't ask for Bluetooth, so WebView
   never picks a headset's own mic, which would do the same harm. Going into call mode and out of it silences everything for a
   second or two, so a mic that was on stays open until they leave the call, and only stops hearing (`packages/call/README.md`).
 - **Echo.** On its speaker a phone's own canceller takes everything it plays out of the mic, films too, and WebView uses it where

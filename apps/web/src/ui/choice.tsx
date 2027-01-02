@@ -52,31 +52,35 @@ export function ChoiceList<T extends string>({
 }
 
 /** Two to four short words side by side. */
-export function Segments<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  className,
-}: {
+export interface SegmentsProps<T extends string> {
   label: string;
   value: T;
   options: ReadonlyArray<{ value: T; label: string }>;
   onChange: (v: T) => void;
+  /** Each as wide as its word: beside a name, on one line. */
+  snug?: boolean;
   className?: string;
-}) {
+}
+export function Segments<T extends string>({ label, value, options, onChange, snug, className }: SegmentsProps<T>) {
   return (
     <RadioGroup
       aria-label={label}
       value={value}
       onValueChange={(v) => onChange(v as T)}
-      className={cx('grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-raised p-1', className)}
+      className={cx(
+        'grid grid-flow-col rounded-full bg-raised p-1',
+        snug ? 'shrink-0 auto-cols-auto' : 'auto-cols-fr gap-1',
+        className,
+      )}
     >
       {options.map((o) => (
         <Radio.Root
           key={o.value}
           value={o.value}
-          className="tap grid h-9 cursor-pointer place-items-center rounded-full px-3 font-semibold text-label text-muted transition-colors duration-(--quick) data-checked:bg-text data-checked:text-bg"
+          className={cx(
+            'tap grid h-9 cursor-pointer place-items-center rounded-full font-semibold text-label text-muted transition-colors duration-(--quick) data-checked:bg-text data-checked:text-bg',
+            snug ? 'px-2.5' : 'px-3',
+          )}
         >
           {o.label}
         </Radio.Root>

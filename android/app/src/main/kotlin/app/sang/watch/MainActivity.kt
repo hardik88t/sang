@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
     lateinit var media: MediaControls private set
     lateinit var sound: Sound private set
     lateinit var tv: Tv private set
+    lateinit var torch: Torch private set
     lateinit var bridge: PageBridge private set
     lateinit var under: Under private set
     lateinit var player: FilmPlayer private set
@@ -120,6 +121,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         media = MediaControls(this, scope)
         sound = Sound(this) { bridge.tell(Signals.audio, it) }
         tv = Tv(this) { bridge.tell(Signals.cast, it) }
+        torch = Torch(this)
         bridge = PageBridge(origin, scope)
         under = Under(this, root)
         player = FilmPlayer(this, under, scope, tell = { bridge.tell(Signals.player, it) }, words = { bridge.tell(Signals.playerWords, it) })
@@ -130,6 +132,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         onBackPressedDispatcher.addCallback(this, back)
         sound.start(mainExecutor)
         tv.start()
+        torch.start()
         listen()
         load(origin + (pathFrom(intent) ?: "/"))
     }
@@ -219,6 +222,7 @@ class MainActivity : ComponentActivity(), PageClient.Events, PageChrome.Host {
         if (::bridge.isInitialized) {
             sound.stop()
             tv.stop()
+            torch.stop()
             player.close()
             media.clear()
             Session.clear()

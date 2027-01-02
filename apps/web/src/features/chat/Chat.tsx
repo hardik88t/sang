@@ -7,6 +7,7 @@ import { useStore } from '@/app/useStore.ts';
 import { mix } from '@/ui';
 import { HoldEmoji } from '../reactions/HoldEmoji.tsx';
 import { reactionSettings } from '../reactions/settings.ts';
+import { specialOf } from '../reactions/special.ts';
 import { Composer } from './Composer.tsx';
 import type { MessageActions } from './Message.tsx';
 import { MessageList } from './MessageList.tsx';
@@ -52,7 +53,10 @@ export function Chat({
   const lines = useStore(chat.lines);
   const typing = typingText(useStore(chat.typing));
   const { emojis } = useStore(reactionSettings);
-  const choices = useMemo(() => [...new Set([...FIRST, ...emojis])].slice(0, CHOICES), [emojis]);
+  const choices = useMemo(
+    () => [...new Set([...FIRST, ...emojis.filter((e) => !specialOf(e))])].slice(0, CHOICES),
+    [emojis],
+  );
   const [text, setText] = useState(chat.draft);
   const actions = useMemo<MessageActions>(
     () => ({

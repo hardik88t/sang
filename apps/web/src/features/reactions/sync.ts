@@ -5,7 +5,7 @@ import { type Me, type OwnEmojis, routes } from '@sang/protocol';
 import { api } from '@/app/api.ts';
 import { meQuery, queryClient } from '@/app/queries.ts';
 import { kept } from './kept.ts';
-import { DEFAULTS, type OfEmojis, readEmojis, reactionSettings } from './settings.ts';
+import { DEFAULTS, type OfEmojis, reactionSettings, readEmojis } from './settings.ts';
 
 const SEND_MS = 800;
 

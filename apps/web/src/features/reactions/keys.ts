@@ -1,4 +1,5 @@
 import { chatRow, type ReactionSettings, reactionSettings } from './settings.ts';
+import { worksHere } from './special.ts';
 
 const ON_KEYS = 8;
 
@@ -8,7 +9,7 @@ type Pressed = Pick<KeyboardEvent, 'code' | 'shiftKey' | 'ctrlKey' | 'altKey' | 
 export function reactionOfKey(e: Pressed, { emojis }: Pick<ReactionSettings, 'emojis'>): string | null {
   if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return null;
   const place = /^Digit([1-9])$/.exec(e.code);
-  return place ? (emojis.slice(0, ON_KEYS)[Number(place[1]) - 1] ?? null) : null;
+  return place ? (emojis.filter(worksHere).slice(0, ON_KEYS)[Number(place[1]) - 1] ?? null) : null;
 }
 
 /** Those, and `r` for the bar over the film, or for the chat's row (`row`). Returns how to stop. */

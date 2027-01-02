@@ -51,6 +51,7 @@ export class CallSession {
   #pressed: { [K in CallDevice]?: true } = {};
   #talking = false;
   #hidden = false;
+  #lighter = false;
   #video: { track: MediaStreamTrack; stream: MediaStream } | null = null;
 
   /** Make it before the room is joined: a room says who sits in the call right after the welcome. */
@@ -65,7 +66,7 @@ export class CallSession {
       }),
       cam: new Device({
         setup: async () => 'camera',
-        open: () => openCamera(this.#easing.fps),
+        open: () => openCamera(this.#easing.fps, this.#lighter),
         onChange: () => this.#moved(),
       }),
     };
@@ -191,6 +192,12 @@ export class CallSession {
     this.#peers.wantPictures(this.#hidden ? 0 : this.#easing.fps);
   }
 
+  /** Your own picture lighter than the camera makes it by itself, for a dark room. Where the camera can't, nothing changes. */
+  lighten(on: boolean): void {
+    this.#lighter = on;
+    this.#tuneCamera();
+  }
+
   dispose(): void {
     this.leave();
     for (const stop of this.#stops) stop();
@@ -200,9 +207,13 @@ export class CallSession {
 
   // The camera itself slows down too: its own circle and the sending both cost.
   #eased() {
-    const { fps } = this.#easing;
-    void this.#devices.cam.raw?.applyConstraints(cameraAt(fps)).catch(() => {});
+    this.#tuneCamera();
     this.shown(!this.#hidden);
+  }
+
+  #tuneCamera() {
+    const { raw } = this.#devices.cam;
+    if (raw) void raw.applyConstraints(cameraAt(this.#easing.fps, this.#lighter, raw)).catch(() => {});
   }
 
   #networkChanged = () => this.#peers.networkChanged();

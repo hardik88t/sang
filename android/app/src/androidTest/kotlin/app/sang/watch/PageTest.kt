@@ -2,6 +2,7 @@ package app.sang.watch
 
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.media.AudioManager
 import android.os.Build
 import androidx.test.uiautomator.By
 import java.util.concurrent.CountDownLatch
@@ -119,6 +120,44 @@ class PageTest : OnTestPage() {
         ask("call('system.immersive', { on: false })")
         ask("call('system.orientation', { to: 'any' })")
         until("it turned back") { js("innerWidth < innerHeight") == true }
+    }
+
+    @Test fun isBrighterAndDimmerOnlyWhileAsked() {
+        val glass = { activity.window.attributes.screenBrightness }
+        ask("call('device.brightness', { by: -1 })")
+        val dimmed = glass()
+        assertTrue("$dimmed", dimmed in 0.01f..1f)
+        ask("call('device.brightness', { by: -1 })")
+        assertTrue("${glass()} after $dimmed", glass() < dimmed || dimmed == 0.01f)
+        ask("call('device.bright', { on: true })")
+        assertEquals(1f, glass())
+        ask("call('device.bright', { on: false })")
+        assertTrue("${glass()}", glass() <= dimmed)
+        ask("call('device.brightness', { by: 0 })")
+        assertEquals(-1f, glass())
+    }
+
+    @Test fun isLouderAndSofterByAStep() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val loud = { audio.getStreamVolume(AudioManager.STREAM_MUSIC) }
+        ask("call('device.volume', { by: -2 })")
+        val was = loud()
+        ask("call('device.volume', { by: 1 })")
+        until("it's louder") { loud() == was + 1 }
+        ask("call('device.volume', { by: -1 })")
+        until("it's softer") { loud() == was }
+    }
+
+    /** An emulated phone may have no light. Then the page isn't told of one, and asking does nothing. */
+    @Test fun turnsTheLightOnAndOff() {
+        val can = (ask("call('app.hello')") as JSONObject).getJSONArray("can").toString()
+        val light = { (ask("call('device.torch')") as JSONObject).getBoolean("on") }
+        if ("torch" in can) {
+            assertTrue(light())
+            assertFalse(light())
+        } else {
+            assertFalse(light())
+        }
     }
 
     @Test fun whoSignedInStaysSoWhenTheAppIsClosedRightAfter() {

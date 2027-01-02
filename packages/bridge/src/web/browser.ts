@@ -72,6 +72,8 @@ export function browserNative(): Native {
     cast: null,
     player: null,
     update: null,
+    torch: null,
+    levels: null,
   };
 }
 

@@ -2,6 +2,7 @@ import { createStore, type Readable } from '@sang/kit';
 import type { RoomSession } from '@/app/room.ts';
 import { useStage } from '@/screens/room/stage.ts';
 import type { Picture } from '../lights/bars.ts';
+import { FaceBars, useFaceLight } from '../lights/FaceLight.tsx';
 import { Lights } from '../lights/Lights.tsx';
 import { FilmReactions } from '../reactions/FilmReactions.tsx';
 import { useStageBox } from './useStageBox.ts';
@@ -25,9 +26,12 @@ export function OverFilm({
   strain?: Readable<boolean>;
 }) {
   const { mini } = useStage();
+  const box = useStageBox();
+  const face = useFaceLight();
   return (
     <>
-      <Lights player={useStageBox()} picture={picture} on={lit && !mini} />
+      <Lights player={box} picture={picture} on={lit && !mini && !face} />
+      {face && !mini && <FaceBars player={box} picture={picture} />}
       <FilmReactions room={client} reactions={reactions} mini={mini} strain={strain} />
     </>
   );

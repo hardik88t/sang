@@ -9,6 +9,7 @@ import { callWithFilm } from '../call/withFilm.ts';
 import { companionMemory, openCompanion } from '../companion/companion.ts';
 import { startPlayback } from '../playback/playback.ts';
 import { serverFilms } from '../playback/source.ts';
+import { forgetOwn } from '../reactions/special.ts';
 import { shareDoing } from './doings.ts';
 
 const memory = (id: string) => ({
@@ -50,6 +51,7 @@ export function enterRoom(id: string): RoomSession {
     companion,
     doing: doing.all,
     end() {
+      forgetOwn();
       for (const stop of stops) stop();
       playback.stop();
       close();

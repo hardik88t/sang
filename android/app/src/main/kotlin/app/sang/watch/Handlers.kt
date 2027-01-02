@@ -25,6 +25,7 @@ import app.sang.core.bridge.PlayerPlace
 import app.sang.core.bridge.SettingsPage
 import app.sang.core.bridge.Share
 import app.sang.core.bridge.Signals
+import app.sang.core.bridge.Toggle
 import app.sang.watch.call.KeepAliveService
 import app.sang.watch.page.webViewVersion
 import kotlin.coroutines.resume
@@ -44,12 +45,19 @@ class Handlers(private val activity: MainActivity, private val app: SangApp) {
     }
 
     private fun system(calls: Dispatcher) = with(activity) {
-        calls.on(Calls.hello) { hello() }
+        calls.on(Calls.hello) {
+            screen.brightness(0) // a page that begins anew knows nothing of what it asked for before
+            hello()
+        }
         calls.on(Calls.immersive) { nothing { screen.immersive(it.on) } }
         calls.on(Calls.orientation) { nothing { screen.turn(it.to) } }
         calls.on(Calls.keepOn) { nothing { screen.keepOn(it.on) } }
         calls.on(Calls.bars) { nothing { screen.paint(it) } }
         calls.on(Calls.language) { nothing { app.speak(it.to) } }
+        calls.on(Calls.torch) { Toggle(torch.turn()) }
+        calls.on(Calls.volume) { nothing { sound.turn(it.by) } }
+        calls.on(Calls.brightness) { nothing { screen.brightness(it.by) } }
+        calls.on(Calls.bright) { nothing { screen.bright(it.on) } }
         calls.on(Calls.backAvailable) { nothing { pageHasBack(it.on) } }
         calls.on(Calls.share) { nothing { share(it) } }
         calls.on(Calls.openSettings) { nothing { openSettings(it.page) } }
@@ -70,6 +78,8 @@ class Handlers(private val activity: MainActivity, private val app: SangApp) {
                 add(Can.SAVE_FILMS)
                 add(Can.EXPORT_FILMS)
                 add(Can.PLAYER)
+                add(Can.LEVELS)
+                if (activity.torch.possible) add(Can.TORCH)
                 if (activity.pip.possible) add(Can.PIP_ROOM)
                 if (activity.tv.possible) add(Can.CAST)
                 if (app.updater.possible) add(Can.UPDATE)

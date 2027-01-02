@@ -8,12 +8,7 @@ const MOST = 200;
 const own = (userId: number, key: string) => and(eq(marks.userId, userId), eq(marks.videoId, key));
 
 export async function marksIn(db: Db, userId: number, key: string): Promise<number[]> {
-  const rows = await db
-    .select({ at: marks.at })
-    .from(marks)
-    .where(own(userId, key))
-    .orderBy(asc(marks.at))
-    .limit(MOST);
+  const rows = await db.select({ at: marks.at }).from(marks).where(own(userId, key)).orderBy(asc(marks.at)).limit(MOST);
   return rows.map((row) => row.at);
 }
 

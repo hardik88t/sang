@@ -4,7 +4,7 @@ import { useStore } from '@/app/useStore.ts';
 import { barsAround, type Picture } from './bars.ts';
 import './lights.css';
 
-const EDGE = { left: 'width', right: 'width', top: 'height', bottom: 'height' } as const;
+export const EDGE = { left: 'width', right: 'width', top: 'height', bottom: 'height' } as const;
 
 /**
  * Soft white light in the dark theme: in the blank bars beside the picture, or around the player when

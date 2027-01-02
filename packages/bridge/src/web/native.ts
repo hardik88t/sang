@@ -69,6 +69,19 @@ export interface Native {
   cast: NativeCast | null;
   player: NativePlayer | null;
   update: NativeUpdate | null;
+  /** The phone's own light, when it has one. Says whether it's on then. */
+  torch: (() => Promise<boolean>) | null;
+  levels: NativeLevels | null;
+}
+
+/** How loud and how bright the phone is. */
+export interface NativeLevels {
+  /** Steps, below 0 for less. */
+  volume(by: number): void;
+  /** Steps, below 0 for less. 0: as the phone itself has it. */
+  brightness(by: number): void;
+  /** As bright as it gets, and back to what it was. */
+  bright(on: boolean): void;
 }
 
 export interface NativeApp {
@@ -246,6 +259,14 @@ export async function appNative(bridge: Bridge): Promise<Native> {
           close: () => wish(bridge.call('player.close', {})),
           onState: (listener) => bridge.on('player', listener),
           onWords: (listener) => bridge.on('player.words', listener),
+        }
+      : null,
+    torch: can('torch') ? async () => (await bridge.call('device.torch', {})).on : null,
+    levels: can('levels')
+      ? {
+          volume: (by) => wish(bridge.call('device.volume', { by })),
+          brightness: (by) => wish(bridge.call('device.brightness', { by })),
+          bright: (on) => wish(bridge.call('device.bright', { on })),
         }
       : null,
     update: can('update')

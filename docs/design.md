@@ -111,6 +111,12 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
   where the controls have no room (`tall`). Pressing an emoji brings neither the title nor the controls.
 - **A held emoji grows** evenly over the finger, from a tap's size to half the film's height (170 px at most), and waits
   there. Let go, it flies that big over everyone's film, as a part of their own film's height. It lies under the circles.
+- **Twelve emojis do something when tapped** (`features/reactions/special.ts`): the phone's light, volume, brightness, light
+  for a face, downloads, the time in the chat, ten seconds back, a mark, no circles, a softer film. They look like any other,
+  nothing says what they do, and they're off until someone turns them on. Held, they're sent. What only the app can do
+  isn't in the bar or the list of a browser, and keeps its place in the account's.
+- **Light for a face** is a warm white in the blank bars beside the picture and a thin ring round the whole screen, in any theme.
+- **Your marks** (🔖) stand on the film's line, only for you: a tap goes there, a hold takes one away.
 - The window beside an only film (`side`) takes a third, 300 px at most. When that leaves the controls too little room, the
   buttons for a TV and for captions go: the film's settings have both.
 - **What is beside the film is switched from the film**: the queue and the chat by their buttons, the people by the room's

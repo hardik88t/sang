@@ -62,7 +62,7 @@ export async function setPassword(db: Db, userId: number, password: string, here
 export async function keepEmojis(db: Db, userId: number, { on, list, had, at }: OwnEmojis & { at: number }) {
   const all = [...new Set(list.filter((e) => oneEmoji(e) === e))];
   const some = all.filter((e) => on.includes(e));
-  if (!some.length) refuse('bad_input', 'The bar keeps at least one emoji');
+  if (!some.length) refuse('bad_input', 'Keep at least one emoji');
   await db
     .update(users)
     .set({ emojis: { on: some, list: all, had, at } })

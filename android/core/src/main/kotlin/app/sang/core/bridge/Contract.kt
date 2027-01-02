@@ -71,6 +71,8 @@ object Can {
     const val SHARE = "share"
     const val UPDATE = "update"
     const val PLAYER = "player"
+    const val TORCH = "torch"
+    const val LEVELS = "levels"
 }
 
 @Serializable
@@ -99,6 +101,9 @@ enum class Orientation {
 
 /** `to` is the language of the page, as in its `lang`. */
 @Serializable data class SetLanguage(val to: String)
+
+/** Steps, below 0 for less. */
+@Serializable data class Step(val by: Int)
 
 @Serializable data class Share(val title: String? = null, val text: String? = null, val url: String? = null)
 
@@ -201,55 +206,6 @@ enum class MediaAction {
 
 @Serializable data class PipState(val on: Boolean, val w: Int, val h: Int)
 
-// --- films on the phone
-
-/** A film is its key and its version. The address may change as often as it likes. */
-@Serializable data class FilmRef(val key: String, val version: String)
-
-@Serializable
-data class FilmSave(
-    val key: String,
-    val version: String,
-    val title: String,
-    val url: String,
-    val size: Long? = null,
-    val mime: String? = null,
-    val referer: String? = null,
-    val wifiOnly: Boolean = false,
-    /** False: load only what is being played, not the whole film. */
-    val whole: Boolean = true,
-)
-
-@Serializable
-enum class FilmPhase {
-    @SerialName("waiting") WAITING,
-    @SerialName("saving") SAVING,
-    @SerialName("paused") PAUSED,
-    @SerialName("done") DONE,
-    @SerialName("failed") FAILED,
-}
-
-@Serializable
-data class FilmState(
-    val key: String,
-    val version: String,
-    val title: String,
-    val state: FilmPhase,
-    val have: Long,
-    val size: Long? = null,
-    /** What is here, as pairs of first byte and the byte after the last. */
-    val ranges: List<List<Long>>,
-    val why: ErrorCode? = null,
-)
-
-@Serializable data class FilmList(val films: List<FilmState>, val free: Long)
-
-@Serializable data class FilmUrl(val url: String)
-
-@Serializable data class FilmExport(val key: String, val version: String, val name: String)
-
-@Serializable data class FilmExported(val where: String)
-
 // --- TV
 
 @Serializable
@@ -329,6 +285,10 @@ object Calls {
     val keepOn = call<Toggle, Empty>("system.keepOn")
     val bars = call<SetBars, Empty>("system.bars")
     val language = call<SetLanguage, Empty>("system.language")
+    val torch = call<Empty, Toggle>("device.torch")
+    val volume = call<Step, Empty>("device.volume")
+    val brightness = call<Step, Empty>("device.brightness")
+    val bright = call<Toggle, Empty>("device.bright")
     val backAvailable = call<Toggle, Empty>("system.backAvailable")
     val share = call<Share, Empty>("system.share")
     val openSettings = call<OpenSettings, Empty>("system.openSettings")

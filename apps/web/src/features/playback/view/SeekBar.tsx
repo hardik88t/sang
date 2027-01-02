@@ -6,6 +6,7 @@ import { clock as clockText, cx, later } from '@/ui';
 import { filmsHere } from '../../downloads/device.ts';
 import { barKey, barParts, barText, chapterAt, placeAt } from '../hands/bar.ts';
 import type { Playback } from '../playback.ts';
+import { OwnMarks } from './OwnMarks.tsx';
 
 const SeekPicture = later(async () => (await import('./SeekPicture.tsx')).SeekPicture);
 
@@ -66,91 +67,93 @@ export function SeekBar({ playback, seam, marks }: { playback: Playback; seam?: 
       <span key={left} className={cx('absolute inset-y-0', colour)} style={{ left: `${left}%`, width: `${width}%` }} />
     ));
   return (
-    <div
-      ref={bar}
-      role="slider"
-      tabIndex={0}
-      aria-label={t('Place in the film')}
-      aria-valuemin={0}
-      aria-valuemax={Math.round(length)}
-      aria-valuenow={0}
-      data-own-touch
-      data-own-keys
-      className={cx(
-        'group/seek relative touch-none cursor-pointer',
-        seam ? 'h-6' : 'h-5 touch:-mt-1 touch:-mb-3 touch:h-11',
-      )}
-      onPointerDown={(e) => {
-        if (e.button) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        if (seam && !awake) {
-          down.current = e.clientX;
-          return;
-        }
-        dragging.current = true;
-        look.set({ finding: at(e) });
-      }}
-      onPointerMove={(e) => {
-        if (down.current !== null && Math.abs(e.clientX - down.current) > PULLED_PX) {
-          down.current = null;
+    <div className={cx('relative', seam ? 'h-6' : 'h-5 touch:-mt-1 touch:-mb-3 touch:h-11')}>
+      <div
+        ref={bar}
+        role="slider"
+        tabIndex={0}
+        aria-label={t('Place in the film')}
+        aria-valuemin={0}
+        aria-valuemax={Math.round(length)}
+        aria-valuenow={0}
+        data-own-touch
+        data-own-keys
+        className="group/seek absolute inset-0 cursor-pointer touch-none"
+        onPointerDown={(e) => {
+          if (e.button) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          if (seam && !awake) {
+            down.current = e.clientX;
+            return;
+          }
           dragging.current = true;
-          wake();
-        }
-        if (dragging.current) look.set({ finding: at(e) });
-        else if (e.pointerType === 'mouse') setHover(at(e));
-      }}
-      onPointerUp={() => {
-        if (dragging.current) go();
-        else if (down.current !== null) wake();
-        down.current = null;
-      }}
-      onPointerCancel={() => {
-        down.current = null;
-        dragging.current = false;
-        look.set({ finding: null });
-      }}
-      onPointerLeave={() => setHover(null)}
-      onKeyDown={(e: KeyboardEvent) => {
-        const to = barKey(e.key, look.get().finding ?? player.time(), length);
-        if (to === null) return;
-        e.preventDefault();
-        look.set({ finding: to });
-      }}
-      // Held down, an arrow goes on through the film; only the last place is anyone else's business.
-      onKeyUp={() => look.get().finding !== null && go()}
-      onBlur={() => !dragging.current && look.get().finding !== null && go()}
-    >
-      <span
-        className={cx(
-          'absolute inset-x-0 overflow-hidden bg-track transition-[height] duration-(--quick)',
-          seam ? 'bottom-2 h-[3px]' : '-translate-y-1/2 top-1/2 h-1 rounded-full mouse:group-hover/seek:h-1.5',
-        )}
+          look.set({ finding: at(e) });
+        }}
+        onPointerMove={(e) => {
+          if (down.current !== null && Math.abs(e.clientX - down.current) > PULLED_PX) {
+            down.current = null;
+            dragging.current = true;
+            wake();
+          }
+          if (dragging.current) look.set({ finding: at(e) });
+          else if (e.pointerType === 'mouse') setHover(at(e));
+        }}
+        onPointerUp={() => {
+          if (dragging.current) go();
+          else if (down.current !== null) wake();
+          down.current = null;
+        }}
+        onPointerCancel={() => {
+          down.current = null;
+          dragging.current = false;
+          look.set({ finding: null });
+        }}
+        onPointerLeave={() => setHover(null)}
+        onKeyDown={(e: KeyboardEvent) => {
+          const to = barKey(e.key, look.get().finding ?? player.time(), length);
+          if (to === null) return;
+          e.preventDefault();
+          look.set({ finding: to });
+        }}
+        // Held down, an arrow goes on through the film; only the last place is anyone else's business.
+        onKeyUp={() => look.get().finding !== null && go()}
+        onBlur={() => !dragging.current && look.get().finding !== null && go()}
       >
-        {saved?.size && parts(saved.have, saved.size, 'bg-white/20')}
-        {parts(loaded, length, 'bg-white/35')}
-        <span className="absolute inset-0 origin-left scale-x-(--at) bg-accent" />
-      </span>
-      <span
-        aria-hidden
-        className={cx(
-          '-translate-x-1/2 absolute left-[calc(var(--at)*100%)] rounded-full bg-accent transition-[scale] duration-(--quick)',
-          seam ? 'bottom-[3.5px] size-3' : '-translate-y-1/2 top-1/2 size-3.5',
-          finding !== null ? 'scale-125' : seam && 'group-not-data-awake/film:scale-0',
-        )}
-      />
-      {/* On the seam they stand on the line, below the buttons, and go when those do. */}
-      {seam ? (awake || finding !== null) && <div className="absolute inset-x-0 bottom-2 h-[3px]">{marks}</div> : marks}
-      {shown !== null && (
+        <span
+          className={cx(
+            'absolute inset-x-0 overflow-hidden bg-track transition-[height] duration-(--quick)',
+            seam ? 'bottom-2 h-[3px]' : '-translate-y-1/2 top-1/2 h-1 rounded-full mouse:group-hover/seek:h-1.5',
+          )}
+        >
+          {saved?.size && parts(saved.have, saved.size, 'bg-white/20')}
+          {parts(loaded, length, 'bg-white/35')}
+          <span className="absolute inset-0 origin-left scale-x-(--at) bg-accent" />
+        </span>
         <span
           aria-hidden
-          className="words-on-film -translate-x-1/2 numbers pointer-events-none absolute bottom-full whitespace-nowrap text-center font-semibold text-label [--edge:28px] has-[video]:[--edge:80px]"
-          style={{ left: `clamp(var(--edge), ${(shown / length) * 100}%, 100% - var(--edge))` }}
-        >
-          {film?.kind === 'file' && <SeekPicture open={hover !== null} film={film} saved={saved} at={shown} />}
-          {chapter && <span className="block font-normal text-small">{chapter}</span>}
-          {clockText(shown)}
-        </span>
-      )}
+          className={cx(
+            '-translate-x-1/2 absolute left-[calc(var(--at)*100%)] rounded-full bg-accent transition-[scale] duration-(--quick)',
+            seam ? 'bottom-[3.5px] size-3' : '-translate-y-1/2 top-1/2 size-3.5',
+            finding !== null ? 'scale-125' : seam && 'group-not-data-awake/film:scale-0',
+          )}
+        />
+        {/* On the seam they stand on the line, below the buttons, and go when those do. */}
+        {seam
+          ? (awake || finding !== null) && <div className="absolute inset-x-0 bottom-2 h-[3px]">{marks}</div>
+          : marks}
+        {shown !== null && (
+          <span
+            aria-hidden
+            className="words-on-film -translate-x-1/2 numbers pointer-events-none absolute bottom-full whitespace-nowrap text-center font-semibold text-label [--edge:28px] has-[video]:[--edge:80px]"
+            style={{ left: `clamp(var(--edge), ${(shown / length) * 100}%, 100% - var(--edge))` }}
+          >
+            {film?.kind === 'file' && <SeekPicture open={hover !== null} film={film} saved={saved} at={shown} />}
+            {chapter && <span className="block font-normal text-small">{chapter}</span>}
+            {clockText(shown)}
+          </span>
+        )}
+      </div>
+      {(!seam || awake) && <OwnMarks player={player} length={length} seam={seam} />}
     </div>
   );
 }

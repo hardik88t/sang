@@ -7,6 +7,7 @@ import { type BarEdge, edgeAt, floatStyle, inside, type Size, shareOf } from './
 import { HoldEmoji } from './HoldEmoji.tsx';
 import { Leaving } from './Leaving.tsx';
 import { reactionSettings } from './settings.ts';
+import { worksHere } from './special.ts';
 import './bar.css';
 
 /** A finger must rest on the handle this long before it drags; a mouse drags at once. */
@@ -41,7 +42,8 @@ interface Drag {
 
 /** Your reactions over the film. Inside the film's box, which must be positioned. */
 export function EmojiBar({ show, onSend, onCustomize }: EmojiBarProps) {
-  const { emojis, size, opacity, place } = useStore(reactionSettings);
+  const { emojis: all, size, opacity, place } = useStore(reactionSettings);
+  const emojis = all.filter(worksHere);
   const bar = useRef<HTMLElement>(null);
   const drag = useRef<Drag | null>(null);
   const [lifted, setLifted] = useState(false);

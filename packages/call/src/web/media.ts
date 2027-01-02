@@ -10,9 +10,20 @@ const VIDEO = {
   facingMode: 'user',
 } satisfies MediaTrackConstraints;
 
-/** The camera at so many pictures a second; null is as many as a call ever sends. */
-export const cameraAt = (fps: number | null): MediaTrackConstraints =>
-  fps ? { ...VIDEO, frameRate: { ideal: fps, max: fps } } : VIDEO;
+/** In stops, so 1 is twice as light. With more a face loses its features. */
+const LIGHTER = 1;
+/** TypeScript doesn't know of it. */
+interface Exposure {
+  max: number;
+}
+/** The camera at so many pictures a second; null is as many as a call ever sends. `camera`, once it's open, can say what it's able to. */
+export function cameraAt(fps: number | null, lighter = false, camera?: MediaStreamTrack): MediaTrackConstraints {
+  const usual = fps ? { ...VIDEO, frameRate: { ideal: fps, max: fps } } : VIDEO;
+  const can = (camera?.getCapabilities?.() as { exposureCompensation?: Exposure } | undefined)?.exposureCompensation;
+  if (!can?.max) return usual;
+  const exposure = { exposureCompensation: { ideal: lighter ? Math.min(can.max, LIGHTER) : 0 } };
+  return { ...usual, ...exposure };
+}
 
 /** The page's one place to work on sound. Asleep while no mic is open: waking it for each word could be heard. */
 export class Workbench {
@@ -56,8 +67,9 @@ async function ask(kind: 'audio' | 'video', constraints: MediaTrackConstraints):
   return track;
 }
 
-export async function openCamera(fps: number | null): Promise<Omit<Opened, 'setup'>> {
+export async function openCamera(fps: number | null, lighter: boolean): Promise<Omit<Opened, 'setup'>> {
   const raw = await ask('video', cameraAt(fps));
+  if (lighter) await raw.applyConstraints(cameraAt(fps, true, raw)).catch(() => {});
   return { raw, track: raw, close: () => {} };
 }
 

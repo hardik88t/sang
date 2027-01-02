@@ -3,7 +3,9 @@ package app.sang.watch.page
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
 import android.graphics.Color
+import android.provider.Settings
 import android.view.View
+import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import androidx.activity.ComponentActivity
 import androidx.core.graphics.toColorInt
@@ -17,6 +19,7 @@ import app.sang.core.bridge.ErrorCode
 import app.sang.core.bridge.Insets
 import app.sang.core.bridge.Orientation
 import app.sang.core.bridge.SetBars
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** Bars, turning, brightness: everything about the glass itself. */
@@ -84,6 +87,34 @@ class Screen(private val activity: ComponentActivity, private val root: View, pr
         if (on) activity.window.addFlags(FLAG_KEEP_SCREEN_ON) else activity.window.clearFlags(FLAG_KEEP_SCREEN_ON)
     }
 
+    /** What they set here, as the eye sees it, from 0 to 1. Null: as the phone itself has it. */
+    private var level: Float? = null
+    private var bright = false
+
+    /** So many steps brighter or dimmer, in this app only. 0: as the phone itself has it. */
+    fun brightness(by: Int) {
+        val from = if (bright) 1f else level ?: phones()
+        level = if (by == 0) null else (from + by * STEP).coerceIn(0f, 1f)
+        bright = false
+        light()
+    }
+
+    /** As bright as it gets, and then as it was. */
+    fun bright(on: Boolean) {
+        bright = on
+        light()
+    }
+
+    private fun light() {
+        val to = if (bright) 1f else level?.pow(EYE)?.coerceAtLeast(DIMMEST) ?: BRIGHTNESS_OVERRIDE_NONE
+        activity.window.attributes = activity.window.attributes.apply { screenBrightness = to }
+    }
+
+    private fun phones(): Float {
+        val set = Settings.System.getInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS, MOST / 2)
+        return (set.toFloat() / MOST).coerceIn(0f, 1f).pow(1 / EYE)
+    }
+
     fun paint(to: SetBars) {
         val colour = try {
             to.colour.toColorInt()
@@ -98,5 +129,14 @@ class Screen(private val activity: ComponentActivity, private val root: View, pr
     private companion object {
         /** The width, in Android's own measure, from which it calls a device a tablet. */
         const val TABLET = 600
+
+        const val STEP = 0.1f
+
+        /** Half the light doesn't look half as bright. */
+        const val EYE = 2.2f
+
+        /** Never black: nobody could find the way back. */
+        const val DIMMEST = 0.01f
+        const val MOST = 255
     }
 }

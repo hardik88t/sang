@@ -19,7 +19,7 @@ fetch || fetch || { tr '\r' '\n' < "$out/sdk.log" | tail -20; exit 1; }
 echo "Fetched after $SECONDS s"
 echo no | "$tools/avdmanager" create avd --force --name phone --package "$image" --device pixel_6 > /dev/null
 
-"$sdk/emulator/emulator" -avd phone -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 \
+"$sdk/emulator/emulator" -avd phone -no-window -no-boot-anim -no-snapshot -gpu ${GPU:-swiftshader_indirect} -memory 4096 -cores 4 ${MORE:-} \
   -camera-back emulated -camera-front emulated > "$out/emulator.log" 2>&1 &
 phone=$!
 adb="$sdk/platform-tools/adb"

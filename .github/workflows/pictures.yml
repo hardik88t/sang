@@ -1,0 +1,50 @@
+name: Pictures
+on:
+  push:
+    branches: ["pictures/**"]
+permissions:
+  contents: read
+jobs:
+  phone:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: android
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: plain, gpu: swiftshader_indirect, more: "" }
+          - { name: no-audio, gpu: swiftshader_indirect, more: "-no-audio" }
+          - { name: swangle, gpu: swangle_indirect, more: "" }
+          - { name: swiftshader, gpu: swiftshader, more: "" }
+          - { name: before, gpu: swiftshader_indirect, more: "", web: "5363f1e" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28 # v6
+        with: { cache-read-only: true }
+      - uses: ./.github/actions/ffmpeg
+      - run: test/films.sh
+      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - if: matrix.web
+        run: cd .. && git checkout ${{ matrix.web }} -- apps packages
+      - uses: ./.github/actions/setup
+      - run: test/site.sh
+      - env: { GPU: "${{ matrix.gpu }}", MORE: "${{ matrix.more }}" }
+        run: |
+          source test/start.sh 34
+          "$sdk/emulator/emulator" -version | head -1
+          "$adb" install -r -t app/build/outputs/apk/debug/app-debug.apk > /dev/null
+          "$adb" install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > /dev/null
+          "$adb" reverse tcp:5173 tcp:5173
+          for i in 1 2 3; do
+            timeout 150 "$adb" shell am instrument -w -r -e site real -e class app.sang.watch.RealSiteTest app.sang.watch.debug.test/androidx.test.runner.AndroidJUnitRunner > r.txt || echo "ROUND $i ended with $?"
+            echo "ROUND $i $(grep -h 'test=' r.txt | tail -1) $(grep -E '^OK|^FAIL|^Tests' r.txt)"
+            kill -0 $phone || break
+          done
+          echo "--- emulator"; tail -25 build/phone/emulator.log

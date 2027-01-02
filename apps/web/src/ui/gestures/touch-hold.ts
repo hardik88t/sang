@@ -3,6 +3,9 @@
 // and elsewhere it means nothing. A right-click with a mouse still opens the
 // menu, and Sang's own holds (the reactions bar) still get their event.
 //
+// Nor is anything dragged off like a web page's link or picture, by a finger or a mouse: what moves in
+// Sang is moved by Sang itself. Words that were selected may still be.
+//
 // The popup stays where it's useful: chat text and typing boxes (copy, paste),
 // and links that leave Sang.
 export const HOLD_MENU_OK = [
@@ -46,10 +49,15 @@ export function installTouchHold(doc: Document = document): () => void {
   const onMenu = (e: MouseEvent) => {
     if (blocksHoldMenu(e as MouseEvent & { pointerType?: string }, lastTouchAt)) e.preventDefault();
   };
+  const onDrag = (e: DragEvent) => {
+    if (e.target instanceof Element && !e.target.closest('a[target="_blank"]')) e.preventDefault();
+  };
   doc.addEventListener('pointerdown', onDown, { capture: true });
   doc.addEventListener('contextmenu', onMenu, { capture: true });
+  doc.addEventListener('dragstart', onDrag, { capture: true });
   return () => {
     doc.removeEventListener('pointerdown', onDown, { capture: true });
     doc.removeEventListener('contextmenu', onMenu, { capture: true });
+    doc.removeEventListener('dragstart', onDrag, { capture: true });
   };
 }

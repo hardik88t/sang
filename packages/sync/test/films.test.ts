@@ -141,7 +141,7 @@ describe.each([
       expect(keys(room.queue().items)).toBe('four two three');
     });
 
-    it('going back to an earlier one puts the ones after it in the queue again [Q-111, Q-112]', () => {
+    it('whichever one is picked, the order stays: what lies before it is earlier, what lies after it waits [Q-111, Q-112]', () => {
       const { world, room, a } = setup();
       a.client.ask({
         do: 'put',
@@ -157,7 +157,10 @@ describe.each([
       a.client.ask({ do: 'jump', item: must(q.items[1]).id });
       world.run(1_000);
       const r = room.queue();
-      expect([keys(r.earlier), r.now?.key, keys(r.items)]).toEqual(['one', 'three', 'two four five']);
+      expect([keys(r.earlier), r.now?.key, keys(r.items)]).toEqual(['one two', 'three', 'four five']);
+      a.client.ask({ do: 'remove', item: must(r.earlier[0]).id });
+      world.run(500);
+      expect(keys(room.queue().earlier)).toBe('two');
     });
 
     it('a playlist goes ahead of what waits already, which stays, each video once [Q-110]', () => {

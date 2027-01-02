@@ -47,7 +47,7 @@ test('a link to a zip becomes a playlist, and its films play together, one after
   await sheet.getByRole('button', { name: 'Play all for everyone' }).click();
   await expect.poll(() => plays(page)).toBe(true);
 
-  const now = page.getByRole('region', { name: 'Playing now' });
+  const now = page.getByRole('listitem').filter({ hasText: 'Playing now' });
   await wake(page);
   await page.getByRole('main').getByRole('button', { name: 'Queue, 2 waiting' }).first().click();
   await expect(now).toContainText('Episode 1');

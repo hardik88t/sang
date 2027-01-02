@@ -15,6 +15,8 @@ export interface YouProps {
   me: { name: string; admin: boolean };
   downloads: { videos: number; bytes: number; running: number };
   app: AppOffer | null;
+  /** In the Android app: its version, its updates and what keeps it going, from features/phone. */
+  about?: ReactNode;
   version: string;
   /** Signing out has its own states: it isn't done until the server has heard it. */
   leaving: 'no' | 'busy' | 'later';
@@ -23,7 +25,7 @@ export interface YouProps {
   children?: ReactNode;
 }
 
-export function You({ me, downloads: d, app, version, leaving, onSignOut, children }: YouProps) {
+export function You({ me, downloads: d, app, about, version, leaving, onSignOut, children }: YouProps) {
   return (
     <Page title={t('You')} width="list">
       <div className="mb-6 flex items-center gap-4">
@@ -80,6 +82,7 @@ export function You({ me, downloads: d, app, version, leaving, onSignOut, childr
         {leaving === 'busy' ? t('Signing out') : t('Sign out')}
       </Button>
       {/* It is known a moment after the page is there. Nothing one is about to press lies under it. */}
+      {about && <div className="mt-8">{about}</div>}
       {app && (
         <div className="mt-8">
           <Rows title={t('The app')}>

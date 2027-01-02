@@ -1,8 +1,12 @@
+import { routes } from '@sang/protocol';
 import { t } from '@sang/words';
-import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { api, sentence } from '@/app/api.ts';
 import { meQuery, queryClient } from '@/app/queries.ts';
-import { ButtonLink, Notice, say } from '@/ui';
+import { Button, later, Notice, say } from '@/ui';
+
+const BringSheet = later(async () => (await import('@/screens/you/account-sheets.tsx')).BringSheet);
 
 const LOOK_MS = 2000;
 
@@ -12,12 +16,18 @@ export function Arriving() {
     ...meQuery,
     refetchInterval: ({ state }) => (state.data?.account?.bringing === 'waiting' ? LOOK_MS : false),
   });
+  const [asks, setAsks] = useState(false);
+  const bring = useMutation({
+    mutationFn: (password: string) => api(routes.auth.bring, { password }),
+    // All of it may have changed: videos, playlists and history.
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
   const { bringing, stayed } = me.data?.account ?? {};
   const before = useRef(bringing);
   useEffect(() => {
     if (before.current === 'waiting' && bringing === 'done') {
       void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== meQuery.queryKey[0] });
-      say(stayed ? t('Your Library is here. A few things couldn’t come: see Account') : t('Your Library is here'));
+      say(stayed ? t('Your Library is here. A few things couldn’t come') : t('Your Library is here'));
     }
     before.current = bringing;
   }, [bringing, stayed]);
@@ -28,16 +38,35 @@ export function Arriving() {
     );
   if (bringing !== 'failed') return null;
   return (
-    <Notice
-      tone="warn"
-      className="mb-6"
-      action={
-        <ButtonLink small href="/you/account">
-          {t('Bring it')}
-        </ButtonLink>
-      }
-    >
-      {t('Your Library from the old Sang didn’t come over yet.')}
-    </Notice>
+    <>
+      <Notice
+        tone="warn"
+        className="mb-6"
+        action={
+          <Button small onClick={() => setAsks(true)}>
+            {t('Bring it')}
+          </Button>
+        }
+      >
+        {t('Your Library from the old Sang didn’t come over yet.')}
+      </Notice>
+      {asks && (
+        <BringSheet
+          me={{ name: me.data?.viewer?.username ?? '' }}
+          busy={bring.isPending}
+          error={bring.error && { on: 'now', text: sentence(bring.error) }}
+          onBring={(password) =>
+            bring.mutateAsync(password).then(
+              () => true,
+              () => false,
+            )
+          }
+          onClose={() => {
+            bring.reset();
+            setAsks(false);
+          }}
+        />
+      )}
+    </>
   );
 }

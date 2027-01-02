@@ -10,8 +10,8 @@ const SIDE = { width: 839, height: 412 };
 /** What tells on from off: pressed, the circle, and nothing about the icon. */
 const looks = (button: Locator) =>
   button.evaluate((el) => {
-    const { backgroundColor, color } = getComputedStyle(el);
-    return { on: el.ariaPressed === 'true', circle: backgroundColor, icon: color + el.querySelector('svg')?.innerHTML };
+    const { backgroundColor, backgroundImage, color } = getComputedStyle(el);
+    return { on: el.ariaPressed === 'true', circle: `${backgroundImage} ${backgroundColor}`, icon: color + el.querySelector('svg')?.innerHTML };
   });
 
 test('the call, the reactions and the film’s settings show that they are on by a faint circle', async ({

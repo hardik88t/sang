@@ -1,4 +1,4 @@
-import { DEFAULT_EMOJIS, EMOJI_CHOICES } from '@sang/moments/emojis';
+import { ADDED_LATER, DEFAULT_EMOJIS, EMOJI_CHOICES } from '@sang/moments/emojis';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 let stored: Record<string, string>;
@@ -24,7 +24,7 @@ it('a bar is of middling size and see-through until someone says otherwise [Q-37
   expect((await opened()).get()).toEqual({
     emojis: DEFAULT_EMOJIS,
     list: [...new Set([...DEFAULT_EMOJIS, ...EMOJI_CHOICES])],
-    had: 1,
+    had: ADDED_LATER.length,
     size: 'md',
     opacity: 'medium',
     place: { side: 'right' },
@@ -47,7 +47,7 @@ it('a bar from before there was one list stands first in it, and then the list d
   expect(new Set(before.list)).toEqual(new Set(['🐐', ...EMOJI_CHOICES]));
   vi.resetModules();
   // One that was taken out of the list stays out.
-  const now = (await opened({ emojis: ['🔥', '😂'], list: ['😂', '🐐', '🔥'], had: 1 })).get();
+  const now = (await opened({ emojis: ['🔥', '😂'], list: ['😂', '🐐', '🔥'], had: ADDED_LATER.length })).get();
   expect([now.emojis, now.list]).toEqual([
     ['😂', '🔥'],
     ['😂', '🐐', '🔥'],
@@ -59,7 +59,7 @@ it('a bar from before there was one list stands first in it, and then the list d
 
 it('new emojis come once to the end of a list from before them, off the bar, and stay out when taken out', async () => {
   const old = (await opened({ emojis: ['🔥'], list: ['🔥', '🐐'] })).get();
-  expect([old.emojis, old.list]).toEqual([['🔥'], ['🔥', '🐐', '❄️', '🌧️']]);
+  expect([old.emojis, old.list]).toEqual([['🔥'], ['🔥', '🐐', ...ADDED_LATER.flat()]]);
   vi.resetModules();
   const out = await opened({ emojis: ['🔥'], list: ['🔥', '🐐'] });
   out.set({ list: ['🔥', '🐐', '🌧️'] });

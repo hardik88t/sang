@@ -30,9 +30,9 @@ test('a pasted Drive folder opens in the order of its episodes, and its films wa
 
   await wake(page);
   await page.getByRole('main').getByRole('button', { name: 'Queue, 2 waiting' }).first().click();
-  const next = page.getByRole('region', { name: 'Next' });
-  await expect(next.getByRole('listitem')).toHaveCount(2);
-  for (const row of await next.getByRole('listitem').all()) {
+  const rows = page.getByRole('list', { name: 'Queue', exact: true }).getByRole('listitem');
+  await expect(rows).toHaveText([/Tide 1\b.*Playing now/, /Tide 2\b/, /Tide 10/]);
+  for (const row of await rows.all()) {
     await expect(row).toContainText('1:00');
     await expect(row.locator('img')).toBeVisible();
   }
@@ -50,13 +50,23 @@ test('a pasted Drive folder opens in the order of its episodes, and its films wa
   await make.getByRole('button', { name: 'Make playlist' }).click();
   await expect(page.getByText('Saved to Tides')).toBeVisible();
 
+  // One picked further on is on now, and the list stays as it was. So it does on the way back.
+  const on = async (titles: RegExp[]) => {
+    await expect(rows).toHaveText(titles);
+    await expect.poll(() => plays(page)).toBe(true);
+  };
+  await rows.nth(2).getByRole('button').first().click();
+  await on([/Tide 1\b/, /Tide 2\b/, /Tide 10.*Playing now/]);
+  await rows.nth(0).getByRole('button').first().click();
+  await on([/Tide 1\b.*Playing now/, /Tide 2\b/, /Tide 10/]);
+
   // Nothing waits any more, and the folder goes on after this one.
   await pick('Empty the queue');
   await wake(page);
   await pressLine(page, 0.97);
   await expect(page.getByRole('status').filter({ hasText: 'Next: Tide 2' })).toBeVisible();
   await page.getByRole('button', { name: 'Play it' }).click();
-  await expect(page.getByRole('region', { name: 'Playing now' })).toContainText('Tide 2');
+  await expect(rows.filter({ hasText: 'Playing now' })).toContainText('Tide 2');
   await expect.poll(() => plays(page)).toBe(true);
 
   // The first one was watched to its end, and says so where the next film is picked.

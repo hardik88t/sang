@@ -20,7 +20,7 @@ async function playlistOf(who: Person, world: World, name: string, names: string
 }
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
-const waiting = (page: Page) => page.getByRole('region', { name: 'Next' }).getByRole('listitem');
+const waiting = (page: Page) => page.getByRole('list', { name: 'Queue' }).locator('li[aria-current] ~ li');
 /** The queue is under the film on a phone, and behind its button on a laptop. */
 async function openQueue(page: Page) {
   const [first, button] = [waiting(page).first(), page.getByRole('button', { name: /^Queue/ })];

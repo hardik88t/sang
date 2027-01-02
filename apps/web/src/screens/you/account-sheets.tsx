@@ -3,6 +3,13 @@ import { type FormEvent, useId, useState } from 'react';
 import { Button, PasswordField, Sheet } from '@/ui';
 import type { AccountProps } from './Account.tsx';
 
+interface BringProps extends Pick<AccountProps, 'me' | 'error'> {
+  busy: boolean;
+  /** Resolves true when it's done, so the sheet can close. */
+  onBring: (password: string) => Promise<boolean>;
+  onClose: () => void;
+}
+
 type SheetProps = AccountProps & { onClose: () => void };
 
 export function PasswordSheet({ freshLink, busy, error, onPassword, onClose }: SheetProps) {
@@ -91,7 +98,7 @@ export function DeleteSheet({ busy, error, onDelete, onClose }: SheetProps) {
 }
 
 /** The old Sang knows them by the password they had there, which may be another one than here. */
-export function BringSheet({ me, busy, error, onBring, onClose }: SheetProps) {
+export function BringSheet({ me, busy, error, onBring, onClose }: BringProps) {
   const form = useId();
   const [password, setPassword] = useState('');
   const submit = async (e: FormEvent) => {
@@ -107,7 +114,7 @@ export function BringSheet({ me, busy, error, onBring, onClose }: SheetProps) {
         'Your videos, playlists and how far you got. They stay on the old Sang too, and nothing gets doubled here.',
       )}
       actions={
-        <Button look="main" type="submit" form={form} busy={busy === 'bring'} disabled={!password}>
+        <Button look="main" type="submit" form={form} busy={busy} disabled={!password}>
           {t('Bring it')}
         </Button>
       }

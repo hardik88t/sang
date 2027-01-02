@@ -83,7 +83,6 @@ export function useHands(
           show({ skip: { secs: total, n: ++n } }, SKIP_MS);
         },
         boost(down) {
-          if (down && look.get().locked) return;
           player.do({ do: 'boost', on: down });
           if (down) navigator.vibrate?.(15);
         },

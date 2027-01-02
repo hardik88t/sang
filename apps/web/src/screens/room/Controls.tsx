@@ -31,7 +31,7 @@ export function FilmButton({
       onClick={onClick}
       dot={dot}
       look="clear"
-      className={cx(on && 'bg-white/25', className)}
+      className={cx(on && 'film-on', className)}
     />
   );
 }

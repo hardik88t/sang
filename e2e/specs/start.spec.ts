@@ -1,5 +1,6 @@
 // Before the app is there, and Sang as an app on the home screen.
 import type { Person } from '../kit/person.ts';
+import { box } from '../kit/room.ts';
 import { expect, test } from '../kit/test.ts';
 
 test('an app that never arrives leaves a way out, not an empty page', async ({ person }) => {
@@ -8,6 +9,10 @@ test('an app that never arrives leaves a way out, not an empty page', async ({ p
   await asha.page.route(code, (route) => route.abort());
   await asha.open('/');
   const again = asha.page.getByRole('button', { name: 'Try again' });
+  // In the very middle, where the app's own opening screen has it just before.
+  const { width, height } = asha.page.viewportSize() ?? { width: 0, height: 0 };
+  const { cx, cy } = await box(asha.page.locator('.hello svg'));
+  expect([cx, cy]).toEqual([width / 2, height / 2]);
   await expect(again).toBeHidden(); // only the mark at first: most of the time the app is a moment away
   await asha.page.evaluate(() => {
     for (const animation of document.getAnimations()) animation.finish();

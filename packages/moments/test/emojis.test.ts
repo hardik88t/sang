@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EMOJIS, EMOJI_CHOICES, oneEmoji } from '../src/emojis.ts';
+import { DEFAULT_EMOJIS, EMOJI_CHOICES, emojisIn, oneEmoji } from '../src/emojis.ts';
 
 describe('one emoji [Q-436]', () => {
   it.each(['😂', '❤️', '❤️‍🔥', '👨‍👩‍👧', '🇮🇳', '#️⃣', '👋🏽'])('is %s', (e) => {
@@ -13,5 +13,9 @@ describe('one emoji [Q-436]', () => {
     for (const e of ['❄️', '🌧️']) expect([EMOJI_CHOICES.includes(e), DEFAULT_EMOJIS.includes(e)]).toEqual([true, false]);
     expect([...DEFAULT_EMOJIS, ...EMOJI_CHOICES].filter((e) => oneEmoji(e) !== e)).toEqual([]);
     expect(new Set(EMOJI_CHOICES).size).toBe(59);
+  });
+  it('is found among others, and nothing else is', () => {
+    expect(emojisIn('🦖👨‍👩‍👧 ok 👋🏽7')).toEqual(['🦖', '👨‍👩‍👧', '👋🏽']);
+    expect(emojisIn('no')).toEqual([]);
   });
 });

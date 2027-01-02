@@ -72,17 +72,26 @@ test('one list: a tap is on or off, a drag moves, the X takes out and the plus a
   await expect(out).toHaveCount(0);
   expect(await order()).toHaveLength(was.length - 1);
 
-  // The plus: the first emoji typed there comes at the end, and is on. Anything else isn't taken.
-  const plus = all.getByRole('textbox', { name: /^Add an emoji/ });
+  // The plus: each emoji typed there comes at the end, and is on. The box stays open for the next one.
+  const plus = all.getByRole('textbox', { name: /^Add emojis/ });
   await plus.click();
   await page.keyboard.insertText('no');
-  await expect(page.getByText('Enter one emoji, and nothing else')).toBeVisible();
-  await plus.fill('🦖');
-  await expect(tile('🦖')).toHaveAttribute('aria-pressed', 'true');
-  expect((await order()).at(-1)).toBe('🦖');
-  await plus.fill('🦖');
+  await expect(page.getByText('Only emojis go in the list')).toBeVisible();
+  for (const emoji of ['🦖', '🦕']) {
+    await page.keyboard.insertText(emoji);
+    await expect(tile(emoji)).toHaveAttribute('aria-pressed', 'true');
+    expect((await order()).at(-1)).toBe(emoji);
+    await expect(plus).toBeFocused();
+  }
+  await page.keyboard.insertText('🐳🐙');
+  await expect(tile('🐙')).toHaveAttribute('aria-pressed', 'true');
+  expect((await order()).slice(-4)).toEqual(['🦖', '🦕', '🐳', '🐙']);
+  await page.keyboard.insertText('🦖');
   await expect(page.getByText('🦖 is in the list already')).toBeVisible();
   await expect(tile('🦖')).toHaveCount(1);
+  await expect(plus).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect(plus).not.toBeFocused();
 
   // By keys.
   await tile('😱').focus();

@@ -129,9 +129,9 @@
   align-items: center;
   will-change: transform, translate, scale, opacity;
   animation:
-    sang-rise var(--dur) cubic-bezier(0.3, 0.55, 0.45, 1) forwards,
-    sang-fade var(--dur) linear forwards,
-    sang-sway var(--dur) ease-in-out forwards;
+    sang-rise var(--dur) cubic-bezier(0.3, 0.55, 0.45, 1) both,
+    sang-fade var(--dur) linear both,
+    sang-sway var(--dur) ease-in-out both;
 }
 .sang-float.anim-drift {
   --dur: 2.65s;

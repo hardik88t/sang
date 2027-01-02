@@ -142,6 +142,42 @@ test('a run of reactions has its effect, one alone has none, and it all goes by 
   await expect(floats(ravi.page)).toHaveCount(0);
 });
 
+test('reactions that arrive in one instant, after a moment without a line, still go up one after the other', async ({
+  person,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'The same on both');
+  const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
+  const bar = await withBar(asha, ravi);
+  await closeChat(ravi);
+  const { flew } = await notePassing(ravi.page);
+  ravi.line.set('silent');
+  for (const emoji of ['😂', '😍', '😱', '😭', '❤️', '😂']) {
+    await bar.getByRole('button', { name: emoji }).click();
+    await asha.page.waitForTimeout(150);
+  }
+  expect(await flew()).toEqual([]);
+  // How far apart they are at most, one from the next by height, while all of them are seen.
+  const apart = ravi.page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        let least = 0;
+        const look = () => {
+          const all = [...document.querySelectorAll<HTMLElement>('.sang-float')];
+          const seen = all.filter((el) => Number(getComputedStyle(el).opacity) > 0.3);
+          const tops = seen.map((el) => el.getBoundingClientRect().bottom).toSorted((a, b) => a - b);
+          if (seen.length > 2) least = Math.max(least, (tops.at(-1) ?? 0) - (tops[0] ?? 0));
+          if (all.length || !least) requestAnimationFrame(look);
+          else done(least);
+        };
+        look();
+      }),
+  );
+  ravi.line.set('open');
+  await expect.poll(flew).toHaveLength(6);
+  expect(await apart).toBeGreaterThan(60);
+});
+
 test('the same from everyone at once bursts, and circles clap along', async ({ person, isMobile }) => {
   test.skip(isMobile, 'The same on both');
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);

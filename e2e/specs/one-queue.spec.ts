@@ -133,3 +133,23 @@ test('a link in the chat asks too while others wait', async ({ world, person }) 
   await openQueue(asha);
   await see([asha], ['Ferry'], 'Ferry');
 });
+
+test('beside the film of a phone on its side there is room for the names', async ({ world, person, isMobile }) => {
+  test.skip(!isMobile, 'A phone only');
+  const asha = await person('asha');
+  const { page } = asha;
+  const names = ['Lighthouse', 'Saltwind', 'Harbour'];
+  const { id } = await playlistOf(asha, world, 'By the sea', names);
+  await comeIn((await asha.makeRoom()).id, asha);
+  await page.setViewportSize({ width: 839, height: 412 });
+  await showList(asha, id);
+  await runsPast(0, page);
+  await openQueue(asha);
+  await press(asha, 'Saltwind');
+  await expect(rows(page).nth(1)).toContainText('Playing now');
+  await expect(page.getByRole('heading', { name: 'Queue 2 / 3' })).toBeVisible();
+  // Each name on a line of its own: a word cut in two would take a second one.
+  for (const name of names)
+    expect((await rows(page).getByText(name, { exact: true }).first().boundingBox())?.height).toBeLessThan(30);
+  expect(await filmProblems(page)).toEqual([]);
+});

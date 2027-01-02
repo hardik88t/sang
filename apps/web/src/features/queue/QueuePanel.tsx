@@ -181,22 +181,24 @@ function Row({
   moving?: boolean;
   shift?: number;
 }) {
-  const { layout } = useStage();
-  const swipe = useSwipeOut(layout === 'side', () => onOut?.());
+  // Beside the film of a phone on its side there is little room, and the name needs most of it.
+  const tight = useStage().layout === 'side';
+  const swipe = useSwipeOut(tight, () => onOut?.());
+  const gap = tight ? 'gap-2' : 'gap-3';
   const inside = (
     <>
-      <span className="aspect-video w-24 shrink-0 overflow-hidden rounded-field">
+      <span className={cx('aspect-video shrink-0 overflow-hidden rounded-field', tight ? 'w-16' : 'w-24')}>
         <Still title={item.title} src={card?.thumb ?? null} length={card?.length ?? null} bare size="fill" />
       </span>
       <span className="min-w-0 flex-1 text-left">
         <span className="line-clamp-2 font-semibold text-label leading-5">{item.title}</span>
         {on ? (
-          <span className="flex items-center gap-1.5 font-semibold text-small">
+          <span className="flex items-center gap-1.5 whitespace-nowrap font-semibold text-small">
             <Play size={12} fill="currentColor" aria-hidden />
             {t('Playing now')}
           </span>
         ) : (
-          <span className="block truncate text-muted text-small">{sub}</span>
+          !tight && <span className="block truncate text-muted text-small">{sub}</span>
         )}
       </span>
     </>
@@ -213,12 +215,16 @@ function Row({
       {...(onOut ? swipe : {})}
     >
       {onPlay ? (
-        <button type="button" onClick={onPlay} className="flex h-full min-w-0 flex-1 items-center gap-3 rounded-field">
+        <button
+          type="button"
+          onClick={onPlay}
+          className={cx('flex h-full min-w-0 flex-1 items-center rounded-field', gap)}
+        >
           {inside}
           <span className="sr-only">. {does}</span>
         </button>
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-3">{inside}</div>
+        <div className={cx('flex min-w-0 flex-1 items-center', gap)}>{inside}</div>
       )}
       {menu && <MoreMenu name={item.title} groups={menu} />}
       {handle && (

@@ -79,10 +79,10 @@ test('a tap on one of them acts on this phone only, and a hold sends it', async 
       .filter({ hasText: /0:\d\d/ }),
   ).toHaveCount(1);
 
-  await runsPast(14, page, ravi.page);
+  await runsPast(11, page, ravi.page);
   await tap('⏪');
-  await expect.poll(() => second(ravi.page), { timeout: 3_000 }).toBeLessThan(10);
-  expect(await second(page)).toBeLessThan(10);
+  await expect.poll(() => second(ravi.page), { timeout: 3_000 }).toBeLessThan(8);
+  expect(await second(page)).toBeLessThan(8);
 
   // Held, they all see it fly.
   const seen = floats(ravi.page).filter({ hasText: '🔦' });

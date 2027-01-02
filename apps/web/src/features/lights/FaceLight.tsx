@@ -2,7 +2,6 @@ import type { Readable } from '@sang/kit';
 import { useEffect, useMemo } from 'react';
 import { native } from '@/app/native.ts';
 import { useStore } from '@/app/useStore.ts';
-import { own } from '../reactions/special.ts';
 import { barsAround, type Picture } from './bars.ts';
 import { EDGE } from './Lights.tsx';
 import './lights.css';
@@ -28,5 +27,3 @@ export function FaceRing() {
   }, []);
   return <div aria-hidden="true" className="sang-face-ring" />;
 }
-
-export const useFaceLight = () => useStore(own.light);

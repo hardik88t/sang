@@ -46,7 +46,7 @@ function Mark({
       data-own-touch
       data-own-keys
       aria-label={t('Go to your mark at {time}. Hold to remove it', { time: clock(at) })}
-      className={`-translate-x-1/2 absolute z-1 grid w-7 place-items-end justify-center text-[13px] leading-none drop-shadow-[0_1px_2px_rgb(0_0_0/.8)] ${seam ? 'bottom-2 h-5' : 'bottom-[calc(50%+1px)] h-8'}`}
+      className={`-translate-x-1/2 absolute z-1 grid w-7 place-items-end justify-center text-[15px] leading-none drop-shadow-[0_1px_2px_rgb(0_0_0/.8)] ${seam ? 'bottom-2 h-5' : 'bottom-[calc(50%+1px)] h-8'}`}
       style={{ left: `${left}%` }}
       {...hold}
       onPointerDown={press}

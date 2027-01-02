@@ -36,19 +36,18 @@ export async function fetched<T>(get: () => Promise<T>): Promise<T> {
  * A part that is fetched when it is first opened: a sheet, a menu, a panel. React's own `lazy` takes the whole page down when
  * that fails, and never asks again. This says what's wrong, closes what was opened, and asks again the next time.
  */
-export function later<P extends { open?: boolean; onClose?: () => void }>(
-  get: () => Promise<ComponentType<P>>,
-): ComponentType<P> {
+export function later<P extends object>(get: () => Promise<ComponentType<P>>): ComponentType<P> {
   let Part: ComponentType<P> | undefined;
   return function Later(props: P) {
     const [, draw] = useState(false);
-    const open = props.open !== false;
+    const sheet: { open?: boolean; onClose?: () => void } = props;
+    const open = sheet.open !== false;
     const giveUp = useEffectEvent((error: Unfetched) => {
       say(error.message, {
         bad: true,
         ...(error.replaced && { action: { label: t('Load again'), onClick: () => window.location.reload() } }),
       });
-      props.onClose?.();
+      sheet.onClose?.();
     });
     useEffect(() => {
       if (Part || !open) return undefined;

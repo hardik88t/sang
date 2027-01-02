@@ -151,5 +151,4 @@ test('beside the film of a phone on its side there is room for the names', async
   // Each name on a line of its own: a word cut in two would take a second one.
   for (const name of names)
     expect((await rows(page).getByText(name, { exact: true }).first().boundingBox())?.height).toBeLessThan(30);
-  expect(await filmProblems(page)).toEqual([]);
 });

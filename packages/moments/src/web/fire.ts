@@ -3,60 +3,51 @@ import { rand } from './rand.ts';
 const BURN_MS = 1200;
 const FRAME_MS = 33;
 
+const burning = new WeakMap<HTMLElement, { until: number; canvas: HTMLElement }>();
+
 /**
  * Fire on a small canvas, stretched along the bottom edge: each dot takes the heat of one below it, less a
  * little. With nothing feeding it, it dies down.
  */
-export function createFire(layer: HTMLElement) {
-  let flame: { until: number; frame: number } | null = null;
-
-  function burn() {
-    const until = performance.now() + BURN_MS;
-    if (flame) {
-      flame.until = Math.max(flame.until, until);
+export function flame(layer: HTMLElement) {
+  const until = performance.now() + BURN_MS;
+  const is = burning.get(layer);
+  if (is?.canvas.isConnected) {
+    is.until = until;
+    return;
+  }
+  const dot = Math.max(3, layer.clientWidth / 170);
+  const W = Math.ceil(layer.clientWidth / dot);
+  const H = Math.ceil((layer.clientHeight * 0.42) / dot);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx || !W || !H) return;
+  canvas.className = 'sang-fx-flame';
+  canvas.width = W;
+  canvas.height = H;
+  layer.append(canvas);
+  const heat = new Float32Array(W * H);
+  const img = ctx.createImageData(W, H);
+  const me = { until, canvas };
+  burning.set(layer, me);
+  let fuel = 0;
+  let then = 0;
+  const draw = (now: number) => {
+    // Everything that flew may have been cleared away.
+    if (!canvas.isConnected) return;
+    requestAnimationFrame(draw);
+    if (now - then < FRAME_MS) return;
+    then = now;
+    fuel = now < me.until ? Math.min(1, fuel + 0.12) : Math.max(0, fuel - 0.012);
+    if (!fuel) {
+      canvas.remove();
       return;
     }
-    const dot = Math.max(3, layer.clientWidth / 170);
-    const W = Math.ceil(layer.clientWidth / dot);
-    const H = Math.ceil((layer.clientHeight * 0.42) / dot);
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx || !W || !H) return;
-    canvas.className = 'sang-fx-flame';
-    canvas.width = W;
-    canvas.height = H;
-    layer.append(canvas);
-    const heat = new Float32Array(W * H);
-    const img = ctx.createImageData(W, H);
-    const me = { until, frame: 0 };
-    flame = me;
-    let fuel = 0;
-    let then = 0;
-    const draw = (now: number) => {
-      me.frame = requestAnimationFrame(draw);
-      if (now - then < FRAME_MS) return;
-      then = now;
-      fuel = now < me.until ? Math.min(1, fuel + 0.12) : Math.max(0, fuel - 0.012);
-      if (!fuel) {
-        cancelAnimationFrame(me.frame);
-        canvas.remove();
-        if (flame === me) flame = null;
-        return;
-      }
-      spread(heat, W, H, fuel, now);
-      paint(heat, img.data);
-      ctx.putImageData(img, 0, 0);
-    };
-    me.frame = requestAnimationFrame(draw);
-  }
-
-  return {
-    burn,
-    stop() {
-      if (flame) cancelAnimationFrame(flame.frame);
-      flame = null;
-    },
+    spread(heat, W, H, fuel, now);
+    paint(heat, img.data);
+    ctx.putImageData(img, 0, 0);
   };
+  requestAnimationFrame(draw);
 }
 
 function spread(heat: Float32Array, W: number, H: number, fuel: number, now: number) {

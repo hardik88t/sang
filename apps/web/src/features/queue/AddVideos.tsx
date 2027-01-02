@@ -22,7 +22,8 @@ import {
 } from '@/ui';
 import { kindOf } from '../library/pasted.ts';
 import type { Player } from '../playback/player/player.ts';
-import { itemOf, openLink } from './bring.ts';
+import { bring, itemOf, openLink, type Way } from './bring.ts';
+import { PlayOrAdd, Replaces, replaces } from './PlayOrAdd.tsx';
 import { useCatalogue } from './useCatalogue.ts';
 
 /** Not one video but a list of them, by the look of its link. */
@@ -44,7 +45,7 @@ export interface AddVideosProps {
 export function AddVideos({ open, paste, onClose, player, room, alone }: AddVideosProps) {
   const [text, setText] = useState('');
   const [shelf, setShelf] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<Way | 'link' | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const link = LINK.test(text.trim());
@@ -55,8 +56,11 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
   const queue = useSelect(player.room, (r) => r.queue);
   const now = queue?.now ?? null;
   const waiting = new Set(queue?.items.map((i) => i.key));
-  const name = shelves.find((s) => s.id === shelf)?.name;
+  /** They pressed Play all while something is on. */
+  const [asking, setAsking] = useState(false);
   const plays = alone ? t('Play it now') : t('Play it now for everyone');
+  const all = alone ? t('Play all') : t('Play all for everyone');
+  const first = videos.state === 'ready' ? videos.data[0] : undefined;
 
   // Without a connection nothing is sent, and the player says so.
   const add = (item: Item, first = false): boolean => {
@@ -65,20 +69,26 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
       say(first ? t('Next: {title}', { title: item.title }) : t('In the queue: {title}', { title: item.title }));
     return sent;
   };
-  /** Puts it on. From a playlist, the ones after it come next. */
-  const play = (item: Item, from: readonly VideoCard[] = []): boolean => {
-    const at = from.findIndex((v) => v.key === item.key);
-    const rest = shelf && at >= 0 ? from.map(itemOf) : null;
-    const queued = rest && {
-      queue: { items: rest.slice(at + 1), earlier: rest.slice(0, at), ...(name ? { name } : {}) },
-    };
-    const sent = player.ask({ do: 'put', item, play: true, ...queued });
-    if (sent) onClose();
+  const close = () => {
+    setAsking(false);
+    onClose();
+  };
+  /** From a playlist a video brings the others along: when it plays now, those before it too. */
+  async function fromList(list: string, key: string, way: Way) {
+    setBusy(way);
+    const sent = await bring(player, { key, list }, way);
+    setBusy(null);
+    if (sent && way === 'now') close();
+    else if (sent) setAsking(false);
+  }
+  const play = (item: Item): boolean => {
+    const sent = player.ask({ do: 'put', item, play: true });
+    if (sent) close();
     return sent;
   };
 
   async function takeLink(what: 'play' | 'add') {
-    setBusy(true);
+    setBusy('link');
     try {
       const got = await openLink(text.trim());
       const [video] = got.videos;
@@ -93,23 +103,49 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
     } catch (error) {
       say(sentence(error), { bad: true });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
+  if (asking && shelf && first)
+    return (
+      <Sheet
+        open={open}
+        onClose={close}
+        onBack={() => setAsking(false)}
+        title={shelves.find((s) => s.id === shelf)?.name ?? t('Add videos')}
+        note={t('Play it now, or add it to the queue?')}
+        tall
+      >
+        <PlayOrAdd
+          player={player}
+          plays={all}
+          adds={t('Add all to the queue')}
+          busy={busy === 'link' ? null : busy}
+          onPick={(way) => void fromList(shelf, first.key, way)}
+        />
+      </Sheet>
+    );
   return (
     // On a phone the keys would cover the videos.
-    <Sheet open={open} onClose={onClose} title={t('Add videos')} tall first={paste || mouse ? box : undefined}>
+    <Sheet open={open} onClose={close} title={t('Add videos')} tall first={paste || mouse ? box : undefined}>
       <div className="pt-1">
         <SearchField label={t('Search, or paste a link')} value={text} onValue={setText} ref={box} />
       </div>
       {link ? (
         <div className="mt-4 flex flex-col gap-2">
-          <Button look="main" wide icon={many ? List : Play} busy={busy} onClick={() => void takeLink('play')}>
+          <Button
+            look="main"
+            wide
+            icon={many ? List : Play}
+            busy={busy === 'link'}
+            onClick={() => void takeLink('play')}
+          >
             {many ? t('See what’s in it') : plays}
           </Button>
+          {!many && <Replaces player={player} />}
           {now && !many && (
-            <Button wide icon={Plus} disabled={busy} onClick={() => void takeLink('add')}>
+            <Button wide icon={Plus} disabled={busy !== null} onClick={() => void takeLink('add')}>
               {t('Add it to the queue')}
             </Button>
           )}
@@ -151,15 +187,16 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
             {(list) =>
               list.length ? (
                 <>
-                  {shelf && list[0] && (
+                  {shelf && !q && (
                     <Button
                       look="main"
                       small
                       icon={Play}
                       className="mt-2"
-                      onClick={() => play(itemOf(list[0] as VideoCard), list)}
+                      busy={busy !== null}
+                      onClick={() => (now ? setAsking(true) : void fromList(shelf, first?.key ?? '', 'now'))}
                     >
-                      {alone ? t('Play all') : t('Play all for everyone')}
+                      {all}
                     </Button>
                   )}
                   <ul className="mt-2">
@@ -168,10 +205,11 @@ export function AddVideos({ open, paste, onClose, player, room, alone }: AddVide
                         key={video.key}
                         video={video}
                         state={now?.key === video.key ? 'on' : waiting.has(video.key) ? 'queued' : null}
-                        nothingOn={!now}
+                        nothingOn={!now && !waiting.size}
                         plays={plays}
+                        replaces={replaces(waiting.size)}
                         onAdd={(first) => add(itemOf(video), first)}
-                        onPlay={() => play(itemOf(video), list)}
+                        onPlay={() => void (shelf ? fromList(shelf, video.key, 'now') : play(itemOf(video)))}
                       />
                     ))}
                   </ul>
@@ -199,6 +237,7 @@ function VideoRow({
   state,
   nothingOn,
   plays,
+  replaces,
   onAdd,
   onPlay,
 }: {
@@ -207,6 +246,8 @@ function VideoRow({
   nothingOn: boolean;
   /** What putting it on is called here. */
   plays: string;
+  /** What that does to the queue. */
+  replaces: string | undefined;
   onAdd: (first: boolean) => void;
   onPlay: () => void;
 }) {
@@ -246,7 +287,7 @@ function VideoRow({
         className="-mr-2"
         groups={[
           [
-            { label: plays, icon: Play, onSelect: onPlay },
+            { label: plays, icon: Play, onSelect: onPlay, ...(replaces ? { note: replaces } : {}) },
             !nothingOn && { label: t('Play it next'), icon: ArrowUpToLine, onSelect: () => onAdd(true) },
             !nothingOn && { label: t('Add to the queue'), icon: ListPlus, onSelect: () => onAdd(false) },
           ],

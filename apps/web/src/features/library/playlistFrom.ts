@@ -19,9 +19,10 @@ export async function* videosIn(playlist: string): AsyncGenerator<VideoCard[]> {
 
 /** What a player has to know of a video in a playlist. */
 export type Following = Pick<VideoCard, 'key' | 'title' | 'thumb' | 'length'>;
-/** A playlist from this video on, as it plays: without what's hidden or can't be opened. Without a key, all of it. */
-export async function* playlistFrom(playlist: string, key?: string): AsyncGenerator<Following[]> {
-  let begun = !key;
+/** A playlist from this video on, as it plays: without what's hidden or can't be opened, but for the video itself.
+    Without a key, or `whole`: all of it. */
+export async function* playlistFrom(playlist: string, key?: string, whole = !key): AsyncGenerator<Following[]> {
+  let begun = whole;
   for await (const videos of videosIn(playlist)) {
     const at = begun ? 0 : videos.findIndex((video) => video.key === key);
     if (at < 0) continue;

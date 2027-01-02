@@ -2,7 +2,7 @@ import type { Film, Item, NotReady, PlaybackState, QueueState, Someone, Timeline
 import type { Member } from '@sang/room';
 import type { Said } from '@sang/words';
 import { type Ms, positionAt, type Secs } from '../timeline.ts';
-import { emptyQueue, type From } from './queue.ts';
+import { emptyQueue } from './queue.ts';
 import { cannot, waiting } from './waiting.ts';
 
 /** What the room knows of one device as a player. Who it is, the room itself knows. */
@@ -23,6 +23,9 @@ export interface Seat {
   /** Its connection is gone. How far they got is kept already. */
   away: boolean;
 }
+
+/** Where the next film comes from: the queue, or somewhere else. `since`: how many entries the queue had had by then. */
+export type From = { from: 'new'; since: number } | { from: 'queue'; id: string };
 
 /** A film being opened. */
 export interface Opening {

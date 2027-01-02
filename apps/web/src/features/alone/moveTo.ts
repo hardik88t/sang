@@ -15,9 +15,12 @@ export async function moveTo(id: string, { playback }: AloneSession, go: () => P
   const others = client.people.get().length > 1;
   const { film } = player.room.get();
   if (!film || !others) return goOn(player, taken);
-  const { item, queue } = taken.along;
+  const { item, queue, pos } = taken.along;
   player.ask({ do: 'add', items: [item, ...(queue?.items ?? [])] });
-  say(t('In the queue: {title}', { title: item.title }), {
-    action: { label: t('Play it now'), onClick: () => void goOn(player, taken) },
-  });
+  // It's in the room's queue by now, which stays as it is.
+  const play = () => {
+    const mine = player.room.get().queue?.items.findLast(({ key }) => key === item.key);
+    if (mine) void goOn(player, taken, { do: 'jump', item: mine.id, ...(pos ? { pos } : {}) });
+  };
+  say(t('In the queue: {title}', { title: item.title }), { action: { label: t('Play it now'), onClick: play } });
 }

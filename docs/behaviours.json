@@ -24,7 +24,8 @@
   {
     "id": "Q-110",
     "area": "queue",
-    "does": "Play all puts a playlist’s videos ahead of what’s waiting, in order, with one line in the chat"
+    "does": "Play all puts a playlist’s videos ahead of what’s waiting, in order, with one line in the chat",
+    "dropped": "Playing a playlist starts a new queue, as on YouTube, and the page says so first. Adding it puts it at the end."
   },
   {
     "id": "Q-111",
@@ -942,7 +943,7 @@
   {
     "id": "Q-377",
     "area": "queue",
-    "does": "the room’s queue: saves what plays, then the queue, each once, and says how many can’t be saved"
+    "does": "the room’s queue: saves all of it in its order, each once, and says how many can’t be saved"
   },
   {
     "id": "Q-378",

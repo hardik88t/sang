@@ -64,6 +64,7 @@ export function RoomScreen({ query, mini }: { query: URLSearchParams; mini: bool
       running={on && playing}
       mini={mini}
       queued={on ? NEXT.length : 0}
+      place={{ at: on ? 1 : 0, of: on ? NEXT.length + 1 : 0, name: on ? 'Rainy days' : undefined }}
       menu={roomMenu({
         addVideos: nope,
         playLink: nope,

@@ -10,7 +10,7 @@ import { useStage } from '@/screens/room/stage.ts';
 import { UpNext } from '@/screens/room/UpNext.tsx';
 import type { Saving } from '@/shell/sheets.ts';
 import { count, later, span, useBackLayer } from '@/ui';
-import { keepable } from '../../queue/order.ts';
+import { keepable, rowsOf } from '../../queue/order.ts';
 import type { QueueActionsProps, QueuePanelProps } from '../../queue/QueuePanel.tsx';
 import { useCards } from '../../queue/useCards.ts';
 import type { Playback } from '../playback.ts';
@@ -64,6 +64,7 @@ type Slots = Pick<
   | 'running'
   | 'busy'
   | 'queued'
+  | 'place'
   | 'stage'
   | 'controls'
   | 'notice'
@@ -134,6 +135,11 @@ export function useFilm(o: FilmOptions): {
       running: Boolean(view?.running) && !pausedHere,
       busy: busy || adding !== null,
       queued: queue?.items.length ?? 0,
+      place: {
+        at: now ? (queue?.earlier.length ?? 0) + 1 : 0,
+        of: queue ? rowsOf(queue).length : 0,
+        name: queue?.name,
+      },
       stage:
         (film || opening) && o.instead ? (
           o.instead

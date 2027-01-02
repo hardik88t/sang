@@ -31,7 +31,7 @@ test('a pasted Drive folder opens in the order of its episodes, and its films wa
   await wake(page);
   await page.getByRole('main').getByRole('button', { name: 'Queue, 2 waiting' }).first().click();
   const rows = page.getByRole('list', { name: 'Queue', exact: true }).getByRole('listitem');
-  await expect(rows).toHaveText([/Tide 1\b.*Playing now/, /Tide 2\b/, /Tide 10/]);
+  await expect(rows).toHaveText([/Tide 1Playing now/, /Tide 2Added/, /Tide 10Added/]);
   for (const row of await rows.all()) {
     await expect(row).toContainText('1:00');
     await expect(row.locator('img')).toBeVisible();
@@ -56,9 +56,9 @@ test('a pasted Drive folder opens in the order of its episodes, and its films wa
     await expect.poll(() => plays(page)).toBe(true);
   };
   await rows.nth(2).getByRole('button').first().click();
-  await on([/Tide 1\b/, /Tide 2\b/, /Tide 10.*Playing now/]);
+  await on([/Tide 1Added/, /Tide 2Added/, /Tide 10Playing now/]);
   await rows.nth(0).getByRole('button').first().click();
-  await on([/Tide 1\b.*Playing now/, /Tide 2\b/, /Tide 10/]);
+  await on([/Tide 1Playing now/, /Tide 2Added/, /Tide 10Added/]);
 
   // Nothing waits any more, and the folder goes on after this one.
   await pick('Empty the queue');

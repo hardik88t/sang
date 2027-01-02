@@ -144,8 +144,7 @@
 /* A smiley at the message's corner: with a mouse only over the message */
 .sang-chat-smiley {
   position: absolute;
-  top: 0;
-  right: 3.5px;
+  inset: 0 3.5px auto auto;
   display: grid;
   place-items: center;
   width: 31.5px;

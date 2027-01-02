@@ -248,9 +248,12 @@ html:not(:lang(gu)) .hello > [lang="gu"],
   }
 }
 
-/* What's on, among the buttons on the film: a faint circle round its icon, smaller than what a finger can hit. */
+/* What's on, among the buttons on the film: a faint circle round its icon, smaller than what a finger can hit.
+   A picture and no gradient: drawing that one brings the emulated Android 14 down with all that runs on it. */
 @utility film-on {
-  background-image: radial-gradient(circle, rgb(255 255 255 / 0.25) 16px, transparent 16.5px);
+  background:
+    center / 32px no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'%3E%3Ccircle cx='1' cy='1' r='1' fill='%23fff' fill-opacity='.25'/%3E%3C/svg%3E");
 }
 @utility tap {
   /* The hit area reaches 44 px on touch, whatever the thing looks like. */

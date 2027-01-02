@@ -77,7 +77,10 @@ export function Segments<T extends string>({ label, value, options, onChange, sn
         <Radio.Root
           key={o.value}
           value={o.value}
-          className="tap grid h-9 cursor-pointer place-items-center rounded-full px-3 font-semibold text-label text-muted transition-colors duration-(--quick) data-checked:bg-text data-checked:text-bg"
+          className={cx(
+            'tap grid h-9 cursor-pointer place-items-center rounded-full font-semibold text-label text-muted transition-colors duration-(--quick) data-checked:bg-text data-checked:text-bg',
+            snug ? 'px-2.5' : 'px-3',
+          )}
         >
           {o.label}
         </Radio.Root>

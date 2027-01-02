@@ -39,6 +39,12 @@ const onArc = (list, cx, cy, r, a0, a1, s, big) =>
 const P = Math.PI;
 const rest = (x, y, e = '❤️', s = 46) => `<div class="btn" style="left:${x - s / 2}px;top:${y - s / 2}px;width:${s}px;height:${s}px"></div>${E(e, s * 0.5, x, y, { o: 0.95 })}`;
 
+const fan = (w, h, cx, cy, [r1, r2], [ra, rb], inner, outer, big) => {
+  const at = (r, i, n) => { const a = P * (1.07 + (0.36 * i) / (n - 1)); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+  const put = (list, r, s) => list.map((e, i) => (list === outer && i === big ? '' : E(e, s, ...at(r, i, list.length)))).join('');
+  return ring(w, h, cx, cy, r1, r2, P, P * 1.5) + put(inner, ra, 25) + put(outer, rb, 27) + finger(...at(rb, big, outer.length), 46) +
+    E(outer[big], 58, ...at(rb + 66, big, outer.length), { css: 'filter:drop-shadow(0 6px 10px #0009)' });
+};
 const IN = ['😂', '😍', '😱', '🔥', '❤️'];
 const OUT = ['👏', '🍿', '💀', '🎉', '👀', '🥳', '😭', '💋'];
 const designs = [
@@ -46,22 +52,22 @@ const designs = [
     key: '1-thumb-fan', name: '1  Thumb fan',
     say: 'One small button rests in the corner. Press it and your emojis open around your thumb. Slide to one and let go, or turn the fan to see more.',
     a: ['At rest', side('a1', rest(871, 366))],
-    b: ['Open', side('a2', ring(915, 412, 885, 382, 72, 222, P, P * 1.5) + onArc(IN, 885, 382, 104, P * 1.02, P * 1.48, 25) + onArc(OUT, 885, 382, 168, P * 1.01, P * 1.49, 27, 3) + rest(871, 366, '❤️') + finger(776, 232) + float('🎉', 52, 560, 150, 'You', -8) + float('😂', 30, 300, 190, 'Ravi', 6))],
-    c: up('a3', ring(412, 915, 380, 866, 62, 196, P, P * 1.5) + onArc(IN, 380, 866, 92, P * 1.02, P * 1.48, 23) + onArc(OUT.slice(0, 7), 380, 866, 150, P * 1.01, P * 1.49, 25, 2) + rest(380, 866, '❤️', 42) + finger(254, 768), float('💀', 40, 150, 120, 'You', -6) + float('😂', 26, 232, 168, 'Ravi', 5)),
+    b: ['Open', side('a2', fan(915, 412, 915, 412, [98, 236], [132, 198], IN, OUT, 3) + rest(871, 366) + float('🎉', 52, 560, 150, 'You', -8) + float('😂', 30, 300, 190, 'Ravi', 6))],
+    c: up('a3', fan(412, 915, 412, 900, [78, 208], [108, 172], IN.slice(0, 4), OUT.slice(0, 7), 3) + rest(378, 866, '❤️', 42), float('🎉', 40, 150, 120, 'You', -6) + float('😂', 26, 232, 168, 'Ravi', 5)),
   },
   {
     key: '2-shelf', name: '2  Shelf',
-    say: 'Emojis stand on the film’s own line, with no box behind them. The one you press jumps up, and everyone’s reactions stay on the line where they happened.',
+    say: 'Emojis stand on the film’s own line, with no box behind them. The one under your finger jumps up, like a wave, and flies when you let go.',
     a: ['At rest', side('b1', shelf(915, 388, 34, 0.55, 20))],
     b: ['In use', side('b2', shelf(915, 372, 40, 1, 26, 6) + float('🍿', 50, 498, 196, 'You', 7) + float('😍', 30, 268, 222, 'Asha', -6))],
-    c: up('b3', `<div class="seam" style="top:232px"></div>` + shelf(412, 232, 42, 1, 27, 3, 8) + finger(190, 246), float('🔥', 38, 186, 118, 'You', 4)),
+    c: up('b3', `<div class="seam" style="top:232px"></div>` + shelf(412, 232, 42, 1, 27, 3, 8) + finger(185, 218, 44), float('🔥', 36, 120, 96, 'You', 4)),
   },
   {
     key: '3-two-thumbs', name: '3  Two thumbs',
-    say: 'Half your emojis curve around each thumb, so nobody has to let go of the phone. They fade almost away when you aren’t using them.',
+    say: 'Half your emojis curve around each thumb, so you never let go of the phone. They fade almost away when you aren’t using them.',
     a: ['At rest', side('c1', thumbs(915, 412, 0.3))],
-    b: ['In use', side('c2', thumbs(915, 412, 1, 2) + finger(104, 262) + float('😱', 50, 306, 168, 'You', -7) + float('👏', 32, 596, 214, 'Ravi', 6))],
-    c: up('c3', thumbsUp(), float('👏', 40, 206, 128, 'You', 5)),
+    b: ['In use', side('c2', thumbs(915, 412, 1, 2) + float('😱', 50, 306, 168, 'You', -7) + float('👏', 32, 596, 214, 'Ravi', 6))],
+    c: up('c3', thumbsUp(), float('🔥', 40, 206, 128, 'You', 5)),
   },
   {
     key: '4-slingshot', name: '4  Slingshot',
@@ -79,28 +85,21 @@ function shelf(w, y, step, o, s, big = -1, n = 15) {
     list.map((e, i) => {
       const d = big < 0 ? 9 : Math.abs(i - big);
       const k = d === 0 ? 1.9 : d === 1 ? 1.35 : d === 2 ? 1.12 : 1;
-      return E(e, s * k, x0 + i * step, y - 4 - (s * k) / 2 - (d === 0 ? 12 : 0), { o, css: 'filter:drop-shadow(0 2px 4px #0008)' });
-    }).join('') + (big >= 0 && w > 500 ? finger(x0 + big * step, y - 6) : '');
+      return E(e, s * k, x0 + i * step, y - 4 - (s * k) / 2 - (d === 0 ? 42 : d === 1 ? 10 : 0), { o, css: 'filter:drop-shadow(0 2px 4px #0008)' });
+    }).join('') + (big >= 0 && w > 500 ? finger(x0 + big * step, y - 16, 46) : '');
+}
+function curve(list, flip, mark, w, x0, y0, r, o = 1) {
+  return list.map((e, i) => {
+    const a = -P * 0.43 + (P * 0.43 * i) / (list.length - 1);
+    const pos = (q) => { const x = x0 + q * Math.cos(a); return [flip ? w - x : x, y0 + q * Math.sin(a)]; };
+    return mark === i ? finger(...pos(r), 46) + E(e, 54, ...pos(r + 58), { css: 'filter:drop-shadow(0 4px 8px #0008)' }) : E(e, 28, ...pos(r), { o, css: 'filter:drop-shadow(0 2px 5px #000a)' });
+  }).join('');
 }
 function thumbs(w, h, o, big = -1) {
-  const l = ['😂', '😍', '😱', '🥳', '❤️'], r = ['👏', '🔥', '🍿', '💀', '👀'];
-  const col = (list, flip, mark) => list.map((e, i) => {
-    const a = -P * 0.5 + (P * 0.5 * i) / (list.length - 1);
-    const at = mark === i ? 152 : 128;
-    const x = 20 + at * Math.cos(a), y = h - 32 + at * Math.sin(a) ;
-    return E(e, mark === i ? 52 : 28, flip ? w - x : x, y, { o, css: 'filter:drop-shadow(0 2px 5px #000a)' });
-  }).join('');
-  return col(l, false, big) + col(r, true, -1);
+  return curve(['😂', '😍', '😱', '🥳', '❤️'], false, big, w, 6, h - 30, 140, o) + curve(['👏', '🔥', '🍿', '💀', '👀'], true, -1, w, 6, h - 30, 140, o);
 }
 function thumbsUp() {
-  const l = ['😂', '😍', '😱', '❤️'], r = ['👏', '🔥', '🍿', '💀'];
-  const col = (list, flip, mark) => list.map((e, i) => {
-    const a = -P * 0.5 + (P * 0.5 * i) / (list.length - 1);
-    const at = mark === i ? 142 : 118;
-    const x = 22 + at * Math.cos(a), y = 822 + at * Math.sin(a);
-    return E(e, mark === i ? 50 : 28, flip ? 412 - x : x, y);
-  }).join('');
-  return col(l, false, -1) + col(r, true, 1) + finger(412 - 92, 728);
+  return curve(['😂', '😍', '😱', '❤️'], false, -1, 412, 8, 822, 128) + curve(['👏', '🔥', '🍿', '💀'], true, 1, 412, 8, 822, 128);
 }
 function sling(A, B, F, T, w, h) {
   const M = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];

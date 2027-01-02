@@ -72,7 +72,7 @@ export function SidePanel({
               <h2 className="flex min-w-0 flex-1 items-baseline gap-1.5 font-voice text-heading">
                 {t(NAMES[side])}
                 <span className="numbers shrink-0 font-sans text-label text-muted">{number[side]}</span>
-                {side === 'queue' && place.name && (
+                {side === 'queue' && place.name && layout !== 'side' && (
                   <span className="truncate font-normal font-sans text-label text-muted">· {place.name}</span>
                 )}
               </h2>

@@ -16,11 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: plain, gpu: swiftshader_indirect, more: "" }
-          - { name: no-audio, gpu: swiftshader_indirect, more: "-no-audio" }
-          - { name: swangle, gpu: swangle_indirect, more: "" }
-          - { name: swiftshader, gpu: swiftshader, more: "" }
-          - { name: before, gpu: swiftshader_indirect, more: "", web: "5363f1e" }
+          - { name: circle, css: "background: center / 32px no-repeat url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'%3E%3Ccircle cx='1' cy='1' r='1' fill='%23fff' fill-opacity='.25'/%3E%3C/svg%3E\");" }
+          - { name: none, css: "background-color: rgb(255 255 255 / 0.25);" }
+          - { name: list-batch, web: "41eb090" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { fetch-depth: 0 }
@@ -33,9 +31,18 @@ jobs:
       - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - if: matrix.web
         run: cd .. && git checkout ${{ matrix.web }} -- apps packages
+      - if: matrix.css
+        env: { CSS: "${{ matrix.css }}" }
+        run: |
+          python3 - <<'P'
+          import os,re
+          p='../apps/web/src/ui/theme.css'; t=open(p).read()
+          n=re.sub(r"  background-image: radial-gradient\(circle, rgb\(255 255 255 / 0.25\) 16px, transparent 16.5px\);", lambda m: "  "+os.environ["CSS"], t)
+          assert n!=t; open(p,'w').write(n)
+          P
       - uses: ./.github/actions/setup
       - run: test/site.sh
-      - env: { GPU: "${{ matrix.gpu }}", MORE: "${{ matrix.more }}" }
+      - env: { GPU: swiftshader_indirect }
         run: |
           source test/start.sh 34
           "$sdk/emulator/emulator" -version | head -1

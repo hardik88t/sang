@@ -1,4 +1,4 @@
-import type { Taken } from '../queue/bring.ts';
+import type { Taken } from '../queue/carry.ts';
 import { forgetKept, KEPT } from './kept.ts';
 
 // What was on when the page closed, so that one that loads again goes on at the same second with the same queue.

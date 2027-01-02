@@ -22,7 +22,8 @@ import {
 } from '@/ui';
 import { kindOf } from '../library/pasted.ts';
 import type { Player } from '../playback/player/player.ts';
-import { bring, itemOf, openLink, type Way } from './bring.ts';
+import { bring, openLink, type Way } from './bring.ts';
+import { itemOf } from './carry.ts';
 import { PlayOrAdd, Replaces, replaces } from './PlayOrAdd.tsx';
 import { useCatalogue } from './useCatalogue.ts';
 

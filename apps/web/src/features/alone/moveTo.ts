@@ -1,7 +1,7 @@
 import { t } from '@sang/words';
 import type { AloneSession } from '@/app/room.ts';
 import { say } from '@/ui';
-import { goOn, joined, take } from '../queue/bring.ts';
+import { goOn, joined, take } from '../queue/carry.ts';
 import { enterRoom } from '../room/enter.ts';
 
 /** Takes what someone watches alone into a room, and them with it. What others watch there goes on. */

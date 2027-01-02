@@ -122,7 +122,7 @@ test('a link in the chat asks too while others wait', async ({ world, person }) 
   await comeIn((await asha.makeRoom()).id, asha);
   await showList(asha, id);
   await runsPast(0, page);
-  const text = page.getByRole('textbox', { name: 'Message' });
+  const text = page.getByRole('textbox', { name: 'Chat message' });
   await text.fill(world.films.add(`${asha.name}/Ferry.mp4`, makeFilm('one minute').file));
   await text.press('Enter');
   await page.getByRole('log', { name: 'Chat' }).getByRole('button', { name: 'Play', exact: true }).click();

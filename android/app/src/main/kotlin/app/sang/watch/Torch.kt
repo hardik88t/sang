@@ -8,6 +8,8 @@ import android.hardware.camera2.CameraCharacteristics.LENS_FACING
 import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.Looper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The phone's light. It needs no permission. Android turns it off by itself when the app is closed. */
 class Torch(context: Context) {
@@ -24,7 +26,7 @@ class Torch(context: Context) {
     val possible get() = lamp != null
 
     /** Also when the phone's own button for it was pressed, or a camera took it away. */
-    private var on = false
+    @Volatile private var on = false
     private val watch = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
             if (cameraId == lamp) on = enabled
@@ -39,15 +41,16 @@ class Torch(context: Context) {
 
     fun stop() = cameras.unregisterTorchCallback(watch)
 
-    /** Many phones refuse while a camera is open. Then it stays as it is, and nobody needs to hear of it. */
-    fun turn(): Boolean {
-        val id = lamp ?: return false
+    /** Many phones refuse while a camera is open. Then it stays as it is, and nobody needs to hear of it.
+        A busy camera can take its time, so the screen doesn't wait for it. */
+    suspend fun turn(): Boolean = withContext(Dispatchers.IO) {
+        val id = lamp ?: return@withContext false
         try {
             cameras.setTorchMode(id, !on)
             on = !on
         } catch (_: CameraAccessException) {
         } catch (_: IllegalArgumentException) {
         }
-        return on
+        on
     }
 }

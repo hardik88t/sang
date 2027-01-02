@@ -144,8 +144,7 @@
 /* A smiley at the message's corner: with a mouse only over the message */
 .sang-chat-smiley {
   position: absolute;
-  top: 0;
-  right: 3.5px;
+  inset: 0 3.5px auto auto;
   display: grid;
   place-items: center;
   width: 31.5px;
@@ -311,7 +310,8 @@
 }
 /* The row is out: a faint circle round the icon, as behind a button on the film (film-on, ui/theme.css). */
 .sang-chat-round[aria-pressed="true"] {
-  background: radial-gradient(circle, color-mix(in srgb, var(--text) 20%, transparent) 14.5px, transparent 15px);
+  padding: 3px;
+  background: color-mix(in srgb, var(--text) 20%, transparent) content-box;
 }
 .sang-chat-composer svg {
   width: 17.5px;
@@ -375,7 +375,7 @@
     background: var(--raised);
   }
   .sang-chat-round[aria-pressed="true"]:hover {
-    background: radial-gradient(circle, color-mix(in srgb, var(--text) 28%, transparent) 14.5px, transparent 15px);
+    background: color-mix(in srgb, var(--text) 28%, transparent) content-box;
   }
   .sang-chat-smiley {
     opacity: 0;

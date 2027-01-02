@@ -120,7 +120,10 @@ In the page, `RoomClient` (`packages/room-client`) connects and comes back by it
   queue, `player.duck`, `player.strain` and `player.costly` are for the call.
 - `useFilm(…)` draws it: spread its `slots` into `RoomFrame`, and put `queue`, `over` and `sheets` in their places.
   `features/room/useRoomFilm.tsx` adds what a room has.
-- `features/queue/bring.ts` puts a link, a video or a playlist into a room. An address can bring one along:
+- The queue (`src/room/queue.ts` in `packages/sync`) is one list with a place in it: `put` starts a new one, `add` goes to its
+  end, `jump` only moves the place. At most 200: then what was on first goes.
+- `features/queue/carry.ts` takes what is on from one player to another. `features/queue/bring.ts` puts a link, a video or a
+  playlist into a room. An address can bring one along:
   `/r/ROOM?add=KEY`, `/r/ROOM?playlist=ID`.
 - **Watching alone** (`features/alone`, `/watch/KEY?list=ID`) is a `localRoom` with the same player and the same frame.
   `watchAlone(me)` makes it, `currentAlone` (`app/room.ts`) holds it, `AloneHost` shows it over any page. A tab has a room or

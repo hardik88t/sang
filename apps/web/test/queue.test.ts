@@ -1,5 +1,6 @@
 import type { QueueItem } from '@sang/protocol';
 import { afterEach, expect, it, vi } from 'vitest';
+import { following } from '../src/features/queue/bring.ts';
 import { nextEpisode } from '../src/features/queue/nextEpisode.ts';
 import { beforeOf, goesOut, keepable, moved, sameEntries } from '../src/features/queue/order.ts';
 
@@ -26,11 +27,40 @@ it('takes a row out when it’s pulled far, or quickly', () => {
   ]);
 });
 
-it('keeps what plays, then the queue, each once, and says how many can’t be kept [Q-377]', () => {
+it('keeps all of it in its order, each once, and says how many can’t be kept [Q-377]', () => {
   const waiting = [item('b'), item('shared:3'), item('a', 'again'), item('c')];
-  expect(keepable({ now: item('a'), items: waiting })).toEqual({ keys: ['a', 'b', 'c'], left: 1 });
-  expect(keepable({ now: item('shared:3'), items: [] })).toEqual({ keys: [], left: 1 });
-  expect(keepable({ now: null, items: [] })).toEqual({ keys: [], left: 0 });
+  const queue = { now: item('a'), items: waiting, earlier: [item('z')] };
+  expect(keepable(queue)).toEqual({ keys: ['z', 'a', 'b', 'c'], left: 1 });
+  expect(keepable({ now: item('shared:3'), items: [], earlier: [] })).toEqual({ keys: [], left: 1 });
+  expect(keepable({ now: null, items: [], earlier: [] })).toEqual({ keys: [], left: 0 });
+});
+
+it('brings a playlist whole around the video it’s begun at, as much as a queue holds', async () => {
+  const all = Array.from({ length: 720 }, (_, i) => ({
+    key: `v${i}`,
+    title: `${i}`,
+    hidden: i === 3,
+    closed: i === 4,
+  }));
+  vi.stubGlobal('fetch', async (path: string) => {
+    const { pathname, searchParams } = new URL(path, 'https://sang.test');
+    if (pathname !== '/api/videos') return Response.json({ name: 'Long one' });
+    const at = Number(searchParams.get('cursor') ?? 0);
+    return Response.json({ videos: all.slice(at, at + 100), next: at + 100 < all.length ? String(at + 100) : null });
+  });
+  const keys = (list: { key: string }[]) => list.map(({ key }) => key);
+  const five = await following('long', 'v5');
+  expect(five.name).toBe('Long one');
+  expect(keys(five.earlier)).toEqual(['v0', 'v1', 'v2']);
+  expect([keys(five.items)[0], five.items.length]).toEqual(['v6', 199]);
+  // Near its end: nothing else comes, and all before it may.
+  const late = await following('long', 'v490');
+  expect([late.earlier.length, keys(late.earlier).at(-1), keys(late.items)[0]]).toEqual([200, 'v489', 'v491']);
+  // Too far down to look at all of it before.
+  const last = await following('long', 'v719');
+  expect([last.items, last.earlier]).toEqual([[], []]);
+  const mixed = await following('long', 'v5', true);
+  expect([mixed.items.length, mixed.earlier, keys(mixed.items).includes('v5')]).toEqual([200, [], false]);
 });
 
 it('knows the next episode only within a folder [Q-379]', async () => {

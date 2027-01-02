@@ -123,6 +123,9 @@ a prop (`look`, `size`, `grow`). `looks` checks every screen for such a pair.
   name. So the window has no tabs: the queue and the people have a heading with a button to close them, the chat only that
   button, over its first lines. What is done with all of the queue, and a plus for more, stand in its heading. A finger closes each of them too: aside beside the film, down under it.
 - **The queue is one list**: what was on, what is on, what comes next. Picking one changes only which one is on, never the order.
+  Only the one that's on looks different, and its heading says where that is: 4 / 57. Any of them can be moved.
+- **Playing something new takes the place of the queue.** So wherever something is picked while others wait, it's said beside
+  the button, and adding it to the end is offered too. A playlist comes whole, also when it's begun in its middle.
 - **At the film's top right lies nothing but one circle**: how much of the film is saved here, until all of it is. A tap pauses
   that. The call's circles start there too, over it, and a touch on one of them is theirs. Lock, settings and captions sit along the bottom.
 - The frame decides when the controls go (2.2 s, never while `running` is false or `busy`) and what is open beside the film.

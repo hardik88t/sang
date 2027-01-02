@@ -51,7 +51,7 @@ export function useFilmNotice({ player, alone, people: here, reasons }: Playback
     return (
       <>
         <span className="min-w-0 truncate">{t('Next: {title}', { title: next.title })}</span>
-        <Do onClick={() => player.ask({ do: 'put', item: next, play: true })}>{t('Play it')}</Do>
+        <Do onClick={() => player.ask({ do: 'add', items: [next] })}>{t('Play it')}</Do>
       </>
     );
   if (alone) return null;

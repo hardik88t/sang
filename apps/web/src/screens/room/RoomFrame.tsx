@@ -4,7 +4,7 @@ import { cx, EDGE, type MenuGroups, useSideSwipe } from '@/ui';
 import { type RoomLayout, useAppHeight, useOnlyFilm, useRoomLayout } from './layout.ts';
 import { MiniFilm, useCorner } from './MiniFilm.tsx';
 import { FilmBar, type FilmHead, FilmLine, RoomBar, type RoomHead, RoomLine } from './RoomBar.tsx';
-import { SidePanel, type SideParts } from './SidePanel.tsx';
+import { type QueuePlace, SidePanel, type SideParts } from './SidePanel.tsx';
 import { type Stage, StageContext, useAwake, useSide } from './stage.ts';
 
 export interface RoomFrameProps {
@@ -24,7 +24,9 @@ export interface RoomFrameProps {
   /** The whole window is the app's small one, over other apps. */
   alone?: boolean;
   menu: MenuGroups;
+  /** How many wait. */
   queued: number;
+  place: QueuePlace;
 
   /** The player, or `NoFilm`. Fills the box it gets. */
   stage: ReactNode;
@@ -289,7 +291,7 @@ export function RoomFrame(p: RoomFrameProps) {
           )}
           {...(look === 'side' ? swipe : {})}
         >
-          <SidePanel parts={p.side} actions={p.sideActions} queued={p.queued} here={p.room?.here.length ?? 0} />
+          <SidePanel parts={p.side} actions={p.sideActions} place={p.place} here={p.room?.here.length ?? 0} />
         </aside>
       </section>
       {p.circles}

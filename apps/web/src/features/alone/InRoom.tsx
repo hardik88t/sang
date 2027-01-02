@@ -7,6 +7,7 @@ import { useStore } from '@/app/useStore.ts';
 import { Button, Page, Still } from '@/ui';
 import { videoQuery } from '../library/queries.ts';
 import { bring, type Way } from '../queue/bring.ts';
+import { Replaces } from '../queue/PlayOrAdd.tsx';
 
 interface Props {
   room: RoomSession;
@@ -45,6 +46,7 @@ export function InRoom({ room, pick, onAlone, onClose }: Props) {
           <Button wide icon={Play} busy={busy('now')} onClick={() => toRoom.mutate('now')}>
             {t('Play it now for everyone')}
           </Button>
+          <Replaces player={room.playback.player} />
           <Button wide icon={UserRound} onClick={onAlone}>
             {t('Leave the room and watch alone')}
           </Button>

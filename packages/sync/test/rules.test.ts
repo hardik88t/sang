@@ -148,7 +148,7 @@ describe.each([
     s.ask(bob, { do: 'put', item: { key: 'url:w', title: '' } });
     expect(brought('url:w')).toEqual(['bob']);
     await answers();
-    expect(brought('url:y')).toEqual(['bob', 'ann']); // it was on before
+    expect(brought('url:y')).toEqual([]); // it went with the old queue
     expect(brought('url:y', 'eve')).toEqual([]);
     expect(brought('url:z')).toEqual([]);
   });

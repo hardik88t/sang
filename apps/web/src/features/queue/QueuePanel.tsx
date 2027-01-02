@@ -1,4 +1,4 @@
-import type { QueueItem } from '@sang/protocol';
+import type { QueueItem, QueueState } from '@sang/protocol';
 import { t } from '@sang/words';
 import { ArrowUpToLine, GripVertical, ListPlus, ListX, Play, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -6,7 +6,7 @@ import { useStore } from '@/app/useStore.ts';
 import { useStage } from '@/screens/room/stage.ts';
 import { cx, IconButton, type MenuGroups, MoreMenu, type RowHandle, Still, useRowDrag } from '@/ui';
 import type { Player } from '../playback/player/player.ts';
-import { beforeOf, byWhom, moved, sameEntries } from './order.ts';
+import { beforeOf, byWhom, moved, rowsOf, sameEntries } from './order.ts';
 import type { FilmCard } from './useCards.ts';
 import { useSwipeOut } from './useSwipeOut.ts';
 
@@ -22,10 +22,11 @@ export interface QueuePanelProps {
 /** The room says no, or nothing: after this long the list is again as the room has it. */
 const AGREE_MS = 2_500;
 
-/** One list: what was on, what is on now, and what comes next. Everyone in the room may change it. */
+/** One list: what was on, what is on now, and what comes next. All of it stays where it is until someone moves it, and
+    everyone in the room may. */
 export function QueuePanel({ player, me, alone, cards }: QueuePanelProps) {
   const { queue } = useStore(player.room);
-  const [mine, setMine] = useState<{ rows: QueueItem[]; was: readonly QueueItem[] } | null>(null);
+  const [mine, setMine] = useState<{ rows: QueueItem[]; was: QueueState } | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const nowAt = useRef<string | null>(null);
   useEffect(() => {
@@ -45,13 +46,14 @@ export function QueuePanel({ player, me, alone, cards }: QueuePanelProps) {
     nowAt.current = on;
   }, [on]);
 
-  const items = queue?.items ?? [];
-  const rows = mine && mine.was === items && sameEntries(mine.rows, items) ? mine.rows : items;
+  const all = queue ? rowsOf(queue) : [];
+  const rows = mine && mine.was === queue && sameEntries(mine.rows, all) ? mine.rows : all;
+  const at = rows.findIndex((item) => item.id === on);
   const move = (from: number, to: number) => {
     const next = moved(rows, from, to);
     const item = next[to];
-    if (!item) return;
-    setMine({ rows: next, was: items });
+    if (!item || !queue) return;
+    setMine({ rows: next, was: queue });
     player.ask({ do: 'move', item: item.id, before: beforeOf(next, to) });
   };
   const drag = useRowDrag({
@@ -61,7 +63,6 @@ export function QueuePanel({ player, me, alone, cards }: QueuePanelProps) {
     onMove: move,
   });
   if (!queue) return null;
-  const { now, earlier } = queue;
   const jump = (item: QueueItem) => player.ask({ do: 'jump', item: item.id });
   const out = (item: QueueItem) => player.ask({ do: 'remove', item: item.id });
   const added = (item: QueueItem) => (alone ? null : byWhom(item, me));
@@ -72,7 +73,7 @@ export function QueuePanel({ player, me, alone, cards }: QueuePanelProps) {
     danger: true,
     onSelect: () => out(item),
   });
-  if (!now && !rows.length && !earlier.length)
+  if (!rows.length)
     return (
       <p className="mt-4 text-center text-label text-muted">
         {alone
@@ -82,39 +83,36 @@ export function QueuePanel({ player, me, alone, cards }: QueuePanelProps) {
     );
   return (
     <ul ref={list} aria-label={t('Queue')} className="pt-1">
-      {earlier.map((item) => (
-        <Row
-          key={item.id}
-          item={item}
-          card={cards.get(item.key)}
-          sub={added(item)}
-          does={does}
-          onPlay={() => jump(item)}
-          onOut={() => out(item)}
-          menu={[[{ label: t('Play it now'), icon: Play, onSelect: () => jump(item) }], [takeOut(item)]]}
-        />
-      ))}
-      {now && <Row key={now.id} item={now} card={cards.get(now.key)} sub={added(now)} on />}
       {rows.map((item, i) => (
         <Row
           key={item.id}
           item={item}
           card={cards.get(item.key)}
           sub={added(item)}
-          does={does}
-          onPlay={() => jump(item)}
-          onOut={() => out(item)}
           handle={rows.length > 1 ? { of: drag.handle, at: i } : undefined}
           held={drag.dragging === i}
           moving={drag.dragging >= 0}
           shift={drag.shift(i)}
-          menu={[
-            [
-              { label: t('Play it now'), icon: Play, onSelect: () => jump(item) },
-              i > 0 && { label: t('Play it next'), icon: ArrowUpToLine, onSelect: () => move(i, 0) },
-            ],
-            [takeOut(item)],
-          ]}
+          {...(i === at
+            ? { on: true }
+            : {
+                does,
+                onPlay: () => jump(item),
+                onOut: () => out(item),
+                menu: [
+                  [
+                    { label: t('Play it now'), icon: Play, onSelect: () => jump(item) },
+                    at >= 0 &&
+                      i !== at + 1 && {
+                        label: t('Play it next'),
+                        icon: ArrowUpToLine,
+                        // One from above leaves a gap, and the film that's on moves up into it.
+                        onSelect: () => move(i, i < at ? at : at + 1),
+                      },
+                  ],
+                  [takeOut(item)],
+                ],
+              })}
         />
       ))}
     </ul>
@@ -124,7 +122,7 @@ export function QueuePanel({ player, me, alone, cards }: QueuePanelProps) {
 export interface QueueActionsProps {
   player: Player;
   onAdd: () => void;
-  /** Keeps what's on and what waits as a playlist. */
+  /** Keeps all of it as a playlist. */
   onSave?: (() => void) | undefined;
 }
 
@@ -183,22 +181,24 @@ function Row({
   moving?: boolean;
   shift?: number;
 }) {
-  const { layout } = useStage();
-  const swipe = useSwipeOut(layout === 'side', () => onOut?.());
+  // Beside the film of a phone on its side there is little room, and the name needs most of it.
+  const tight = useStage().layout === 'side';
+  const swipe = useSwipeOut(tight, () => onOut?.());
+  const gap = tight ? 'gap-2' : 'gap-3';
   const inside = (
     <>
-      <span className="aspect-video w-24 shrink-0 overflow-hidden rounded-field">
+      <span className={cx('aspect-video shrink-0 overflow-hidden rounded-field', tight ? 'w-16' : 'w-24')}>
         <Still title={item.title} src={card?.thumb ?? null} length={card?.length ?? null} bare size="fill" />
       </span>
       <span className="min-w-0 flex-1 text-left">
         <span className="line-clamp-2 font-semibold text-label leading-5">{item.title}</span>
         {on ? (
-          <span className="flex items-center gap-1.5 font-semibold text-small">
+          <span className="flex items-center gap-1.5 whitespace-nowrap font-semibold text-small">
             <Play size={12} fill="currentColor" aria-hidden />
             {t('Playing now')}
           </span>
         ) : (
-          <span className="block truncate text-muted text-small">{sub}</span>
+          !tight && <span className="block truncate text-muted text-small">{sub}</span>
         )}
       </span>
     </>
@@ -215,12 +215,16 @@ function Row({
       {...(onOut ? swipe : {})}
     >
       {onPlay ? (
-        <button type="button" onClick={onPlay} className="flex h-full min-w-0 flex-1 items-center gap-3 rounded-field">
+        <button
+          type="button"
+          onClick={onPlay}
+          className={cx('flex h-full min-w-0 flex-1 items-center rounded-field', gap)}
+        >
           {inside}
           <span className="sr-only">. {does}</span>
         </button>
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-3">{inside}</div>
+        <div className={cx('flex min-w-0 flex-1 items-center', gap)}>{inside}</div>
       )}
       {menu && <MoreMenu name={item.title} groups={menu} />}
       {handle && (

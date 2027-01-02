@@ -72,10 +72,7 @@ export function PlaylistPage() {
 
   const play = (how: 'all' | 'shuffle') => {
     const some = cards.filter((video) => !video.hidden && !video.closed);
-    // From the first they haven't seen, or from the top when they have seen them all.
-    const first = some.find((video) => !video.watched) ?? some[0];
-    const any = some[Math.floor(Math.random() * some.length)];
-    const start = how === 'all' ? first : any;
+    const start = some[how === 'all' ? 0 : Math.floor(Math.random() * some.length)];
     if (start) go(watchAt(start.key, { list: id, shuffle: how === 'shuffle' }));
   };
   const onMany = (what: Many, ids: readonly string[]) => {

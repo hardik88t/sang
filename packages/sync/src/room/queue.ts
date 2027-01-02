@@ -1,21 +1,42 @@
-// The room's queue: what is on now, what comes after it, and what was on before.
+// The room's queue: one list in one order, and which of it is on. What lies before that was on or was passed by, what
+// lies after it still waits. Picking one changes only which one is on.
 // Videos are named by id, never by place, so two people changing it at once each change what they meant to.
 import { QUEUE_MAX, type QueueItem, type QueueState, SHARED } from '@sang/protocol';
 
 export const emptyQueue = (): QueueState => ({ now: null, items: [], earlier: [] });
 
-/** Where the next film comes from: the queue, further up in it, or somewhere else. */
-export type From = { from: 'new' } | { from: 'queue'; id: string } | { from: 'earlier'; id: string };
+/** A playlist around the film that is on: what comes after it, and what came before. */
+export interface Around {
+  items: QueueItem[];
+  earlier: QueueItem[];
+  name?: string | undefined;
+}
 
-const newest = (list: QueueItem[]) => list.slice(-QUEUE_MAX);
+type Places = Pick<QueueState, 'earlier' | 'now' | 'items'>;
+/** All of it. null is the place of what is on while nothing is. */
+const whole = ({ earlier, now, items }: QueueState) => [...earlier, now, ...items];
+const real = (list: (QueueItem | null)[]) => list.filter((x) => x !== null);
+const cut = (list: (QueueItem | null)[], at: number): Places => ({
+  earlier: real(list.slice(0, at)),
+  now: list[at] ?? null,
+  items: real(list.slice(at + 1)),
+});
 const without = (list: QueueItem[], id: string) => list.filter((x) => x.id !== id);
+/** A film shared from a device can't be opened again, so it doesn't stay. */
+const stays = (x: QueueItem | null) => x !== null && !x.key.startsWith(SHARED);
+
+/** Beside what waits and what is on, there is room for this many. */
+const left = ({ now, items }: QueueState) => Math.max(0, QUEUE_MAX - items.length - (now ? 1 : 0));
+/** Full, it lets go of what was on first. */
+const held = (q: QueueState): QueueState =>
+  q.earlier.length > left(q) ? { ...q, earlier: q.earlier.slice(q.earlier.length - left(q)) } : q;
 
 /** How many of `n` more there is room for. */
-export const fits = (q: QueueState, n: number) => Math.min(n, QUEUE_MAX - q.items.length);
+export const fits = (q: QueueState, n: number) => Math.min(n, left(q));
 
 export const add = (q: QueueState, items: QueueItem[], first = false): QueueState => {
   const more = items.slice(0, fits(q, items.length));
-  return { ...q, items: first ? [...more, ...q.items] : [...q.items, ...more] };
+  return held({ ...q, items: first ? [...more, ...q.items] : [...q.items, ...more] });
 };
 
 export const remove = (q: QueueState, id: string): QueueState => ({
@@ -26,50 +47,39 @@ export const remove = (q: QueueState, id: string): QueueState => ({
 
 /** Puts one before another, or last. As it was if either is gone. */
 export function move(q: QueueState, id: string, before: string | null): QueueState {
-  const item = q.items.find((x) => x.id === id);
-  const rest = without(q.items, id);
-  const at = before === null ? rest.length : rest.findIndex((x) => x.id === before);
-  return item && at >= 0 ? { ...q, items: rest.toSpliced(at, 0, item) } : q;
+  const list = whole(q);
+  const from = list.findIndex((x) => x?.id === id);
+  const item = list[from];
+  if (!item) return q;
+  const rest = list.toSpliced(from, 1);
+  const at = before === null ? rest.length : rest.findIndex((x) => x?.id === before);
+  if (at < 0) return q;
+  const next = rest.toSpliced(at, 0, item);
+  return { ...q, ...cut(next, next.indexOf(q.now)) };
 }
 
-export const clear = (q: QueueState): QueueState => ({ ...q, items: [], earlier: [] });
+export const clear = ({ now }: QueueState): QueueState => ({ ...emptyQueue(), now });
 
-/** The rest of a playlist, around what is on. What waited already comes after it, what was on already before it. */
-export function around(q: QueueState, items: QueueItem[], earlier: QueueItem[]): QueueState {
-  const keys = new Set([...items, ...earlier, ...(q.now ? [q.now] : [])].map((x) => x.key));
-  const others = (list: QueueItem[]) => list.filter((x) => !keys.has(x.key));
-  return add({ ...q, items: others(q.items), earlier: newest([...others(q.earlier), ...earlier]) }, items, true);
+/** This one of the list is on now. null: it isn't in it any more. */
+export function goTo(q: QueueState, id: string): QueueState | null {
+  const list = whole(q).filter((x) => stays(x) || x?.id === id);
+  const at = list.findIndex((x) => x?.id === id);
+  return at < 0 ? null : { ...q, ...cut(list, at) };
 }
 
-/**
- * `item` is on now. What was on goes to the earlier ones, once each. Within the queue the order stays as it is, and only
- * which one is on changes: what lies before it is earlier, what lies after it still waits.
- */
-export function goTo(q: QueueState, item: QueueItem, how: From): QueueState {
-  if (how.from === 'earlier') {
-    const at = q.earlier.findIndex((x) => x.id === how.id);
-    if (at >= 0) {
-      const after = [...q.earlier.slice(at + 1), ...(q.now ? [q.now] : []), ...q.items];
-      return { now: item, items: after.slice(0, QUEUE_MAX), earlier: q.earlier.slice(0, at) };
-    }
-  }
-  const passed =
-    how.from === 'queue'
-      ? q.items.slice(
-          0,
-          Math.max(
-            0,
-            q.items.findIndex((x) => x.id === how.id),
-          ),
-        )
-      : [];
-  // A film shared from a device can't be opened again.
-  const was = q.now && q.now.key !== item.key && !q.now.key.startsWith(SHARED) ? [q.now] : [];
-  const before = [...was, ...passed.filter((x) => x.key !== item.key && x.key !== was[0]?.key)];
-  const earlier = q.earlier.filter((x) => x.key !== item.key && !before.some((b) => b.key === x.key));
-  return {
-    now: item,
-    items: how.from === 'queue' ? without(q.items.slice(passed.length), how.id) : q.items,
-    earlier: newest([...earlier, ...before]),
-  };
-}
+/** Something from outside the list comes on between what was on and what comes next. */
+export const between = (q: QueueState, item: QueueItem): QueueState =>
+  held({ ...q, earlier: [...q.earlier, q.now].filter(stays) as QueueItem[], now: item });
+
+/** The rest of its playlist around what is on. What was added in the meantime comes after. */
+export const around = (q: QueueState, { items, earlier, name }: Around): QueueState =>
+  held({
+    now: q.now,
+    earlier: [...q.earlier, ...earlier],
+    items: [...items, ...q.items].slice(0, QUEUE_MAX - 1),
+    ...(name ? { name } : {}),
+  });
+
+/** A new list takes the place of the old one. `since`: what was added after they asked for it stays. */
+export const startOver = (q: QueueState, now: QueueItem, list: Around, since: number): QueueState =>
+  around({ now, earlier: [], items: q.items.filter(({ id }) => Number(id.slice(1)) > since) }, list);

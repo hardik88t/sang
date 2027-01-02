@@ -10,7 +10,7 @@ import { type AloneFilm, type AloneSession, currentAlone, type Pick, setAlone } 
 import { say } from '@/ui';
 import { startPlayback } from '../playback/playback.ts';
 import { steady } from '../playback/player/player.ts';
-import { following, goOn, itemOf, joined, take } from '../queue/bring.ts';
+import { goOn, itemOf, joined, take } from '../queue/carry.ts';
 import { ownFilms, savePlaceNow } from './films.ts';
 import { readKept, writeKept } from './taken.ts';
 
@@ -50,7 +50,6 @@ export function watchAlone(me: string): AloneSession {
         await goOn(player, kept);
         return;
       }
-      player.ask({ do: 'clear' });
       player.ask({ do: 'put', item: itemOf(found), pos: at ?? found.at, play: true });
     } catch (error) {
       if (newest()) film.set({ is: 'failed', key, text: sentence(error) });
@@ -58,10 +57,11 @@ export function watchAlone(me: string): AloneSession {
     }
     if (!list) return;
     try {
-      const { items, name } = await following(list, key, shuffle);
-      if (newest() && items.length) player.ask({ do: 'add', items, ...(name ? { name } : {}) });
+      const { following } = await import('../queue/bring.ts');
+      const { items, earlier, name } = await following(list, key, shuffle);
+      if (newest()) player.ask({ do: 'around', items, earlier, ...(name ? { name } : {}) });
     } catch {
-      if (newest()) say(t('What comes after it couldn’t be found'), { bad: true });
+      if (newest()) say(t('The rest of the playlist couldn’t be found'), { bad: true });
     }
   }
 

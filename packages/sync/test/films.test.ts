@@ -163,53 +163,120 @@ describe.each([
       expect(keys(room.queue().earlier)).toBe('two');
     });
 
-    it('a playlist goes ahead of what waits already, which stays, each video once [Q-110]', () => {
+    const list = (room: House) => {
+      const q = room.queue();
+      return [keys(q.earlier), q.now?.key, keys(q.items)];
+    };
+    const series = (a: Device, on: string, earlier: string[], after: string[]) =>
+      a.client.ask({
+        do: 'put',
+        item: { key: on, title: on.toUpperCase() },
+        queue: { items: items(...after), earlier: items(...earlier), name: 'Series' },
+      });
+
+    it('something new takes the place of the whole queue, and what was added while it opened stays', () => {
       const { world, room, a, b } = setup();
-      b.client.ask({ do: 'put', item: { key: 'first', title: 'FIRST' } });
+      series(a, 'three', ['one', 'two'], ['four']);
       world.run(1_000);
-      b.client.ask({ do: 'add', items: items('hers', 'five') });
+      b.client.ask({ do: 'add', items: items('hers') });
       world.run(500);
-      const series = (on: string, earlier: string[], after: string[]) => {
-        a.client.ask({
-          do: 'put',
-          item: { key: on, title: on.toUpperCase() },
-          queue: { items: items(...after), earlier: items(...earlier), name: 'Series' },
-        });
-        world.run(1_000);
-        const { queue, said } = { queue: room.queue(), said: room.said.at(-1) };
-        return [keys(queue.earlier), queue.now?.key, keys(queue.items), said];
-      };
-      expect(series('three', ['two'], ['four', 'five', 'six'])).toEqual([
-        'first two',
-        'three',
-        'four five six hers',
-        'Asha queued 3 videos from Series',
-      ]);
-      expect(series('five', ['two', 'three', 'four'], ['six']).slice(0, 3)).toEqual([
-        'first two three four',
-        'five',
-        'six hers',
-      ]);
-      // Never past 50, and what waited isn't what goes.
-      const [, , waits] = series(
-        'long',
-        [],
-        Array.from({ length: 80 }, (_, i) => `v${i}`),
-      );
-      expect(waits?.split(' ')).toHaveLength(50);
-      expect(waits).toMatch(/ hers$/);
+      expect(list(room)).toEqual(['one two', 'three', 'four hers']);
+      expect(room.queue().name).toBe('Series');
+
+      room.openMs = () => 2_000;
+      a.put('new');
+      world.run(500);
+      expect(list(room)).toEqual(['one two', 'three', 'four hers']); // until it's open
+      b.client.ask({ do: 'add', items: items('late') });
+      world.run(3_000);
+      expect(list(room)).toEqual(['', 'new', 'late']);
+      expect(room.queue().name).toBeUndefined();
     });
 
-    it('holds 50, and says when no more fit', () => {
+    it('a film that doesn’t open leaves the queue as it was', () => {
       const { world, room, a } = setup();
-      a.client.ask({ do: 'add', items: items(...Array.from({ length: 48 }, (_, i) => `v${i}`)), name: 'Long' });
-      a.client.ask({ do: 'add', items: items('x', 'y', 'z') });
+      series(a, 'two', ['one'], ['three']);
+      world.run(1_000);
+      room.film = () => 'Couldn’t reach that link.';
+      series(a, 'x', [], ['y']);
+      world.run(1_000);
+      expect(list(room)).toEqual(['one', 'two', 'three']);
+    });
+
+    it('the rest of a playlist may come after its film was put on, also while that still opens', () => {
+      const { world, room, a } = setup();
+      a.put('before');
+      a.client.ask({ do: 'add', items: items('old') });
+      world.run(1_000);
+      for (const openMs of [2_000, 10]) {
+        room.openMs = () => openMs;
+        a.put('two');
+        world.run(200);
+        a.client.ask({ do: 'around', items: items('three'), earlier: items('one'), name: 'Series' });
+        world.run(3_000);
+        expect(list(room)).toEqual(['one', 'two', 'three']);
+        expect(room.queue().name).toBe('Series');
+      }
+    });
+
+    it('any of them can be moved, past the one that’s on too, which plays on', () => {
+      const { world, room, a } = setup();
+      series(a, 'three', ['one', 'two'], ['four', 'five']);
+      world.run(1_000);
+      const move = (key: string, before: string | null) => {
+        const { earlier, now, items } = room.queue();
+        const id = (k: string) => must([...earlier, now, ...items].find((x) => x?.key === k)).id;
+        a.client.ask({ do: 'move', item: id(key), before: before && id(before) });
+        world.run(500);
+        return list(room);
+      };
+      expect(move('one', 'four')).toEqual(['two', 'three', 'one four five']);
+      expect(move('five', 'two')).toEqual(['five two', 'three', 'one four']);
+      expect(move('three', null)).toEqual(['five two one four', 'three', '']);
+      expect(move('three', 'five')).toEqual(['', 'three', 'five two one four']);
+      expect(room.opens).toEqual(['three']);
+    });
+
+    it('once the last one is over, what is added starts', () => {
+      const { world, room, a } = setup();
+      a.put('one');
+      world.run(2_000);
+      near(a);
+      world.run(10_000);
+      expect(room.view().over).toBe(true);
+      a.client.ask({ do: 'add', items: items('two', 'three') });
+      world.run(2_000);
+      expect(list(room)).toEqual(['one', 'two', 'three']);
+      expect(room.view()).toMatchObject({ running: true, over: false });
+    });
+
+    it('goes on from a second in one that waits', () => {
+      const { world, room, a } = setup();
+      series(a, 'one', [], ['two', 'three']);
+      world.run(1_000);
+      a.client.ask({ do: 'jump', item: must(room.queue().items[1]).id, pos: 90 });
+      world.run(2_000);
+      expect(list(room)).toEqual(['one two', 'three', '']);
+      expect(room.position()).toBeGreaterThan(90);
+    });
+
+    it('holds 200. What was on first makes room, and it says when no more fit', () => {
+      const { world, room, a } = setup();
+      const many = (n: number, name: string) => Array.from({ length: n }, (_, i) => `${name}${i}`);
+      series(a, 'on', many(100, 'e'), many(97, 'v'));
+      world.run(1_000);
+      a.client.ask({ do: 'add', items: items('x', 'y', 'z', 'last'), name: 'Few' });
+      world.run(500);
+      const q = room.queue();
+      expect([q.earlier.length, q.items.length]).toEqual([98, 101]);
+      expect(q.earlier[0]?.key).toBe('e2');
+      a.client.ask({ do: 'add', items: items(...many(150, 'w')), name: 'Long' });
       a.client.ask({ do: 'add', items: items('late') });
       world.run(500);
-      expect(room.queue().items).toHaveLength(50);
+      expect([room.queue().earlier.length, room.queue().items.length]).toEqual([0, 199]);
       expect(a.refused).toEqual([
-        'Only 2 videos fit in the queue (50 at most).',
-        'The queue is full (50 videos at most).',
+        'Only 98 videos fit in the queue (200 at most).',
+        'The queue is full (200 videos at most).',
       ]);
     });
   });

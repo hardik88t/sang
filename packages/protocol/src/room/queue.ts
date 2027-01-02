@@ -25,7 +25,7 @@ export type Item = z.infer<typeof Item>;
 const Items = z.array(Item).check(z.maxLength(500));
 
 export const QueueCommand = z.discriminatedUnion('do', [
-  /** Puts a film on. `queue`: the rest of its playlist, which comes before what waits already. */
+  /** Puts a film on in place of the whole queue. `queue`: the rest of its playlist. */
   z.object({
     do: z.literal('put'),
     item: Item,
@@ -34,7 +34,8 @@ export const QueueCommand = z.discriminatedUnion('do', [
     queue: z.optional(z.object({ items: Items, earlier: Items, name: z.optional(text(60)) })),
   }),
   z.object({ do: z.literal('next') }),
-  z.object({ do: z.literal('jump'), item: MemberId }),
+  /** `pos`: where it begins. */
+  z.object({ do: z.literal('jump'), item: MemberId, pos: z.optional(Secs) }),
   z.object({
     do: z.literal('add'),
     items: Items.check(z.minLength(1)),
@@ -43,6 +44,8 @@ export const QueueCommand = z.discriminatedUnion('do', [
     /** The playlist they are from. */
     name: z.optional(text(60)),
   }),
+  /** The rest of the playlist of the film that was just put on, when it's only found afterwards. */
+  z.object({ do: z.literal('around'), items: Items, earlier: Items, name: z.optional(text(60)) }),
   z.object({ do: z.literal('move'), item: MemberId, before: z.nullable(MemberId) }),
   z.object({ do: z.literal('remove'), item: MemberId }),
   z.object({ do: z.literal('clear') }),
@@ -62,10 +65,12 @@ export interface QueueItem extends Item {
   id: string;
   by: { account: string; name: string };
 }
+/** One list: `earlier`, `now`, `items`. */
 export interface QueueState {
   now: QueueItem | null;
   items: QueueItem[];
-  /** In the order they were on, the latest last. */
   earlier: QueueItem[];
+  /** The playlist it began with. */
+  name?: string;
 }
 export type QueueOut = { t: 'q.state' } & QueueState;

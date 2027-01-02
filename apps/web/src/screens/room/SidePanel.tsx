@@ -6,6 +6,14 @@ import { type Side, useStage } from './stage.ts';
 
 const NAMES: Record<Side, Phrase> = { chat: 'Chat', queue: 'Queue', people: 'People' };
 
+/** Where in the queue the film is that's on. `at`: 0 while nothing is. */
+export interface QueuePlace {
+  at: number;
+  of: number;
+  /** The playlist it began with. */
+  name?: string | undefined;
+}
+
 /** Alone there is only the queue. */
 export type SideParts = Partial<Record<Side, ReactNode>>;
 
@@ -16,13 +24,13 @@ export type SideParts = Partial<Record<Side, ReactNode>>;
 export function SidePanel({
   parts,
   actions = {},
-  queued,
+  place,
   here,
 }: {
   parts: SideParts;
   /** Beside the name of a part, before the button that closes it. */
   actions?: SideParts | undefined;
-  queued: number;
+  place: QueuePlace;
   here: number;
 }) {
   const { layout, side, setSide } = useStage();
@@ -30,7 +38,11 @@ export function SidePanel({
   const names = (Object.keys(NAMES) as Side[]).filter((name) => name in parts);
   // On an upright window the first part is always there, so it needs no head and nothing to close it with.
   const base = layout === 'upright' ? names[0] : 'chat';
-  const number: Record<Side, number> = { chat: 0, queue: queued, people: here };
+  const number: Record<Side, string | number> = {
+    chat: '',
+    queue: place.at ? `${place.at} / ${place.of}` : place.of || '',
+    people: here || '',
+  };
   return (
     <>
       {side && side === base && !actions[side] && (side !== 'chat' || beside) && (
@@ -57,8 +69,12 @@ export function SidePanel({
         <div data-pulls={side !== base || undefined} className="flex min-h-0 flex-1 touch-pan-y flex-col">
           {(side !== base || actions[side]) && (
             <div className="flex h-12 shrink-0 items-center gap-2 pr-1 pl-4">
-              <h2 className="flex-1 font-voice text-heading">
-                {t(NAMES[side])} <span className="numbers font-sans text-label text-muted">{number[side] || ''}</span>
+              <h2 className="flex min-w-0 flex-1 items-baseline gap-1.5 font-voice text-heading">
+                {t(NAMES[side])}
+                <span className="numbers shrink-0 font-sans text-label text-muted">{number[side]}</span>
+                {side === 'queue' && place.name && layout !== 'side' && (
+                  <span className="truncate font-normal font-sans text-label text-muted">· {place.name}</span>
+                )}
               </h2>
               <div className="flex items-center">
                 {actions[side]}

@@ -46,6 +46,7 @@ function open(d: Step, what: Pick<Opening, 'item' | 'account' | 'how' | 'by'> & 
   d.open(s.opening);
 }
 
+/** Entries are numbered as they come: `q12` is the twelfth. */
 const newItem = ({ s }: Step, item: Item, by: QueueItem['by']): QueueItem => {
   s.items += 1;
   return { id: `q${s.items}`, key: item.key, title: item.title || item.key, by };
@@ -115,20 +116,24 @@ export function opened(d: Step, id: number, got: Extract<OpenedFilm, { ok: true 
   s.opening = null;
   const { ok: _, ...film } = got;
   const by = { account: o.account, name: o.by?.name ?? '' };
-  const known =
-    o.how.from === 'new' ? null : ([...s.queue.items, ...s.queue.earlier].find((x) => x.id === itemId(o)) ?? null);
-  const item = { ...(known ?? newItem(d, o.item, by)), title: got.title };
+  const item = () => newItem(d, o.item, by);
   putOn(d, { ...film, key: o.item.key }, { pos: o.pos, play: o.play });
-  s.queue = line.goTo(s.queue, item, o.how);
-  d.say(o.by ? `${o.by.name} put on ${item.title}` : `Next: ${item.title}`);
-  if (!o.queue) return;
-  const make = (x: Item) => newItem(d, x, by);
-  const items = o.queue.items.map(make);
-  s.queue = line.around(s.queue, items, o.queue.earlier.map(make));
-  const n = s.queue.items.filter((x) => items.includes(x)).length;
-  if (n && o.by) d.say(`${o.by.name} queued ${many(n, o.queue.name)}`);
+  const list = made(d, o.queue, by);
+  const queue =
+    o.how.from === 'new'
+      ? line.startOver(s.queue, item(), list, o.how.since)
+      : (line.goTo(s.queue, o.how.id) ?? line.between(s.queue, item())); // taken out while it opened
+  s.queue = { ...queue, now: queue.now && { ...queue.now, title: got.title } };
+  d.say(o.by ? `${o.by.name} put on ${got.title}` : `Next: ${got.title}`);
+  const n = s.queue.items.filter((x) => list.items.includes(x)).length;
+  if (n && o.by) d.say(`${o.by.name} queued ${many(n, list.name)}`);
 }
-const itemId = (o: Opening) => (o.how.from === 'new' ? '' : o.how.id);
+/** A playlist's videos as entries of the queue. */
+const made = (d: Step, queue: Opening['queue'], by: QueueItem['by']): line.Around => ({
+  ...queue,
+  earlier: queue?.earlier.map((x) => newItem(d, x, by)) ?? [],
+  items: queue?.items.slice(0, QUEUE_MAX).map((x) => newItem(d, x, by)) ?? [],
+});
 
 export function openFailed(d: Step, id: number, why: Said) {
   const { s } = d;
@@ -137,7 +142,7 @@ export function openFailed(d: Step, id: number, why: Said) {
   s.opening = null;
   if (o.by) return d.no(o.by.id, why);
   // The queue moved on by itself: this one goes, and the one after it is tried.
-  s.queue = line.remove(s.queue, itemId(o));
+  if (o.how.from !== 'new') s.queue = line.remove(s.queue, o.how.id);
   d.say(`${o.item.title} didn’t open, so it was left out. ${why}`);
   next(d, null);
 }
@@ -154,7 +159,7 @@ export function changeQueue(d: Step, cmd: QueueCommand, p: Watcher): Said | unde
       open(d, {
         item: cmd.item,
         account: p.account,
-        how: { from: 'new' },
+        how: { from: 'new', since: s.items },
         by,
         pos: cmd.pos ?? 0,
         play: cmd.play !== false,
@@ -165,10 +170,9 @@ export function changeQueue(d: Step, cmd: QueueCommand, p: Watcher): Said | unde
       if (s.queue.items.length) next(d, by);
       return undefined;
     case 'jump': {
-      const ahead = s.queue.items.find((x) => x.id === cmd.item);
-      const item = ahead ?? s.queue.earlier.find((x) => x.id === cmd.item);
+      const item = [...s.queue.items, ...s.queue.earlier].find((x) => x.id === cmd.item);
       if (!item) return 'That video isn’t in the queue any more.';
-      open(d, { item, account: item.by.account, how: { from: ahead ? 'queue' : 'earlier', id: item.id }, by });
+      open(d, { item, account: item.by.account, how: { from: 'queue', id: item.id }, by, pos: cmd.pos ?? 0 });
       return undefined;
     }
     case 'add': {
@@ -178,7 +182,14 @@ export function changeQueue(d: Step, cmd: QueueCommand, p: Watcher): Said | unde
       s.queue = line.add(s.queue, items, cmd.first);
       const what = n === 1 && !cmd.name ? items[0]?.title : many(n, cmd.name);
       d.say(`${p.name} added ${what} to the queue`);
+      if (s.over && !s.opening) next(d, null); // everyone sat at the end of the last one
       return n < cmd.items.length ? `Only ${many(n)} fit in the queue (${QUEUE_MAX} at most).` : undefined;
+    }
+    case 'around': {
+      const list = { items: cmd.items, earlier: cmd.earlier, ...(cmd.name ? { name: cmd.name } : {}) };
+      if (s.opening?.how.from === 'new') s.opening = { ...s.opening, queue: list };
+      else s.queue = line.around(s.queue, made(d, list, own));
+      return undefined;
     }
     case 'move':
       s.queue = line.move(s.queue, cmd.item, cmd.before);
@@ -195,7 +206,7 @@ export function changeQueue(d: Step, cmd: QueueCommand, p: Watcher): Said | unde
       const item = newItem(d, { key: SHARED + p.id, title: cmd.title || 'A video' }, own);
       s.opening = null;
       putOn(d, { key: item.key, title: item.title, kind: 'shared', host: p.id }, { play: true });
-      s.queue = line.goTo(s.queue, item, { from: 'new' });
+      s.queue = line.between(s.queue, item);
       d.say(`${p.name} is sharing ${item.title} from their device`);
       return undefined;
     }

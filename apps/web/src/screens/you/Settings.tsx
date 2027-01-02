@@ -1,16 +1,16 @@
 import { LANGUAGES, type Language, type Phrase, t } from '@sang/words';
-import { Bluetooth, Headphones, Languages, MessageSquare, Moon, Smile, Sparkles, Volume1 } from 'lucide-react';
+import { Bluetooth, Headphones, MessageSquare, Smile, Sparkles, Volume1 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Prefs, SetPref } from '@/app/prefs.ts';
 import {
   Button,
   ChoiceList,
+  cx,
   type Icon,
   LinkRow,
   Page,
   ROW,
   Rows,
-  RowText,
   Segments,
   type SegmentsProps,
   SwitchRow,
@@ -81,17 +81,16 @@ const NAMES: Record<Language, string> = { en: 'English', gu: 'ગુજરાત
 export interface Speaks {
   onLanguage: (language: Prefs['language']) => void;
 }
-/** A name, and its few choices in a pill beside it. */
-const PillRow = <T extends string>({ icon, ...pill }: SegmentsProps<T> & { icon: Icon }) => (
-  <div className={ROW}>
-    <RowText icon={icon} label={pill.label} />
+/** A name, and its few choices in a pill beside it: under it only where big letters leave no room. */
+const PillRow = <T extends string>(pill: SegmentsProps<T>) => (
+  <div className={cx(ROW, 'flex-wrap gap-y-1')}>
+    <span className="grow whitespace-nowrap text-body">{pill.label}</span>
     <Segments {...pill} snug />
   </div>
 );
 export const Look = ({ prefs, set, onLanguage }: Own & Speaks) => (
   <Rows title={t('Look')}>
     <PillRow
-      icon={Moon}
       label={t('Theme')}
       value={prefs.theme}
       onChange={(v) => set('theme', v)}
@@ -102,7 +101,6 @@ export const Look = ({ prefs, set, onLanguage }: Own & Speaks) => (
       ]}
     />
     <PillRow
-      icon={Languages}
       label={t('Language')}
       value={prefs.language}
       onChange={onLanguage}

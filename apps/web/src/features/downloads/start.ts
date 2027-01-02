@@ -3,7 +3,6 @@
 import { t } from '@sang/words';
 import { currentAlone, currentRoom } from '@/app/room.ts';
 import { router } from '@/app/router.tsx';
-import { watchTurns } from '@/app/turned.ts';
 import { say } from '@/ui';
 import { sending } from '../library/sounds.ts';
 import { syncEmojis } from '../reactions/sync.ts';
@@ -31,7 +30,6 @@ function moveOn(href: string) {
 
 export function start() {
   void keepShell();
-  if (!window.sangNative) watchTurns();
   syncEmojis();
   deviceFilms.start();
   let told = false;

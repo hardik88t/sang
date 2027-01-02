@@ -12,7 +12,7 @@ import { startPlayback } from '../playback/playback.ts';
 import { steady } from '../playback/player/player.ts';
 import { following, goOn, itemOf, joined, take } from '../queue/bring.ts';
 import { ownFilms, savePlaceNow } from './films.ts';
-import { readKept, writeKept } from './kept.ts';
+import { readKept, writeKept } from './taken.ts';
 
 /** Before this second it's only a look, not a place to come back to. */
 const PLACE_FROM_S = 5;

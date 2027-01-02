@@ -1,10 +1,16 @@
 import { t } from '@sang/words';
 import { useQuery } from '@tanstack/react-query';
-import { install, installable } from '@/app/install.ts';
+import { installable } from '@/app/install.ts';
 import { native } from '@/app/native.ts';
 import { useStore } from '@/app/useStore.ts';
 import type { AppOffer } from '@/screens/you/You.tsx';
 import { bytes } from '@/ui';
+
+function install() {
+  const event = installable.get();
+  installable.set(null); // it can be used once; the browser sends a new one after a no
+  void event?.prompt();
+}
 
 /** How this device gets Sang as an app. On an Android phone that is the Android app once there is one,
     elsewhere what the browser itself offers. null: nothing to offer, or it is the app already. */

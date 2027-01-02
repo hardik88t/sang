@@ -86,8 +86,7 @@ test('a tap on one of them acts on this phone only, and a hold sends it', async 
 
   // Held, they all see it fly.
   const seen = floats(ravi.page).filter({ hasText: '🔦' });
-  const at = await box(bar.getByRole('button', { name: '🔦', exact: true }));
-  await page.mouse.move(at.cx, at.cy);
+  await bar.getByRole('button', { name: '🔦', exact: true }).hover();
   await page.mouse.down();
   await expect(page.locator('.sang-held-emoji')).toBeVisible();
   await page.mouse.up();

@@ -21,11 +21,12 @@ export const Stayed = z.object({
 export type Stayed = z.infer<typeof Stayed>;
 
 /** Someone's reactions, the same on all their devices. How the bar looks and where it stands is each device's own. */
+const Emojis = z.array(z.string()).check(z.maxLength(600));
 export const OwnEmojis = z.object({
   /** Those on the bar. */
-  on: z.array(z.string().check(z.maxLength(32))).check(z.maxLength(600)),
+  on: Emojis,
   /** The whole list they're picked from, in order. */
-  list: z.array(z.string().check(z.maxLength(32))).check(z.maxLength(600)),
+  list: Emojis,
   /** How many times Sang had got new emojis by then. */
   had: z.number(),
 });

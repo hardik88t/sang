@@ -92,8 +92,9 @@ test('a tap on one of them acts on this phone only, and a hold sends it', async 
   await page.mouse.up();
   await expect(seen).toHaveCount(1);
 
-  await ravi.page.close();
-  await page.goBack();
+  // Out of the film the phone is as bright as it was.
+  await wake(page);
+  await page.getByRole('button', { name: 'Keep watching in a corner' }).first().click();
   await expect.poll(() => phone.asked('device.brightness')).toEqual({ by: 0 });
 });
 

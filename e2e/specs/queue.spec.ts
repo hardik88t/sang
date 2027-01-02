@@ -56,7 +56,7 @@ test('a pasted Drive folder opens in the order of its episodes, and its films wa
     await expect.poll(() => plays(page)).toBe(true);
   };
   await rows.nth(2).getByRole('button').first().click();
-  await on([/Tide 1\b/, /Tide 2\b/, /Tide 10.*Playing now/]);
+  await on([/Tide 1Added/, /Tide 2Added/, /Tide 10Playing now/]);
   await rows.nth(0).getByRole('button').first().click();
   await on([/Tide 1Playing now/, /Tide 2Added/, /Tide 10Added/]);
 

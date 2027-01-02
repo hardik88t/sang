@@ -1,9 +1,10 @@
-// What waits until the first page is up: keeping the app and the films on this device.
+// What waits until the first page is up: keeping the app and the films on this device, and your emojis on all of yours.
 import { t } from '@sang/words';
 import { currentAlone, currentRoom } from '@/app/room.ts';
 import { router } from '@/app/router.tsx';
 import { say } from '@/ui';
 import { sending } from '../library/sounds.ts';
+import { syncEmojis } from '../reactions/sync.ts';
 import { comingHere } from './coming.ts';
 import { filmsHere } from './device.ts';
 import { deviceFilms } from './films.ts';
@@ -28,6 +29,7 @@ function moveOn(href: string) {
 
 export function start() {
   void keepShell();
+  syncEmojis();
   deviceFilms.start();
   let told = false;
   const tell = () => {

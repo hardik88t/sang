@@ -43,4 +43,6 @@ export function watchOtherTabs() {
 export const watchSession = () =>
   userEvents.listen((event) => {
     if (event.t === 'signedOut') void startOver();
+    // features/reactions/sync.ts has them from there.
+    if (event.t === 'emojis.changed') void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
   });

@@ -89,6 +89,9 @@ export const talk = {
   'Tap to react · Hold for a big one · Right-click to customize':
     'રિઍક્ટ કરવા ટૅપ કરો · મોટા માટે દબાવી રાખો · બદલવા રાઇટ-ક્લિક કરો',
   '{emoji} added': '{emoji} ઉમેરાયું',
+  'These come from your account. This device had other ones until now':
+    'આ તમારા એકાઉન્ટમાંથી આવ્યાં છે. આ ડિવાઇસ પર અત્યાર સુધી બીજાં હતાં',
+  'Use those': 'એ વાપરો',
   'The bar keeps at least one emoji': 'પટ્ટી પર ઓછામાં ઓછું એક ઇમોજી રહે છે',
   '{emoji} removed': '{emoji} કાઢ્યું',
   '{emoji} is in the list already': '{emoji} યાદીમાં પહેલેથી છે',

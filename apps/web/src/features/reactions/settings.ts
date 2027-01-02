@@ -29,7 +29,11 @@ const each = (list: unknown): string[] | null =>
 /** Before there was one list, only the bar was kept: its emojis come first, and then all others there are. */
 const listOf = (bar: readonly string[]) => [...new Set([...bar, ...EMOJI_CHOICES])];
 
-export function readEmojis(bar: unknown, list: unknown, had?: unknown): Pick<ReactionSettings, 'emojis' | 'list'> {
+/** What is the same on all of someone's devices. */
+export type OfEmojis = Pick<ReactionSettings, 'emojis' | 'list'>;
+export const DEFAULTS: OfEmojis = { emojis: DEFAULT_EMOJIS, list: listOf(DEFAULT_EMOJIS) };
+
+export function readEmojis(bar: unknown, list: unknown, had?: unknown): OfEmojis {
   const on = each(bar) ?? DEFAULT_EMOJIS;
   const kept = each(list);
   const all = kept && [...new Set([...kept, ...ADDED_LATER.slice(Number(had) || 0).flat()])];
@@ -49,4 +53,4 @@ export const reactionSettings = kept<ReactionSettings>('sang-reactions', (was) =
 /** The row of them over the box you write in is out. */
 export const chatRow = createStore(false);
 
-export const resetReactions = () => reactionSettings.set({ emojis: DEFAULT_EMOJIS, list: listOf(DEFAULT_EMOJIS) });
+export const resetReactions = () => reactionSettings.set(DEFAULTS);

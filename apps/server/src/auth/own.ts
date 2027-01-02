@@ -1,6 +1,9 @@
+import { oneEmoji } from '@sang/moments/emojis';
+import type { OwnEmojis } from '@sang/protocol';
 import { and, eq } from 'drizzle-orm';
 import type { LiveSang, LiveSession, NotLet } from '../bring/live.ts';
 import type { Db } from '../core/db.ts';
+import { refuse } from '../core/errors.ts';
 import { links, sessions, users } from '../db/schema/index.ts';
 import { giveBackTry, takeTry } from '../limits/attempts.ts';
 import { checkPassword, hashPassword } from './password.ts';
@@ -53,4 +56,15 @@ export async function setPassword(db: Db, userId: number, password: string, here
     endOtherSessions(db, userId, here),
   ]);
   return ended;
+}
+
+/** Their reactions, for all their devices. What isn't an emoji is left out, and so is one that's on but not in the list. */
+export async function keepEmojis(db: Db, userId: number, { on, list, had, at }: OwnEmojis & { at: number }) {
+  const all = [...new Set(list.filter((e) => oneEmoji(e) === e))];
+  const some = all.filter((e) => on.includes(e));
+  if (!some.length) refuse('bad_input', 'The bar keeps at least one emoji');
+  await db
+    .update(users)
+    .set({ emojis: { on: some, list: all, had, at } })
+    .where(eq(users.id, userId));
 }

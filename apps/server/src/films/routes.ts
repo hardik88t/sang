@@ -6,6 +6,7 @@ import { videosByKey } from '../library/lists.ts';
 import { isKey } from '../library/rows.ts';
 import { isForThem, keepPlayed } from '../library/videos.ts';
 import { addressOf, sendMedia } from './address.ts';
+import { marksIn, putMark, takeMark } from './marks.ts';
 import { versionOf } from './mime.ts';
 import { filmFor, lookAgain, lookOnce, openInRoom, playable, soundsWith } from './open.ts';
 import { playsAgain, saveOwnProgress } from './progress.ts';
@@ -43,6 +44,13 @@ export function filmRoutes(app: App) {
   implement(app, r.progress, async ({ db, viewer, input }) => {
     await saveOwnProgress(db, viewer, input);
     return undefined;
+  });
+
+  implement(app, r.marks, async ({ db, viewer, input }) => ({ marks: await marksIn(db, viewer.id, input.key) }));
+  implement(app, r.mark, async ({ env, db, viewer, input }) => {
+    if (!input.on) await takeMark(db, viewer.id, input.key, input.at);
+    else await putMark(db, viewer.id, (await filmFor(env, db, viewer, input.key, input.room)).key, input.at);
+    return { marks: await marksIn(db, viewer.id, input.key) };
   });
 
   implement(app, r.address, async ({ env, db, viewer, session, input, request }) => {

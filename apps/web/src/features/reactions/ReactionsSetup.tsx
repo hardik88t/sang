@@ -31,6 +31,7 @@ const inWords = <V,>(options: readonly { value: V; label: Phrase }[]) =>
 
 export function ReactionsSetup() {
   const { emojis: bar, list, size, opacity } = useStore(reactionSettings);
+  const { before } = useStore(record);
   const [no, setNo] = useState(''); // why the last thing didn't happen, in place of the hint
   const [said, setSaid] = useState(''); // read out, for who can't see it move
   const [last, setLast] = useState<string | null>(null); // the one they were at
@@ -45,6 +46,7 @@ export function ReactionsSetup() {
   /** The bar is what's on, in the order of the list. */
   const save = (all: readonly string[], on: readonly string[] = bar) => {
     setNo('');
+    record.set({ before: null });
     reactionSettings.set({ list: all, emojis: all.filter((e) => on.includes(e)) });
   };
   const isLast = (emoji: string) => bar.length === 1 && bar[0] === emoji;
@@ -78,6 +80,18 @@ export function ReactionsSetup() {
 
   return (
     <div className="sang-setup">
+      {before && (
+        <Notice
+          className="mb-3"
+          action={
+            <Button small onClick={() => save(before.list, before.emojis)}>
+              {t('Use those')}
+            </Button>
+          }
+        >
+          {t('These come from your account. This device had other ones until now')}
+        </Notice>
+      )}
       <section aria-label={t('Your emojis')} aria-describedby={hint}>
         <div ref={box} data-base-ui-swipe-ignore className="sang-setup-list">
           {list.map((e) => {

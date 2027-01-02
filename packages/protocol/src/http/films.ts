@@ -94,6 +94,18 @@ export const films = {
       when: z.optional(z.number()),
     }),
   }),
+  /** The places you marked in a film, in seconds. Only you see them. */
+  marks: route('GET', '/api/films/:key/marks', { out: z.object({ marks: z.array(z.number()) }) }),
+  /** Marks a place in it, or takes the mark away. */
+  mark: route('PUT', '/api/films/:key/marks', {
+    in: z.object({
+      at: z.number().check(z.gte(0), z.lte(1_000_000)),
+      on: z.boolean(),
+      /** The room it's on in: that's enough to see it there. */
+      room: z.optional(z.string()),
+    }),
+    out: z.object({ marks: z.array(z.number()) }),
+  }),
   /** A new address for the same file. `gone` when the file has changed. */
   address: route('POST', '/api/films/:key/address', {
     limit: 'lookup',

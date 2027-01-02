@@ -11,7 +11,11 @@ const SIDE = { width: 839, height: 412 };
 const looks = (button: Locator) =>
   button.evaluate((el) => {
     const { backgroundColor, backgroundImage, color } = getComputedStyle(el);
-    return { on: el.ariaPressed === 'true', circle: `${backgroundImage} ${backgroundColor}`, icon: color + el.querySelector('svg')?.innerHTML };
+    return {
+      on: el.ariaPressed === 'true',
+      circle: `${backgroundImage} ${backgroundColor}`,
+      icon: color + el.querySelector('svg')?.innerHTML,
+    };
   });
 
 test('the call, the reactions and the film’s settings show that they are on by a faint circle', async ({

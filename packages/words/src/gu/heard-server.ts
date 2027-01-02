@@ -2,6 +2,7 @@
 export const server = {
   'Only its owner or the admin can do this': 'ફક્ત એના માલિક કે ઍડમિન આ કરી શકે',
   'Only its owner can do this': 'ફક્ત એના માલિક આ કરી શકે',
+  'Keep at least one emoji': 'ઓછામાં ઓછું એક ઇમોજી રાખો',
   'Someone already has that name': 'એ નામ કોઈકનું છે જ',
   'You can’t change this for yourself. Another admin can': 'તમે પોતાના માટે આ બદલી ન શકો. બીજા ઍડમિન બદલી શકે',
   'Only the admin can do this': 'ફક્ત ઍડમિન આ કરી શકે',

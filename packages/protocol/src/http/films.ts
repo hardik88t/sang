@@ -54,6 +54,9 @@ export const PlayableFilm = z.object({
 });
 export type PlayableFilm = z.infer<typeof PlayableFilm>;
 
+const Secs = z.number().check(z.gte(0));
+const Marks = z.object({ marks: z.array(z.number()) });
+
 export const films = {
   /** What a queue or a list of keys shows. Those this person may not see are left out. */
   cards: route('GET', '/api/films', {
@@ -87,12 +90,24 @@ export const films = {
     in: z.object({
       key: VideoKey,
       /** Seconds in. */
-      at: z.number().check(z.gte(0)),
+      at: Secs,
       /** Seconds, when it's known. */
       length: z.optional(z.nullable(z.number().check(z.gt(0)))),
       /** When that was, for one that was kept while offline. An older one never replaces a newer one. */
       when: z.optional(z.number()),
     }),
+  }),
+  /** The places you marked in a film, in seconds. Only you see them. */
+  marks: route('GET', '/api/films/:key/marks', { out: Marks }),
+  /** Marks a place in it, or takes the mark away. */
+  mark: route('PUT', '/api/films/:key/marks', {
+    in: z.object({
+      at: Secs,
+      on: z.boolean(),
+      /** The room it's on in: that's enough to see it there. */
+      room: z.optional(z.string()),
+    }),
+    out: Marks,
   }),
   /** A new address for the same file. `gone` when the file has changed. */
   address: route('POST', '/api/films/:key/address', {

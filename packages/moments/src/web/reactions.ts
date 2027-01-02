@@ -50,6 +50,14 @@ export class ReactionsClient {
     else this.#mine.delete(key);
   }
 
+  /** Words that float up on this screen alone, one for each of `all`. */
+  note(all: readonly { words: string; name: string }[]) {
+    all.forEach(({ words, name }, i) => {
+      const note = (i + 0.5) / all.length;
+      for (const watch of this.#watchers) watch({ emoji: words, size: 1, from: '', name, note });
+    });
+  }
+
   dispose() {
     for (const stop of this.#stops) stop();
     this.#watchers.clear();

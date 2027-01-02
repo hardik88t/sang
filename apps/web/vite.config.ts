@@ -21,6 +21,8 @@ export default defineConfig({
     sourcemap: true,
     // Everything here is ours or cached for good: many small files load no slower, and a page asks only for its own.
     chunkSizeWarningLimit: 300,
+    // Every browser of that target can do it by itself.
+    modulePreload: { polyfill: false },
   },
   server: {
     port: 5173,

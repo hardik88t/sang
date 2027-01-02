@@ -74,6 +74,20 @@ export const itemOpeners = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.itemId] }), index('item_openers_item').on(t.itemId)],
 );
+/** Places people marked in a film, each for themselves. */
+export const marks = sqliteTable(
+  'marks',
+  {
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    at: integer('at').notNull(), // seconds into the film
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.videoId, t.at] }), index('marks_video').on(t.videoId)],
+);
 export const progress = sqliteTable(
   'progress',
   {

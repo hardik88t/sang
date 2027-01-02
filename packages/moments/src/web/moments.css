@@ -149,6 +149,15 @@
   line-height: 1;
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.6));
 }
+/* Words of Sang's own, like how much someone has of the film. */
+.sang-float.is-note {
+  --dur: 4.5s;
+}
+.sang-float.is-note .sang-float-emoji {
+  color: #fff;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 .sang-float-name {
   margin-top: 1.75px;
   font-size: 11px;

@@ -17,7 +17,9 @@
         "export-films",
         "share",
         "update",
-        "player"
+        "player",
+        "torch",
+        "levels"
       ]
     }
   },
@@ -26,6 +28,10 @@
   { "call": "system.keepOn", "args": { "on": true }, "value": {} },
   { "call": "system.bars", "args": { "dark": true, "colour": "#111015" }, "value": {} },
   { "call": "system.language", "args": { "to": "gu" }, "value": {} },
+  { "call": "device.torch", "args": {}, "value": { "on": true } },
+  { "call": "device.volume", "args": { "by": 1 }, "value": {} },
+  { "call": "device.brightness", "args": { "by": -1 }, "value": {} },
+  { "call": "device.bright", "args": { "on": true }, "value": {} },
   { "call": "system.backAvailable", "args": { "on": true }, "value": {} },
   {
     "call": "system.share",

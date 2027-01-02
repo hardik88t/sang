@@ -96,6 +96,7 @@ export async function readOwn(db: Db, session: string, now: number) {
       viewer: { id: users.id, username: users.username, role: users.role, trusted: users.trusted },
       bringing: users.bringing,
       stayed: users.stayed,
+      emojis: users.emojis,
       since: users.createdAt,
       resetUntil: sessions.resetUntil,
     })
@@ -106,5 +107,6 @@ export async function readOwn(db: Db, session: string, now: number) {
   // The work after an answer is stopped when it takes too long, and then nobody is left to say so.
   const stopped = row.bringing === 'waiting' && now - row.since > BRINGING_MS;
   const bringing = stopped ? ('failed' as const) : row.bringing;
-  return { viewer: row.viewer, account: { bringing, stayed: row.stayed, mayReset: row.resetUntil > now } };
+  const { viewer, stayed, emojis, resetUntil } = row;
+  return { viewer, account: { bringing, stayed, emojis, mayReset: resetUntil > now } };
 }

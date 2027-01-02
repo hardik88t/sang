@@ -204,6 +204,13 @@ A deploy migrates before the new code runs, so a migration must not break the co
 
 Tokens are CSS variables in `apps/web/src/ui/tokens.css`, exposed to Tailwind. The circles, rings, effects and emoji bar keep today's colours and curves exactly; everything else is in `docs/design.md`.
 
+## On all of someone's devices
+
+Their emojis (which are on, the whole list, its order) and their marks in films are in their account. Emojis are used at once from
+the device and sent a moment later (`features/reactions/sync.ts`); `emojis.changed` tells the others. The first device that had its own
+gives them to the account. Any other that had its own takes the account's, and offers its old ones in the setup until they're
+changed there. How the bar looks and where it stands is each device's own.
+
 ## Languages
 
 Sang speaks English and Gujarati: the first of the device's languages that it knows, or the one picked in Settings. `early.js`

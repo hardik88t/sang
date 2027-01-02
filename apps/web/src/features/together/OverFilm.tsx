@@ -1,11 +1,15 @@
 import { createStore, type Readable } from '@sang/kit';
 import type { RoomSession } from '@/app/room.ts';
+import { useStore } from '@/app/useStore.ts';
 import { useStage } from '@/screens/room/stage.ts';
+import { later } from '@/ui';
 import type { Picture } from '../lights/bars.ts';
 import { Lights } from '../lights/Lights.tsx';
 import { FilmReactions } from '../reactions/FilmReactions.tsx';
+import { own } from '../reactions/special.ts';
 import { useStageBox } from './useStageBox.ts';
 
+const FaceBars = later(async () => (await import('../lights/FaceLight.tsx')).FaceBars);
 const UNSEEN = createStore<Picture | null>(null);
 const NEVER = createStore(false);
 
@@ -25,9 +29,12 @@ export function OverFilm({
   strain?: Readable<boolean>;
 }) {
   const { mini } = useStage();
+  const box = useStageBox();
+  const face = useStore(own.light);
   return (
     <>
-      <Lights player={useStageBox()} picture={picture} on={lit && !mini} />
+      <Lights player={box} picture={picture} on={lit && !mini && !face} />
+      {face && !mini && <FaceBars player={box} picture={picture} />}
       <FilmReactions room={client} reactions={reactions} mini={mini} strain={strain} />
     </>
   );

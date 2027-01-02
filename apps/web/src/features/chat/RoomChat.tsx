@@ -1,28 +1,30 @@
-import type { HowBig } from '@sang/moments/web';
-import { useCallback, useEffect } from 'react';
+import { useEffect } from 'react';
 import type { RoomSession } from '@/app/room.ts';
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { useStage } from '@/screens/room/stage.ts';
-import { useMedia } from '@/ui';
+import { later, useMedia } from '@/ui';
 import { chatRow, reactionSettings } from '../reactions/settings.ts';
+import { useReact } from '../reactions/useReact.ts';
 import { Chat, type ChatProps } from './Chat.tsx';
-import { KeyboardHelp } from './keyboard/KeyboardHelp.tsx';
+
+const KeyboardHelp = later(async () => (await import('./keyboard/KeyboardHelp.tsx')).KeyboardHelp);
 
 /**
  * The room's chat, for its place beside the film. It stays there while the queue or the people lie over it,
  * so what's written counts as read only while it can be seen.
  */
 export function RoomChat({
-  session: { client, chat, reactions },
+  session,
   onCustomize,
   ...rest
 }: { session: RoomSession } & Pick<ChatProps, 'film' | 'onSeek' | 'onQueue' | 'onPlay' | 'onCustomize'>) {
+  const { client, chat } = session;
   const room = useStore(client.room);
   const id = useStore(client.me);
   const me = useSelect(client.people, (people) => people.find((p) => p.id === id)?.account ?? '');
   const row = useStore(chatRow);
   const { bar } = useStore(reactionSettings);
-  const onSend = useCallback((emoji: string, big: HowBig) => reactions.send(emoji, big), [reactions]);
+  const onSend = useReact(session);
   const { side, mini, layout } = useStage();
   // Beside the film its controls have the button. Under it, upright, there's the row; in fullscreen the bar over the film.
   const upright = layout === 'upright';
@@ -40,7 +42,7 @@ export function RoomChat({
       chat={chat}
       me={me}
       off={off}
-      help={<KeyboardHelp fits={open && finger && !off && layout === 'side'} />}
+      help={<KeyboardHelp open={open && finger && !off && layout === 'side'} />}
       row={row && upright}
       reacting={under ? (upright ? row : bar) : null}
       onReacting={() => (upright ? chatRow.set(!row) : reactionSettings.set({ bar: !bar }))}

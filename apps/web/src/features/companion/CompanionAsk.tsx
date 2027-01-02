@@ -1,12 +1,10 @@
 import { t } from '@sang/words';
 import { Smartphone } from 'lucide-react';
-import { useStore } from '@/app/useStore.ts';
 import { Button } from '@/ui';
 import type { Companion } from './companion.ts';
 
 /** A small card at the bottom, when someone comes in on a second device. The film goes on behind it. */
 export function CompanionAsk({ companion }: { companion: Companion }) {
-  if (!useStore(companion.asks)) return null;
   return (
     <section
       aria-label={t('Use this device as a companion')}

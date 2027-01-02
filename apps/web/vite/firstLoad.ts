@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
-import type { Plugin } from 'vite';
+import type { Plugin, Rolldown } from 'vite';
+
+type Chunk = Rolldown.OutputChunk;
 
 /**
  * What the first page needs, by its address: the parts of the app and the answers of the server it
@@ -91,11 +93,15 @@ export function firstLoad(): Plugin {
     name: 'first-load',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const chunks = Object.values(bundle).filter((file) => file.type === 'chunk');
+      // One with nothing but styles is taken out again after this, and its styles are linked.
+      const isStyle = (ids: string[]) => ids.length > 0 && ids.every((id) => /\.css($|\?)/.test(id));
+      const chunks = Object.values(bundle).filter(
+        (file) => file.type === 'chunk' && !isStyle(file.moduleIds),
+      ) as Chunk[];
       /** This file and all it stands on. */
       const withAll = (file: string, found = new Set<string>()): Set<string> => {
         const chunk = bundle[file];
-        if (chunk?.type !== 'chunk' || found.has(file)) return found;
+        if (chunk?.type !== 'chunk' || isStyle(chunk.moduleIds) || found.has(file)) return found;
         found.add(file);
         for (const next of chunk.imports) withAll(next, found);
         return found;

@@ -1,5 +1,4 @@
-import type { HowBig } from '@sang/moments/web';
-import { useCallback, useEffect } from 'react';
+import { useEffect } from 'react';
 import { prefs } from '@/app/prefs.ts';
 import type { RoomSession } from '@/app/room.ts';
 import { useStore } from '@/app/useStore.ts';
@@ -8,19 +7,15 @@ import { ChatPopups } from '../chat/ChatPopups.tsx';
 import { EmojiBar } from '../reactions/EmojiBar.tsx';
 import { listenForReactionKeys } from '../reactions/keys.ts';
 import { reactionSettings } from '../reactions/settings.ts';
+import { useReact } from '../reactions/useReact.ts';
 import { usePulledDown } from './usePulledDown.ts';
 
 /**
  * The frame's `over`, with the whole film to move in: the emoji bar, which stays when the chat opens, and new messages
  * while the chat is closed. A phone held upright has neither: its chat, with the row of reactions, is always there.
  */
-export function OverControls({
-  session: { client, chat, reactions },
-  onCustomize,
-}: {
-  session: RoomSession;
-  onCustomize: () => void;
-}) {
+export function OverControls({ session, onCustomize }: { session: RoomSession; onCustomize: () => void }) {
+  const { client, chat } = session;
   const { layout, side, setSide } = useStage();
   usePulledDown();
   const { bar } = useStore(reactionSettings);
@@ -28,7 +23,7 @@ export function OverControls({
   const room = useStore(client.room);
   const chatOpen = side === 'chat';
   const upright = layout === 'upright';
-  const send = useCallback((emoji: string, big: HowBig) => reactions.send(emoji, big), [reactions]);
+  const send = useReact(session);
   useEffect(() => listenForReactionKeys((emoji) => send(emoji, { size: 1 }), upright), [send, upright]);
   return (
     <>

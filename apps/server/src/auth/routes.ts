@@ -11,12 +11,13 @@ import { type App, type Context, implement } from '../core/implement.ts';
 import { googleOf } from '../library/sites.ts';
 import { clientAddress } from '../limits/address.ts';
 import { sweepAttempts } from '../limits/attempts.ts';
+import { notify } from '../users/notify.ts';
 import { type Entry, nobodyYet, type Refusal, signUp } from './accounts.ts';
 import { noCookie, readCookie, sessionCookie } from './cookie.ts';
 import { deviceName } from './device.ts';
 import { lookAtLink, sweepLinks } from './links.ts';
 import { nameProblem, passwordProblem } from './names.ts';
-import { isOwnPassword, setPassword, signInThere } from './own.ts';
+import { isOwnPassword, keepEmojis, setPassword, signInThere } from './own.ts';
 import { endOtherSessions, endSession, listSessions, readOwn, sweepSessions } from './sessions.ts';
 import { signIn, signInByLink } from './signin.ts';
 import { closeSockets } from './sockets.ts';
@@ -92,6 +93,13 @@ export function authRoutes(app: App) {
     const ended = await setPassword(db, viewer.id, input.next, here);
     later(Promise.all(ended.map(({ id }) => closeSockets(env, viewer, id))));
     return undefined;
+  });
+
+  implement(app, routes.auth.keepEmojis, async ({ env, db, input, viewer, later }) => {
+    const at = Date.now();
+    await keepEmojis(db, viewer.id, { ...input, at });
+    later(notify(env, viewer.id, { t: 'emojis.changed', at }));
+    return { at };
   });
 
   implement(app, routes.auth.bring, async ({ env, db, input, viewer, request }) => {

@@ -1,6 +1,6 @@
 // Someone signs in or out. Whatever a page knows is for the person who was here until then: in this tab, in the others,
 // which have the same cookie, and also when it was done on another device or by the admin.
-import { writeKept } from '@/features/alone/kept.ts';
+import { forgetKept } from '@/features/alone/kept.ts';
 import { ANSWERS } from '@/sw/names.ts';
 import { userEvents } from './events.ts';
 import { meQuery, queryClient } from './queries.ts';
@@ -21,7 +21,7 @@ async function forget() {
   leaveRoom();
   stopAlone();
   // Also of a page that was loaded again and plays nothing now.
-  writeKept(null);
+  forgetKept();
   queryClient.clear();
   // What the service worker kept to show without a connection.
   if ('caches' in globalThis) await caches.delete(ANSWERS).catch(() => {});
@@ -43,4 +43,6 @@ export function watchOtherTabs() {
 export const watchSession = () =>
   userEvents.listen((event) => {
     if (event.t === 'signedOut') void startOver();
+    // features/reactions/sync.ts has them from there.
+    if (event.t === 'emojis.changed') void queryClient.refetchQueries({ queryKey: meQuery.queryKey });
   });

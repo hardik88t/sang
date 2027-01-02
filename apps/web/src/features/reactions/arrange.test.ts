@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { placeAt, put } from './arrange.ts';
 import { reactionOfKey } from './keys.ts';
+
+vi.mock('@/app/native.ts', () => ({ native: () => ({ torch: null, levels: null }) }));
 
 const bar = ['a', 'b', 'c'];
 

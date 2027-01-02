@@ -4,7 +4,6 @@
 // Settings is what turns them off. The look was made by hand; change it with care.
 import { drop as dropOn, make } from './bits.ts';
 import { type Effect, HEARTS_QUIET } from './effects.ts';
-import { createFire } from './fire.ts';
 import { rand } from './rand.ts';
 import { biggest } from './size.ts';
 
@@ -25,7 +24,6 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
   let bubble: HTMLElement | null = null;
   let hearts: string[] = [];
   let quiet: ReturnType<typeof setTimeout> | undefined;
-  const fire = createFire(layer);
 
   // Emojis flying out of a point, and one big one there first.
   function burst(emojis: string[], count: number, x: number, y: number, big?: string) {
@@ -298,7 +296,7 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
   };
 
   const plain = {
-    flame: fire.burn,
+    flame: draw('flame'),
     shake,
     applause: applaud,
     popcorn,
@@ -324,7 +322,6 @@ export function createStage(layer: HTMLElement, hooks: StageHooks) {
     stop() {
       stops += 1;
       clearTimeout(quiet);
-      fire.stop();
       bubble = null;
       hearts = [];
       layer.replaceChildren();

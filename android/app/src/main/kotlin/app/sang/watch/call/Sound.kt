@@ -14,6 +14,7 @@ import android.os.Looper
 import app.sang.core.bridge.AudioState
 import app.sang.core.bridge.Mic
 import app.sang.core.bridge.SoundOut
+import kotlin.math.abs
 
 /** Tells the page where its sound goes, so it can pick a mic and echo removal that keep the film in stereo. */
 class Sound(context: Context, private val changed: (AudioState) -> Unit) {
@@ -46,6 +47,12 @@ class Sound(context: Context, private val changed: (AudioState) -> Unit) {
             last = now
             changed(now)
         }
+    }
+
+    /** So many steps louder or softer, with Android's own sign of it. */
+    fun turn(by: Int) {
+        val way = if (by > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+        repeat(abs(by).coerceAtMost(MOST_STEPS)) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, way, AudioManager.FLAG_SHOW_UI) }
     }
 
     fun state(): AudioState {
@@ -87,6 +94,7 @@ class Sound(context: Context, private val changed: (AudioState) -> Unit) {
     }
 
     private companion object {
+        const val MOST_STEPS = 15
         val ORDER = listOf(SoundOut.BLUETOOTH, SoundOut.BLE, SoundOut.USB, SoundOut.WIRED, SoundOut.SPEAKER)
     }
 }

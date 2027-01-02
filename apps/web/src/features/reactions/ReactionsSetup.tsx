@@ -8,9 +8,11 @@ import { type Phrase, t } from '@sang/words';
 import { GripVertical, Plus, X } from 'lucide-react';
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '@/app/useStore.ts';
-import { Segments } from '@/ui';
-import { put } from './arrange.ts';
+import { Button, Notice, Segments } from '@/ui';
+import { put, weave } from './arrange.ts';
 import { type BarOpacity, type BarSize, reactionSettings } from './settings.ts';
+import { worksHere } from './special.ts';
+import { record } from './sync.ts';
 import { useSetupDrag } from './useSetupDrag.ts';
 import './bar.css';
 import './setup.css';
@@ -30,7 +32,11 @@ const inWords = <V,>(options: readonly { value: V; label: Phrase }[]) =>
   options.map((o) => ({ value: o.value, label: t(o.label) }));
 
 export function ReactionsSetup() {
-  const { emojis: bar, list, size, opacity } = useStore(reactionSettings);
+  const { emojis, list: all, size, opacity } = useStore(reactionSettings);
+  // Some can't work in a browser. They aren't shown there, and keep their place in the list.
+  const bar = emojis.filter(worksHere);
+  const list = all.filter(worksHere);
+  const { before } = useStore(record);
   const [no, setNo] = useState(''); // why the last thing didn't happen, in place of the hint
   const [said, setSaid] = useState(''); // read out, for who can't see it move
   const [last, setLast] = useState<string | null>(null); // the one they were at
@@ -43,9 +49,15 @@ export function ReactionsSetup() {
   useSliding(box, drag?.emoji);
 
   /** The bar is what's on, in the order of the list. */
-  const save = (all: readonly string[], on: readonly string[] = bar) => {
+  const save = (shown: readonly string[], on: readonly string[] = bar) => {
+    const unseen = (e: string) => !worksHere(e);
+    const next = weave(shown, all, unseen);
     setNo('');
-    reactionSettings.set({ list: all, emojis: all.filter((e) => on.includes(e)) });
+    record.set({ before: null });
+    reactionSettings.set({
+      list: next,
+      emojis: next.filter((e) => on.includes(e) || (unseen(e) && emojis.includes(e))),
+    });
   };
   const isLast = (emoji: string) => bar.length === 1 && bar[0] === emoji;
   const toggle = (emoji: string) => {
@@ -78,6 +90,18 @@ export function ReactionsSetup() {
 
   return (
     <div className="sang-setup">
+      {before && (
+        <Notice
+          className="mb-3"
+          action={
+            <Button small onClick={() => save(before.list, before.emojis)}>
+              {t('Use those')}
+            </Button>
+          }
+        >
+          {t('These come from your account. This device had other ones until now')}
+        </Notice>
+      )}
       <section aria-label={t('Your emojis')} aria-describedby={hint}>
         <div ref={box} data-base-ui-swipe-ignore className="sang-setup-list">
           {list.map((e) => {

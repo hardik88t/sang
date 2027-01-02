@@ -16,6 +16,8 @@ export const Capability = z.enum([
   'share',
   'update',
   'player',
+  'torch',
+  'levels',
 ]);
 export type Capability = z.infer<typeof Capability>;
 
@@ -282,6 +284,14 @@ export const calls = {
   'system.language': call(z.object({ to: z.string() }), Empty),
   'system.backAvailable': call(Toggle, Empty),
   'system.share': call(Share, Empty),
+  /** Its light, on or off, whatever it is now. Answers what it is then: a phone may keep it off while its camera is open. */
+  'device.torch': call(Empty, Toggle),
+  /** So many steps louder, or softer below 0. */
+  'device.volume': call(z.object({ by: z.number() }), Empty),
+  /** So many steps brighter, or dimmer below 0, for as long as the app is open. 0: as the phone itself has it. */
+  'device.brightness': call(z.object({ by: z.number() }), Empty),
+  /** As bright as it gets, and back to what it was. */
+  'device.bright': call(Toggle, Empty),
   'system.openSettings': call(z.object({ page: z.enum(['app', 'links', 'install', 'battery']) }), Empty),
 
   /** Before the mic is opened: it asks for the permissions and keeps the call alive with the screen off. */

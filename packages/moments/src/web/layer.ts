@@ -16,6 +16,8 @@ export interface Reaction extends HowBig {
   /** The person, the same on all of their devices. */
   from: string;
   name: string;
+  /** Words for this screen alone, from Sang itself: they set nothing off, and stand this far along from 0 to 1. */
+  note?: number;
 }
 
 export interface LayerSettings {
@@ -28,6 +30,8 @@ export interface LayerSettings {
 }
 
 const LASTS_MS = 3_000;
+/** Words take longer to read. */
+const NOTE_LASTS_MS = 4_600;
 /**
  * After a moment without a line, or while the page was busy, all that were sent meanwhile arrive in the same instant.
  * Side by side they'd go up as one row. So of those that come this close together each sets off after the one before.
@@ -88,10 +92,11 @@ export class ReactionLayer {
   show(reaction: Reaction, people: readonly string[]): void {
     const { reactions, effects, mini } = this.#settings;
     // Out of sight nothing moves: they would all set off together once it's seen again.
-    if (!reactions || document.visibilityState === 'hidden') return;
+    const asked = reaction.note !== undefined;
+    if (!(reactions || asked) || document.visibilityState === 'hidden') return;
     const now = performance.now();
     const light = now < this.#lightUntil;
-    if (effects && !light) {
+    if (effects && !light && !asked) {
       if (!mini) {
         if (isFetched(reaction.emoji)) void this.#stage.ready();
         const set = this.#effects({ ...reaction, at: now }, people);
@@ -125,7 +130,7 @@ export class ReactionLayer {
   }
 
   // Each tap is its own: they are never counted together into one.
-  #float({ emoji, size, held, name }: Reaction, most: number, wait: number): void {
+  #float({ emoji, size, held, name, note }: Reaction, most: number, wait: number): void {
     while (this.#floats.childElementCount >= most) this.#floats.firstElementChild?.remove();
     const el = document.createElement('div');
     const path = PATHS[Math.floor(Math.random() * PATHS.length)] ?? '';
@@ -138,6 +143,10 @@ export class ReactionLayer {
     const big = size > 1 || Boolean(held);
     // Big ones keep to the sides, off the middle of the film.
     el.style.left = big ? `${besides(Math.random(), px, clientWidth)}px` : `${10 + Math.random() * 80}%`;
+    if (note !== undefined) {
+      el.classList.add('is-note');
+      el.style.left = `${10 + note * 72}%`;
+    }
     el.style.setProperty('--sway', `${either() * (12 + Math.random() * 22)}px`);
     el.style.setProperty('--tilt', `${either() * (6 + Math.random() * 12)}deg`);
     if (big) {
@@ -159,6 +168,6 @@ export class ReactionLayer {
     }
     if (wait) el.style.animationDelay = `${Math.round(wait)}ms`;
     this.#floats.append(el);
-    setTimeout(() => el.remove(), LASTS_MS + wait);
+    setTimeout(() => el.remove(), (note === undefined ? LASTS_MS : NOTE_LASTS_MS) + wait);
   }
 }

@@ -20,6 +20,18 @@ export const Stayed = z.object({
 });
 export type Stayed = z.infer<typeof Stayed>;
 
+/** Someone's reactions, the same on all their devices. How the bar looks and where it stands is each device's own. */
+const Emojis = z.array(z.string()).check(z.maxLength(600));
+export const OwnEmojis = z.object({
+  /** Those on the bar. */
+  on: Emojis,
+  /** The whole list they're picked from, in order. */
+  list: Emojis,
+  /** How many times Sang had got new emojis by then. */
+  had: z.number(),
+});
+export type OwnEmojis = z.infer<typeof OwnEmojis>;
+
 export const Me = z.object({
   viewer: z.nullable(Viewer),
   /** Only you see this; null when signed out. */
@@ -30,6 +42,8 @@ export const Me = z.object({
       stayed: z.nullable(Stayed),
       /** You came in by a sign-in link just now, and may set a password without knowing the old one. */
       mayReset: z.boolean(),
+      /** `at`: when they last changed. null: they never set them up. */
+      emojis: z.nullable(z.extend(OwnEmojis, { at: z.number() })),
     }),
   ),
   /** No account here yet: the first one is the admin. */
@@ -109,6 +123,7 @@ export const auth = {
     /** `password`: the one you have now. Left out only while `mayReset`. */
     in: z.object({ password: z.optional(Password), next: Password }),
   }),
+  keepEmojis: route('PUT', '/api/account/emojis', { in: OwnEmojis, out: z.object({ at: z.number() }) }),
   /** Brings your things over from the Sang before once more. `password`: the one you had there. */
   bring: route('POST', '/api/account/bring', { limit: 'signIn', in: z.object({ password: Password }) }),
   /** Your account and all that is yours goes, for good. A POST, so that the password is in no address. */

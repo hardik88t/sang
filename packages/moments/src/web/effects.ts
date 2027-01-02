@@ -89,7 +89,7 @@ const OWN: Readonly<Record<string, 'popcorn' | 'snow' | 'rain' | 'stars' | 'hear
 };
 
 /** A run of this one may need what stage.ts fetches. */
-export const isFetched = (emoji: string) => emoji in OWN && emoji !== '🍿';
+export const isFetched = (emoji: string) => (emoji in OWN && emoji !== '🍿') || GLOWS[emoji] === 'fire';
 
 /** A reaction as it arrived. `from` and `people` name people, not devices. */
 export interface Tap {

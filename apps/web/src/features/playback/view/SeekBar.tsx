@@ -6,8 +6,8 @@ import { clock as clockText, cx, later } from '@/ui';
 import { filmsHere } from '../../downloads/device.ts';
 import { barKey, barParts, barText, chapterAt, placeAt } from '../hands/bar.ts';
 import type { Playback } from '../playback.ts';
-import { OwnMarks } from './OwnMarks.tsx';
 
+const OwnMarks = later(async () => (await import('./OwnMarks.tsx')).OwnMarks);
 const SeekPicture = later(async () => (await import('./SeekPicture.tsx')).SeekPicture);
 
 const PULLED_PX = 8;

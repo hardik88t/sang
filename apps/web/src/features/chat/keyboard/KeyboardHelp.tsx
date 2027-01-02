@@ -8,11 +8,11 @@ const KeyboardGuide = later(async () => (await import('./KeyboardGuide.tsx')).Ke
 const TITLE: Phrase = 'Keep the keyboard off the film';
 
 /** Beside the film on a touch screen, a keyboard that isn't floating covers half of both. An i at the chat's
-    corner, before what closes it, opens the guide, and the guide can mark the place on the chat. `fits`: that is how things lie now. The
+    corner, before what closes it, opens the guide, and the guide can mark the place on the chat. `open`: that is how things lie now. The
     mark is still there after a look at the queue. */
-export function KeyboardHelp({ fits }: { fits: boolean }) {
+export function KeyboardHelp({ open }: { open: boolean }) {
   const [help, setHelp] = useState<'guide' | 'place' | null>(null);
-  if (!fits) return null;
+  if (!open) return null;
   if (help === 'place') return <Place onDone={() => setHelp(null)} />;
   return (
     <>

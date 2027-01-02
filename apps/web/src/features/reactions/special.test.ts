@@ -1,6 +1,7 @@
 import { SPECIAL } from '@sang/moments/emojis';
 import { describe, expect, it, vi } from 'vitest';
-import { specialOf, weave, worksHere } from './special.ts';
+import { weave } from './arrange.ts';
+import { specialOf, worksHere } from './special.ts';
 
 vi.mock('@/app/native.ts', () => ({ native: () => ({ torch: null, levels: null }) }));
 

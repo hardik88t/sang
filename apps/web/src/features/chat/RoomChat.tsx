@@ -2,11 +2,12 @@ import { useEffect } from 'react';
 import type { RoomSession } from '@/app/room.ts';
 import { useSelect, useStore } from '@/app/useStore.ts';
 import { useStage } from '@/screens/room/stage.ts';
-import { useMedia } from '@/ui';
+import { later, useMedia } from '@/ui';
 import { chatRow, reactionSettings } from '../reactions/settings.ts';
 import { useReact } from '../reactions/useReact.ts';
 import { Chat, type ChatProps } from './Chat.tsx';
-import { KeyboardHelp } from './keyboard/KeyboardHelp.tsx';
+
+const KeyboardHelp = later(async () => (await import('./keyboard/KeyboardHelp.tsx')).KeyboardHelp);
 
 /**
  * The room's chat, for its place beside the film. It stays there while the queue or the people lie over it,
@@ -41,7 +42,7 @@ export function RoomChat({
       chat={chat}
       me={me}
       off={off}
-      help={<KeyboardHelp fits={open && finger && !off && layout === 'side'} />}
+      help={<KeyboardHelp open={open && finger && !off && layout === 'side'} />}
       row={row && upright}
       reacting={under ? (upright ? row : bar) : null}
       onReacting={() => (upright ? chatRow.set(!row) : reactionSettings.set({ bar: !bar }))}

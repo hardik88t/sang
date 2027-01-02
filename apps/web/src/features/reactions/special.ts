@@ -29,17 +29,6 @@ export function worksHere(emoji: string): boolean {
   return (what !== 'dimmer' && what !== 'brighter') || native().levels !== null;
 }
 
-/** `shown` was put in order where some of `all` can't be seen. Those go back behind the one each of them came after. */
-export function weave(shown: readonly string[], all: readonly string[], unseen: (emoji: string) => boolean): string[] {
-  const next = [...shown];
-  all.forEach((emoji, i) => {
-    if (!unseen(emoji) || next.includes(emoji)) return;
-    const before = all.slice(0, i).findLast((e) => next.includes(e));
-    next.splice(before === undefined ? 0 : next.indexOf(before) + 1, 0, emoji);
-  });
-  return next;
-}
-
 /** On this device only, until they leave the room. */
 export const own = {
   /** Soft light round the film, for a face in the dark. */

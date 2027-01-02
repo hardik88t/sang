@@ -6,7 +6,7 @@ import { test } from '../kit/test.ts';
 import { openAdd, runsPast, wake } from '../kit/watching.ts';
 const dir = (m: boolean) => `/tmp/pictures/${m ? 'phone' : 'laptop'}`;
 test('queue pictures', async ({ world, person, isMobile }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(75_000);
   const [asha, ravi] = await Promise.all([person('asha'), person('ravi')]);
   const { page } = asha;
   const list = async (name: string, names: string[]) => {
@@ -14,7 +14,7 @@ test('queue pictures', async ({ world, person, isMobile }) => {
     const { id } = await asha.call(routes.playlists.create, { name, keys: videos.map((v) => v.key) });
     return { id, videos };
   };
-  const sea = await list('Sea stories', ['Paper boats', 'Long river', 'Slow tide', 'Night bus', 'Blue kettle', 'Salt wind', 'Harbour lights']);
+  const sea = await list('Sea stories', ['Lanterns', 'Riverboat', 'Tides', 'Nightbus', 'Kettle', 'Saltwind', 'Harbour']);
   const hills = await list('In the hills', ['Glen', 'Heath', 'Ridge']);
   await comeIn((await asha.makeRoom()).id, asha, ravi);
   const shot = async (name: string) => { await page.waitForTimeout(700); await page.screenshot({ path: `${dir(isMobile)}-${name}.png` }); };
